@@ -13,6 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
+
 namespace MongoDB.Bson
 {
     /// <summary>
@@ -26,6 +30,6 @@ namespace MongoDB.Bson
         /// <param name="value">An object.</param>
         /// <param name="bsonValue">The BsonValue.</param>
         /// <returns>True if the mapping was successfull.</returns>
-        bool TryMapToBsonValue(object value, out BsonValue bsonValue);
+        bool TryMapToBsonValue(object value, [NotNullWhen(true)] out BsonValue? bsonValue);
     }
 }

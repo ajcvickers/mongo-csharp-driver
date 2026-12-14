@@ -289,6 +289,16 @@ namespace MongoDB.Bson.Tests
             Action act = () => GuidConverter.FromBytes(null, GuidRepresentation.Standard);
             Assert.Throws<NullReferenceException>(act);
         }
+
+        [Fact]
+        public void ICustomBsonTypeMapper_TryMapToBsonValue_should_have_NotNullWhen_true_on_out_parameter()
+        {
+            var method = typeof(ICustomBsonTypeMapper).GetMethod("TryMapToBsonValue");
+            var parameter = method.GetParameters()[1];
+
+            parameter.GetCustomAttribute<NotNullWhenAttribute>().Should().NotBeNull();
+            __context.Create(parameter).ReadState.Should().Be(NullabilityState.Nullable);
+        }
     }
 }
 #endif
