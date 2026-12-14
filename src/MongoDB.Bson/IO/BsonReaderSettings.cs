@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MongoDB.Bson.IO
 {
@@ -83,6 +86,7 @@ namespace MongoDB.Bson.IO
         /// <summary>
         /// Throws an InvalidOperationException when an attempt is made to change a setting after the settings are frozen.
         /// </summary>
+        [DoesNotReturn]
         protected void ThrowFrozenException()
         {
             var message = string.Format("{0} is frozen.", GetType().Name);

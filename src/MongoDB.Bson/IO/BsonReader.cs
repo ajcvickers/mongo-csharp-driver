@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using MongoDB.Bson.Serialization;
@@ -31,7 +34,7 @@ namespace MongoDB.Bson.IO
         private BsonReaderSettings _settings;
         private BsonReaderState _state;
         private BsonType _currentBsonType;
-        private string _currentName;
+        private string? _currentName;
         private readonly Stack<BsonReaderSettings> _settingsStack = new Stack<BsonReaderSettings>();
 
         /// <summary>
@@ -78,7 +81,7 @@ namespace MongoDB.Bson.IO
         /// <summary>
         /// Gets the current name.
         /// </summary>
-        protected string CurrentName
+        protected string? CurrentName
         {
             get { return _currentName; }
             set { _currentName = value; }
@@ -421,6 +424,7 @@ namespace MongoDB.Bson.IO
         /// <param name="methodName">The name of the method.</param>
         /// <param name="actualContextType">The actual ContextType.</param>
         /// <param name="validContextTypes">The valid ContextTypes.</param>
+        [DoesNotReturn]
         protected void ThrowInvalidContextType(
             string methodName,
             ContextType actualContextType,
@@ -438,6 +442,7 @@ namespace MongoDB.Bson.IO
         /// </summary>
         /// <param name="methodName">The name of the method.</param>
         /// <param name="validStates">The valid states.</param>
+        [DoesNotReturn]
         protected void ThrowInvalidState(string methodName, params BsonReaderState[] validStates)
         {
             var validStatesString = string.Join(" or ", validStates.Select(s => s.ToString()).ToArray());
@@ -450,6 +455,7 @@ namespace MongoDB.Bson.IO
         /// <summary>
         /// Throws an ObjectDisposedException.
         /// </summary>
+        [DoesNotReturn]
         protected void ThrowObjectDisposedException()
         {
             throw new ObjectDisposedException(GetType().Name);

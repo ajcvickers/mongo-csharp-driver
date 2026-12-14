@@ -13,23 +13,25 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Bson.IO
 {
     internal class JsonWriterContext
     {
-        private readonly JsonWriterContext _parentContext;
+        private readonly JsonWriterContext? _parentContext;
         private readonly ContextType _contextType;
-        private readonly string _indentation;
+        private readonly string? _indentation;
         private bool _hasElements = false;
 
-        internal JsonWriterContext(JsonWriterContext parentContext, ContextType contextType, string indentChars)
+        internal JsonWriterContext(JsonWriterContext? parentContext, ContextType contextType, string? indentChars)
         {
             _parentContext = parentContext;
             _contextType = contextType;
             _indentation = (parentContext == null) ? indentChars : parentContext.Indentation + indentChars;
         }
 
-        internal JsonWriterContext ParentContext
+        internal JsonWriterContext? ParentContext
         {
             get { return _parentContext; }
         }
@@ -39,7 +41,7 @@ namespace MongoDB.Bson.IO
             get { return _contextType; }
         }
 
-        internal string Indentation
+        internal string? Indentation
         {
             get { return _indentation; }
         }

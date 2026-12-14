@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MongoDB.Bson.IO
 {
@@ -22,7 +25,7 @@ namespace MongoDB.Bson.IO
     /// </summary>
     public class BsonDocumentReaderSettings : BsonReaderSettings
     {
-        private static BsonDocumentReaderSettings __defaults = null; // delay creation to pick up the latest default values
+        private static BsonDocumentReaderSettings? __defaults = null; // delay creation to pick up the latest default values
 
         /// <summary>
         /// Initializes a new instance of the BsonDocumentReaderSettings class.
@@ -34,6 +37,7 @@ namespace MongoDB.Bson.IO
         /// <summary>
         /// Gets or sets the default settings for a BsonDocumentReader.
         /// </summary>
+        [AllowNull] // the getter recreates the defaults when the setter was given null
         public static BsonDocumentReaderSettings Defaults
         {
             get

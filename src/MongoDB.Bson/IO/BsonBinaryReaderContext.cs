@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Bson.IO;
 
 internal struct BsonBinaryReaderContext(
@@ -25,5 +27,5 @@ internal struct BsonBinaryReaderContext(
     public long Size { get; } = size;
 
     public int ArrayIndex { get; set; } = -1;
-    public string ElementName { get; set; }
+    public string? ElementName { get; set; }
 }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Bson.IO
 {
     /// <summary>
@@ -21,19 +23,19 @@ namespace MongoDB.Bson.IO
     public class JsonReaderBookmark : BsonReaderBookmark
     {
         private readonly JsonReaderContext _context;
-        private readonly JsonToken _currentToken;
-        private readonly BsonValue _currentValue;
-        private readonly JsonToken _pushedToken;
+        private readonly JsonToken? _currentToken;
+        private readonly BsonValue? _currentValue;
+        private readonly JsonToken? _pushedToken;
         private readonly int _position;
 
         internal JsonReaderBookmark(
             BsonReaderState state,
             BsonType currentBsonType,
-            string currentName,
+            string? currentName,
             JsonReaderContext context,
-            JsonToken currentToken,
-            BsonValue currentValue,
-            JsonToken pushedToken,
+            JsonToken? currentToken,
+            BsonValue? currentValue,
+            JsonToken? pushedToken,
             int position)
             : base(state, currentBsonType, currentName)
         {
@@ -44,12 +46,12 @@ namespace MongoDB.Bson.IO
             _position = position;
         }
 
-        internal JsonToken CurrentToken
+        internal JsonToken? CurrentToken
         {
             get { return _currentToken; }
         }
 
-        internal BsonValue CurrentValue
+        internal BsonValue? CurrentValue
         {
             get { return _currentValue; }
         }
@@ -59,7 +61,7 @@ namespace MongoDB.Bson.IO
             get { return _position; }
         }
 
-        internal JsonToken PushedToken
+        internal JsonToken? PushedToken
         {
             get { return _pushedToken; }
         }

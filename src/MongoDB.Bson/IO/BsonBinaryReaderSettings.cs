@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using MongoDB.Bson.Serialization;
 
@@ -24,7 +27,7 @@ namespace MongoDB.Bson.IO
     /// </summary>
     public class BsonBinaryReaderSettings : BsonReaderSettings
     {
-        private static BsonBinaryReaderSettings __defaults = null; // delay creation to pick up the latest default values
+        private static BsonBinaryReaderSettings? __defaults = null; // delay creation to pick up the latest default values
 
         private UTF8Encoding _encoding = Utf8Encodings.Strict;
         private bool _fixOldBinarySubTypeOnInput = true;
@@ -41,6 +44,7 @@ namespace MongoDB.Bson.IO
         /// <summary>
         /// Gets or sets the default settings for a BsonBinaryReader.
         /// </summary>
+        [AllowNull] // the getter recreates the defaults when the setter was given null
         public static BsonBinaryReaderSettings Defaults
         {
             get

@@ -13,19 +13,21 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Bson.IO
 {
     internal class BsonDocumentWriterContext
     {
-        private readonly BsonDocumentWriterContext _parentContext;
+        private readonly BsonDocumentWriterContext? _parentContext;
         private readonly ContextType _contextType;
-        private readonly BsonDocument _document;
-        private readonly BsonArray _array;
-        private readonly string _code;
-        private string _name;
+        private readonly BsonDocument? _document;
+        private readonly BsonArray? _array;
+        private readonly string? _code;
+        private string? _name;
 
         internal BsonDocumentWriterContext(
-            BsonDocumentWriterContext parentContext,
+            BsonDocumentWriterContext? parentContext,
             ContextType contextType,
             BsonDocument document)
         {
@@ -35,7 +37,7 @@ namespace MongoDB.Bson.IO
         }
 
         internal BsonDocumentWriterContext(
-            BsonDocumentWriterContext parentContext,
+            BsonDocumentWriterContext? parentContext,
             ContextType contextType,
             BsonArray array)
         {
@@ -45,7 +47,7 @@ namespace MongoDB.Bson.IO
         }
 
         internal BsonDocumentWriterContext(
-            BsonDocumentWriterContext parentContext,
+            BsonDocumentWriterContext? parentContext,
             ContextType contextType,
             string code)
         {
@@ -54,12 +56,12 @@ namespace MongoDB.Bson.IO
             _code = code;
         }
 
-        internal BsonDocumentWriterContext ParentContext
+        internal BsonDocumentWriterContext? ParentContext
         {
             get { return _parentContext; }
         }
 
-        internal string Name
+        internal string? Name
         {
             get { return _name; }
             set { _name = value; }
@@ -70,17 +72,17 @@ namespace MongoDB.Bson.IO
             get { return _contextType; }
         }
 
-        internal BsonDocument Document
+        internal BsonDocument? Document
         {
             get { return _document; }
         }
 
-        internal BsonArray Array
+        internal BsonArray? Array
         {
             get { return _array; }
         }
 
-        internal string Code
+        internal string? Code
         {
             get { return _code; }
         }

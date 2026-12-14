@@ -907,6 +907,394 @@ namespace MongoDB.Bson.Tests.IO
             accelerator.GetElementNameBytes(3).Should().Equal((byte)'3');
             accelerator.GetElementNameBytes(12345).Should().Equal(Encoding.ASCII.GetBytes("12345"));
         }
+
+        // ---- Task 4: reader/writer bases, settings, bookmarks, contexts ----
+
+        private static NullabilityInfo Prop(Type type, string name, BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
+        {
+            var property = type.GetProperty(name, flags);
+            property.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return __context.Create(property);
+        }
+
+        private static NullabilityInfo Field(Type type, string name)
+        {
+            var field = type.GetField(name, BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
+            field.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return __context.Create(field);
+        }
+
+        private static Type InternalType(string name)
+        {
+            var type = typeof(Utf8Encodings).Assembly.GetType("MongoDB.Bson.IO." + name);
+            type.Should().NotBeNull();
+            return type;
+        }
+
+        private static bool HasAttribute(ICustomAttributeProvider provider, string name) =>
+            provider.GetCustomAttributes(false).Any(a => a.GetType().Name == name);
+
+        [Theory]
+        [InlineData(typeof(BsonBinaryReaderSettings))]
+        [InlineData(typeof(BsonBinaryWriterSettings))]
+        [InlineData(typeof(BsonDocumentReaderSettings))]
+        [InlineData(typeof(BsonDocumentWriterSettings))]
+        [InlineData(typeof(JsonReaderSettings))]
+        [InlineData(typeof(JsonWriterSettings))]
+        public void Settings_Clone_and_Defaults_should_be_non_null_and_Defaults_setter_should_accept_null(Type type)
+        {
+            Return(type.GetMethod("Clone", Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.NotNull);
+            var defaults = Prop(type, "Defaults");
+            defaults.ReadState.Should().Be(NullabilityState.NotNull);
+            defaults.WriteState.Should().Be(NullabilityState.Nullable);
+
+            var property = type.GetProperty("Defaults");
+            var original = property.GetValue(null);
+            try
+            {
+                property.SetValue(null, null);
+                property.GetValue(null).Should().NotBeNull().And.BeOfType(type);
+                var instance = Activator.CreateInstance(type);
+                type.GetMethod("Clone", Type.EmptyTypes).Invoke(instance, null).Should().NotBeNull().And.NotBeSameAs(instance);
+            }
+            finally
+            {
+                property.SetValue(null, original);
+            }
+        }
+
+        [Fact]
+        public void Base_settings_Clone_FrozenCopy_and_Freeze_should_be_non_null()
+        {
+            foreach (var type in new[] { typeof(BsonReaderSettings), typeof(BsonWriterSettings) })
+            {
+                Return(type.GetMethod("Clone")).ReadState.Should().Be(NullabilityState.NotNull);
+                Return(type.GetMethod("Freeze")).ReadState.Should().Be(NullabilityState.NotNull);
+                Return(type.GetMethod("FrozenCopy")).ReadState.Should().Be(NullabilityState.NotNull);
+                Return(type.GetMethod("CloneImplementation", BindingFlags.NonPublic | BindingFlags.Instance)).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+            var settings = new BsonDocumentReaderSettings();
+            settings.FrozenCopy().IsFrozen.Should().BeTrue();
+            settings.IsFrozen.Should().BeFalse();
+            settings.Clone().Should().NotBeSameAs(settings);
+        }
+
+        [Fact]
+        public void Binary_settings_Encoding_should_be_non_null_defaulted_and_reject_null()
+        {
+            Prop(typeof(BsonBinaryReaderSettings), "Encoding").WriteState.Should().Be(NullabilityState.NotNull);
+            Prop(typeof(BsonBinaryReaderSettings), "Encoding").ReadState.Should().Be(NullabilityState.NotNull);
+            Prop(typeof(BsonBinaryWriterSettings), "Encoding").WriteState.Should().Be(NullabilityState.NotNull);
+            Prop(typeof(BsonBinaryWriterSettings), "Encoding").ReadState.Should().Be(NullabilityState.NotNull);
+
+            var reader = new BsonBinaryReaderSettings();
+            reader.Encoding.Should().NotBeNull();
+            Assert.Throws<ArgumentNullException>(() => reader.Encoding = null);
+            var writer = new BsonBinaryWriterSettings();
+            writer.Encoding.Should().NotBeNull();
+            Assert.Throws<ArgumentNullException>(() => writer.Encoding = null);
+            reader.Clone().Encoding.Should().BeSameAs(reader.Encoding);
+            writer.Clone().Encoding.Should().BeSameAs(writer.Encoding);
+            reader.Freeze();
+            Assert.Throws<InvalidOperationException>(() => reader.Encoding = new UTF8Encoding());
+        }
+
+        [Fact]
+        public void JsonWriterSettings_IndentChars_NewLineChars_and_ShellVersion_should_be_nullable_because_the_setters_accept_null()
+        {
+            Prop(typeof(JsonWriterSettings), "IndentChars").ReadState.Should().Be(NullabilityState.Nullable);
+            Prop(typeof(JsonWriterSettings), "IndentChars").WriteState.Should().Be(NullabilityState.Nullable);
+            Prop(typeof(JsonWriterSettings), "NewLineChars").ReadState.Should().Be(NullabilityState.Nullable);
+            Prop(typeof(JsonWriterSettings), "NewLineChars").WriteState.Should().Be(NullabilityState.Nullable);
+            Prop(typeof(JsonWriterSettings), "ShellVersion").ReadState.Should().Be(NullabilityState.Nullable);
+
+            var settings = new JsonWriterSettings();
+            settings.IndentChars.Should().Be("  ");
+            settings.NewLineChars.Should().Be("\r\n");
+            settings.ShellVersion.Should().BeNull();
+            settings.IndentChars = null;
+            settings.NewLineChars = null;
+            settings.IndentChars.Should().BeNull();
+            settings.NewLineChars.Should().BeNull();
+            settings.Clone().IndentChars.Should().BeNull();
+            settings.Clone().NewLineChars.Should().BeNull();
+        }
+
+        [Fact]
+        public void BsonReader_and_BsonWriter_should_reject_null_settings_and_expose_non_null_Settings()
+        {
+            Param(typeof(BsonReader).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single(), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(typeof(BsonWriter).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single(), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Prop(typeof(BsonReader), "Settings").ReadState.Should().Be(NullabilityState.NotNull);
+            Prop(typeof(BsonWriter), "Settings").ReadState.Should().Be(NullabilityState.NotNull);
+
+            Assert.Throws<ArgumentNullException>(() => new BsonDocumentReader(new BsonDocument(), null)).ParamName.Should().Be("settings");
+            Assert.Throws<ArgumentNullException>(() => new BsonDocumentWriter(new BsonDocument(), null)).ParamName.Should().Be("settings");
+            new BsonDocumentReader(new BsonDocument()).Settings.Should().NotBeNull();
+            new BsonDocumentWriter(new BsonDocument()).Settings.Should().NotBeNull();
+        }
+
+        [Fact]
+        public void BsonReader_CurrentName_and_BsonWriter_Name_should_be_nullable_and_null_before_a_name_is_read_or_written()
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            Prop(typeof(BsonReader), "CurrentName", flags).ReadState.Should().Be(NullabilityState.Nullable);
+            Prop(typeof(BsonReader), "CurrentName", flags).WriteState.Should().Be(NullabilityState.Nullable);
+            Prop(typeof(BsonWriter), "Name", flags).ReadState.Should().Be(NullabilityState.Nullable);
+
+            var reader = new BsonDocumentReader(new BsonDocument("a", 1));
+            typeof(BsonReader).GetProperty("CurrentName", flags).GetValue(reader).Should().BeNull();
+            reader.ReadStartDocument();
+            reader.ReadBsonType();
+            typeof(BsonReader).GetProperty("CurrentName", flags).GetValue(reader).Should().Be("a");
+
+            var writer = new BsonDocumentWriter(new BsonDocument());
+            typeof(BsonWriter).GetProperty("Name", flags).GetValue(writer).Should().BeNull();
+            writer.WriteStartDocument();
+            writer.WriteName("a");
+            typeof(BsonWriter).GetProperty("Name", flags).GetValue(writer).Should().Be("a");
+        }
+
+        [Fact]
+        public void BsonWriter_should_reject_null_name_and_null_validator_and_keep_the_validator_stack_balanced()
+        {
+            Param(typeof(BsonWriter).GetMethod("WriteName"), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(typeof(BsonWriter).GetMethod("PushElementNameValidator"), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Field(typeof(BsonWriter), "_elementNameValidator").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(typeof(BsonWriter), "_name").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(BsonReader), "_currentName").ReadState.Should().Be(NullabilityState.Nullable);
+
+            var writer = new BsonDocumentWriter(new BsonDocument());
+            writer.WriteStartDocument();
+            Assert.Throws<ArgumentNullException>(() => writer.WriteName(null)).ParamName.Should().Be("name");
+            Assert.Throws<ArgumentNullException>(() => writer.PushElementNameValidator(null)).ParamName.Should().Be("validator");
+            writer.WriteName("a");
+            writer.WriteInt32(1);
+            writer.WriteEndDocument();
+            writer.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => writer.WriteName("b"));
+        }
+
+        [Fact]
+        public void BsonWriter_PushSettings_and_BsonReader_PushSettings_should_reject_nothing_and_restore_settings()
+        {
+            Param(typeof(BsonReader).GetMethod("PushSettings"), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(typeof(BsonWriter).GetMethod("PushSettings"), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            var writer = new BsonDocumentWriter(new BsonDocument());
+            var original = writer.Settings;
+            writer.PushSettings(s => s.MaxSerializationDepth = 5);
+            writer.Settings.MaxSerializationDepth.Should().Be(5);
+            writer.PopSettings();
+            writer.Settings.Should().BeSameAs(original);
+        }
+
+        [Fact]
+        public void BsonReader_and_BsonWriter_virtual_and_abstract_members_should_be_non_null()
+        {
+            foreach (var name in new[] { "ReadName", "ReadString", "ReadSymbol", "ReadJavaScript", "ReadJavaScriptWithScope", "ReadRawBsonArray", "ReadRawBsonDocument", "GetBookmark" })
+            {
+                foreach (var method in typeof(BsonReader).GetMethods().Where(m => m.Name == name))
+                {
+                    Return(method).ReadState.Should().Be(NullabilityState.NotNull, $"BsonReader.{name}");
+                }
+            }
+            Param(typeof(BsonReader).GetMethod("ReadName", new[] { typeof(INameDecoder) }), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(typeof(BsonReader).GetMethod("ReturnToBookmark"), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            foreach (var name in new[] { "WriteJavaScript", "WriteJavaScriptWithScope", "WriteString", "WriteSymbol", "WriteBytes", "WriteBinaryData", "WriteRegularExpression", "WriteRawBsonArray", "WriteRawBsonDocument" })
+            {
+                Param(typeof(BsonWriter).GetMethod(name), 0).WriteState.Should().Be(NullabilityState.NotNull, $"BsonWriter.{name}");
+            }
+        }
+
+        [Fact]
+        public void BsonReader_and_BsonWriter_throw_helpers_should_be_marked_DoesNotReturn_and_throw()
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            foreach (var type in new[] { typeof(BsonReader), typeof(BsonWriter) })
+            {
+                HasAttribute(type.GetMethod("ThrowInvalidState", flags), "DoesNotReturnAttribute").Should().BeTrue(type.Name);
+                HasAttribute(type.GetMethod("ThrowInvalidContextType", flags), "DoesNotReturnAttribute").Should().BeTrue(type.Name);
+            }
+            HasAttribute(typeof(BsonReader).GetMethod("ThrowObjectDisposedException", flags), "DoesNotReturnAttribute").Should().BeTrue();
+            HasAttribute(typeof(BsonReaderSettings).GetMethod("ThrowFrozenException", flags), "DoesNotReturnAttribute").Should().BeTrue();
+            HasAttribute(typeof(BsonWriterSettings).GetMethod("ThrowFrozenException", flags), "DoesNotReturnAttribute").Should().BeTrue();
+
+            var reader = new BsonDocumentReader(new BsonDocument());
+            Assert.Throws<InvalidOperationException>(() => reader.ReadEndDocument());
+            Assert.Throws<ObjectDisposedException>(() => { reader.Dispose(); reader.ReadStartDocument(); });
+        }
+
+        [Fact]
+        public void Bookmarks_should_expose_nullable_CurrentName()
+        {
+            Prop(typeof(BsonReaderBookmark), "CurrentName").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(typeof(BsonReaderBookmark).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single(), 2).WriteState.Should().Be(NullabilityState.Nullable);
+
+            var reader = new BsonDocumentReader(new BsonDocument("a", 1));
+            reader.GetBookmark().CurrentName.Should().BeNull();
+            reader.ReadStartDocument();
+            reader.ReadBsonType();
+            var bookmark = reader.GetBookmark();
+            bookmark.CurrentName.Should().Be("a");
+            reader.ReadName();
+            reader.ReadInt32();
+            reader.ReturnToBookmark(bookmark);
+            reader.ReadName().Should().Be("a");
+
+            using var binary = new BsonBinaryReader(new MemoryStream(new BsonDocument("a", 1).ToBson()));
+            binary.GetBookmark().CurrentName.Should().BeNull();
+            using var json = new JsonReader("{a:1}");
+            json.GetBookmark().CurrentName.Should().BeNull();
+        }
+
+        [Fact]
+        public void JsonReaderBookmark_token_and_value_members_should_be_nullable_and_null_on_a_fresh_reader()
+        {
+            var type = typeof(JsonReaderBookmark);
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            foreach (var name in new[] { "CurrentToken", "CurrentValue", "PushedToken" })
+            {
+                Prop(type, name, flags).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+            var ctor = type.GetConstructors(flags).Single();
+            foreach (var index in new[] { 4, 5, 6 })
+            {
+                Param(ctor, index).WriteState.Should().Be(NullabilityState.Nullable, ctor.GetParameters()[index].Name);
+            }
+
+            using var reader = new JsonReader("{a:1}");
+            var bookmark = reader.GetBookmark();
+            type.GetProperty("CurrentToken", flags).GetValue(bookmark).Should().BeNull();
+            type.GetProperty("CurrentValue", flags).GetValue(bookmark).Should().BeNull();
+            type.GetProperty("PushedToken", flags).GetValue(bookmark).Should().BeNull();
+            reader.ReadStartDocument();
+            reader.ReturnToBookmark(bookmark);
+            reader.ReadStartDocument();
+            reader.ReadName().Should().Be("a");
+        }
+
+        [Fact]
+        public void BsonDocumentReaderBookmark_CurrentValue_should_be_nullable_and_null_at_end_of_array()
+        {
+            var type = typeof(BsonDocumentReaderBookmark);
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            Prop(type, "CurrentValue", flags).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(type.GetConstructors(flags).Single(), 4).WriteState.Should().Be(NullabilityState.Nullable);
+
+            var reader = new BsonDocumentReader(new BsonDocument("a", new BsonArray()));
+            reader.ReadStartDocument();
+            reader.ReadName();
+            reader.ReadStartArray();
+            reader.ReadBsonType().Should().Be(BsonType.EndOfDocument);
+            reader.State.Should().Be(BsonReaderState.EndOfArray);
+            var bookmark = reader.GetBookmark();
+            type.GetProperty("CurrentValue", flags).GetValue(bookmark).Should().BeNull();
+            reader.ReturnToBookmark(bookmark);
+            reader.State.Should().Be(BsonReaderState.EndOfArray);
+        }
+
+        [Fact]
+        public void BsonBinaryReaderContext_ElementName_should_be_nullable_and_null_by_default()
+        {
+            var type = InternalType("BsonBinaryReaderContext");
+            Prop(type, "ElementName").ReadState.Should().Be(NullabilityState.Nullable);
+            Prop(type, "ElementName").WriteState.Should().Be(NullabilityState.Nullable);
+            var context = Activator.CreateInstance(type, ContextType.Document, 0L, 0L);
+            type.GetProperty("ElementName").GetValue(context).Should().BeNull();
+        }
+
+        [Fact]
+        public void BsonDocumentReaderContext_parent_document_array_and_TryGetNextValue_should_be_nullable()
+        {
+            var type = InternalType("BsonDocumentReaderContext");
+            Return(type.GetMethod("PopContext")).ReadState.Should().Be(NullabilityState.Nullable);
+            Return(type.GetMethod("Clone")).ReadState.Should().Be(NullabilityState.NotNull);
+            Prop(type, "Document", BindingFlags.NonPublic | BindingFlags.Instance).ReadState.Should().Be(NullabilityState.Nullable);
+            Prop(type, "Array", BindingFlags.NonPublic | BindingFlags.Instance).ReadState.Should().Be(NullabilityState.Nullable);
+            foreach (var ctor in type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Where(c => c.GetParameters().Length == 3))
+            {
+                Param(ctor, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            }
+
+            var tryGetNextValue = type.GetMethod("TryGetNextValue");
+            var outParameter = tryGetNextValue.GetParameters()[0];
+            var attribute = outParameter.GetCustomAttribute<NotNullWhenAttribute>();
+            attribute.Should().NotBeNull();
+            attribute.ReturnValue.Should().BeTrue();
+            __context.Create(outParameter).WriteState.Should().Be(NullabilityState.Nullable);
+
+            var array = new BsonArray { 1 };
+            var root = Activator.CreateInstance(type, BindingFlags.NonPublic | BindingFlags.Instance, null, new object[] { null, ContextType.Array, array }, null);
+            type.GetMethod("PopContext").Invoke(root, null).Should().BeNull();
+            var args = new object[] { null };
+            ((bool)tryGetNextValue.Invoke(root, args)).Should().BeTrue();
+            args[0].Should().Be((BsonInt32)1);
+            ((bool)tryGetNextValue.Invoke(root, args)).Should().BeFalse();
+            args[0].Should().BeNull();
+        }
+
+        [Fact]
+        public void BsonDocumentWriterContext_parent_name_document_array_and_code_should_be_nullable()
+        {
+            var type = InternalType("BsonDocumentWriterContext");
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            foreach (var name in new[] { "ParentContext", "Name", "Document", "Array", "Code" })
+            {
+                Prop(type, name, flags).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+            Prop(type, "Name", flags).WriteState.Should().Be(NullabilityState.Nullable);
+
+            var root = Activator.CreateInstance(type, flags, null, new object[] { null, ContextType.JavaScriptWithScope, "code" }, null);
+            type.GetProperty("ParentContext", flags).GetValue(root).Should().BeNull();
+            type.GetProperty("Name", flags).GetValue(root).Should().BeNull();
+            type.GetProperty("Document", flags).GetValue(root).Should().BeNull();
+            type.GetProperty("Array", flags).GetValue(root).Should().BeNull();
+            type.GetProperty("Code", flags).GetValue(root).Should().Be("code");
+        }
+
+        [Fact]
+        public void JsonReaderContext_PopContext_should_be_nullable_at_the_root()
+        {
+            var type = InternalType("JsonReaderContext");
+            Return(type.GetMethod("PopContext")).ReadState.Should().Be(NullabilityState.Nullable);
+            Return(type.GetMethod("Clone")).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single(c => c.GetParameters().Length == 2), 0).WriteState.Should().Be(NullabilityState.Nullable);
+
+            var root = Activator.CreateInstance(type, BindingFlags.NonPublic | BindingFlags.Instance, null, new object[] { null, ContextType.TopLevel }, null);
+            type.GetMethod("PopContext").Invoke(root, null).Should().BeNull();
+            var child = Activator.CreateInstance(type, BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { root, ContextType.Document }, null);
+            type.GetMethod("PopContext").Invoke(child, null).Should().BeSameAs(root);
+            type.GetMethod("PopContext").Invoke(type.GetMethod("Clone").Invoke(child, null), null).Should().BeSameAs(root);
+        }
+
+        [Fact]
+        public void JsonWriterContext_parent_and_indentation_should_be_nullable_and_follow_the_indent_chars()
+        {
+            var type = InternalType("JsonWriterContext");
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            Prop(type, "ParentContext", flags).ReadState.Should().Be(NullabilityState.Nullable);
+            Prop(type, "Indentation", flags).ReadState.Should().Be(NullabilityState.Nullable);
+            var ctor = type.GetConstructors(flags).Single();
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(ctor, 2).WriteState.Should().Be(NullabilityState.Nullable);
+
+            var root = ctor.Invoke(new object[] { null, ContextType.TopLevel, "  " });
+            type.GetProperty("ParentContext", flags).GetValue(root).Should().BeNull();
+            type.GetProperty("Indentation", flags).GetValue(root).Should().Be("  ");
+            var child = ctor.Invoke(new object[] { root, ContextType.Document, "  " });
+            type.GetProperty("ParentContext", flags).GetValue(child).Should().BeSameAs(root);
+            type.GetProperty("Indentation", flags).GetValue(child).Should().Be("    ");
+            var nullRoot = ctor.Invoke(new object[] { null, ContextType.TopLevel, null });
+            type.GetProperty("Indentation", flags).GetValue(nullRoot).Should().BeNull();
+        }
+
+        [Fact]
+        public void BsonBinaryWriterContext_should_have_no_reference_members_to_annotate()
+        {
+            var type = InternalType("BsonBinaryWriterContext");
+            type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.PropertyType).Where(t => !t.IsValueType).Should().BeEmpty();
+        }
     }
 }
 #endif

@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace MongoDB.Bson.IO
@@ -23,13 +26,13 @@ namespace MongoDB.Bson.IO
     /// </summary>
     public class JsonWriterSettings : BsonWriterSettings
     {
-        private static JsonWriterSettings __defaults = null; // delay creation to pick up the latest default values
+        private static JsonWriterSettings? __defaults = null; // delay creation to pick up the latest default values
 
         private bool _indent = false;
-        private string _indentChars = "  ";
-        private string _newLineChars = "\r\n";
+        private string? _indentChars = "  ";
+        private string? _newLineChars = "\r\n";
         private JsonOutputMode _outputMode = JsonOutputMode.RelaxedExtendedJson;
-        private Version _shellVersion;
+        private Version? _shellVersion;
 
         /// <summary>
         /// Initializes a new instance of the JsonWriterSettings class.
@@ -41,6 +44,7 @@ namespace MongoDB.Bson.IO
         /// <summary>
         /// Gets or sets the default JsonWriterSettings.
         /// </summary>
+        [AllowNull] // the getter recreates the defaults when the setter was given null
         public static JsonWriterSettings Defaults
         {
             get
@@ -70,7 +74,7 @@ namespace MongoDB.Bson.IO
         /// <summary>
         /// Gets or sets the indent characters.
         /// </summary>
-        public string IndentChars
+        public string? IndentChars
         {
             get { return _indentChars; }
             set
@@ -83,7 +87,7 @@ namespace MongoDB.Bson.IO
         /// <summary>
         /// Gets or sets the new line characters.
         /// </summary>
-        public string NewLineChars
+        public string? NewLineChars
         {
             get { return _newLineChars; }
             set
@@ -109,7 +113,7 @@ namespace MongoDB.Bson.IO
         /// <summary>
         /// Gets or sets the shell version (used with OutputMode Shell).
         /// </summary>
-        public Version ShellVersion
+        public Version? ShellVersion
         {
             get { return _shellVersion; }
             set

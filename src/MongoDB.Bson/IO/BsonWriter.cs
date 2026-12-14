@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -33,7 +36,7 @@ namespace MongoDB.Bson.IO
         private BsonWriterSettings _settings;
         private readonly Stack<BsonWriterSettings> _settingsStack = new Stack<BsonWriterSettings>();
         private BsonWriterState _state;
-        private string _name;
+        private string? _name;
         private int _serializationDepth;
 
         /// <summary>
@@ -90,7 +93,7 @@ namespace MongoDB.Bson.IO
         /// <summary>
         /// Gets the name of the element being written.
         /// </summary>
-        protected string Name
+        protected string? Name
         {
             get { return _name; }
         }
@@ -408,6 +411,7 @@ namespace MongoDB.Bson.IO
         /// <param name="methodName">The name of the method.</param>
         /// <param name="actualContextType">The actual ContextType.</param>
         /// <param name="validContextTypes">The valid ContextTypes.</param>
+        [DoesNotReturn]
         protected void ThrowInvalidContextType(
             string methodName,
             ContextType actualContextType,
@@ -425,6 +429,7 @@ namespace MongoDB.Bson.IO
         /// </summary>
         /// <param name="methodName">The name of the method.</param>
         /// <param name="validStates">The valid states.</param>
+        [DoesNotReturn]
         protected void ThrowInvalidState(string methodName, params BsonWriterState[] validStates)
         {
             string message;
@@ -464,7 +469,7 @@ namespace MongoDB.Bson.IO
                 throw new BsonSerializationException("Maximum serialization depth exceeded (does the object being serialized have a circular reference?).");
             }
 
-            var childValidator = _useChildValidator ? _elementNameValidator.GetValidatorForChildContent(_name) : _elementNameValidator;
+            var childValidator = _useChildValidator ? _elementNameValidator.GetValidatorForChildContent(_name!) : _elementNameValidator; // invariant: _useChildValidator is only set to true in WriteName right after _name = name (guarded non-null), and _name is never reassigned or cleared (Dispose does not touch it)
             PushElementNameValidator(childValidator);
         }
 

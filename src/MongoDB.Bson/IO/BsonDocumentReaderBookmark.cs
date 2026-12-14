@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Bson.IO
 {
     /// <summary>
@@ -21,21 +23,21 @@ namespace MongoDB.Bson.IO
     public class BsonDocumentReaderBookmark : BsonReaderBookmark
     {
         private readonly BsonDocumentReaderContext _context;
-        private readonly BsonValue _currentValue;
+        private readonly BsonValue? _currentValue;
 
         internal BsonDocumentReaderBookmark(
             BsonReaderState state,
             BsonType currentBsonType,
-            string currentName,
+            string? currentName,
             BsonDocumentReaderContext context,
-            BsonValue currentValue)
+            BsonValue? currentValue)
             : base(state, currentBsonType, currentName)
         {
             _context = context.Clone();
             _currentValue = currentValue;
         }
 
-        internal BsonValue CurrentValue
+        internal BsonValue? CurrentValue
         {
             get { return _currentValue; }
         }

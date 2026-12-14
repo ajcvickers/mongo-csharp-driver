@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Bson.IO
 {
     /// <summary>
@@ -22,7 +24,7 @@ namespace MongoDB.Bson.IO
     {
         private readonly BsonReaderState _state;
         private readonly BsonType _currentBsonType;
-        private readonly string _currentName;
+        private readonly string? _currentName;
 
         /// <summary>
         /// Initializes a new instance of the BsonReaderBookmark class.
@@ -30,7 +32,7 @@ namespace MongoDB.Bson.IO
         /// <param name="state">The state of the reader.</param>
         /// <param name="currentBsonType">The current BSON type.</param>
         /// <param name="currentName">The name of the current element.</param>
-        protected BsonReaderBookmark(BsonReaderState state, BsonType currentBsonType, string currentName)
+        protected BsonReaderBookmark(BsonReaderState state, BsonType currentBsonType, string? currentName)
         {
             _state = state;
             _currentBsonType = currentBsonType;
@@ -56,7 +58,7 @@ namespace MongoDB.Bson.IO
         /// <summary>
         /// Gets the name of the current element.
         /// </summary>
-        public string CurrentName
+        public string? CurrentName
         {
             get { return _currentName; }
         }

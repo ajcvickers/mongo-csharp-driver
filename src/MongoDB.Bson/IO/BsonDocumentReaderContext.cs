@@ -13,18 +13,22 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
+
 namespace MongoDB.Bson.IO
 {
     internal class BsonDocumentReaderContext
     {
-        private readonly BsonDocumentReaderContext _parentContext;
+        private readonly BsonDocumentReaderContext? _parentContext;
         private readonly ContextType _contextType;
-        private readonly BsonDocument _document;
-        private readonly BsonArray _array;
+        private readonly BsonDocument? _document;
+        private readonly BsonArray? _array;
         private int _index;
 
         internal BsonDocumentReaderContext(
-            BsonDocumentReaderContext parentContext,
+            BsonDocumentReaderContext? parentContext,
             ContextType contextType,
             BsonArray array)
         {
@@ -34,7 +38,7 @@ namespace MongoDB.Bson.IO
         }
 
         internal BsonDocumentReaderContext(
-            BsonDocumentReaderContext parentContext,
+            BsonDocumentReaderContext? parentContext,
             ContextType contextType,
             BsonDocument document)
         {
@@ -45,10 +49,10 @@ namespace MongoDB.Bson.IO
 
         // used by Clone
         private BsonDocumentReaderContext(
-            BsonDocumentReaderContext parentContext,
+            BsonDocumentReaderContext? parentContext,
             ContextType contextType,
-            BsonDocument document,
-            BsonArray array,
+            BsonDocument? document,
+            BsonArray? array,
             int index)
         {
             _parentContext = parentContext;
@@ -58,7 +62,7 @@ namespace MongoDB.Bson.IO
             _index = index;
         }
 
-        internal BsonArray Array
+        internal BsonArray? Array
         {
             get { return _array; }
         }
@@ -68,7 +72,7 @@ namespace MongoDB.Bson.IO
             get { return _contextType; }
         }
 
-        internal BsonDocument Document
+        internal BsonDocument? Document
         {
             get { return _document; }
         }
@@ -90,7 +94,7 @@ namespace MongoDB.Bson.IO
 
         public bool TryGetNextElement(out BsonElement element)
         {
-            if (_index < _document.ElementCount)
+            if (_index < _document!.ElementCount) // invariant: BsonDocumentReader only calls this for contexts built from a document (ContextType.Document); on an array context it still throws NullReferenceException, as before
             {
                 element = _document.GetElement(_index++);
                 return true;
@@ -102,9 +106,9 @@ namespace MongoDB.Bson.IO
             }
         }
 
-        public bool TryGetNextValue(out BsonValue value)
+        public bool TryGetNextValue([NotNullWhen(true)] out BsonValue? value)
         {
-            if (_index < _array.Count)
+            if (_index < _array!.Count) // invariant: BsonDocumentReader only calls this for contexts built from an array (ContextType.Array); on a document context it still throws NullReferenceException, as before
             {
                 value = _array[_index++];
                 return true;
@@ -116,7 +120,7 @@ namespace MongoDB.Bson.IO
             }
         }
 
-        public BsonDocumentReaderContext PopContext()
+        public BsonDocumentReaderContext? PopContext()
         {
             return _parentContext;
         }
