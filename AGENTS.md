@@ -44,6 +44,20 @@ What does **not** count as a break:
 - **`ConfigureAwait(false)`.** All library `await`s use `ConfigureAwait(false)`; the driver does not assume a synchronization context. Application code calling the driver may use whatever it likes.
 - **Cancellation / CSOT propagation.** `CancellationToken` and `OperationContext` (the `CancellationToken` + deadline bundle threaded through `Core/Operations/` and the wire layer) must be passed through unchanged. Substituting a fresh `OperationContext` or passing `CancellationToken.None` mid-stack drops the caller's deadline — see the discussion in `src/MongoDB.Driver/Core/AGENTS.md` and `src/MongoDB.Driver/Core/Operations/AGENTS.md`.
 
+## Nullable reference types
+
+The driver is being annotated incrementally, outside-in from the public surface (4.0 work). Nothing is project-wide yet.
+
+- **Opt-in per file.** Put `#nullable enable` on its own line after the license header (before the `using`s). The annotation unit is the whole file: build with zero warnings on all four target frameworks. Never add `#nullable disable` to a file that has `enable`.
+- **Once annotated, always annotated.** `.github/scripts/check-nullable.sh --base origin/main` runs in CI and fails if a file loses the directive.
+- **`T?` only where `null` is a real, reachable value for callers.** Where behavior and existing guard clauses disagree, the guard clause wins: a parameter that throws `ArgumentNullException` is non-nullable.
+- **Follow BCL precedent** for edge cases: `Equals(object?)`, `IComparable<T>.CompareTo(T?)`, `IEquatable<T>.Equals(T?)`, `IFormatProvider?`, and `[NotNullWhen(true)] string?` on `Try*` input parameters (as `Guid.TryParse`).
+- **`!` needs a reason.** A null-forgiving operator requires a trailing `// invariant: ...` comment on the same line. Prefer restructuring (`is null`, pattern matching) over `!`.
+- **Attributes.** `net472` has no BCL nullable attributes; `src/MongoDB.Shared/NullableAttributes.cs` provides `internal` polyfills (`#if !NET`), linked into `MongoDB.Bson` and seen by `MongoDB.Driver` through `InternalsVisibleTo`. If another project gets `CS0246` for one of them on `net472`, link the file into that project.
+- **Signature changes** (not just annotations) are allowed for 4.0 but must be listed in the PR description for the release notes.
+- **Worked example:** `src/MongoDB.Bson/ObjectModel/BsonNull.cs` and `ObjectId.cs`.
+- Test projects stay nullable-disabled for now.
+
 ## Commands
 - Build: `dotnet build CSharpDriver.sln`
 - Run all tests: `dotnet test tests/MongoDB.Driver.Tests/MongoDB.Driver.Tests.csproj -f net10.0`
