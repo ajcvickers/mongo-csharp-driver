@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.IO;
 using MongoDB.Shared;
@@ -51,7 +53,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonTimestamp.</param>
         /// <param name="rhs">The other BsonTimestamp.</param>
         /// <returns>True if the two BsonTimestamp values are not equal according to ==.</returns>
-        public static bool operator !=(BsonTimestamp lhs, BsonTimestamp rhs)
+        public static bool operator !=(BsonTimestamp? lhs, BsonTimestamp? rhs)
         {
             return !(lhs == rhs);
         }
@@ -62,7 +64,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonTimestamp.</param>
         /// <param name="rhs">The other BsonTimestamp.</param>
         /// <returns>True if the two BsonTimestamp values are equal according to ==.</returns>
-        public static bool operator ==(BsonTimestamp lhs, BsonTimestamp rhs)
+        public static bool operator ==(BsonTimestamp? lhs, BsonTimestamp? rhs)
         {
             if (object.ReferenceEquals(lhs, null)) { return object.ReferenceEquals(rhs, null); }
             return lhs.Equals(rhs);
@@ -120,7 +122,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonTimestamp.</param>
         /// <returns>A 32-bit signed integer that indicates whether this BsonTimestamp is less than, equal to, or greather than the other.</returns>
-        public int CompareTo(BsonTimestamp other)
+        public int CompareTo(BsonTimestamp? other)
         {
             if (other == null) { return 1; }
             return _value.CompareTo(other._value);
@@ -131,7 +133,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonValue.</param>
         /// <returns>A 32-bit signed integer that indicates whether this BsonTimestamp is less than, equal to, or greather than the other BsonValue.</returns>
-        public override int CompareTo(BsonValue other)
+        public override int CompareTo(BsonValue? other)
         {
             if (other == null) { return 1; }
             var otherTimestamp = other as BsonTimestamp;
@@ -154,7 +156,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="rhs">The other BsonTimestamp.</param>
         /// <returns>True if the two BsonTimestamp values are equal.</returns>
-        public bool Equals(BsonTimestamp rhs)
+        public bool Equals(BsonTimestamp? rhs)
         {
             if (object.ReferenceEquals(rhs, null) || GetType() != rhs.GetType()) { return false; }
             return _value == rhs._value;
@@ -165,7 +167,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="obj">The other object.</param>
         /// <returns>True if the other object is a BsonTimestamp and equal to this one.</returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as BsonTimestamp); // works even if obj is null or of a different type
         }

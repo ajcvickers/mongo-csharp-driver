@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Shared;
 
@@ -36,7 +38,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonMaxKey.</param>
         /// <param name="rhs">The other BsonMaxKey.</param>
         /// <returns>True if the two BsonMaxKey values are not equal according to ==.</returns>
-        public static bool operator !=(BsonMaxKey lhs, BsonMaxKey rhs)
+        public static bool operator !=(BsonMaxKey? lhs, BsonMaxKey? rhs)
         {
             return !(lhs == rhs);
         }
@@ -47,7 +49,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonMaxKey.</param>
         /// <param name="rhs">The other BsonMaxKey.</param>
         /// <returns>True if the two BsonMaxKey values are equal according to ==.</returns>
-        public static bool operator ==(BsonMaxKey lhs, BsonMaxKey rhs)
+        public static bool operator ==(BsonMaxKey? lhs, BsonMaxKey? rhs)
         {
             if (object.ReferenceEquals(lhs, null)) { return object.ReferenceEquals(rhs, null); }
             return lhs.Equals(rhs);
@@ -71,7 +73,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonMaxKey.</param>
         /// <returns>A 32-bit signed integer that indicates whether this BsonMaxKey is less than, equal to, or greather than the other.</returns>
-        public int CompareTo(BsonMaxKey other)
+        public int CompareTo(BsonMaxKey? other)
         {
             if (other == null) { return 1; }
             return 0; // it's a singleton
@@ -82,7 +84,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonValue.</param>
         /// <returns>A 32-bit signed integer that indicates whether this BsonMaxKey is less than, equal to, or greather than the other BsonValue.</returns>
-        public override int CompareTo(BsonValue other)
+        public override int CompareTo(BsonValue? other)
         {
             if (other == null) { return 1; }
             if (other is BsonMaxKey) { return 0; }
@@ -94,7 +96,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="rhs">The other BsonMaxKey.</param>
         /// <returns>True if the two BsonMaxKey values are equal.</returns>
-        public bool Equals(BsonMaxKey rhs)
+        public bool Equals(BsonMaxKey? rhs)
         {
             if (object.ReferenceEquals(rhs, null) || GetType() != rhs.GetType()) { return false; }
             return true; // it's a singleton
@@ -105,7 +107,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="obj">The other object.</param>
         /// <returns>True if the other object is a BsonMaxKey and equal to this one.</returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as BsonMaxKey); // works even if obj is null or of a different type
         }

@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -135,7 +138,7 @@ namespace MongoDB.Bson
             return value;
         }
 
-        public static bool TryParse(string s, out UInt128 value)
+        public static bool TryParse([NotNullWhen(true)] string? s, out UInt128 value)
         {
             if (s == null || s.Length == 0)
             {
@@ -227,7 +230,7 @@ namespace MongoDB.Bson
             return UInt128.Compare(this, other);
         }
 
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (obj == null || obj.GetType() != typeof(UInt128))
             {
@@ -248,7 +251,7 @@ namespace MongoDB.Bson
 
         public override string ToString()
         {
-            StringBuilder builder = null; // don't create the builder until we actually need it
+            StringBuilder? builder = null; // don't create the builder until we actually need it
             var value = this;
             while (true)
             {

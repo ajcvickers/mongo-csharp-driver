@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson
@@ -45,7 +47,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonJavaScriptWithScope.</param>
         /// <param name="rhs">The other BsonJavaScriptWithScope.</param>
         /// <returns>True if the two BsonJavaScriptWithScope values are not equal according to ==.</returns>
-        public static bool operator !=(BsonJavaScriptWithScope lhs, BsonJavaScriptWithScope rhs)
+        public static bool operator !=(BsonJavaScriptWithScope? lhs, BsonJavaScriptWithScope? rhs)
         {
             return !(lhs == rhs);
         }
@@ -56,7 +58,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonJavaScriptWithScope.</param>
         /// <param name="rhs">The other BsonJavaScriptWithScope.</param>
         /// <returns>True if the two BsonJavaScriptWithScope values are equal according to ==.</returns>
-        public static bool operator ==(BsonJavaScriptWithScope lhs, BsonJavaScriptWithScope rhs)
+        public static bool operator ==(BsonJavaScriptWithScope? lhs, BsonJavaScriptWithScope? rhs)
         {
             if (object.ReferenceEquals(lhs, null)) { return object.ReferenceEquals(rhs, null); }
             return lhs.Equals(rhs);
@@ -121,7 +123,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonJavaScriptWithScope.</param>
         /// <returns>A 32-bit signed integer that indicates whether this BsonJavaScriptWithScope is less than, equal to, or greather than the other.</returns>
-        public int CompareTo(BsonJavaScriptWithScope other)
+        public int CompareTo(BsonJavaScriptWithScope? other)
         {
             if (other == null) { return 1; }
             int r = Code.CompareTo(other.Code);
@@ -134,7 +136,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonValue.</param>
         /// <returns>A 32-bit signed integer that indicates whether this BsonJavaScriptWithScope is less than, equal to, or greather than the other BsonValue.</returns>
-        public override int CompareTo(BsonValue other)
+        public override int CompareTo(BsonValue? other)
         {
             if (other == null) { return 1; }
             var otherJavaScriptWithScope = other as BsonJavaScriptWithScope;
@@ -150,7 +152,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="rhs">The other BsonJavaScriptWithScope.</param>
         /// <returns>True if the two BsonJavaScriptWithScope values are equal.</returns>
-        public bool Equals(BsonJavaScriptWithScope rhs)
+        public bool Equals(BsonJavaScriptWithScope? rhs)
         {
             if (object.ReferenceEquals(rhs, null) || GetType() != rhs.GetType()) { return false; }
             return Code == rhs.Code && _scope == rhs._scope;
@@ -161,7 +163,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="obj">The other object.</param>
         /// <returns>True if the other object is a BsonJavaScriptWithScope and equal to this one.</returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as BsonJavaScriptWithScope); // works even if obj is null or of a different type
         }

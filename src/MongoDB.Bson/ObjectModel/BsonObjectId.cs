@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Shared;
 
@@ -76,7 +78,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonObjectId.</param>
         /// <param name="rhs">The other BsonObjectId.</param>
         /// <returns>True if the two BsonObjectId values are not equal according to ==.</returns>
-        public static bool operator !=(BsonObjectId lhs, BsonObjectId rhs)
+        public static bool operator !=(BsonObjectId? lhs, BsonObjectId? rhs)
         {
             return !(lhs == rhs);
         }
@@ -87,7 +89,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonObjectId.</param>
         /// <param name="rhs">The other BsonObjectId.</param>
         /// <returns>True if the two BsonObjectId values are equal according to ==.</returns>
-        public static bool operator ==(BsonObjectId lhs, BsonObjectId rhs)
+        public static bool operator ==(BsonObjectId? lhs, BsonObjectId? rhs)
         {
             if (object.ReferenceEquals(lhs, null)) { return object.ReferenceEquals(rhs, null); }
             return lhs.Equals(rhs);
@@ -113,7 +115,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonObjectId.</param>
         /// <returns>A 32-bit signed integer that indicates whether this BsonObjectId is less than, equal to, or greather than the other.</returns>
-        public int CompareTo(BsonObjectId other)
+        public int CompareTo(BsonObjectId? other)
         {
             if (other == null) { return 1; }
             return _value.CompareTo(other.Value);
@@ -124,7 +126,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonValue.</param>
         /// <returns>A 32-bit signed integer that indicates whether this BsonObjectId is less than, equal to, or greather than the other BsonValue.</returns>
-        public override int CompareTo(BsonValue other)
+        public override int CompareTo(BsonValue? other)
         {
             if (other == null) { return 1; }
             var otherObjectId = other as BsonObjectId;
@@ -140,7 +142,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="rhs">The other BsonObjectId.</param>
         /// <returns>True if the two BsonObjectId values are equal.</returns>
-        public bool Equals(BsonObjectId rhs)
+        public bool Equals(BsonObjectId? rhs)
         {
             if (object.ReferenceEquals(rhs, null) || GetType() != rhs.GetType()) { return false; }
             return Value == rhs.Value;
@@ -151,7 +153,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="obj">The other object.</param>
         /// <returns>True if the other object is a BsonObjectId and equal to this one.</returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as BsonObjectId); // works even if obj is null or of a different type
         }
@@ -178,7 +180,7 @@ namespace MongoDB.Bson
         }
 
         /// <inheritdoc/>
-        protected override string IConvertibleToStringImplementation(IFormatProvider provider)
+        protected override string IConvertibleToStringImplementation(IFormatProvider? provider)
         {
             return _value.ToString();
         }

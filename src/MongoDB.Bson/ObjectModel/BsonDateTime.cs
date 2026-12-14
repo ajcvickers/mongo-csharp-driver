@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.IO;
 using MongoDB.Shared;
@@ -89,7 +91,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonDateTime.</param>
         /// <param name="rhs">The other BsonDateTime.</param>
         /// <returns>True if the two BsonDateTime values are not equal according to ==.</returns>
-        public static bool operator !=(BsonDateTime lhs, BsonDateTime rhs)
+        public static bool operator !=(BsonDateTime? lhs, BsonDateTime? rhs)
         {
             return !(lhs == rhs);
         }
@@ -100,7 +102,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonDateTime.</param>
         /// <param name="rhs">The other BsonDateTime.</param>
         /// <returns>True if the two BsonDateTime values are equal according to ==.</returns>
-        public static bool operator ==(BsonDateTime lhs, BsonDateTime rhs)
+        public static bool operator ==(BsonDateTime? lhs, BsonDateTime? rhs)
         {
             if (object.ReferenceEquals(lhs, null)) { return object.ReferenceEquals(rhs, null); }
             return lhs.Equals(rhs);
@@ -126,7 +128,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonDateTime.</param>
         /// <returns>A 32-bit signed integer that indicates whether this BsonDateTime is less than, equal to, or greather than the other.</returns>
-        public int CompareTo(BsonDateTime other)
+        public int CompareTo(BsonDateTime? other)
         {
             if (other == null) { return 1; }
             return _millisecondsSinceEpoch.CompareTo(other._millisecondsSinceEpoch);
@@ -137,7 +139,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonValue.</param>
         /// <returns>A 32-bit signed integer that indicates whether this BsonDateTime is less than, equal to, or greather than the other BsonValue.</returns>
-        public override int CompareTo(BsonValue other)
+        public override int CompareTo(BsonValue? other)
         {
             if (other == null) { return 1; }
             var otherDateTime = other as BsonDateTime;
@@ -158,7 +160,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="rhs">The other BsonDateTime.</param>
         /// <returns>True if the two BsonDateTime values are equal.</returns>
-        public bool Equals(BsonDateTime rhs)
+        public bool Equals(BsonDateTime? rhs)
         {
             if (object.ReferenceEquals(rhs, null) || GetType() != rhs.GetType()) { return false; }
             return _millisecondsSinceEpoch == rhs._millisecondsSinceEpoch;
@@ -169,7 +171,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="obj">The other object.</param>
         /// <returns>True if the other object is a BsonDateTime and equal to this one.</returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as BsonDateTime); // works even if obj is null or of a different type
         }
@@ -246,7 +248,7 @@ namespace MongoDB.Bson
         }
 
         /// <inheritdoc/>
-        protected override DateTime IConvertibleToDateTimeImplementation(IFormatProvider provider)
+        protected override DateTime IConvertibleToDateTimeImplementation(IFormatProvider? provider)
         {
             return ToUniversalTime();
         }
