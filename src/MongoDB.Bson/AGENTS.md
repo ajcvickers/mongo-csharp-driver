@@ -17,28 +17,33 @@ The BSON library: object model, binary/JSON I/O, and the serialization framework
 
 Annotated (Pass 1a): `ObjectModel/`, `Exceptions/`, and the root files. Not yet: `IO/`, `Serialization/`.
 
-- Implicit conversions from reference types (`string`, `byte[]`, `Regex`) return `BsonValue?`: `null` in, `null` out. `implicit operator BsonValue(Enum?)` returns a non-null `BsonValue` (`null` maps to `BsonNull.Value`); `BsonString`'s implicit conversion from `string` stays non-null (the constructor throws on `null`). Explicit conversions to `string`/`byte[]`/`Regex` accept and return `null`; explicit conversions to value types require a non-null `BsonValue`.
+- Implicit conversions from reference types (`string`, `byte[]`, `Regex`) return `BsonValue?`; the explicit conversions back to `string`/`byte[]`/`Regex` take `BsonValue?` and return nullable. All six carry `[return: NotNullIfNotNull(nameof(value))]`: `null` in, `null` out, and a non-null input never yields `null` (`(string)BsonNull.Value` throws). `implicit operator BsonValue(Enum?)` returns a non-null `BsonValue` (`null` maps to `BsonNull.Value`); `BsonString`'s implicit conversion from `string` stays non-null (the constructor throws on `null`). Explicit conversions to non-nullable value types (`bool`, `int`, ...) require a non-null `BsonValue`; the `bool?`/`int?`/... conversions take `BsonValue?`.
 - `==`, `!=`, relational operators, `Equals(object?)`, `CompareTo(T?)` and `OperatorEqualsImplementation(BsonValue? rhs)` accept `null` operands (subclass overrides must match).
-- `BsonDocument`/`BsonArray` reject `null` values and names (`ArgumentNullException`), except `Add(name, value, condition)` and `Contains(value)`, which accept a nullable value. `TryGetValue`, `TryParse` and `ICustomBsonTypeMapper`/`BsonTypeMapper.TryMapToBsonValue` use `[NotNullWhen(true)]` on their `out` (and `TryParse`'s input string). `TryGetElement` has a struct `out` and no attribute.
-- `BsonDocument.GetValue(name, defaultValue)` takes and returns `BsonValue?` with `[return: NotNullIfNotNull(nameof(defaultValue))]`; the four `BsonExtensionMethods.ToBsonDocument` overloads return `BsonDocument?` with `[return: NotNullIfNotNull(nameof(obj))]`. Without the attribute every annotated caller passing a non-null argument would get a false CS8602.
+- `BsonDocument`/`BsonArray` reject `null` values and names (`ArgumentNullException`), except `Add(name, value, condition)`, which accepts a `null` value only when `condition` is false (it throws when `condition` is true), and `Contains(value)`, which accepts a nullable value. `TryGetValue`, `TryParse` and `ICustomBsonTypeMapper`/`BsonTypeMapper.TryMapToBsonValue` use `[NotNullWhen(true)] out T?` (`Version.TryParse`/`Uri.TryCreate` style, used consistently across the pass), plus `[NotNullWhen(true)]` on `TryParse`'s input string. `TryGetElement` has a struct `out` and no attribute.
+- `BsonDocument.GetValue(name, defaultValue)` takes and returns `BsonValue?` with `[return: NotNullIfNotNull(nameof(defaultValue))]`; the two public `BsonExtensionMethods.ToBsonDocument` overloads return `BsonDocument?` with `[return: NotNullIfNotNull(nameof(obj))]`. Without the attribute every annotated caller passing a non-null argument would get a false CS8602.
 - `BsonTypeMapper.MapToDotNetValue` returns `object?` (`BsonNull` maps to `null`).
 - Dictionary-typed members (`BsonDocument(Dictionary<string, object?>)`, `AddRange`, `ToDictionary`) use `object?` values, since BSON `null` round-trips.
 - `Slice` is `IByteBuffer?` on `RawBsonArray`, `LazyBsonDocument` and `LazyBsonArray` (`null` after dispose/materialization); it is non-null on `RawBsonDocument` (throws when disposed).
 - `BsonElement.Name`/`Value` are non-null; `default(BsonElement)` is outside the contract.
-- `BsonDefaults`/`IBsonDefaults` `DynamicArraySerializer`/`DynamicDocumentSerializer` are `IBsonSerializer?` (the setter accepts `null`).
+- `BsonDefaults.DynamicArraySerializer`/`DynamicDocumentSerializer` are `IBsonSerializer?` (the setter accepts `null`).
 - Exception constructors take `string?` message and `Exception?` inner exception, per BCL.
 - `!` is used only with a trailing `// invariant: ...` comment; Raw/Lazy comments state only paths that hold (Clone-after-Dispose still throws `NullReferenceException`, unchanged from before the pass).
 
 Signature-level changes for the 4.0 release notes (consumer-observable annotation changes):
+Signature-level changes for the 4.0 release notes (consumer-observable, warning-causing annotation changes; nullable-aware callers only, no binary or source break for oblivious code):
 
-- `BsonValue` implicit conversions from `string`/`byte[]`/`Regex` now return `BsonValue?`.
-- `BsonDocument.GetValue(string, BsonValue?)` returns `BsonValue?` (non-null when the default is non-null); `ToBsonDocument(...)` returns `BsonDocument?` (non-null when the argument is non-null).
+- `BsonValue` implicit conversions from `string`/`byte[]`/`Regex` return `BsonValue?`, and the explicit conversions to `string`/`byte[]`/`Regex` return nullable; all six are `NotNullIfNotNull`, so non-null input gives non-null output.
+- `BsonDocument.GetValue(string, BsonValue?)` returns `BsonValue?` (non-null when the default is non-null); public `ToBsonDocument(...)` overloads return `BsonDocument?` (non-null when the argument is non-null).
 - `BsonValue` `==`/`!=`/`<`/`>`/`<=`/`>=`, `Equals`, `CompareTo` take nullable operands.
-- `BsonDocument(Dictionary<string, object?>)`, `AddRange(Dictionary<string, object?>)` and `ToDictionary()` use `object?` values: nullable-aware callers passing `Dictionary<string, object>` get an invariance warning.
+- `BsonDocument(Dictionary<string, object?>)`, `AddRange(Dictionary<string, object?>)` and `ToDictionary()` use `object?` values: passing `Dictionary<string, object>` warns (CS8620) and assigning `ToDictionary()` to `Dictionary<string, object>` warns (CS8619); the `IEnumerable<KeyValuePair<string, object?>>` constructor/`AddRange` overloads have the same invariance warning (CS8620).
+- `BsonDocumentWrapper.Wrapped` is `object?` (so `wrapper.Wrapped.GetType()` warns).
 - `Slice` is `IByteBuffer?` on `RawBsonArray`, `LazyBsonDocument` and `LazyBsonArray`.
-- `BsonDefaults.DynamicArraySerializer`/`DynamicDocumentSerializer` (and `IBsonDefaults`) are `IBsonSerializer?`.
-- `BsonTypeMapper.MapToDotNetValue` returns `object?`; `BsonDocument.TryGetValue`/`TryParse` and `TryMapToBsonValue` carry `NotNullWhen(true)`.
-- `BsonException` and subclasses accept `string?`/`Exception?`.
+- `BsonDefaults.DynamicArraySerializer`/`DynamicDocumentSerializer` are `IBsonSerializer?`.
+- `BsonTypeMapper.MapToDotNetValue` returns `object?`.
+- `TryGetValue`, `TryParse`, `TryMapToBsonValue`, `BsonUtils.TryParseHexString` and `ICustomBsonTypeMapper.TryMapToBsonValue` use `[NotNullWhen(true)] out T?`: an explicitly typed `out BsonValue v` at the call site warns (CS8600), `out var` does not.
+- `BsonException` and subclasses accept `string?`/`Exception?`; `BsonException(string, params object?[])` accepts `null` args.
+- Third-party subclasses/implementers: nullable-aware subclasses of `BsonValue`/`BsonDocument`/`BsonArray` and implementers of `ICustomBsonTypeMapper` that override/implement the now-nullable members without adding `?` get CS8765/CS8767/CS8610/CS8601. Affected: `BsonValue` `CompareTo(BsonValue?)`, `Equals(object?)`, `OperatorEqualsImplementation(BsonValue?)`, the `IConvertibleTo*Implementation(IFormatProvider?)` methods; `BsonDocument` `GetValue(string, BsonValue?)`, `Add(string, BsonValue?, bool)`, `AddRange(Dictionary<string, object?>)` and the `KeyValuePair` overload, `CompareTo(BsonDocument?)`, `TryGetValue`; `BsonArray` `Contains(BsonValue?)`, `AddRange(IEnumerable<string?>)`, `CompareTo(BsonArray?)`; `ICustomBsonTypeMapper.TryMapToBsonValue`.
+- This list covers warning-causing changes only. Loosenings that merely widen what callers may pass (`TryParse` inputs, `Contains(BsonValue?)`, `MapToBsonValue(object?)`, `BsonValue.Create(object?)`, `BsonRegularExpression(string, string?)`) need no caller changes.
 
 ## Object model
 

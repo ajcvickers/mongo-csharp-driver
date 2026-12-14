@@ -19,6 +19,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 
 namespace MongoDB.Bson
@@ -641,6 +642,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">A byte[].</param>
         /// <returns>A BsonValue.</returns>
+        [return: NotNullIfNotNull(nameof(value))]
         public static implicit operator BsonValue?(byte[]? value)
         {
             return (value != null) ? (BsonValue)new BsonBinaryData(value) : null;
@@ -801,6 +803,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">A Regex.</param>
         /// <returns>A BsonValue.</returns>
+        [return: NotNullIfNotNull(nameof(value))]
         public static implicit operator BsonValue?(Regex? value)
         {
             return (value != null) ? (BsonValue)new BsonRegularExpression(value) : null;
@@ -811,6 +814,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">A string.</param>
         /// <returns>A BsonValue.</returns>
+        [return: NotNullIfNotNull(nameof(value))]
         public static implicit operator BsonValue?(string? value)
         {
             return (value != null) ? (BsonValue)(BsonString)value : null;
@@ -821,6 +825,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>A byte[].</returns>
+        [return: NotNullIfNotNull(nameof(value))]
         public static explicit operator byte[]?(BsonValue? value)
         {
             return (value == null) ? null : value.AsByteArray;
@@ -1031,6 +1036,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>A Regex.</returns>
+        [return: NotNullIfNotNull(nameof(value))]
         public static explicit operator Regex?(BsonValue? value)
         {
             return (value == null) ? null : value.AsRegex;
@@ -1041,6 +1047,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>A string.</returns>
+        [return: NotNullIfNotNull(nameof(value))]
         public static explicit operator string?(BsonValue? value)
         {
             return (value == null) ? null : value.AsString;

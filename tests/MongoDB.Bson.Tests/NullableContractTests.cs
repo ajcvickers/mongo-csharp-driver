@@ -94,6 +94,69 @@ namespace MongoDB.Bson.Tests
         }
 
         [Fact]
+        public void BsonValue_reference_type_conversions_should_be_NotNullIfNotNull_value()
+        {
+            var operators = typeof(BsonValue).GetMethods().Where(m => m.Name == "op_Implicit" || m.Name == "op_Explicit").ToArray();
+            var cases = new (string Name, Type From, Type To)[]
+            {
+                ("op_Implicit", typeof(byte[]), typeof(BsonValue)),
+                ("op_Implicit", typeof(System.Text.RegularExpressions.Regex), typeof(BsonValue)),
+                ("op_Implicit", typeof(string), typeof(BsonValue)),
+                ("op_Explicit", typeof(BsonValue), typeof(byte[])),
+                ("op_Explicit", typeof(BsonValue), typeof(System.Text.RegularExpressions.Regex)),
+                ("op_Explicit", typeof(BsonValue), typeof(string))
+            };
+
+            foreach (var (name, from, to) in cases)
+            {
+                var method = operators.Single(m => m.Name == name && m.ReturnType == to && m.GetParameters()[0].ParameterType == from);
+                var attribute = method.ReturnParameter.GetCustomAttribute<NotNullIfNotNullAttribute>();
+                attribute.Should().NotBeNull($"{from.Name} -> {to.Name}");
+                attribute.ParameterName.Should().Be("value", $"{from.Name} -> {to.Name}");
+            }
+        }
+
+        [Fact]
+        public void BsonValue_reference_type_conversions_should_return_null_only_for_null_input()
+        {
+            ((BsonValue)(byte[])null).Should().BeNull();
+            ((BsonValue)(System.Text.RegularExpressions.Regex)null).Should().BeNull();
+            ((BsonValue)(string)null).Should().BeNull();
+            ((byte[])(BsonValue)null).Should().BeNull();
+            ((System.Text.RegularExpressions.Regex)(BsonValue)null).Should().BeNull();
+            ((string)(BsonValue)null).Should().BeNull();
+
+            ((BsonValue)new byte[] { 1 }).Should().NotBeNull();
+            ((BsonValue)new System.Text.RegularExpressions.Regex("a")).Should().NotBeNull();
+            ((BsonValue)"a").Should().NotBeNull();
+            ((byte[])(BsonValue)new byte[] { 1 }).Should().NotBeNull();
+            ((System.Text.RegularExpressions.Regex)(BsonValue)new System.Text.RegularExpressions.Regex("a")).Should().NotBeNull();
+            ((string)(BsonValue)"a").Should().NotBeNull();
+        }
+
+        [Fact]
+        public void BsonException_format_constructor_should_accept_null_args()
+        {
+            var ctor = typeof(BsonException).GetConstructor(new[] { typeof(string), typeof(object[]) });
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var info = Param(ctor, 1);
+            info.ElementType.Should().NotBeNull();
+            info.ElementType.WriteState.Should().Be(NullabilityState.Nullable);
+
+            new BsonException("a{0}b", (object)null).Message.Should().Be("ab");
+        }
+
+        [Fact]
+        public void BsonUtils_TryParseHexString_input_should_be_NotNullWhen_true()
+        {
+            var method = typeof(BsonUtils).GetMethod("TryParseHexString", new[] { typeof(string), typeof(byte[]).MakeByRefType() });
+            var attribute = method.GetParameters()[0].GetCustomAttribute<NotNullWhenAttribute>();
+            attribute.Should().NotBeNull();
+            attribute.ReturnValue.Should().BeTrue();
+            BsonUtils.TryParseHexString(null, out _).Should().BeFalse();
+        }
+
+        [Fact]
         public void BsonValue_explicit_conversion_to_bool_should_require_non_null_argument()
         {
             var method = typeof(BsonValue).GetMethods().Single(m => m.Name == "op_Explicit" && m.ReturnType == typeof(bool));

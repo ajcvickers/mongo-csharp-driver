@@ -230,7 +230,7 @@ namespace MongoDB.Bson
         /// <param name="s">The hex string.</param>
         /// <param name="bytes">A byte array.</param>
         /// <returns>True if the hex string was successfully parsed.</returns>
-        public static bool TryParseHexString(string? s, [NotNullWhen(true)] out byte[]? bytes)
+        public static bool TryParseHexString([NotNullWhen(true)] string? s, [NotNullWhen(true)] out byte[]? bytes)
         {
             if (s == null)
             {
