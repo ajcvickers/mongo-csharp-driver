@@ -52,3 +52,20 @@ jobs:
 
       - name: Verify license headers
         run: .github/scripts/check-license-headers.sh
+
+  # Opt-in nullable rollout: annotated files must stay annotated and '!' must be justified.
+  nullable-guard:
+    name: nullable guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test the guard
+        run: .github/scripts/test-check-nullable.sh
+
+      - name: Verify nullable annotations
+        run: .github/scripts/check-nullable.sh --base "origin/${{ github.base_ref }}"
