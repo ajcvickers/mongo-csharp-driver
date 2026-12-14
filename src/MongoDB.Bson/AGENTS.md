@@ -13,6 +13,33 @@ The BSON library: object model, binary/JSON I/O, and the serialization framework
 - `IO/` — readers, writers, byte buffers, JSON tokenization
 - `Serialization/` — `IBsonSerializer<T>`, class maps, conventions, attributes, type-specific serializers
 
+## Nullable annotations
+
+Annotated (Pass 1a): `ObjectModel/`, `Exceptions/`, and the root files. Not yet: `IO/`, `Serialization/`.
+
+- Implicit conversions from reference types (`string`, `byte[]`, `Regex`) return `BsonValue?`: `null` in, `null` out. `implicit operator BsonValue(Enum?)` returns a non-null `BsonValue` (`null` maps to `BsonNull.Value`); `BsonString`'s implicit conversion from `string` stays non-null (the constructor throws on `null`). Explicit conversions to `string`/`byte[]`/`Regex` accept and return `null`; explicit conversions to value types require a non-null `BsonValue`.
+- `==`, `!=`, relational operators, `Equals(object?)`, `CompareTo(T?)` and `OperatorEqualsImplementation(BsonValue? rhs)` accept `null` operands (subclass overrides must match).
+- `BsonDocument`/`BsonArray` reject `null` values and names (`ArgumentNullException`), except `Add(name, value, condition)` and `Contains(value)`, which accept a nullable value. `TryGetValue`, `TryParse` and `ICustomBsonTypeMapper`/`BsonTypeMapper.TryMapToBsonValue` use `[NotNullWhen(true)]` on their `out` (and `TryParse`'s input string). `TryGetElement` has a struct `out` and no attribute.
+- `BsonDocument.GetValue(name, defaultValue)` takes and returns `BsonValue?` with `[return: NotNullIfNotNull(nameof(defaultValue))]`; the four `BsonExtensionMethods.ToBsonDocument` overloads return `BsonDocument?` with `[return: NotNullIfNotNull(nameof(obj))]`. Without the attribute every annotated caller passing a non-null argument would get a false CS8602.
+- `BsonTypeMapper.MapToDotNetValue` returns `object?` (`BsonNull` maps to `null`).
+- Dictionary-typed members (`BsonDocument(Dictionary<string, object?>)`, `AddRange`, `ToDictionary`) use `object?` values, since BSON `null` round-trips.
+- `Slice` is `IByteBuffer?` on `RawBsonArray`, `LazyBsonDocument` and `LazyBsonArray` (`null` after dispose/materialization); it is non-null on `RawBsonDocument` (throws when disposed).
+- `BsonElement.Name`/`Value` are non-null; `default(BsonElement)` is outside the contract.
+- `BsonDefaults`/`IBsonDefaults` `DynamicArraySerializer`/`DynamicDocumentSerializer` are `IBsonSerializer?` (the setter accepts `null`).
+- Exception constructors take `string?` message and `Exception?` inner exception, per BCL.
+- `!` is used only with a trailing `// invariant: ...` comment; Raw/Lazy comments state only paths that hold (Clone-after-Dispose still throws `NullReferenceException`, unchanged from before the pass).
+
+Signature-level changes for the 4.0 release notes (consumer-observable annotation changes):
+
+- `BsonValue` implicit conversions from `string`/`byte[]`/`Regex` now return `BsonValue?`.
+- `BsonDocument.GetValue(string, BsonValue?)` returns `BsonValue?` (non-null when the default is non-null); `ToBsonDocument(...)` returns `BsonDocument?` (non-null when the argument is non-null).
+- `BsonValue` `==`/`!=`/`<`/`>`/`<=`/`>=`, `Equals`, `CompareTo` take nullable operands.
+- `BsonDocument(Dictionary<string, object?>)`, `AddRange(Dictionary<string, object?>)` and `ToDictionary()` use `object?` values: nullable-aware callers passing `Dictionary<string, object>` get an invariance warning.
+- `Slice` is `IByteBuffer?` on `RawBsonArray`, `LazyBsonDocument` and `LazyBsonArray`.
+- `BsonDefaults.DynamicArraySerializer`/`DynamicDocumentSerializer` (and `IBsonDefaults`) are `IBsonSerializer?`.
+- `BsonTypeMapper.MapToDotNetValue` returns `object?`; `BsonDocument.TryGetValue`/`TryParse` and `TryMapToBsonValue` carry `NotNullWhen(true)`.
+- `BsonException` and subclasses accept `string?`/`Exception?`.
+
 ## Object model
 
 - **Immutability is split.** `BsonValue` itself is abstract; leaf primitives (`BsonInt32`, `BsonString`, `BsonDouble`, `BsonBoolean`, `BsonObjectId`, `BsonDecimal128`, …) are immutable. Containers (`BsonDocument`, `BsonArray`) are **mutable**. `RawBsonDocument` / `RawBsonArray` are fully immutable wrappers over a raw byte buffer — prefer them for read-heavy paths where allocation matters.

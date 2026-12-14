@@ -57,6 +57,7 @@ The driver is being annotated incrementally, outside-in from the public surface 
 - **Signature changes** (not just annotations) are allowed for 4.0 but must be listed in the PR description for the release notes.
 - **Worked example:** `src/MongoDB.Bson/ObjectModel/BsonNull.cs` and `ObjectId.cs`.
 - Test projects stay nullable-disabled for now.
+- **Progress and per-area decisions.** `MongoDB.Bson` `ObjectModel/`, `Exceptions/` and root files are annotated; per-area decisions are recorded in each area's AGENTS.md (see `src/MongoDB.Bson/AGENTS.md`).
 
 ## Commands
 - Build: `dotnet build CSharpDriver.sln`
