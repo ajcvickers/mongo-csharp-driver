@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -41,7 +43,7 @@ namespace MongoDB.Bson.IO
         public ElementAppendingBsonWriter(
             IBsonWriter wrapped,
             IEnumerable<BsonElement> elements,
-            Action<BsonWriterSettings> settingsConfigurator)
+            Action<BsonWriterSettings>? settingsConfigurator)
             : base(wrapped)
         {
             if (elements == null) { throw new ArgumentNullException(nameof(elements)); }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.IO
@@ -23,7 +25,7 @@ namespace MongoDB.Bson.IO
     public class BsonDocumentWriter : BsonWriter
     {
         private readonly BsonDocument _document;
-        private BsonDocumentWriterContext _context;
+        private BsonDocumentWriterContext? _context;
 
         /// <summary>
         /// Initializes a new instance of the BsonDocumentWriter class.
@@ -184,14 +186,14 @@ namespace MongoDB.Bson.IO
             {
                 ThrowInvalidState("WriteEndArray", BsonWriterState.Value);
             }
-            if (_context.ContextType != ContextType.Array)
+            if (Context.ContextType != ContextType.Array)
             {
-                ThrowInvalidContextType("WriteEndArray", _context.ContextType, ContextType.Array);
+                ThrowInvalidContextType("WriteEndArray", Context.ContextType, ContextType.Array);
             }
 
             base.WriteEndArray();
-            var array = _context.Array;
-            _context = _context.ParentContext;
+            var array = Context.Array!; // invariant: Array contexts are only created in WriteStartArray with a new BsonArray
+            _context = Context.ParentContext;
             WriteValue(array);
             State = GetNextState();
         }
@@ -206,24 +208,24 @@ namespace MongoDB.Bson.IO
             {
                 ThrowInvalidState("WriteEndDocument", BsonWriterState.Name);
             }
-            if (_context.ContextType != ContextType.Document && _context.ContextType != ContextType.ScopeDocument)
+            if (Context.ContextType != ContextType.Document && Context.ContextType != ContextType.ScopeDocument)
             {
-                ThrowInvalidContextType("WriteEndDocument", _context.ContextType, ContextType.Document, ContextType.ScopeDocument);
+                ThrowInvalidContextType("WriteEndDocument", Context.ContextType, ContextType.Document, ContextType.ScopeDocument);
             }
 
             base.WriteEndDocument();
-            if (_context.ContextType == ContextType.ScopeDocument)
+            if (Context.ContextType == ContextType.ScopeDocument)
             {
-                var scope = _context.Document;
-                _context = _context.ParentContext;
-                var code = _context.Code;
-                _context = _context.ParentContext;
+                var scope = Context.Document!; // invariant: Document and ScopeDocument contexts are only created in WriteStartDocument with a BsonDocument
+                _context = Context.ParentContext; // the JavaScriptWithScope context pushed by WriteJavaScriptWithScope (State was ScopeDocument)
+                var code = Context.Code!; // invariant: the JavaScriptWithScope context holds the code passed to WriteJavaScriptWithScope; that is non-null unless a caller violated the contract by passing null, in which case the BsonJavaScriptWithScope constructor throws ArgumentNullException exactly as before
+                _context = Context.ParentContext;
                 WriteValue(new BsonJavaScriptWithScope(code, scope));
             }
             else
             {
-                var document = _context.Document;
-                _context = _context.ParentContext;
+                var document = Context.Document!; // invariant: Document and ScopeDocument contexts are only created in WriteStartDocument with a BsonDocument
+                _context = Context.ParentContext;
                 if (_context != null)
                 {
                     WriteValue(document);
@@ -341,7 +343,7 @@ namespace MongoDB.Bson.IO
         public override void WriteName(string name)
         {
             base.WriteName(name);
-            _context.Name = name;
+            Context.Name = name;
         }
 
         /// <summary>
@@ -518,9 +520,12 @@ namespace MongoDB.Bson.IO
             base.Dispose(disposing);
         }
 
+        // every caller runs after a State check (Value/Name/ScopeDocument) that implies an open context
+        private BsonDocumentWriterContext Context => _context!; // invariant: _context is null only before the first WriteStartDocument (State Initial) and after the root document ends (State Done) or Close/Dispose (State Closed); none of those states reach a caller, and forcing State from a subclass would throw NullReferenceException exactly as before
+
         private BsonWriterState GetNextState()
         {
-            if (_context.ContextType == ContextType.Array)
+            if (Context.ContextType == ContextType.Array)
             {
                 return BsonWriterState.Value;
             }
@@ -532,13 +537,14 @@ namespace MongoDB.Bson.IO
 
         private void WriteValue(BsonValue value)
         {
-            if (_context.ContextType == ContextType.Array)
+            var context = Context;
+            if (context.ContextType == ContextType.Array)
             {
-                _context.Array.Add(value);
+                context.Array!.Add(value); // invariant: Array contexts are only created in WriteStartArray with a new BsonArray
             }
             else
             {
-                _context.Document.Add(_context.Name, value);
+                context.Document!.Add(context.Name!, value); // invariant: Document contexts always have a Document, and WriteName set Name before any value is written (State is Name until then, which WriteValue callers reject)
             }
         }
     }

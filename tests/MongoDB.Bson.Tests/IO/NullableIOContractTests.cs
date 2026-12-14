@@ -1494,6 +1494,242 @@ namespace MongoDB.Bson.Tests.IO
             var type = InternalType("BsonBinaryWriterContext");
             type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.PropertyType).Where(t => !t.IsValueType).Should().BeEmpty();
         }
+
+        // ---- BsonDocumentReader / BsonDocumentWriter / WrappingBsonWriter / ElementAppendingBsonWriter ----
+
+        [Fact]
+        public void BsonDocumentReader_constructors_should_reject_null_and_read_members_should_be_non_null()
+        {
+            foreach (var ctor in typeof(BsonDocumentReader).GetConstructors())
+            {
+                foreach (var i in Enumerable.Range(0, ctor.GetParameters().Length))
+                {
+                    Param(ctor, i).WriteState.Should().Be(NullabilityState.NotNull);
+                }
+            }
+            Assert.Throws<ArgumentNullException>(() => new BsonDocumentReader(null)).ParamName.Should().Be("document");
+            Assert.Throws<ArgumentNullException>(() => new BsonDocumentReader(new BsonDocument(), null)).ParamName.Should().Be("settings");
+
+            foreach (var name in new[] { "ReadBinaryData", "ReadBytes", "ReadJavaScript", "ReadJavaScriptWithScope", "ReadRegularExpression", "ReadString", "ReadSymbol", "ReadName" })
+            {
+                var method = typeof(BsonDocumentReader).GetMethods().Single(m => m.Name == name && m.DeclaringType == typeof(BsonDocumentReader));
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+            Param(typeof(BsonDocumentReader).GetMethod("ReadName", new[] { typeof(INameDecoder) }), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            var document = new BsonDocument
+            {
+                { "s", "str" }, { "y", new BsonSymbol("sym") }, { "j", new BsonJavaScript("js") },
+                { "w", new BsonJavaScriptWithScope("jsw", new BsonDocument()) }, { "b", new BsonBinaryData(new byte[] { 1, 2 }) },
+                { "r", new BsonRegularExpression("a", "i") }
+            };
+            using var reader = new BsonDocumentReader(document);
+            reader.ReadStartDocument();
+            reader.ReadName().Should().Be("s");
+            reader.ReadString().Should().Be("str");
+            reader.ReadName().Should().Be("y");
+            reader.ReadSymbol().Should().Be("sym");
+            reader.ReadName().Should().Be("j");
+            reader.ReadJavaScript().Should().Be("js");
+            reader.ReadName().Should().Be("w");
+            reader.ReadJavaScriptWithScope().Should().Be("jsw");
+            reader.ReadStartDocument();
+            reader.ReadEndDocument();
+            reader.ReadName().Should().Be("b");
+            reader.ReadBytes().Should().Equal(1, 2);
+            reader.ReadName().Should().Be("r");
+            reader.ReadRegularExpression().Pattern.Should().Be("a");
+            reader.ReadEndDocument();
+        }
+
+        [Fact]
+        public void BsonDocumentReader_ReadName_should_reject_null_decoder_and_bookmarks_should_restore_name_and_value()
+        {
+            using var reader = new BsonDocumentReader(new BsonDocument { { "a", 1 }, { "b", "x" } });
+            Assert.Throws<ArgumentNullException>(() => reader.ReadName(null)).ParamName.Should().Be("nameDecoder");
+            reader.ReadStartDocument();
+            reader.ReadBsonType();
+            var bookmark = reader.GetBookmark();
+            bookmark.CurrentName.Should().Be("a"); // BsonReaderBookmark.CurrentName is nullable; set once a name has been read
+            reader.ReadName().Should().Be("a");
+            reader.ReadInt32().Should().Be(1);
+            reader.ReadName().Should().Be("b");
+            reader.ReturnToBookmark(bookmark);
+            reader.ReadName().Should().Be("a");
+            reader.ReadInt32().Should().Be(1);
+            reader.ReadName().Should().Be("b");
+            reader.ReadString().Should().Be("x");
+            reader.ReadEndDocument();
+        }
+
+        [Fact]
+        public void BsonDocumentReader_Dispose_should_make_further_reads_throw_ObjectDisposedException()
+        {
+            var reader = new BsonDocumentReader(new BsonDocument("a", 1));
+            reader.ReadStartDocument();
+            reader.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => reader.ReadName());
+            Assert.Throws<ObjectDisposedException>(() => reader.ReadString());
+            reader.Close(); // allowed on disposed readers
+        }
+
+        [Fact]
+        public void BsonDocumentWriter_constructors_should_reject_null_and_Document_should_be_non_null()
+        {
+            foreach (var ctor in typeof(BsonDocumentWriter).GetConstructors())
+            {
+                foreach (var i in Enumerable.Range(0, ctor.GetParameters().Length))
+                {
+                    Param(ctor, i).WriteState.Should().Be(NullabilityState.NotNull);
+                }
+            }
+            Prop(typeof(BsonDocumentWriter), "Document").ReadState.Should().Be(NullabilityState.NotNull);
+            Assert.Throws<ArgumentNullException>(() => new BsonDocumentWriter(null)).ParamName.Should().Be("document");
+            Assert.Throws<ArgumentNullException>(() => new BsonDocumentWriter(new BsonDocument(), null)).ParamName.Should().Be("settings");
+
+            var document = new BsonDocument();
+            using var writer = new BsonDocumentWriter(document);
+            writer.Document.Should().BeSameAs(document);
+        }
+
+        [Fact]
+        public void BsonDocumentWriter_write_parameters_should_be_non_null_because_null_throws()
+        {
+            foreach (var name in new[] { "WriteBinaryData", "WriteBytes", "WriteString", "WriteSymbol", "WriteJavaScript", "WriteJavaScriptWithScope", "WriteRegularExpression", "WriteName" })
+            {
+                var method = typeof(BsonDocumentWriter).GetMethods().Single(m => m.Name == name && m.DeclaringType == typeof(BsonDocumentWriter));
+                Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            Action<Action<BsonDocumentWriter>, Type> expect = (call, exception) =>
+            {
+                var writer = new BsonDocumentWriter(new BsonDocument());
+                writer.WriteStartDocument();
+                writer.WriteName("x");
+                var thrown = Record.Exception(() => call(writer));
+                thrown.Should().NotBeNull();
+                thrown.Should().BeOfType(exception);
+            };
+            expect(w => w.WriteBytes(null), typeof(ArgumentNullException));
+            expect(w => w.WriteBinaryData(null), typeof(ArgumentNullException));
+            expect(w => w.WriteRegularExpression(null), typeof(ArgumentNullException));
+            expect(w => w.WriteString(null), typeof(ArgumentNullException));
+            expect(w => w.WriteSymbol(null), typeof(ArgumentNullException));
+            expect(w => w.WriteJavaScript(null), typeof(ArgumentNullException));
+            Assert.Throws<ArgumentNullException>(() => new BsonDocumentWriter(new BsonDocument()).WriteName(null));
+        }
+
+        [Fact]
+        public void BsonDocumentWriter_should_write_scope_documents_arrays_and_report_invalid_state_without_a_name()
+        {
+            var document = new BsonDocument();
+            using var writer = new BsonDocumentWriter(document);
+            writer.WriteStartDocument();
+            Assert.Throws<InvalidOperationException>(() => writer.WriteString("v")); // no name yet
+            writer.WriteName("s");
+            writer.WriteString("v");
+            writer.WriteName("arr");
+            writer.WriteStartArray();
+            writer.WriteString("e");
+            writer.WriteEndArray();
+            writer.WriteName("w");
+            writer.WriteJavaScriptWithScope("code");
+            writer.WriteStartDocument();
+            writer.WriteName("k");
+            writer.WriteInt32(1);
+            writer.WriteEndDocument();
+            writer.WriteEndDocument();
+            writer.State.Should().Be(BsonWriterState.Done);
+            document.Should().Be(new BsonDocument { { "s", "v" }, { "arr", new BsonArray { "e" } }, { "w", new BsonJavaScriptWithScope("code", new BsonDocument("k", 1)) } });
+        }
+
+        [Fact]
+        public void BsonDocumentWriter_WriteJavaScriptWithScope_null_code_should_throw_ArgumentNullException_when_the_scope_ends()
+        {
+            using var writer = new BsonDocumentWriter(new BsonDocument());
+            writer.WriteStartDocument();
+            writer.WriteName("w");
+            writer.WriteJavaScriptWithScope(null); // accepted here ...
+            writer.WriteStartDocument();
+            Assert.Throws<ArgumentNullException>(() => writer.WriteEndDocument()); // ... and rejected only here
+        }
+
+        [Fact]
+        public void BsonDocumentWriter_Close_and_Dispose_should_make_further_writes_throw()
+        {
+            var writer = new BsonDocumentWriter(new BsonDocument());
+            writer.WriteStartDocument();
+            writer.Close();
+            Assert.Throws<InvalidOperationException>(() => writer.WriteName("a"));
+            writer.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => writer.WriteName("a"));
+            Assert.Throws<ObjectDisposedException>(() => writer.WriteString("a"));
+            Assert.Throws<ObjectDisposedException>(() => writer.Flush());
+            writer.Document.Should().NotBeNull();
+        }
+
+        [Fact]
+        public void WrappingBsonWriter_should_reject_null_wrapped_and_expose_non_null_members()
+        {
+            foreach (var ctor in typeof(WrappingBsonWriter).GetConstructors())
+            {
+                Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            }
+            Prop(typeof(WrappingBsonWriter), "Wrapped").ReadState.Should().Be(NullabilityState.NotNull);
+            Prop(typeof(WrappingBsonWriter), "Settings").ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var name in new[] { "WriteBinaryData", "WriteBytes", "WriteString", "WriteSymbol", "WriteJavaScript", "WriteJavaScriptWithScope", "WriteRegularExpression", "WriteName", "WriteRawBsonArray", "WriteRawBsonDocument", "PushElementNameValidator", "PushSettings" })
+            {
+                var method = typeof(WrappingBsonWriter).GetMethod(name);
+                Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            Assert.Throws<ArgumentNullException>(() => new TestWrappingBsonWriter(null)).ParamName.Should().Be("wrapped");
+
+            var inner = new BsonDocumentWriter(new BsonDocument());
+            var wrapper = new TestWrappingBsonWriter(inner);
+            wrapper.Wrapped.Should().BeSameAs(inner);
+            wrapper.Settings.Should().BeSameAs(inner.Settings);
+            wrapper.WriteStartDocument();
+            wrapper.WriteName("x");
+            Assert.Throws<ArgumentNullException>(() => wrapper.WriteString(null)); // the wrapper passes the argument straight through to the wrapped writer
+        }
+
+        [Fact]
+        public void WrappingBsonWriter_Dispose_should_dispose_the_wrapped_writer_and_further_use_should_throw_ObjectDisposedException()
+        {
+            var inner = new BsonDocumentWriter(new BsonDocument());
+            var wrapper = new TestWrappingBsonWriter(inner);
+            wrapper.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => wrapper.Wrapped);
+            Assert.Throws<ObjectDisposedException>(() => wrapper.Settings);
+            Assert.Throws<ObjectDisposedException>(() => wrapper.WriteStartDocument());
+            Assert.Throws<ObjectDisposedException>(() => inner.WriteStartDocument());
+        }
+
+        [Fact]
+        public void ElementAppendingBsonWriter_should_reject_null_elements_accept_null_configurator_and_append_elements()
+        {
+            var ctor = typeof(ElementAppendingBsonWriter).GetConstructors().Single();
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(ctor, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(ctor, 2).WriteState.Should().Be(NullabilityState.Nullable);
+
+            var wrapped = new BsonDocument();
+            Assert.Throws<ArgumentNullException>(() => new ElementAppendingBsonWriter(new BsonDocumentWriter(wrapped), null, null)).ParamName.Should().Be("elements");
+            Assert.Throws<ArgumentNullException>(() => new ElementAppendingBsonWriter(null, new BsonElement[0], null)).ParamName.Should().Be("wrapped");
+
+            using var writer = new ElementAppendingBsonWriter(new BsonDocumentWriter(wrapped), new[] { new BsonElement("extra", 2) }, null); // null configurator means no settings changes
+            writer.WriteStartDocument();
+            writer.WriteName("a");
+            writer.WriteInt32(1);
+            writer.WriteEndDocument();
+            wrapped.Should().Be(new BsonDocument { { "a", 1 }, { "extra", 2 } });
+        }
+
+        private sealed class TestWrappingBsonWriter : WrappingBsonWriter
+        {
+            public TestWrappingBsonWriter(IBsonWriter wrapped) : base(wrapped) { }
+        }
     }
 }
 #endif
