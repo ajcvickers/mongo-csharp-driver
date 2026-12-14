@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -34,7 +37,7 @@ namespace MongoDB.Bson
         // use a list and a dictionary because we want to preserve the order in which the elements were added
         // if duplicate names are present only the first one will be in the dictionary (the others can only be accessed by index)
         private readonly List<BsonElement> _elements = new List<BsonElement>();
-        private Dictionary<string, int> _indexes = null; // maps names to indexes into elements list (not created until there are enough elements to justify it)
+        private Dictionary<string, int>? _indexes = null; // maps names to indexes into elements list (not created until there are enough elements to justify it)
         private bool _allowDuplicateNames;
 
         /// <summary>
@@ -85,7 +88,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="dictionary">A dictionary to initialize the document from.</param>
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA2214:DoNotCallOverridableMethodsInConstructors")]
-        public BsonDocument(Dictionary<string, object> dictionary)
+        public BsonDocument(Dictionary<string, object?> dictionary)
         {
             AddRange(dictionary);
         }
@@ -95,7 +98,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="dictionary">A dictionary to initialize the document from.</param>
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA2214:DoNotCallOverridableMethodsInConstructors")]
-        public BsonDocument(IEnumerable<KeyValuePair<string, object>> dictionary)
+        public BsonDocument(IEnumerable<KeyValuePair<string, object?>> dictionary)
         {
             AddRange(dictionary);
         }
@@ -137,7 +140,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonDocument.</param>
         /// <param name="rhs">The other BsonDocument.</param>
         /// <returns>True if the two BsonDocument values are not equal according to ==.</returns>
-        public static bool operator !=(BsonDocument lhs, BsonDocument rhs)
+        public static bool operator !=(BsonDocument? lhs, BsonDocument? rhs)
         {
             return !(lhs == rhs);
         }
@@ -148,7 +151,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonDocument.</param>
         /// <param name="rhs">The other BsonDocument.</param>
         /// <returns>True if the two BsonDocument values are equal according to ==.</returns>
-        public static bool operator ==(BsonDocument lhs, BsonDocument rhs)
+        public static bool operator ==(BsonDocument? lhs, BsonDocument? rhs)
         {
             return object.Equals(lhs, rhs); // handles lhs == null correctly
         }
@@ -329,11 +332,11 @@ namespace MongoDB.Bson
         /// <param name="s">The JSON string.</param>
         /// <param name="result">The result.</param>
         /// <returns>Whether it succeeded or failed.</returns>
-        public static bool TryParse(string s, out BsonDocument result)
+        public static bool TryParse([NotNullWhen(true)] string? s, [NotNullWhen(true)] out BsonDocument? result)
         {
             try
             {
-                result = Parse(s);
+                result = Parse(s!); // invariant: a null s makes Parse throw, which is caught below and reported as false
                 return true;
             }
             catch
@@ -404,7 +407,7 @@ namespace MongoDB.Bson
         /// <param name="value">The value of the element.</param>
         /// <param name="condition">Whether to add the element to the document.</param>
         /// <returns>The document (so method calls can be chained).</returns>
-        public virtual BsonDocument Add(string name, BsonValue value, bool condition)
+        public virtual BsonDocument Add(string name, BsonValue? value, bool condition)
         {
             if (name == null)
             {
@@ -457,9 +460,9 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="dictionary">The dictionary.</param>
         /// <returns>The document (so method calls can be chained).</returns>
-        public virtual BsonDocument AddRange(Dictionary<string, object> dictionary)
+        public virtual BsonDocument AddRange(Dictionary<string, object?> dictionary)
         {
-            return AddRange((IEnumerable<KeyValuePair<string, object>>)dictionary);
+            return AddRange((IEnumerable<KeyValuePair<string, object?>>)dictionary);
         }
 
         /// <summary>
@@ -515,7 +518,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="dictionary">The dictionary.</param>
         /// <returns>The document (so method calls can be chained).</returns>
-        public virtual BsonDocument AddRange(IEnumerable<KeyValuePair<string, object>> dictionary)
+        public virtual BsonDocument AddRange(IEnumerable<KeyValuePair<string, object?>> dictionary)
         {
             if (dictionary == null)
             {
@@ -558,7 +561,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="rhs">The other document.</param>
         /// <returns>A 32-bit signed integer that indicates whether this document is less than, equal to, or greater than the other.</returns>
-        public virtual int CompareTo(BsonDocument rhs)
+        public virtual int CompareTo(BsonDocument? rhs)
         {
             if (rhs == null) { return 1; }
 
@@ -589,7 +592,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonValue.</param>
         /// <returns>A 32-bit signed integer that indicates whether this BsonDocument is less than, equal to, or greater than the other BsonValue.</returns>
-        public override int CompareTo(BsonValue other)
+        public override int CompareTo(BsonValue? other)
         {
             if (other == null) { return 1; }
             var otherDocument = other as BsonDocument;
@@ -643,9 +646,9 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="obj">The other document.</param>
         /// <returns>True if the two documents are equal.</returns>
-        public bool Equals(BsonDocument obj)
+        public bool Equals(BsonDocument? obj)
         {
-            return Equals((object)obj); // handles obj == null correctly
+            return Equals((object?)obj); // handles obj == null correctly
         }
 
         /// <summary>
@@ -653,12 +656,11 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="obj">The other object.</param>
         /// <returns>True if the other object is a BsonDocument and equal to this one.</returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
-            if (object.ReferenceEquals(obj, null) || !(obj is BsonDocument)) { return false; }
+            if (obj is not BsonDocument rhs) { return false; }
 
             // lhs and rhs might be subclasses of BsonDocument
-            var rhs = (BsonDocument)obj;
             return Elements.SequenceEqual(rhs.Elements);
         }
 
@@ -746,7 +748,7 @@ namespace MongoDB.Bson
         /// <param name="name">The name of the element.</param>
         /// <param name="defaultValue">The default value returned if the element is not found.</param>
         /// <returns>The value of the element or the default value if the element is not found.</returns>
-        public virtual BsonValue GetValue(string name, BsonValue defaultValue)
+        public virtual BsonValue? GetValue(string name, BsonValue? defaultValue)
         {
             if (name == null)
             {
@@ -994,7 +996,7 @@ namespace MongoDB.Bson
         /// Converts the BsonDocument to a Dictionary&lt;string, object&gt;.
         /// </summary>
         /// <returns>A dictionary.</returns>
-        public Dictionary<string, object> ToDictionary()
+        public Dictionary<string, object?> ToDictionary()
         {
             var options = new BsonTypeMapperOptions
             {
@@ -1003,7 +1005,7 @@ namespace MongoDB.Bson
                 MapBsonDocumentTo = typeof(Dictionary<string, object>),
                 MapOldBinaryToByteArray = false
             };
-            return (Dictionary<string, object>)BsonTypeMapper.MapToDotNetValue(this, options);
+            return (Dictionary<string, object?>)BsonTypeMapper.MapToDotNetValue(this, options);
         }
 
         /// <summary>
@@ -1062,7 +1064,7 @@ namespace MongoDB.Bson
         /// <param name="name">The name of the element.</param>
         /// <param name="value">The value of the element.</param>
         /// <returns>True if an element with that name was found.</returns>
-        public virtual bool TryGetValue(string name, out BsonValue value)
+        public virtual bool TryGetValue(string name, [NotNullWhen(true)] out BsonValue? value)
         {
             if (name == null)
             {

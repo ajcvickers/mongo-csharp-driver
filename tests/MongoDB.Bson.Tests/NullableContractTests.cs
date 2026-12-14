@@ -15,6 +15,7 @@
 
 #if NET6_0_OR_GREATER
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
@@ -298,6 +299,146 @@ namespace MongoDB.Bson.Tests
 
             parameter.GetCustomAttribute<NotNullWhenAttribute>().Should().NotBeNull();
             __context.Create(parameter).ReadState.Should().Be(NullabilityState.Nullable);
+        }
+        [Fact]
+        public void BsonDocument_Add_name_and_value_should_require_non_null()
+        {
+            var method = typeof(BsonDocument).GetMethod("Add", new[] { typeof(string), typeof(BsonValue) });
+            Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(method, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Action act = () => new BsonDocument().Add("a", (BsonValue)null);
+            Assert.Throws<ArgumentNullException>(act);
+        }
+
+        [Fact]
+        public void BsonDocument_Add_with_condition_should_allow_null_value_when_condition_is_false()
+        {
+            var method = typeof(BsonDocument).GetMethod("Add", new[] { typeof(string), typeof(BsonValue), typeof(bool) });
+            Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(method, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            new BsonDocument().Add("a", (BsonValue)null, false).ElementCount.Should().Be(0);
+            Action act = () => new BsonDocument().Add("a", (BsonValue)null, true);
+            Assert.Throws<ArgumentNullException>(act);
+        }
+
+        [Fact]
+        public void BsonDocument_indexer_set_should_require_non_null_value()
+        {
+            var setter = typeof(BsonDocument).GetProperty("Item", new[] { typeof(string) }).SetMethod;
+            Param(setter, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Action act = () => { new BsonDocument()["a"] = null; };
+            Assert.Throws<ArgumentNullException>(act);
+        }
+
+        [Fact]
+        public void BsonDocument_TryGetValue_should_be_NotNullWhen_true_on_out_parameter()
+        {
+            var parameter = typeof(BsonDocument).GetMethod("TryGetValue").GetParameters()[1];
+            parameter.GetCustomAttribute<NotNullWhenAttribute>().Should().NotBeNull();
+            __context.Create(parameter).ReadState.Should().Be(NullabilityState.Nullable);
+            new BsonDocument().TryGetValue("a", out var value).Should().BeFalse();
+            value.Should().BeNull();
+        }
+
+        [Fact]
+        public void BsonDocument_TryParse_should_accept_null_string()
+        {
+            var method = typeof(BsonDocument).GetMethod("TryParse");
+            Param(method, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            method.GetParameters()[0].GetCustomAttribute<NotNullWhenAttribute>().Should().NotBeNull();
+            method.GetParameters()[1].GetCustomAttribute<NotNullWhenAttribute>().Should().NotBeNull();
+            BsonDocument.TryParse(null, out _).Should().BeFalse();
+        }
+
+        [Fact]
+        public void BsonDocument_Parse_should_require_non_null_json()
+        {
+            Param(typeof(BsonDocument).GetMethod("Parse"), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Action act = () => BsonDocument.Parse(null);
+            Assert.Throws<ArgumentNullException>(act);
+        }
+
+        [Fact]
+        public void BsonDocument_GetValue_with_default_should_accept_and_return_null_default()
+        {
+            var method = typeof(BsonDocument).GetMethod("GetValue", new[] { typeof(string), typeof(BsonValue) });
+            Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(method, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(method).ReadState.Should().Be(NullabilityState.Nullable);
+            new BsonDocument().GetValue("a", null).Should().BeNull();
+        }
+
+        [Fact]
+        public void BsonDocument_equality_and_Equals_should_accept_null()
+        {
+            var op = typeof(BsonDocument).GetMethod("op_Equality", new[] { typeof(BsonDocument), typeof(BsonDocument) });
+            Param(op, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(op, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(typeof(BsonDocument).GetMethod("Equals", new[] { typeof(BsonDocument) }), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(typeof(BsonDocument).GetMethod("Equals", new[] { typeof(object) }), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(typeof(BsonDocument).GetMethod("CompareTo", new[] { typeof(BsonDocument) }), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            (new BsonDocument() == null).Should().BeFalse();
+            new BsonDocument().CompareTo((BsonDocument)null).Should().Be(1);
+        }
+
+        [Fact]
+        public void BsonDocument_Merge_and_ContainsValue_should_require_non_null()
+        {
+            Param(typeof(BsonDocument).GetMethod("Merge", new[] { typeof(BsonDocument) }), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(typeof(BsonDocument).GetMethod("ContainsValue"), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Action merge = () => new BsonDocument().Merge(null);
+            Assert.Throws<ArgumentNullException>(merge);
+            Action contains = () => new BsonDocument().ContainsValue(null);
+            Assert.Throws<ArgumentNullException>(contains);
+        }
+
+        [Fact]
+        public void BsonDocument_dictionary_values_should_be_nullable()
+        {
+            var ctor = typeof(BsonDocument).GetConstructor(new[] { typeof(Dictionary<string, object>) });
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(ctor, 0).GenericTypeArguments[1].WriteState.Should().Be(NullabilityState.Nullable);
+            Return(typeof(BsonDocument).GetMethod("ToDictionary")).GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable);
+            new BsonDocument(new Dictionary<string, object> { { "a", null } })["a"].Should().Be(BsonNull.Value);
+        }
+
+        [Fact]
+        public void BsonArray_Add_should_require_non_null_value()
+        {
+            Param(typeof(BsonArray).GetMethod("Add", new[] { typeof(BsonValue) }), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Action act = () => new BsonArray().Add((BsonValue)null);
+            Assert.Throws<ArgumentNullException>(act);
+        }
+
+        [Fact]
+        public void BsonArray_Contains_should_accept_null_but_IndexOf_should_not()
+        {
+            Param(typeof(BsonArray).GetMethod("Contains"), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            new BsonArray().Contains(null).Should().BeFalse();
+            Param(typeof(BsonArray).GetMethod("IndexOf", new[] { typeof(BsonValue) }), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Action act = () => new BsonArray().IndexOf(null);
+            Assert.Throws<ArgumentNullException>(act);
+        }
+
+        [Fact]
+        public void BsonArray_string_range_should_allow_null_elements()
+        {
+            var method = typeof(BsonArray).GetMethod("AddRange", new[] { typeof(IEnumerable<string>) });
+            Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(method, 0).GenericTypeArguments[0].WriteState.Should().Be(NullabilityState.Nullable);
+            new BsonArray().AddRange(new string[] { null })[0].Should().Be(BsonNull.Value);
+        }
+
+        [Fact]
+        public void BsonDocumentWrapper_should_require_serializer_but_allow_null_wrapped()
+        {
+            var ctor = typeof(BsonDocumentWrapper).GetConstructor(new[] { typeof(object), typeof(MongoDB.Bson.Serialization.IBsonSerializer) });
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(ctor, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            __context.Create(typeof(BsonDocumentWrapper).GetProperty("Wrapped")).ReadState.Should().Be(NullabilityState.Nullable);
+            Action act = () => new BsonDocumentWrapper(new object(), null);
+            Assert.Throws<ArgumentNullException>(act);
+            new BsonDocumentWrapper(null).Wrapped.Should().BeNull();
         }
     }
 }

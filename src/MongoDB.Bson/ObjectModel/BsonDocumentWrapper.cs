@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -34,14 +36,14 @@ namespace MongoDB.Bson
     /// </summary>
     public class BsonDocumentWrapper : MaterializedOnDemandBsonDocument
     {
-        private readonly object _wrapped;
+        private readonly object? _wrapped;
         private readonly IBsonSerializer _serializer;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="BsonDocumentWrapper"/> class.
         /// </summary>
         /// <param name="value">The value.</param>
-        public BsonDocumentWrapper(object value)
+        public BsonDocumentWrapper(object? value)
             : this(value, UndiscriminatedActualTypeSerializer<object>.Instance)
         {
         }
@@ -51,7 +53,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The value.</param>
         /// <param name="serializer">The serializer.</param>
-        public BsonDocumentWrapper(object value, IBsonSerializer serializer)
+        public BsonDocumentWrapper(object? value, IBsonSerializer serializer)
         {
             if (serializer == null)
             {
@@ -76,7 +78,7 @@ namespace MongoDB.Bson
         /// <summary>
         /// Gets the wrapped value.
         /// </summary>
-        public object Wrapped
+        public object? Wrapped
         {
             get { return _wrapped; }
         }
@@ -98,12 +100,12 @@ namespace MongoDB.Bson
         /// <param name="nominalType">The nominal type of the wrapped object.</param>
         /// <param name="value">The wrapped object.</param>
         /// <returns>A BsonDocumentWrapper.</returns>
-        public static BsonDocumentWrapper Create(Type nominalType, object value)
+        public static BsonDocumentWrapper Create(Type nominalType, object? value)
         {
             return Create(BsonSerializationDomain.Default, nominalType, value);
         }
 
-        internal static BsonDocumentWrapper Create(IBsonSerializationDomain serializationDomain, Type nominalType, object value)
+        internal static BsonDocumentWrapper Create(IBsonSerializationDomain serializationDomain, Type nominalType, object? value)
         {
             var serializer = serializationDomain.LookupSerializer(nominalType);
             return new BsonDocumentWrapper(value, serializer);

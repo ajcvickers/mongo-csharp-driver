@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -120,7 +122,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="values">A list of values to add to the array.</param>
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA2214:DoNotCallOverridableMethodsInConstructors")]
-        public BsonArray(IEnumerable<string> values)
+        public BsonArray(IEnumerable<string?> values)
             : this(0)
         {
             AddRange(values);
@@ -152,7 +154,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonArray.</param>
         /// <param name="rhs">The other BsonArray.</param>
         /// <returns>True if the two BsonArray values are not equal according to ==.</returns>
-        public static bool operator !=(BsonArray lhs, BsonArray rhs)
+        public static bool operator !=(BsonArray? lhs, BsonArray? rhs)
         {
             return !(lhs == rhs);
         }
@@ -163,7 +165,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonArray.</param>
         /// <param name="rhs">The other BsonArray.</param>
         /// <returns>True if the two BsonArray values are equal according to ==.</returns>
-        public static bool operator ==(BsonArray lhs, BsonArray rhs)
+        public static bool operator ==(BsonArray? lhs, BsonArray? rhs)
         {
             return object.Equals(lhs, rhs); // handles lhs == null correctly
         }
@@ -404,7 +406,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="values">A list of values to add to the array.</param>
         /// <returns>The array (so method calls can be chained).</returns>
-        public virtual BsonArray AddRange(IEnumerable<string> values)
+        public virtual BsonArray AddRange(IEnumerable<string?> values)
         {
             if (values == null)
             {
@@ -466,7 +468,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="rhs">The other array.</param>
         /// <returns>A 32-bit signed integer that indicates whether this array is less than, equal to, or greather than the other.</returns>
-        public virtual int CompareTo(BsonArray rhs)
+        public virtual int CompareTo(BsonArray? rhs)
         {
             if (rhs == null) { return 1; }
 
@@ -495,7 +497,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonValue.</param>
         /// <returns>A 32-bit signed integer that indicates whether this array is less than, equal to, or greather than the other BsonValue.</returns>
-        public override int CompareTo(BsonValue other)
+        public override int CompareTo(BsonValue? other)
         {
             if (other == null) { return 1; }
             var otherArray = other as BsonArray;
@@ -511,11 +513,11 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The value to test for.</param>
         /// <returns>True if the array contains the value.</returns>
-        public virtual bool Contains(BsonValue value)
+        public virtual bool Contains(BsonValue? value)
         {
             // don't throw ArgumentNullException if value is null
             // just let _values.Contains return false
-            return _values.Contains(value);
+            return _values.Contains(value!); // invariant: List<T>.Contains accepts null and returns false
         }
 
         /// <summary>
@@ -550,9 +552,9 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="obj">The other array.</param>
         /// <returns>True if the two arrays are equal.</returns>
-        public bool Equals(BsonArray obj)
+        public bool Equals(BsonArray? obj)
         {
-            return Equals((object)obj); // handles obj == null correctly
+            return Equals((object?)obj); // handles obj == null correctly
         }
 
         /// <summary>
@@ -560,12 +562,11 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="obj">The other object.</param>
         /// <returns>True if the other object is a BsonArray and equal to this one.</returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
-            if (object.ReferenceEquals(obj, null) || !(obj is BsonArray)) { return false; }
+            if (obj is not BsonArray rhs) { return false; }
 
             // lhs and rhs might be subclasses of BsonArray
-            var rhs = (BsonArray)obj;
             return Values.SequenceEqual(rhs.Values);
         }
 
