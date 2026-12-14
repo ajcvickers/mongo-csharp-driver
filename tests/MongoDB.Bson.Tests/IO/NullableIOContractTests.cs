@@ -1726,6 +1726,276 @@ namespace MongoDB.Bson.Tests.IO
             wrapped.Should().Be(new BsonDocument { { "a", 1 }, { "extra", 2 } });
         }
 
+        [Fact]
+        public void JsonReader_constructors_should_reject_null_and_read_members_should_be_non_null()
+        {
+            foreach (var ctor in typeof(JsonReader).GetConstructors())
+            {
+                foreach (var index in Enumerable.Range(0, ctor.GetParameters().Length))
+                {
+                    Param(ctor, index).WriteState.Should().Be(NullabilityState.NotNull, $"{ctor} parameter {index}");
+                }
+            }
+            Assert.Throws<ArgumentNullException>(() => new JsonReader((string)null));
+            Assert.Throws<ArgumentNullException>(() => new JsonReader((TextReader)null));
+            Assert.Throws<ArgumentNullException>(() => new JsonReader("{}", null));
+            Assert.Throws<ArgumentNullException>(() => new JsonReader(new StringReader("{}"), null));
+
+            foreach (var name in new[] { "ReadString", "ReadSymbol", "ReadJavaScript", "ReadJavaScriptWithScope", "ReadBytes", "ReadBinaryData", "ReadRegularExpression" })
+            {
+                Return(Method(typeof(JsonReader), name, Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+            Return(Method(typeof(JsonReader), "ReadName", typeof(INameDecoder))).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(typeof(JsonReader), "ReadName", typeof(INameDecoder)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(Method(typeof(JsonReader), "GetBookmark", Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(typeof(JsonReader), "ReturnToBookmark", typeof(BsonReaderBookmark)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            using var reader = new JsonReader("{ s : \"text\", y : { \"$symbol\" : \"sym\" }, j : { \"$code\" : \"x = 1\" }, b : BinData(0, \"AQI=\"), r : /ab/i }");
+            reader.ReadStartDocument();
+            reader.ReadName(Utf8NameDecoder.Instance).Should().Be("s");
+            reader.ReadString().Should().Be("text");
+            reader.ReadName().Should().Be("y");
+            reader.ReadSymbol().Should().Be("sym");
+            reader.ReadName().Should().Be("j");
+            reader.ReadJavaScript().Should().Be("x = 1");
+            reader.ReadName().Should().Be("b");
+            reader.ReadBinaryData().Bytes.Should().Equal(1, 2);
+            reader.ReadName().Should().Be("r");
+            reader.ReadRegularExpression().Should().Be(new BsonRegularExpression("ab", "i"));
+            reader.ReadEndDocument();
+            reader.IsAtEndOfFile().Should().BeTrue();
+        }
+
+        [Fact]
+        public void JsonReader_ReadName_should_reject_null_decoder_and_bookmarks_should_restore_name_and_value()
+        {
+            using var reader = new JsonReader("{ a : 1, b : [ 2, 3 ] }");
+            Assert.Throws<ArgumentNullException>(() => reader.ReadName((INameDecoder)null));
+            reader.ReadStartDocument();
+            reader.ReadBsonType();
+            var bookmark = reader.GetBookmark();
+            reader.ReadName().Should().Be("a");
+            reader.ReadInt32().Should().Be(1);
+            reader.ReadName().Should().Be("b");
+            reader.ReadStartArray();
+            reader.ReadInt32().Should().Be(2);
+
+            reader.ReturnToBookmark(bookmark);
+
+            reader.ReadName().Should().Be("a");
+            reader.ReadInt32().Should().Be(1);
+            reader.ReadName().Should().Be("b");
+        }
+
+        [Fact]
+        public void JsonReader_reading_a_value_of_the_wrong_type_should_throw_InvalidOperationException_and_Dispose_should_make_reads_throw_ObjectDisposedException()
+        {
+            // pins the CurrentValue invariant: a typed read never runs unless the matching value was parsed
+            using var reader = new JsonReader("{ a : null, b : undefined }");
+            reader.ReadStartDocument();
+            reader.ReadBsonType();
+            Assert.Throws<InvalidOperationException>(() => reader.ReadString());
+            reader.ReadNull();
+            reader.ReadName().Should().Be("b");
+            Assert.Throws<InvalidOperationException>(() => reader.ReadInt32());
+            reader.ReadUndefined();
+            reader.ReadEndDocument();
+
+            var disposed = new JsonReader("{ a : 1 }");
+            disposed.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => disposed.ReadStartDocument());
+        }
+
+        [Fact]
+        public void JsonToken_members_should_be_non_null_and_values_come_from_the_scanner()
+        {
+            Prop(typeof(JsonToken), "Lexeme").ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var name in new[] { "DateTimeValue", "RegularExpressionValue", "StringValue" })
+            {
+                Prop(typeof(JsonToken), name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+            Prop(typeof(RegularExpressionJsonToken), "RegularExpressionValue").ReadState.Should().Be(NullabilityState.NotNull);
+            Prop(typeof(StringJsonToken), "StringValue").ReadState.Should().Be(NullabilityState.NotNull);
+            Prop(typeof(DateTimeJsonToken), "DateTimeValue").ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var ctor in new[] { typeof(JsonToken), typeof(DateTimeJsonToken), typeof(RegularExpressionJsonToken), typeof(StringJsonToken), typeof(Int32JsonToken) }.Select(t => t.GetConstructors().Single()))
+            {
+                foreach (var (parameter, index) in ctor.GetParameters().Select((p, i) => (p, i)).Where(t => !t.p.ParameterType.IsValueType))
+                {
+                    Param(ctor, index).WriteState.Should().Be(NullabilityState.NotNull, $"{ctor.DeclaringType.Name}.{parameter.Name}");
+                }
+            }
+
+            var stringToken = JsonScanner.GetNextToken(new JsonBuffer("\"abc\""));
+            stringToken.Type.Should().Be(JsonTokenType.String);
+            stringToken.Lexeme.Should().Be("\"abc\"");
+            stringToken.StringValue.Should().Be("abc");
+            var regexToken = JsonScanner.GetNextToken(new JsonBuffer("/ab/i"));
+            regexToken.Lexeme.Should().Be("/ab/i");
+            regexToken.RegularExpressionValue.Should().Be(new BsonRegularExpression("/ab/i"));
+            JsonScanner.GetNextToken(new JsonBuffer("")).Lexeme.Should().Be("<eof>");
+            JsonScanner.GetNextToken(new JsonBuffer("12")).Int32Value.Should().Be(12);
+
+            // value properties of other token types are not null, they throw
+            Assert.Throws<NotSupportedException>(() => new JsonToken(JsonTokenType.Comma, ",").StringValue);
+            Assert.Throws<NotSupportedException>(() => stringToken.RegularExpressionValue);
+            Assert.Throws<NotSupportedException>(() => stringToken.DateTimeValue);
+        }
+
+        [Fact]
+        public void JsonScanner_GetNextToken_should_return_non_null_tokens_and_reject_null_buffers()
+        {
+            Return(typeof(JsonScanner).GetMethod("GetNextToken")).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(typeof(JsonScanner).GetMethod("GetNextToken"), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Assert.Throws<NullReferenceException>(() => JsonScanner.GetNextToken(null));
+        }
+
+        [Fact]
+        public void JsonConvert_parse_helpers_should_take_non_null_strings_and_reject_null_with_ArgumentNullException()
+        {
+            var parsers = typeof(JsonConvert).GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Where(m => m.Name.StartsWith("To") && m.Name != "ToString" && m.GetParameters().Single().ParameterType == typeof(string))
+                .ToList();
+            parsers.Select(m => m.Name).Should().Contain(new[] { "ToBoolean", "ToDateTime", "ToDateTimeOffset", "ToDecimal", "ToDecimal128", "ToDouble", "ToInt16", "ToInt32", "ToInt64", "ToSingle", "ToUInt16", "ToUInt32", "ToUInt64" });
+            foreach (var parser in parsers)
+            {
+                Param(parser, 0).WriteState.Should().Be(NullabilityState.NotNull, parser.Name);
+                var exception = Assert.Throws<TargetInvocationException>(() => parser.Invoke(null, new object[] { null }));
+                // Decimal128.Parse(null) throws FormatException (unchanged by the annotation pass); every other parser throws ArgumentNullException
+                exception.InnerException.Should().BeOfType(parser.Name == "ToDecimal128" ? typeof(FormatException) : typeof(ArgumentNullException), parser.Name);
+            }
+
+            JsonConvert.ToInt32("42").Should().Be(42);
+            JsonConvert.ToDouble("1.5").Should().Be(1.5);
+            JsonConvert.ToBoolean("true").Should().BeTrue();
+            JsonConvert.ToDateTime("2020-01-02T03:04:05Z").Should().Be(new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+        }
+
+        [Fact]
+        public void JsonConvert_ToString_overloads_should_return_non_null()
+        {
+            var toStrings = typeof(JsonConvert).GetMethods(BindingFlags.Public | BindingFlags.Static).Where(m => m.Name == "ToString").ToList();
+            toStrings.Should().NotBeEmpty();
+            foreach (var toString in toStrings)
+            {
+                toString.GetParameters().Single().ParameterType.IsValueType.Should().BeTrue(toString.ToString()); // no overload takes a reference type, so there is no null input to tolerate
+                Return(toString).ReadState.Should().Be(NullabilityState.NotNull, toString.ToString());
+            }
+            JsonConvert.ToString(true).Should().Be("true");
+            JsonConvert.ToString(12).Should().Be("12");
+            JsonConvert.ToString(1.5).Should().Be("1.5");
+        }
+
+        [Fact]
+        public void JsonWriter_constructors_should_reject_null_and_expose_non_null_members()
+        {
+            foreach (var ctor in typeof(JsonWriter).GetConstructors())
+            {
+                foreach (var index in Enumerable.Range(0, ctor.GetParameters().Length))
+                {
+                    Param(ctor, index).WriteState.Should().Be(NullabilityState.NotNull, $"{ctor} parameter {index}");
+                }
+            }
+            Prop(typeof(JsonWriter), "BaseTextWriter").ReadState.Should().Be(NullabilityState.NotNull);
+            Prop(typeof(JsonWriter), "Settings", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).ReadState.Should().Be(NullabilityState.NotNull);
+            Assert.Throws<ArgumentNullException>(() => new JsonWriter(null)).ParamName.Should().Be("writer");
+            Assert.Throws<ArgumentNullException>(() => new JsonWriter(new StringWriter(), null)).ParamName.Should().Be("settings");
+
+            var textWriter = new StringWriter();
+            using var writer = new JsonWriter(textWriter);
+            writer.BaseTextWriter.Should().BeSameAs(textWriter);
+            writer.Settings.Should().NotBeNull();
+        }
+
+        [Fact]
+        public void JsonWriter_write_parameters_should_be_non_null_and_null_arguments_should_throw()
+        {
+            foreach (var name in new[] { "WriteBinaryData", "WriteBytes", "WriteString", "WriteSymbol", "WriteJavaScript", "WriteJavaScriptWithScope", "WriteRegularExpression", "WriteName" })
+            {
+                Param(typeof(JsonWriter).GetMethod(name), 0).WriteState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            Assert.Throws<NullReferenceException>(() => new JsonWriter(new StringWriter()).WriteBinaryData(null));
+            Assert.Throws<NullReferenceException>(() => new JsonWriter(new StringWriter()).WriteRegularExpression(null));
+            Assert.Throws<NullReferenceException>(() => new JsonWriter(new StringWriter()).WriteString(null));
+            Assert.Throws<NullReferenceException>(() => new JsonWriter(new StringWriter()).WriteSymbol(null));
+            Assert.Throws<NullReferenceException>(() => new JsonWriter(new StringWriter()).WriteJavaScript(null));
+            using var writer = new JsonWriter(new StringWriter());
+            writer.WriteStartDocument();
+            Assert.Throws<ArgumentNullException>(() => writer.WriteName(null));
+        }
+
+        [Fact]
+        public void JsonWriter_should_write_nested_values_with_and_without_indentation_and_with_null_indent_and_newline_strings()
+        {
+            string Write(JsonWriterSettings settings)
+            {
+                var textWriter = new StringWriter();
+                using (var writer = new JsonWriter(textWriter, settings))
+                {
+                    writer.WriteStartDocument();
+                    writer.WriteName("a");
+                    writer.WriteInt32(1);
+                    writer.WriteName("b");
+                    writer.WriteStartArray();
+                    writer.WriteString("x");
+                    writer.WriteStartDocument();
+                    writer.WriteName("c");
+                    writer.WriteBoolean(true);
+                    writer.WriteEndDocument();
+                    writer.WriteEndArray();
+                    writer.WriteName("code");
+                    writer.WriteJavaScriptWithScope("f()");
+                    writer.WriteStartDocument();
+                    writer.WriteName("s");
+                    writer.WriteNull();
+                    writer.WriteEndDocument();
+                    writer.WriteEndDocument();
+                }
+                return textWriter.ToString();
+            }
+
+            Write(new JsonWriterSettings()).Should().Be("{ \"a\" : 1, \"b\" : [\"x\", { \"c\" : true }], \"code\" : { \"$code\" : \"f()\", \"$scope\" : { \"s\" : null } } }");
+            Write(new JsonWriterSettings { Indent = true, IndentChars = "  ", NewLineChars = "\n" }).Should().Be("{\n  \"a\" : 1,\n  \"b\" : [\"x\", {\n      \"c\" : true\n    }],\n  \"code\" : {\n    \"$code\" : \"f()\",\n    \"$scope\" : {\n      \"s\" : null\n    }\n  }\n}");
+            // null indent/newline strings are written as nothing
+            Write(new JsonWriterSettings { Indent = true, IndentChars = null, NewLineChars = null }).Should().Be("{\"a\" : 1,\"b\" : [\"x\", {\"c\" : true}],\"code\" : {\"$code\" : \"f()\",\"$scope\" : {\"s\" : null}}}");
+        }
+
+        [Fact]
+        public void JsonWriter_Close_and_Dispose_should_make_further_writes_throw_and_writing_without_a_name_should_report_invalid_state()
+        {
+            // pins the Context invariant: writes after Close are rejected by the state check before the context is read
+            var closed = new JsonWriter(new StringWriter());
+            closed.Close();
+            closed.State.Should().Be(BsonWriterState.Closed);
+            Assert.Throws<InvalidOperationException>(() => closed.WriteStartDocument());
+            Assert.Throws<InvalidOperationException>(() => closed.WriteInt32(1));
+            closed.Close(); // Close is idempotent
+
+            var disposed = new JsonWriter(new StringWriter());
+            disposed.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => disposed.WriteStartDocument());
+            Assert.Throws<ObjectDisposedException>(() => disposed.Flush());
+
+            using var writer = new JsonWriter(new StringWriter());
+            writer.WriteStartDocument();
+            Assert.Throws<InvalidOperationException>(() => writer.WriteInt32(1)); // State is Name, a name must come first
+        }
+
+        [Fact]
+        public void JsonWriter_WriteEndArray_at_the_top_level_should_throw_before_the_context_is_lost()
+        {
+            // pins the Context invariant comment: base.WriteEndArray rejects the call (empty validator stack) before the TopLevel context's parent is read
+            using var writer = new JsonWriter(new StringWriter());
+            writer.WriteInt32(1);
+            Assert.Throws<InvalidOperationException>(() => writer.WriteEndArray());
+
+            // with an extra validator pushed the base call succeeds, the context becomes null and the old NullReferenceException is unchanged
+            using var forced = new JsonWriter(new StringWriter());
+            forced.PushElementNameValidator(NoOpElementNameValidator.Instance);
+            forced.WriteInt32(1);
+            Assert.Throws<NullReferenceException>(() => forced.WriteEndArray());
+        }
+
         private sealed class TestWrappingBsonWriter : WrappingBsonWriter
         {
             public TestWrappingBsonWriter(IBsonWriter wrapped) : base(wrapped) { }

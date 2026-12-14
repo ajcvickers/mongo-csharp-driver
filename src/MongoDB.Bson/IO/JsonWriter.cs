@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Globalization;
 using System.IO;
@@ -29,7 +31,7 @@ namespace MongoDB.Bson.IO
 #pragma warning disable CA2213 // Disposable never disposed
         private readonly TextWriter _textWriter;
 #pragma warning restore CA2213 // Disposable never disposed
-        private JsonWriterContext _context;
+        private JsonWriterContext? _context;
 
         /// <summary>
         /// Initializes a new instance of the JsonWriter class.
@@ -308,7 +310,7 @@ namespace MongoDB.Bson.IO
             base.WriteEndArray();
             _textWriter.Write("]");
 
-            _context = _context.ParentContext;
+            _context = Context.ParentContext;
             State = GetNextState();
         }
 
@@ -324,12 +326,14 @@ namespace MongoDB.Bson.IO
             }
 
             base.WriteEndDocument();
-            if (Settings.Indent && _context.HasElements)
+            var context = Context;
+            if (Settings.Indent && context.HasElements)
             {
                 _textWriter.Write(Settings.NewLineChars);
-                if (_context.ParentContext != null)
+                var parentContext = context.ParentContext;
+                if (parentContext != null)
                 {
-                    _textWriter.Write(_context.ParentContext.Indentation);
+                    _textWriter.Write(parentContext.Indentation);
                 }
                 _textWriter.Write("}");
             }
@@ -338,14 +342,14 @@ namespace MongoDB.Bson.IO
                 _textWriter.Write(" }");
             }
 
-            if (_context.ContextType == ContextType.ScopeDocument)
+            if (context.ContextType == ContextType.ScopeDocument)
             {
-                _context = _context.ParentContext;
+                _context = context.ParentContext;
                 WriteEndDocument();
             }
             else
             {
-                _context = _context.ParentContext;
+                _context = context.ParentContext;
             }
 
             if (_context == null)
@@ -777,6 +781,8 @@ namespace MongoDB.Bson.IO
             base.Dispose(disposing);
         }
 
+        private JsonWriterContext Context => _context!; // invariant: _context is null only after Close/Dispose (State Closed, which every Write method rejects before reaching it) or after a top-level WriteEndArray that got past BsonWriter.WriteEndArray (normally that throws InvalidOperationException first because the element name validator stack is empty; only a caller who pushed an extra validator reaches the following GetNextState, where the old code also threw NullReferenceException); forcing State from a subclass would throw NullReferenceException exactly as before
+
         private string EscapedString(string value)
         {
             if (!NeedsEscaping(value))
@@ -834,7 +840,8 @@ namespace MongoDB.Bson.IO
 
         private BsonWriterState GetNextState()
         {
-            if (_context.ContextType == ContextType.Array || _context.ContextType == ContextType.TopLevel)
+            var contextType = Context.ContextType;
+            if (contextType == ContextType.Array || contextType == ContextType.TopLevel)
             {
                 return BsonWriterState.Value;
             }
@@ -956,33 +963,34 @@ namespace MongoDB.Bson.IO
             }
         }
 
-        private void WriteNameHelper(string name)
+        private void WriteNameHelper(string? name)
         {
-            switch (_context.ContextType)
+            var context = Context;
+            switch (context.ContextType)
             {
                 case ContextType.Array:
                     // don't write Array element names in Json
-                    if (_context.HasElements)
+                    if (context.HasElements)
                     {
                         _textWriter.Write(", ");
                     }
                     break;
                 case ContextType.Document:
                 case ContextType.ScopeDocument:
-                    if (_context.HasElements)
+                    if (context.HasElements)
                     {
                         _textWriter.Write(",");
                     }
                     if (Settings.Indent)
                     {
                         _textWriter.Write(Settings.NewLineChars);
-                        _textWriter.Write(_context.Indentation);
+                        _textWriter.Write(context.Indentation);
                     }
                     else
                     {
                         _textWriter.Write(" ");
                     }
-                    WriteQuotedString(name);
+                    WriteQuotedString(name!); // invariant: Document and ScopeDocument contexts are only written to in State Value, which is reached only through BsonWriter.WriteName (assigns a non-null name that is never cleared) or WriteJavaScriptWithScope (which calls WriteName first); forcing State from a subclass would throw NullReferenceException exactly as before
                     _textWriter.Write(" : ");
                     break;
                 case ContextType.TopLevel:
@@ -991,7 +999,7 @@ namespace MongoDB.Bson.IO
                     throw new BsonInternalException("Invalid ContextType.");
             }
 
-            _context.HasElements = true;
+            context.HasElements = true;
         }
 
         private void WriteQuotedString(string value)

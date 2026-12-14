@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
@@ -36,7 +39,7 @@ namespace MongoDB.Bson.IO
             "yyyyMMddTHHmmss.FFFFFFFzz"
         };
 
-        private static readonly string[][] __fixedLengthIso8601Formats = new string[][]
+        private static readonly string[]?[] __fixedLengthIso8601Formats = new string[]?[]
         {
             null, // length = 0
             null, // length = 1
@@ -68,9 +71,9 @@ namespace MongoDB.Bson.IO
         private readonly JsonReaderSettings _jsonReaderSettings; // same value as in base class just declared as derived class
         private JsonReaderContext _context;
         private Guid? _currentGuid; // only relevant when _currentValue is a BsonBinaryData instance
-        private JsonToken _currentToken;
-        private BsonValue _currentValue;
-        private JsonToken _pushedToken;
+        private JsonToken? _currentToken;
+        private BsonValue? _currentValue;
+        private JsonToken? _pushedToken;
 
         /// <summary>
         /// Initializes a new instance of the JsonReader class.
@@ -165,7 +168,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType("ReadBinaryData", BsonType.Binary);
             State = GetNextState();
-            return _currentValue.AsBsonBinaryData;
+            return CurrentValue.AsBsonBinaryData;
         }
 
         /// <summary>
@@ -177,7 +180,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType("ReadBoolean", BsonType.Boolean);
             State = GetNextState();
-            return _currentValue.AsBoolean;
+            return CurrentValue.AsBoolean;
         }
 
         /// <summary>
@@ -410,7 +413,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType("ReadBinaryData", BsonType.Binary);
             State = GetNextState();
-            var binaryData = _currentValue.AsBsonBinaryData;
+            var binaryData = CurrentValue.AsBsonBinaryData;
 
             var subType = binaryData.SubType;
             if (subType != BsonBinarySubType.Binary && subType != BsonBinarySubType.OldBinary)
@@ -432,7 +435,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType("ReadDateTime", BsonType.DateTime);
             State = GetNextState();
-            return _currentValue.AsBsonDateTime.MillisecondsSinceEpoch;
+            return CurrentValue.AsBsonDateTime.MillisecondsSinceEpoch;
         }
 
         /// <inheritdoc />
@@ -441,7 +444,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType(nameof(ReadDecimal128), BsonType.Decimal128);
             State = GetNextState();
-            return _currentValue.AsDecimal128;
+            return CurrentValue.AsDecimal128;
         }
 
         /// <summary>
@@ -453,7 +456,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType("ReadDouble", BsonType.Double);
             State = GetNextState();
-            return _currentValue.AsDouble;
+            return CurrentValue.AsDouble;
         }
 
         /// <summary>
@@ -475,7 +478,7 @@ namespace MongoDB.Bson.IO
                 ThrowInvalidState("ReadEndArray", BsonReaderState.EndOfArray);
             }
 
-            _context = _context.PopContext();
+            _context = _context.PopContext()!; // invariant: only Array contexts are pushed with a non-null parent (the TopLevel or an enclosing context), and the ContextType check above guarantees this context is an Array
             switch (_context.ContextType)
             {
                 case ContextType.Array: State = BsonReaderState.Type; break;
@@ -513,10 +516,10 @@ namespace MongoDB.Bson.IO
                 ThrowInvalidState("ReadEndDocument", BsonReaderState.EndOfDocument);
             }
 
-            _context = _context.PopContext();
-            if (_context != null && _context.ContextType == ContextType.JavaScriptWithScope)
+            _context = _context.PopContext()!; // invariant: only Document/ScopeDocument contexts are pushed with a non-null parent (the TopLevel or an enclosing context), and the ContextType check above guarantees this context is one of them
+            if (_context.ContextType == ContextType.JavaScriptWithScope)
             {
-                _context = _context.PopContext(); // JavaScriptWithScope
+                _context = _context.PopContext()!; // JavaScriptWithScope; invariant: JavaScriptWithScope contexts are pushed in ReadJavaScriptWithScope on top of a non-null context
                 VerifyToken("}"); // outermost closing bracket for JavaScriptWithScope
             }
             switch (_context.ContextType)
@@ -549,7 +552,7 @@ namespace MongoDB.Bson.IO
                 return _currentGuid.Value;
             }
 
-            var binaryData = _currentValue.AsBsonBinaryData;
+            var binaryData = CurrentValue.AsBsonBinaryData;
             if (binaryData.SubType != BsonBinarySubType.UuidStandard)
             {
                 throw new FormatException($"GuidRepresentation is unknown for binary subtype {binaryData.SubType}.");
@@ -570,7 +573,7 @@ namespace MongoDB.Bson.IO
                 return _currentGuid.Value;
             }
 
-            var binaryData = _currentValue.AsBsonBinaryData;
+            var binaryData = CurrentValue.AsBsonBinaryData;
             var expectedSubType = GuidConverter.GetSubType(guidRepresentation);
             if (binaryData.SubType != expectedSubType)
             {
@@ -589,7 +592,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType("ReadInt32", BsonType.Int32);
             State = GetNextState();
-            return _currentValue.AsInt32;
+            return CurrentValue.AsInt32;
         }
 
         /// <summary>
@@ -601,7 +604,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType("ReadInt64", BsonType.Int64);
             State = GetNextState();
-            return _currentValue.AsInt64;
+            return CurrentValue.AsInt64;
         }
 
         /// <summary>
@@ -613,7 +616,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType("ReadJavaScript", BsonType.JavaScript);
             State = GetNextState();
-            return _currentValue.AsString;
+            return CurrentValue.AsString;
         }
 
         /// <summary>
@@ -626,7 +629,7 @@ namespace MongoDB.Bson.IO
             VerifyBsonType("ReadJavaScriptWithScope", BsonType.JavaScriptWithScope);
             _context = new JsonReaderContext(_context, ContextType.JavaScriptWithScope);
             State = BsonReaderState.ScopeDocument;
-            return _currentValue.AsString;
+            return CurrentValue.AsString;
         }
 
         /// <summary>
@@ -673,9 +676,10 @@ namespace MongoDB.Bson.IO
                 ThrowInvalidState("ReadName", BsonReaderState.Name);
             }
 
-            nameDecoder.Inform(CurrentName);
+            var name = CurrentName!; // invariant: State is Name only after ReadBsonType assigned CurrentName from a name token (or ReturnToBookmark restored a bookmark taken in that state)
+            nameDecoder.Inform(name);
             State = BsonReaderState.Value;
-            return CurrentName;
+            return name;
         }
 
         /// <summary>
@@ -697,7 +701,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType("ReadObjectId", BsonType.ObjectId);
             State = GetNextState();
-            return _currentValue.AsObjectId;
+            return CurrentValue.AsObjectId;
         }
 
         /// <summary>
@@ -709,7 +713,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType("ReadRegularExpression", BsonType.RegularExpression);
             State = GetNextState();
-            return _currentValue.AsBsonRegularExpression;
+            return CurrentValue.AsBsonRegularExpression;
         }
 
         /// <summary>
@@ -745,7 +749,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType("ReadString", BsonType.String);
             State = GetNextState();
-            return _currentValue.AsString;
+            return CurrentValue.AsString;
         }
 
         /// <summary>
@@ -757,7 +761,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType("ReadSymbol", BsonType.Symbol);
             State = GetNextState();
-            return _currentValue.AsString;
+            return CurrentValue.AsString;
         }
 
         /// <summary>
@@ -769,7 +773,7 @@ namespace MongoDB.Bson.IO
             if (Disposed) { ThrowObjectDisposedException(); }
             VerifyBsonType("ReadTimestamp", BsonType.Timestamp);
             State = GetNextState();
-            var timestamp = _currentValue.AsBsonTimestamp;
+            var timestamp = CurrentValue.AsBsonTimestamp;
             return timestamp.Value;
         }
 
@@ -952,6 +956,8 @@ namespace MongoDB.Bson.IO
             return dateTimeString;
         }
 
+        private BsonValue CurrentValue => _currentValue!; // invariant: every caller runs after VerifyBsonType, which requires State == Value and CurrentBsonType to equal the type being read; ReadBsonType only reaches those (Binary, Boolean, DateTime, Decimal128, Double, Int32, Int64, JavaScript, JavaScriptWithScope, ObjectId, RegularExpression, String, Symbol, Timestamp) after assigning _currentValue a non-null value in the same step, and bookmarks capture _currentValue together with CurrentBsonType. _currentValue is null only before the first value is read. Forcing State/CurrentBsonType from a subclass would throw NullReferenceException exactly as before
+
         private BsonReaderState GetNextState()
         {
             switch (_context.ContextType)
@@ -1030,8 +1036,8 @@ namespace MongoDB.Bson.IO
 
         private void ParseBinDataExtendedJsonCanonical(out byte[] bytes, out BsonBinarySubType subType)
         {
-            string base64String = null;
-            string subTypeString = null;
+            string? base64String = null;
+            string? subTypeString = null;
 
             var nextToken = PopToken();
             while (nextToken.Type != JsonTokenType.EndObject)
@@ -1205,7 +1211,7 @@ namespace MongoDB.Bson.IO
             }
             VerifyToken(")");
             var value = valueToken.StringValue;
-            string[] formats = null;
+            string[]? formats = null;
             if (!value.Contains(".") && value.Length < __fixedLengthIso8601Formats.Length)
             {
                 formats = __fixedLengthIso8601Formats[value.Length];
@@ -1808,8 +1814,8 @@ namespace MongoDB.Bson.IO
             VerifyToken(":");
             VerifyToken("{");
 
-            string pattern = null;
-            string options = null;
+            string? pattern = null;
+            string? options = null;
 
             var nextToken = PopToken();
             while (nextToken.Type != JsonTokenType.EndObject)
@@ -1907,7 +1913,7 @@ namespace MongoDB.Bson.IO
             return new BsonRegularExpression(patternToken.StringValue, options);
         }
 
-        private bool TryParseRegularExpressionExtendedJsonLegacy(out BsonValue value)
+        private bool TryParseRegularExpressionExtendedJsonLegacy([NotNullWhen(true)] out BsonValue? value)
         {
             VerifyToken(":");
             var patternToken = PopToken();
