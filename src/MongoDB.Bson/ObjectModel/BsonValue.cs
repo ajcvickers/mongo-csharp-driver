@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -609,7 +611,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>A bool?.</returns>
-        public static explicit operator bool?(BsonValue value)
+        public static explicit operator bool?(BsonValue? value)
         {
             return (value == null) ? null : value.AsNullableBoolean;
         }
@@ -639,7 +641,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">A byte[].</param>
         /// <returns>A BsonValue.</returns>
-        public static implicit operator BsonValue(byte[] value)
+        public static implicit operator BsonValue?(byte[]? value)
         {
             return (value != null) ? (BsonValue)new BsonBinaryData(value) : null;
         }
@@ -729,7 +731,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">An Enum.</param>
         /// <returns>A BsonValue.</returns>
-        public static implicit operator BsonValue(Enum value)
+        public static implicit operator BsonValue(Enum? value)
         {
             return BsonTypeMapper.MapToBsonValue(value);
         }
@@ -799,7 +801,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">A Regex.</param>
         /// <returns>A BsonValue.</returns>
-        public static implicit operator BsonValue(Regex value)
+        public static implicit operator BsonValue?(Regex? value)
         {
             return (value != null) ? (BsonValue)new BsonRegularExpression(value) : null;
         }
@@ -809,7 +811,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">A string.</param>
         /// <returns>A BsonValue.</returns>
-        public static implicit operator BsonValue(string value)
+        public static implicit operator BsonValue?(string? value)
         {
             return (value != null) ? (BsonValue)(BsonString)value : null;
         }
@@ -819,7 +821,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>A byte[].</returns>
-        public static explicit operator byte[](BsonValue value)
+        public static explicit operator byte[]?(BsonValue? value)
         {
             return (value == null) ? null : value.AsByteArray;
         }
@@ -847,7 +849,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>A DateTime?.</returns>
-        public static explicit operator DateTime?(BsonValue value)
+        public static explicit operator DateTime?(BsonValue? value)
         {
             if (value != null && !((value is BsonDateTime) || (value is BsonNull)))
             {
@@ -875,7 +877,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>A decimal?.</returns>
-        public static explicit operator decimal?(BsonValue value)
+        public static explicit operator decimal?(BsonValue? value)
         {
             return (value == null) ? null : value.AsNullableDecimal;
         }
@@ -899,7 +901,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>A nullable <see cref="Decimal128"/>.</returns>
-        public static explicit operator Decimal128?(BsonValue value)
+        public static explicit operator Decimal128?(BsonValue? value)
         {
             return (value == null) ? null : value.AsNullableDecimal128;
         }
@@ -923,7 +925,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>A double?.</returns>
-        public static explicit operator double?(BsonValue value)
+        public static explicit operator double?(BsonValue? value)
         {
             return (value == null) ? null : value.AsNullableDouble;
         }
@@ -947,7 +949,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>A Guid?.</returns>
-        public static explicit operator Guid?(BsonValue value)
+        public static explicit operator Guid?(BsonValue? value)
         {
             return (value == null) ? null : value.AsNullableGuid;
         }
@@ -971,7 +973,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>An int?.</returns>
-        public static explicit operator int?(BsonValue value)
+        public static explicit operator int?(BsonValue? value)
         {
             return value == null ? null : value.AsNullableInt32;
         }
@@ -995,7 +997,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>A long?.</returns>
-        public static explicit operator long?(BsonValue value)
+        public static explicit operator long?(BsonValue? value)
         {
             return (value == null) ? null : value.AsNullableInt64;
         }
@@ -1019,7 +1021,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>An ObjectId?.</returns>
-        public static explicit operator ObjectId?(BsonValue value)
+        public static explicit operator ObjectId?(BsonValue? value)
         {
             return (value == null) ? null : value.AsNullableObjectId;
         }
@@ -1029,7 +1031,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>A Regex.</returns>
-        public static explicit operator Regex(BsonValue value)
+        public static explicit operator Regex?(BsonValue? value)
         {
             return (value == null) ? null : value.AsRegex;
         }
@@ -1039,7 +1041,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The BsonValue.</param>
         /// <returns>A string.</returns>
-        public static explicit operator string(BsonValue value)
+        public static explicit operator string?(BsonValue? value)
         {
             return (value == null) ? null : value.AsString;
         }
@@ -1050,7 +1052,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonValue.</param>
         /// <param name="rhs">The other BsonValue.</param>
         /// <returns>True if the first BsonValue is less than the other one.</returns>
-        public static bool operator <(BsonValue lhs, BsonValue rhs)
+        public static bool operator <(BsonValue? lhs, BsonValue? rhs)
         {
             if (object.ReferenceEquals(lhs, null) && object.ReferenceEquals(rhs, null)) { return false; }
             if (object.ReferenceEquals(lhs, null)) { return true; }
@@ -1064,7 +1066,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonValue.</param>
         /// <param name="rhs">The other BsonValue.</param>
         /// <returns>True if the first BsonValue is less than or equal to the other one.</returns>
-        public static bool operator <=(BsonValue lhs, BsonValue rhs)
+        public static bool operator <=(BsonValue? lhs, BsonValue? rhs)
         {
             if (object.ReferenceEquals(lhs, null) && object.ReferenceEquals(rhs, null)) { return true; }
             if (object.ReferenceEquals(lhs, null)) { return true; }
@@ -1078,7 +1080,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonValue.</param>
         /// <param name="rhs">The other BsonValue.</param>
         /// <returns>True if the two BsonValues are not equal according to ==.</returns>
-        public static bool operator !=(BsonValue lhs, BsonValue rhs)
+        public static bool operator !=(BsonValue? lhs, BsonValue? rhs)
         {
             return !(lhs == rhs);
         }
@@ -1089,7 +1091,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonValue.</param>
         /// <param name="rhs">The other BsonValue.</param>
         /// <returns>True if the two BsonValues are equal according to ==.</returns>
-        public static bool operator ==(BsonValue lhs, BsonValue rhs)
+        public static bool operator ==(BsonValue? lhs, BsonValue? rhs)
         {
             if (object.ReferenceEquals(lhs, null)) { return object.ReferenceEquals(rhs, null); }
             if (object.ReferenceEquals(rhs, null)) { return false; } // don't check type because sometimes different types can be ==
@@ -1102,7 +1104,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonValue.</param>
         /// <param name="rhs">The other BsonValue.</param>
         /// <returns>True if the first BsonValue is greater than the other one.</returns>
-        public static bool operator >(BsonValue lhs, BsonValue rhs)
+        public static bool operator >(BsonValue? lhs, BsonValue? rhs)
         {
             return !(lhs <= rhs);
         }
@@ -1113,7 +1115,7 @@ namespace MongoDB.Bson
         /// <param name="lhs">The first BsonValue.</param>
         /// <param name="rhs">The other BsonValue.</param>
         /// <returns>True if the first BsonValue is greater than or equal to the other one.</returns>
-        public static bool operator >=(BsonValue lhs, BsonValue rhs)
+        public static bool operator >=(BsonValue? lhs, BsonValue? rhs)
         {
             return !(lhs < rhs);
         }
@@ -1161,7 +1163,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">A value to be mapped to a BsonValue.</param>
         /// <returns>A BsonValue.</returns>
-        public static BsonValue Create(object value)
+        public static BsonValue Create(object? value)
         {
             // optimize away the call to MapToBsonValue for the most common cases
             if (value == null)
@@ -1216,14 +1218,14 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonValue.</param>
         /// <returns>A 32-bit signed integer that indicates whether this BsonValue is less than, equal to, or greather than the other BsonValue.</returns>
-        public abstract int CompareTo(BsonValue other);
+        public abstract int CompareTo(BsonValue? other);
 
         /// <summary>
         /// Compares the type of this BsonValue to the type of another BsonValue.
         /// </summary>
         /// <param name="other">The other BsonValue.</param>
         /// <returns>A 32-bit signed integer that indicates whether the type of this BsonValue is less than, equal to, or greather than the type of the other BsonValue.</returns>
-        public int CompareTypeTo(BsonValue other)
+        public int CompareTypeTo(BsonValue? other)
         {
             if (object.ReferenceEquals(other, null)) { return 1; }
             return __bsonTypeSortOrder[BsonType].CompareTo(__bsonTypeSortOrder[other.BsonType]);
@@ -1243,9 +1245,9 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="rhs">The other BsonValue.</param>
         /// <returns>True if the two BsonValue values are equal.</returns>
-        public bool Equals(BsonValue rhs)
+        public bool Equals(BsonValue? rhs)
         {
-            return Equals((object)rhs);
+            return Equals((object?)rhs);
         }
 
         /// <summary>
@@ -1253,7 +1255,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="obj">The other object.</param>
         /// <returns>True if the other object is a BsonValue and equal to this one.</returns>
-        public abstract override bool Equals(object obj);
+        public abstract override bool Equals(object? obj);
 
         /// <summary>
         /// Gets the hash code.
@@ -1375,7 +1377,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="provider">The format provider.</param>
         /// <returns>A bool.</returns>
-        protected virtual bool IConvertibleToBooleanImplementation(IFormatProvider provider)
+        protected virtual bool IConvertibleToBooleanImplementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1385,7 +1387,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="provider">The format provider.</param>
         /// <returns>A byte.</returns>
-        protected virtual byte IConvertibleToByteImplementation(IFormatProvider provider)
+        protected virtual byte IConvertibleToByteImplementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1395,7 +1397,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="provider">The format provider.</param>
         /// <returns>A char.</returns>
-        protected virtual char IConvertibleToCharImplementation(IFormatProvider provider)
+        protected virtual char IConvertibleToCharImplementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1405,7 +1407,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="provider">The format provider.</param>
         /// <returns>A DateTime.</returns>
-        protected virtual DateTime IConvertibleToDateTimeImplementation(IFormatProvider provider)
+        protected virtual DateTime IConvertibleToDateTimeImplementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1415,7 +1417,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="provider">The format provider.</param>
         /// <returns>A decimal.</returns>
-        protected virtual decimal IConvertibleToDecimalImplementation(IFormatProvider provider)
+        protected virtual decimal IConvertibleToDecimalImplementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1425,7 +1427,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="provider">The format provider.</param>
         /// <returns>A double.</returns>
-        protected virtual double IConvertibleToDoubleImplementation(IFormatProvider provider)
+        protected virtual double IConvertibleToDoubleImplementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1435,7 +1437,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="provider">The format provider.</param>
         /// <returns>A short.</returns>
-        protected virtual short IConvertibleToInt16Implementation(IFormatProvider provider)
+        protected virtual short IConvertibleToInt16Implementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1445,7 +1447,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="provider">The format provider.</param>
         /// <returns>An int.</returns>
-        protected virtual int IConvertibleToInt32Implementation(IFormatProvider provider)
+        protected virtual int IConvertibleToInt32Implementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1455,7 +1457,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="provider">The format provider.</param>
         /// <returns>A long.</returns>
-        protected virtual long IConvertibleToInt64Implementation(IFormatProvider provider)
+        protected virtual long IConvertibleToInt64Implementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1466,7 +1468,7 @@ namespace MongoDB.Bson
         /// <param name="provider">The format provider.</param>
         /// <returns>An sbyte.</returns>
 #pragma warning disable 3002
-        protected virtual sbyte IConvertibleToSByteImplementation(IFormatProvider provider)
+        protected virtual sbyte IConvertibleToSByteImplementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1477,7 +1479,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="provider">The format provider.</param>
         /// <returns>A float.</returns>
-        protected virtual float IConvertibleToSingleImplementation(IFormatProvider provider)
+        protected virtual float IConvertibleToSingleImplementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1487,7 +1489,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="provider">The format provider.</param>
         /// <returns>A string.</returns>
-        protected virtual string IConvertibleToStringImplementation(IFormatProvider provider)
+        protected virtual string IConvertibleToStringImplementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1498,7 +1500,7 @@ namespace MongoDB.Bson
         /// <param name="provider">The format provider.</param>
         /// <returns>A ushort.</returns>
 #pragma warning disable 3002
-        protected virtual ushort IConvertibleToUInt16Implementation(IFormatProvider provider)
+        protected virtual ushort IConvertibleToUInt16Implementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1510,7 +1512,7 @@ namespace MongoDB.Bson
         /// <param name="provider">The format provider.</param>
         /// <returns>A uint.</returns>
 #pragma warning disable 3002
-        protected virtual uint IConvertibleToUInt32Implementation(IFormatProvider provider)
+        protected virtual uint IConvertibleToUInt32Implementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1522,7 +1524,7 @@ namespace MongoDB.Bson
         /// <param name="provider">The format provider.</param>
         /// <returns>A ulong.</returns>
 #pragma warning disable 3002
-        protected virtual ulong IConvertibleToUInt64Implementation(IFormatProvider provider)
+        protected virtual ulong IConvertibleToUInt64Implementation(IFormatProvider? provider)
         {
             throw new InvalidCastException();
         }
@@ -1533,7 +1535,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="rhs">The other BsonValue.</param>
         /// <returns>True if the two BsonValues are equal according to ==.</returns>
-        protected virtual bool OperatorEqualsImplementation(BsonValue rhs)
+        protected virtual bool OperatorEqualsImplementation(BsonValue? rhs)
         {
             return Equals(rhs); // default implementation of == is to call Equals
         }
@@ -1543,67 +1545,67 @@ namespace MongoDB.Bson
             return IConvertibleGetTypeCodeImplementation();
         }
 
-        bool IConvertible.ToBoolean(IFormatProvider provider)
+        bool IConvertible.ToBoolean(IFormatProvider? provider)
         {
             return IConvertibleToBooleanImplementation(provider);
         }
 
-        byte IConvertible.ToByte(IFormatProvider provider)
+        byte IConvertible.ToByte(IFormatProvider? provider)
         {
             return IConvertibleToByteImplementation(provider);
         }
 
-        char IConvertible.ToChar(IFormatProvider provider)
+        char IConvertible.ToChar(IFormatProvider? provider)
         {
             return IConvertibleToCharImplementation(provider);
         }
 
-        DateTime IConvertible.ToDateTime(IFormatProvider provider)
+        DateTime IConvertible.ToDateTime(IFormatProvider? provider)
         {
             return IConvertibleToDateTimeImplementation(provider);
         }
 
-        decimal IConvertible.ToDecimal(IFormatProvider provider)
+        decimal IConvertible.ToDecimal(IFormatProvider? provider)
         {
             return IConvertibleToDecimalImplementation(provider);
         }
 
-        double IConvertible.ToDouble(IFormatProvider provider)
+        double IConvertible.ToDouble(IFormatProvider? provider)
         {
             return IConvertibleToDoubleImplementation(provider);
         }
 
-        short IConvertible.ToInt16(IFormatProvider provider)
+        short IConvertible.ToInt16(IFormatProvider? provider)
         {
             return IConvertibleToInt16Implementation(provider);
         }
 
-        int IConvertible.ToInt32(IFormatProvider provider)
+        int IConvertible.ToInt32(IFormatProvider? provider)
         {
             return IConvertibleToInt32Implementation(provider);
         }
 
-        long IConvertible.ToInt64(IFormatProvider provider)
+        long IConvertible.ToInt64(IFormatProvider? provider)
         {
             return IConvertibleToInt64Implementation(provider);
         }
 
-        sbyte IConvertible.ToSByte(IFormatProvider provider)
+        sbyte IConvertible.ToSByte(IFormatProvider? provider)
         {
             return IConvertibleToSByteImplementation(provider);
         }
 
-        float IConvertible.ToSingle(IFormatProvider provider)
+        float IConvertible.ToSingle(IFormatProvider? provider)
         {
             return IConvertibleToSingleImplementation(provider);
         }
 
-        string IConvertible.ToString(IFormatProvider provider)
+        string IConvertible.ToString(IFormatProvider? provider)
         {
             return IConvertibleToStringImplementation(provider);
         }
 
-        object IConvertible.ToType(Type conversionType, IFormatProvider provider)
+        object IConvertible.ToType(Type conversionType, IFormatProvider? provider)
         {
             if (conversionType == typeof(object))
             {
@@ -1624,17 +1626,17 @@ namespace MongoDB.Bson
             }
         }
 
-        ushort IConvertible.ToUInt16(IFormatProvider provider)
+        ushort IConvertible.ToUInt16(IFormatProvider? provider)
         {
             return IConvertibleToUInt16Implementation(provider);
         }
 
-        uint IConvertible.ToUInt32(IFormatProvider provider)
+        uint IConvertible.ToUInt32(IFormatProvider? provider)
         {
             return IConvertibleToUInt32Implementation(provider);
         }
 
-        ulong IConvertible.ToUInt64(IFormatProvider provider)
+        ulong IConvertible.ToUInt64(IFormatProvider? provider)
         {
             return IConvertibleToUInt64Implementation(provider);
         }
