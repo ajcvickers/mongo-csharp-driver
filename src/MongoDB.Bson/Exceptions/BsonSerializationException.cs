@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson
@@ -34,7 +36,7 @@ namespace MongoDB.Bson
         /// Initializes a new instance of the BsonSerializationException class.
         /// </summary>
         /// <param name="message">The error message.</param>
-        public BsonSerializationException(string message)
+        public BsonSerializationException(string? message)
             : base(message)
         {
         }
@@ -44,7 +46,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="message">The error message.</param>
         /// <param name="innerException">The inner exception.</param>
-        public BsonSerializationException(string message, Exception innerException)
+        public BsonSerializationException(string? message, Exception? innerException)
             : base(message, innerException)
         {
         }

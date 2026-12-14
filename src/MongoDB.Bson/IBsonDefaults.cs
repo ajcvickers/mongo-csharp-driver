@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson.Serialization;
 
 namespace MongoDB.Bson
@@ -20,10 +22,10 @@ namespace MongoDB.Bson
     internal interface IBsonDefaults
     {
         /// <summary>Gets or sets the default serializer for dynamic BSON arrays.</summary>
-        IBsonSerializer DynamicArraySerializer { get; set; }
+        IBsonSerializer? DynamicArraySerializer { get; set; }
 
         /// <summary>Gets or sets the default serializer for dynamic BSON documents.</summary>
-        IBsonSerializer DynamicDocumentSerializer { get; set; }
+        IBsonSerializer? DynamicDocumentSerializer { get; set; }
 
         /// <summary>Gets or sets the maximum allowed BSON document size in bytes.</summary>
         int MaxDocumentSize { get; set; }

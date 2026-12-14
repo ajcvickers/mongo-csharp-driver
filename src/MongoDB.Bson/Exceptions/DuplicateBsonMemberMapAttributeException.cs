@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson
@@ -26,7 +28,7 @@ namespace MongoDB.Bson
         /// Initializes a new instance of the <see cref="DuplicateBsonMemberMapAttributeException" /> class.
         /// </summary>
         /// <param name="message">The message.</param>
-        public DuplicateBsonMemberMapAttributeException(string message)
+        public DuplicateBsonMemberMapAttributeException(string? message)
             : base(message)
         {
         }
@@ -36,7 +38,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="message">The message.</param>
         /// <param name="inner">The inner.</param>
-        public DuplicateBsonMemberMapAttributeException(string message, Exception inner)
+        public DuplicateBsonMemberMapAttributeException(string? message, Exception? inner)
             : base(message, inner)
         {
         }

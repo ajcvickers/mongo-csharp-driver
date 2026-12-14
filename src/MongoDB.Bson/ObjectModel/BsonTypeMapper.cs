@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -164,15 +167,15 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">An object.</param>
         /// <returns>A BsonValue.</returns>
-        public static BsonValue MapToBsonValue(object value)
+        public static BsonValue MapToBsonValue(object? value)
         {
-            BsonValue bsonValue;
+            BsonValue? bsonValue;
             if (TryMapToBsonValue(value, out bsonValue))
             {
                 return bsonValue;
             }
 
-            var message = string.Format(".NET type {0} cannot be mapped to a BsonValue.", value.GetType().FullName);
+            var message = string.Format(".NET type {0} cannot be mapped to a BsonValue.", value!.GetType().FullName); // invariant: null maps to BsonNull.Value (TryMapToBsonValue returns true), so a false result implies a non-null value
             throw new ArgumentException(message);
         }
 
@@ -182,7 +185,7 @@ namespace MongoDB.Bson
         /// <param name="value">An object.</param>
         /// <param name="bsonType">The BsonType to map to.</param>
         /// <returns>A BsonValue of the desired type (or BsonNull.Value if value is null and bsonType is Null).</returns>
-        public static BsonValue MapToBsonValue(object value, BsonType bsonType)
+        public static BsonValue MapToBsonValue(object? value, BsonType bsonType)
         {
             string message;
             if (value == null)
@@ -243,9 +246,9 @@ namespace MongoDB.Bson
                     }
                     break;
                 case BsonType.Document:
-                    if (value is IEnumerable<KeyValuePair<string, object>>)
+                    if (value is IEnumerable<KeyValuePair<string, object?>>)
                     {
-                        return new BsonDocument((IEnumerable<KeyValuePair<string, object>>)value);
+                        return new BsonDocument((IEnumerable<KeyValuePair<string, object?>>)value);
                     }
                     if (value is IDictionary)
                     {
@@ -263,7 +266,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="bsonValue">The BsonValue.</param>
         /// <returns>The mapped .NET value.</returns>
-        public static object MapToDotNetValue(BsonValue bsonValue)
+        public static object? MapToDotNetValue(BsonValue bsonValue)
         {
             return MapToDotNetValue(bsonValue, BsonTypeMapperOptions.Defaults);
         }
@@ -274,7 +277,7 @@ namespace MongoDB.Bson
         /// <param name="bsonValue">The BsonValue.</param>
         /// <param name="options">The BsonTypeMapperOptions.</param>
         /// <returns>The mapped .NET value.</returns>
-        public static object MapToDotNetValue(BsonValue bsonValue, BsonTypeMapperOptions options)
+        public static object? MapToDotNetValue(BsonValue bsonValue, BsonTypeMapperOptions options)
         {
             switch (bsonValue.BsonType)
             {
@@ -286,7 +289,7 @@ namespace MongoDB.Bson
                     }
                     else if (options.MapBsonArrayTo == typeof(object[]))
                     {
-                        var array = new object[bsonArray.Count];
+                        var array = new object?[bsonArray.Count];
                         for (int i = 0; i < bsonArray.Count; i++)
                         {
                             array[i] = MapToDotNetValue(bsonArray[i], options);
@@ -295,7 +298,7 @@ namespace MongoDB.Bson
                     }
                     else if (typeof(IList<object>).GetTypeInfo().IsAssignableFrom(options.MapBsonArrayTo))
                     {
-                        var list = (IList<object>)Activator.CreateInstance(options.MapBsonArrayTo);
+                        var list = (IList<object?>)Activator.CreateInstance(options.MapBsonArrayTo)!; // invariant: CreateInstance(Type) returns null only for Nullable<T>, which is not assignable to IList<object>
                         for (int i = 0; i < bsonArray.Count; i++)
                         {
                             list.Add(MapToDotNetValue(bsonArray[i], options));
@@ -304,7 +307,7 @@ namespace MongoDB.Bson
                     }
                     else if (typeof(IList).GetTypeInfo().IsAssignableFrom(options.MapBsonArrayTo))
                     {
-                        var list = (IList)Activator.CreateInstance(options.MapBsonArrayTo);
+                        var list = (IList)Activator.CreateInstance(options.MapBsonArrayTo)!; // invariant: CreateInstance(Type) returns null only for Nullable<T>, which is not assignable to IList
                         for (int i = 0; i < bsonArray.Count; i++)
                         {
                             list.Add(MapToDotNetValue(bsonArray[i], options));
@@ -347,7 +350,7 @@ namespace MongoDB.Bson
                     }
                     else if (typeof(IDictionary<string, object>).GetTypeInfo().IsAssignableFrom(options.MapBsonDocumentTo))
                     {
-                        var dictionary = (IDictionary<string, object>)Activator.CreateInstance(options.MapBsonDocumentTo);
+                        var dictionary = (IDictionary<string, object?>)Activator.CreateInstance(options.MapBsonDocumentTo)!; // invariant: CreateInstance(Type) returns null only for Nullable<T>, which is not assignable to IDictionary<string, object>
                         foreach (var element in bsonDocument.Elements)
                         {
                             var mappedValue = MapToDotNetValue(element.Value, options);
@@ -375,7 +378,7 @@ namespace MongoDB.Bson
                     }
                     else if (typeof(IDictionary).GetTypeInfo().IsAssignableFrom(options.MapBsonDocumentTo))
                     {
-                        var dictionary = (IDictionary)Activator.CreateInstance(options.MapBsonDocumentTo);
+                        var dictionary = (IDictionary)Activator.CreateInstance(options.MapBsonDocumentTo)!; // invariant: CreateInstance(Type) returns null only for Nullable<T>, which is not assignable to IDictionary
                         foreach (var element in bsonDocument.Elements)
                         {
                             var mappedValue = MapToDotNetValue(element.Value, options);
@@ -448,7 +451,7 @@ namespace MongoDB.Bson
         /// <param name="value">An object.</param>
         /// <param name="bsonValue">The BsonValue.</param>
         /// <returns>True if the mapping was successfull.</returns>
-        public static bool TryMapToBsonValue(object value, out BsonValue bsonValue)
+        public static bool TryMapToBsonValue(object? value, [NotNullWhen(true)] out BsonValue? bsonValue)
         {
             if (value == null)
             {
@@ -490,9 +493,9 @@ namespace MongoDB.Bson
             }
 
             // these mappings can't be handled by the mappings table (because of the interfaces)
-            if (value is IEnumerable<KeyValuePair<string, object>>)
+            if (value is IEnumerable<KeyValuePair<string, object?>>)
             {
-                bsonValue = new BsonDocument((IEnumerable<KeyValuePair<string, object>>)value);
+                bsonValue = new BsonDocument((IEnumerable<KeyValuePair<string, object?>>)value);
                 return true;
             }
             if (value is IDictionary)
@@ -509,7 +512,7 @@ namespace MongoDB.Bson
                 return true;
             }
 
-            ICustomBsonTypeMapper customTypeMapper;
+            ICustomBsonTypeMapper? customTypeMapper;
             if (__customTypeMappers.TryGetValue(valueType, out customTypeMapper))
             {
                 return customTypeMapper.TryMapToBsonValue(value, out bsonValue);
@@ -723,9 +726,9 @@ namespace MongoDB.Bson
             /// </summary>
             /// <param name="obj">The other object.</param>
             /// <returns>True if the other object is a Mapping and equal to this one.</returns>
-            public override bool Equals(object obj)
+            public override bool Equals(object? obj)
             {
-                Mapping rhs = (Mapping)obj;
+                Mapping rhs = (Mapping)obj!; // invariant: only Dictionary<Mapping, ...> calls this, with boxed non-null Mapping keys
                 return _netType == rhs._netType && _bsonType == rhs._bsonType;
             }
 

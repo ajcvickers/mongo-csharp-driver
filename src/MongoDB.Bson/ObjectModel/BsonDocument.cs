@@ -1006,7 +1006,7 @@ namespace MongoDB.Bson
                 MapBsonDocumentTo = typeof(Dictionary<string, object>),
                 MapOldBinaryToByteArray = false
             };
-            return (Dictionary<string, object?>)BsonTypeMapper.MapToDotNetValue(this, options);
+            return (Dictionary<string, object?>)BsonTypeMapper.MapToDotNetValue(this, options)!; // invariant: a Document maps to a new instance of MapBsonDocumentTo (or throws), never to null
         }
 
         /// <summary>
@@ -1022,7 +1022,7 @@ namespace MongoDB.Bson
                 MapBsonDocumentTo = typeof(Hashtable),
                 MapOldBinaryToByteArray = false
             };
-            return (Hashtable)BsonTypeMapper.MapToDotNetValue(this, options);
+            return (Hashtable)BsonTypeMapper.MapToDotNetValue(this, options)!; // invariant: a Document maps to a new instance of MapBsonDocumentTo (or throws), never to null
         }
 
         /// <summary>

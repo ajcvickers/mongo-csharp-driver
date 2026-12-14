@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Dynamic;
 using MongoDB.Bson.Serialization;
@@ -31,7 +33,7 @@ namespace MongoDB.Bson
         /// <summary>
         /// Gets or sets the dynamic array serializer.
         /// </summary>
-        public static IBsonSerializer DynamicArraySerializer
+        public static IBsonSerializer? DynamicArraySerializer
         {
             get => BsonSerializationDomain.Default.BsonDefaults.DynamicArraySerializer;
             set => BsonSerializationDomain.Default.BsonDefaults.DynamicArraySerializer = value;
@@ -40,7 +42,7 @@ namespace MongoDB.Bson
         /// <summary>
         /// Gets or sets the dynamic document serializer.
         /// </summary>
-        public static IBsonSerializer DynamicDocumentSerializer
+        public static IBsonSerializer? DynamicDocumentSerializer
         {
             get => BsonSerializationDomain.Default.BsonDefaults.DynamicDocumentSerializer;
             set => BsonSerializationDomain.Default.BsonDefaults.DynamicDocumentSerializer = value;

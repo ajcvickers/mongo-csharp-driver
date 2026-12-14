@@ -498,6 +498,123 @@ namespace MongoDB.Bson.Tests
             lazy.ElementCount.Should().Be(1);
             lazy.Slice.Should().BeNull();
         }
+
+        [Fact]
+        public void BsonTypeMapper_MapToDotNetValue_should_return_nullable_because_BsonNull_maps_to_null()
+        {
+            var method = typeof(BsonTypeMapper).GetMethods().First(m => m.Name == "MapToDotNetValue" && m.GetParameters().Length == 1);
+            Return(method).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            BsonTypeMapper.MapToDotNetValue(BsonNull.Value).Should().BeNull();
+            BsonTypeMapper.MapToDotNetValue(new BsonInt32(1)).Should().Be(1);
+        }
+
+        [Fact]
+        public void BsonTypeMapper_MapToBsonValue_should_accept_null_and_return_non_null()
+        {
+            foreach (var method in typeof(BsonTypeMapper).GetMethods().Where(m => m.Name == "MapToBsonValue"))
+            {
+                Param(method, 0).WriteState.Should().Be(NullabilityState.Nullable);
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+            BsonTypeMapper.MapToBsonValue(null).Should().BeSameAs(BsonNull.Value);
+            BsonTypeMapper.MapToBsonValue(null, BsonType.Null).Should().BeSameAs(BsonNull.Value);
+        }
+
+        [Fact]
+        public void BsonTypeMapper_TryMapToBsonValue_should_have_NotNullWhen_true_out_parameter()
+        {
+            var method = typeof(BsonTypeMapper).GetMethod("TryMapToBsonValue");
+            Param(method, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            var parameter = method.GetParameters()[1];
+            __context.Create(parameter).WriteState.Should().Be(NullabilityState.Nullable);
+            parameter.GetCustomAttribute<NotNullWhenAttribute>().ReturnValue.Should().BeTrue();
+
+            BsonTypeMapper.TryMapToBsonValue(null, out var nullMapped).Should().BeTrue();
+            nullMapped.Should().BeSameAs(BsonNull.Value);
+            BsonTypeMapper.TryMapToBsonValue(new object(), out var unmapped).Should().BeFalse();
+            unmapped.Should().BeNull();
+        }
+
+        [Fact]
+        public void BsonUtils_TryParseHexString_should_have_nullable_input_and_NotNullWhen_true_out_parameter()
+        {
+            var method = typeof(BsonUtils).GetMethod("TryParseHexString", new[] { typeof(string), typeof(byte[]).MakeByRefType() });
+            Param(method, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            var parameter = method.GetParameters()[1];
+            __context.Create(parameter).WriteState.Should().Be(NullabilityState.Nullable);
+            parameter.GetCustomAttribute<NotNullWhenAttribute>().ReturnValue.Should().BeTrue();
+
+            BsonUtils.TryParseHexString(null, out var bytes).Should().BeFalse();
+            bytes.Should().BeNull();
+            BsonUtils.TryParseHexString("0aff", out bytes).Should().BeTrue();
+            bytes.Should().Equal(0x0a, 0xff);
+        }
+
+        [Fact]
+        public void BsonExtensionMethods_should_tolerate_null_objects()
+        {
+            var toBsonDocument = typeof(BsonExtensionMethods).GetMethods()
+                .Where(m => m.Name == "ToBsonDocument" && m.IsPublic && !m.IsGenericMethodDefinition).Single();
+            Param(toBsonDocument, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(toBsonDocument).ReadState.Should().Be(NullabilityState.Nullable);
+            ((object)null).ToBsonDocument(typeof(object)).Should().BeNull();
+
+            var toJson = typeof(BsonExtensionMethods).GetMethods().Where(m => m.Name == "ToJson" && !m.IsGenericMethodDefinition).Single();
+            Param(toJson, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(toJson, 2).WriteState.Should().Be(NullabilityState.Nullable);
+            ((object)null).ToJson(typeof(object)).Should().Be("null");
+
+            var toBson = typeof(BsonExtensionMethods).GetMethods().Where(m => m.Name == "ToBson" && !m.IsGenericMethodDefinition).Single();
+            Param(toBson, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(toBson, 2).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(toBson).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Exception_constructors_should_follow_BCL_nullability_and_accept_null()
+        {
+            foreach (var type in new[] { typeof(BsonException), typeof(BsonInternalException), typeof(BsonSerializationException), typeof(TruncationException), typeof(DuplicateBsonMemberMapAttributeException) })
+            {
+                var ctor = type.GetConstructor(new[] { typeof(string), typeof(Exception) });
+                Param(ctor, 0).WriteState.Should().Be(NullabilityState.Nullable, type.Name);
+                Param(ctor, 1).WriteState.Should().Be(NullabilityState.Nullable, type.Name);
+                var exception = (Exception)ctor.Invoke(new object[] { null, null });
+                exception.InnerException.Should().BeNull();
+            }
+        }
+
+        [Fact]
+        public void BsonDefaults_dynamic_serializers_should_be_nullable_because_they_can_be_set_to_null()
+        {
+            foreach (var name in new[] { "DynamicArraySerializer", "DynamicDocumentSerializer" })
+            {
+                __context.Create(typeof(BsonDefaults).GetProperty(name)).ReadState.Should().Be(NullabilityState.Nullable);
+                __context.Create(typeof(BsonDefaults).GetProperty(name)).WriteState.Should().Be(NullabilityState.Nullable);
+            }
+
+            var registry = new BsonDefaultsRegistry(MongoDB.Bson.Serialization.BsonSerializationDomain.Default);
+            registry.DynamicArraySerializer.Should().NotBeNull();
+            registry.DynamicArraySerializer = null;
+            registry.DynamicArraySerializer.Should().BeNull();
+        }
+
+        [Fact]
+        public void BsonExtensionMethods_ToBsonDocument_should_return_non_null_when_obj_is_non_null()
+        {
+            var methods = typeof(BsonExtensionMethods).GetMethods().Where(m => m.Name == "ToBsonDocument" && m.IsPublic).ToList();
+            methods.Should().HaveCount(2);
+            foreach (var method in methods)
+            {
+                var attribute = method.ReturnParameter.GetCustomAttribute<NotNullIfNotNullAttribute>();
+                attribute.Should().NotBeNull(method.ToString());
+                attribute.ParameterName.Should().Be("obj");
+            }
+
+            ((object)null).ToBsonDocument(typeof(object)).Should().BeNull();
+            new BsonDocument("a", 1).ToBsonDocument(typeof(BsonDocument)).Should().NotBeNull();
+            new { A = 1 }.ToBsonDocument(typeof(object)).Should().NotBeNull();
+        }
     }
 }
 #endif
