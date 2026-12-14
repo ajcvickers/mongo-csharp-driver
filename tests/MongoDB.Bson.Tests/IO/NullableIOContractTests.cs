@@ -484,7 +484,7 @@ namespace MongoDB.Bson.Tests.IO
         }
 
         [Fact]
-        public void MultiChunkBuffer_fields_nulled_in_Dispose_should_be_nullable_and_use_after_Dispose_should_throw_ObjectDisposedException()
+        public void MultiChunkBuffer_chunks_positions_and_chunkSource_fields_should_be_nullable_and_use_after_Dispose_should_throw_ObjectDisposedException()
         {
             foreach (var name in new[] { "_chunks", "_positions", "_chunkSource" })
             {
@@ -1076,7 +1076,7 @@ namespace MongoDB.Bson.Tests.IO
         }
 
         [Fact]
-        public void BsonWriter_PushSettings_and_BsonReader_PushSettings_should_reject_nothing_and_restore_settings()
+        public void BsonWriter_PushSettings_and_BsonReader_PushSettings_should_have_non_null_parameter_and_restore_settings()
         {
             Param(typeof(BsonReader).GetMethod("PushSettings"), 0).WriteState.Should().Be(NullabilityState.NotNull);
             Param(typeof(BsonWriter).GetMethod("PushSettings"), 0).WriteState.Should().Be(NullabilityState.NotNull);

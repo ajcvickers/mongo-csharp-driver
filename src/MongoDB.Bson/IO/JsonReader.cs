@@ -478,7 +478,7 @@ namespace MongoDB.Bson.IO
                 ThrowInvalidState("ReadEndArray", BsonReaderState.EndOfArray);
             }
 
-            _context = _context.PopContext()!; // invariant: only Array contexts are pushed with a non-null parent (the TopLevel or an enclosing context), and the ContextType check above guarantees this context is an Array
+            _context = _context.PopContext()!; // invariant: every non-TopLevel context is pushed with the current (non-null) context as its parent, and the ContextType check above excludes TopLevel
             switch (_context.ContextType)
             {
                 case ContextType.Array: State = BsonReaderState.Type; break;
@@ -516,7 +516,7 @@ namespace MongoDB.Bson.IO
                 ThrowInvalidState("ReadEndDocument", BsonReaderState.EndOfDocument);
             }
 
-            _context = _context.PopContext()!; // invariant: only Document/ScopeDocument contexts are pushed with a non-null parent (the TopLevel or an enclosing context), and the ContextType check above guarantees this context is one of them
+            _context = _context.PopContext()!; // invariant: every non-TopLevel context is pushed with the current (non-null) context as its parent, and the ContextType check above excludes TopLevel
             if (_context.ContextType == ContextType.JavaScriptWithScope)
             {
                 _context = _context.PopContext()!; // JavaScriptWithScope; invariant: JavaScriptWithScope contexts are pushed in ReadJavaScriptWithScope on top of a non-null context

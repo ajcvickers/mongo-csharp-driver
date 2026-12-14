@@ -50,7 +50,7 @@ namespace MongoDB.Bson.IO
         /// </summary>
         /// <param name="reader">The reader.</param>
         /// <param name="name">The name of the element.</param>
-        /// <returns>True if the element was found.</returns>
+        /// <returns>The string value of the element, or null if no string element with that name was found.</returns>
         public static string? FindStringElement(this IBsonReader reader, string name)
         {
             BsonType bsonType;

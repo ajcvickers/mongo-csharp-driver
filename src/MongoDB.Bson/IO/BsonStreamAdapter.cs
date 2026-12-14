@@ -401,8 +401,6 @@ namespace MongoDB.Bson.IO
         }
 
         /// <inheritdoc/>
-        private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: every segment passed here is array-backed: ReadCStringBytes wraps MemoryStream.GetBuffer(), and EncodingHelper segments wrap a rented or empty array.
-
         private void ThrowIfDisposed()
         {
             if (_disposed)
@@ -410,6 +408,8 @@ namespace MongoDB.Bson.IO
                 throw new ObjectDisposedException(GetType().Name);
             }
         }
+
+        private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: every segment passed here is array-backed: ReadCStringBytes wraps MemoryStream.GetBuffer(), and EncodingHelper segments wrap a rented or empty array.
 
         /// <inheritdoc/>
         public override void Write(byte[] buffer, int offset, int count)
