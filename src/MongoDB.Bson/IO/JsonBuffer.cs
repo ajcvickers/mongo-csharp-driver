@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Text;
@@ -26,7 +28,7 @@ namespace MongoDB.Bson.IO
     {
         private readonly StringBuilder _buffer;
         private int _position;
-        private readonly TextReader _reader;
+        private readonly TextReader? _reader;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="JsonBuffer"/> class.

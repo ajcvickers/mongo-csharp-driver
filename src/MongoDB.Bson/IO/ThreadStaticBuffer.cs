@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 
@@ -61,7 +63,7 @@ namespace MongoDB.Bson.IO
         private const int MaxAllocationSize = 1024 * 1024 * 1024; // 1GB
 
         [ThreadStatic]
-        private static byte[] __buffer;
+        private static byte[]? __buffer;
         [ThreadStatic]
         private static bool __isBufferRented;
         [ThreadStatic]

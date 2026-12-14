@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -27,12 +29,12 @@ namespace MongoDB.Bson.IO
     {
         private int _capacity;
         private int _chunkIndex;
-        private List<IBsonChunk> _chunks;
-        private readonly IBsonChunkSource _chunkSource;
+        private List<IBsonChunk>? _chunks;
+        private readonly IBsonChunkSource? _chunkSource;
         private bool _disposed;
         private bool _isReadOnly;
         private int _length;
-        private List<int> _positions;
+        private List<int>? _positions;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MultiChunkBuffer"/> class.
@@ -103,7 +105,7 @@ namespace MongoDB.Bson.IO
         /// <value>
         /// The chunk source.
         /// </value>
-        public IBsonChunkSource ChunkSource
+        public IBsonChunkSource? ChunkSource
         {
             get { return _chunkSource; }
         }
@@ -149,19 +151,19 @@ namespace MongoDB.Bson.IO
             }
 
             var chunkIndex = GetChunkIndex(position);
-            if (chunkIndex < _chunks.Count)
+            if (chunkIndex < NonNullChunks.Count)
             {
-                var segment = _chunks[chunkIndex].Bytes;
-                var chunkOffset = position - _positions[chunkIndex];
+                var segment = NonNullChunks[chunkIndex].Bytes;
+                var chunkOffset = position - NonNullPositions[chunkIndex];
                 var chunkRemaining = segment.Count - chunkOffset;
-                return new ArraySegment<byte>(segment.Array, segment.Offset + chunkOffset, chunkRemaining);
+                return new ArraySegment<byte>(NonNullArray(segment), segment.Offset + chunkOffset, chunkRemaining);
             }
             else
             {
-                if (_chunks.Count > 0)
+                if (NonNullChunks.Count > 0)
                 {
-                    var segment = _chunks[chunkIndex - 1].Bytes;
-                    return new ArraySegment<byte>(segment.Array, segment.Offset + segment.Count, 0);
+                    var segment = NonNullChunks[chunkIndex - 1].Bytes;
+                    return new ArraySegment<byte>(NonNullArray(segment), segment.Offset + segment.Count, 0);
                 }
                 else
                 {
@@ -185,13 +187,13 @@ namespace MongoDB.Bson.IO
             EnsureIsWritable();
 
             var chunkIndex = GetChunkIndex(position);
-            var chunkOffset = position - _positions[chunkIndex];
+            var chunkOffset = position - NonNullPositions[chunkIndex];
             while (count > 0)
             {
-                var segment = _chunks[chunkIndex].Bytes;
+                var segment = NonNullChunks[chunkIndex].Bytes;
                 var chunkRemaining = segment.Count - chunkOffset;
                 var partialCount = Math.Min(count, chunkRemaining);
-                Array.Clear(segment.Array, segment.Offset + chunkOffset, partialCount);
+                Array.Clear(NonNullArray(segment), segment.Offset + chunkOffset, partialCount);
                 chunkIndex += 1;
                 chunkOffset = 0;
                 count -= partialCount;
@@ -204,7 +206,7 @@ namespace MongoDB.Bson.IO
             if (!_disposed)
             {
                 _disposed = true;
-                foreach (var chunk in _chunks)
+                foreach (var chunk in NonNullChunks)
                 {
                     chunk.Dispose();
                 }
@@ -239,9 +241,9 @@ namespace MongoDB.Bson.IO
             }
 
             var chunkIndex = GetChunkIndex(position);
-            var chunkOffset = position - _positions[chunkIndex];
-            var segment = _chunks[chunkIndex].Bytes;
-            return segment.Array[segment.Offset + chunkOffset];
+            var chunkOffset = position - NonNullPositions[chunkIndex];
+            var segment = NonNullChunks[chunkIndex].Bytes;
+            return NonNullArray(segment)[segment.Offset + chunkOffset];
         }
 
         /// <inheritdoc/>
@@ -266,13 +268,13 @@ namespace MongoDB.Bson.IO
             }
 
             var chunkIndex = GetChunkIndex(position);
-            var chunkOffset = position - _positions[chunkIndex];
+            var chunkOffset = position - NonNullPositions[chunkIndex];
             while (count > 0)
             {
-                var segment = _chunks[chunkIndex].Bytes;
+                var segment = NonNullChunks[chunkIndex].Bytes;
                 var chunkRemaining = segment.Count - chunkOffset;
                 var partialCount = Math.Min(count, chunkRemaining);
-                Buffer.BlockCopy(segment.Array, segment.Offset + chunkOffset, destination, offset, partialCount);
+                Buffer.BlockCopy(NonNullArray(segment), segment.Offset + chunkOffset, destination, offset, partialCount);
                 chunkIndex += 1;
                 chunkOffset = 0;
                 count -= partialCount;
@@ -305,17 +307,17 @@ namespace MongoDB.Bson.IO
             IByteBuffer forkedBuffer;
             if (firstChunkIndex == lastChunkIndex)
             {
-                var forkedChunk = _chunks[firstChunkIndex].Fork();
+                var forkedChunk = NonNullChunks[firstChunkIndex].Fork();
                 forkedBuffer = new SingleChunkBuffer(forkedChunk, forkedChunk.Bytes.Count, isReadOnly: true);
             }
             else
             {
-                var forkedChunks = _chunks.Skip(firstChunkIndex).Take(lastChunkIndex - firstChunkIndex + 1).Select(c => c.Fork());
-                var forkedBufferLength = _positions[lastChunkIndex + 1] - _positions[firstChunkIndex];
+                var forkedChunks = NonNullChunks.Skip(firstChunkIndex).Take(lastChunkIndex - firstChunkIndex + 1).Select(c => c.Fork());
+                var forkedBufferLength = NonNullPositions[lastChunkIndex + 1] - NonNullPositions[firstChunkIndex];
                 forkedBuffer = new MultiChunkBuffer(forkedChunks, forkedBufferLength, isReadOnly: true);
             }
 
-            var offset = position - _positions[firstChunkIndex];
+            var offset = position - NonNullPositions[firstChunkIndex];
             return new ByteBufferSlice(forkedBuffer, offset, length);
         }
 
@@ -337,9 +339,9 @@ namespace MongoDB.Bson.IO
             EnsureIsWritable();
 
             var chunkIndex = GetChunkIndex(position);
-            var chunkOffset = position - _positions[chunkIndex];
-            var segment = _chunks[chunkIndex].Bytes;
-            segment.Array[segment.Offset + chunkOffset] = value;
+            var chunkOffset = position - NonNullPositions[chunkIndex];
+            var segment = NonNullChunks[chunkIndex].Bytes;
+            NonNullArray(segment)[segment.Offset + chunkOffset] = value;
         }
 
         /// <inheritdoc/>
@@ -365,13 +367,13 @@ namespace MongoDB.Bson.IO
             EnsureIsWritable();
 
             var chunkIndex = GetChunkIndex(position);
-            var chunkOffset = position - _positions[chunkIndex];
+            var chunkOffset = position - NonNullPositions[chunkIndex];
             while (count > 0)
             {
-                var segment = _chunks[chunkIndex].Bytes;
+                var segment = NonNullChunks[chunkIndex].Bytes;
                 var chunkRemaining = segment.Count - chunkOffset;
                 var partialCount = Math.Min(count, chunkRemaining);
-                Buffer.BlockCopy(source, offset, segment.Array, segment.Offset + chunkOffset, partialCount);
+                Buffer.BlockCopy(source, offset, NonNullArray(segment), segment.Offset + chunkOffset, partialCount);
                 chunkIndex += 1;
                 chunkOffset = 0;
                 offset += partialCount;
@@ -405,14 +407,14 @@ namespace MongoDB.Bson.IO
             while (_capacity < minimumCapacity)
             {
                 var chunk = _chunkSource.GetChunk(minimumCapacity);
-                _chunks.Add(chunk);
+                NonNullChunks.Add(chunk);
                 var newCapacity = (long)_capacity + (long)chunk.Bytes.Count;
                 if (newCapacity > int.MaxValue)
                 {
                     throw new InvalidOperationException("Capacity is limited to 2GB.");
                 }
                 _capacity = (int)newCapacity;
-                _positions.Add(_capacity);
+                NonNullPositions.Add(_capacity);
             }
         }
 
@@ -421,11 +423,11 @@ namespace MongoDB.Bson.IO
             // locality of reference means this loop will only execute once most of the time
             while (true)
             {
-                if (_chunkIndex + 1 < _positions.Count && position >= _positions[_chunkIndex + 1])
+                if (_chunkIndex + 1 < NonNullPositions.Count && position >= NonNullPositions[_chunkIndex + 1])
                 {
                     _chunkIndex++;
                 }
-                else if (position < _positions[_chunkIndex])
+                else if (position < NonNullPositions[_chunkIndex])
                 {
                     _chunkIndex--;
                 }
@@ -435,6 +437,12 @@ namespace MongoDB.Bson.IO
                 }
             }
         }
+
+        private List<IBsonChunk> NonNullChunks => _chunks!; // invariant: _chunks is null only after Dispose() sets _disposed; every member that reaches it (including GetChunkIndex and ExpandCapacity, called only from members that begin with ThrowIfDisposed()) checks _disposed first and Dispose() reads it only while !_disposed, so no path sees null.
+
+        private List<int> NonNullPositions => _positions!; // invariant: same as NonNullChunks; _positions is nulled together with _chunks in Dispose().
+
+        private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: IBsonChunk.Bytes is a segment over a real array (ByteArrayChunk and BsonChunkPool chunks always are); a default segment would already have failed in ArraySegment/Buffer calls before this pass.
 
         private void ThrowIfDisposed()
         {

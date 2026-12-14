@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.IO
@@ -22,7 +24,7 @@ namespace MongoDB.Bson.IO
     /// </summary>
     public sealed class SingleChunkBuffer : IByteBuffer
     {
-        private IBsonChunk _chunk;
+        private IBsonChunk? _chunk;
         private bool _disposed;
         private bool _isReadOnly;
         private int _length;
@@ -55,7 +57,7 @@ namespace MongoDB.Bson.IO
             get
             {
                 ThrowIfDisposed();
-                return _isReadOnly ? _length : _chunk.Bytes.Count;
+                return _isReadOnly ? _length : NonNullChunk.Bytes.Count;
             }
         }
 
@@ -80,7 +82,7 @@ namespace MongoDB.Bson.IO
             set
             {
                 ThrowIfDisposed();
-                if (value < 0 || value > _chunk.Bytes.Count)
+                if (value < 0 || value > NonNullChunk.Bytes.Count)
                 {
                     throw new ArgumentOutOfRangeException("value");
                 }
@@ -99,8 +101,8 @@ namespace MongoDB.Bson.IO
                 throw new ArgumentOutOfRangeException("position");
             }
 
-            var segment = _chunk.Bytes;
-            return new ArraySegment<byte>(segment.Array, segment.Offset + position, _length - position);
+            var segment = NonNullChunk.Bytes;
+            return new ArraySegment<byte>(NonNullArray(segment), segment.Offset + position, _length - position);
         }
 
         /// <inheritdoc/>
@@ -117,8 +119,8 @@ namespace MongoDB.Bson.IO
             }
             EnsureIsWritable();
 
-            var segment = _chunk.Bytes;
-            Array.Clear(segment.Array, segment.Offset + position, count);
+            var segment = NonNullChunk.Bytes;
+            Array.Clear(NonNullArray(segment), segment.Offset + position, count);
         }
 
         /// <inheritdoc/>
@@ -127,7 +129,7 @@ namespace MongoDB.Bson.IO
             if (!_disposed)
             {
                 _disposed = true;
-                _chunk.Dispose();
+                NonNullChunk.Dispose();
                 _chunk = null;
             }
         }
@@ -142,7 +144,7 @@ namespace MongoDB.Bson.IO
             ThrowIfDisposed();
             EnsureIsWritable();
 
-            if (_chunk.Bytes.Count < minimumCapacity)
+            if (NonNullChunk.Bytes.Count < minimumCapacity)
             {
                 throw new NotSupportedException("Capacity cannot be expanded for a SingleChunkBuffer.");
             }
@@ -157,8 +159,8 @@ namespace MongoDB.Bson.IO
                 throw new ArgumentOutOfRangeException("position");
             }
 
-            var segment = _chunk.Bytes;
-            return segment.Array[segment.Offset + position];
+            var segment = NonNullChunk.Bytes;
+            return NonNullArray(segment)[segment.Offset + position];
         }
 
         /// <inheritdoc/>
@@ -182,8 +184,8 @@ namespace MongoDB.Bson.IO
                 throw new ArgumentOutOfRangeException("count");
             }
 
-            var segment = _chunk.Bytes;
-            Buffer.BlockCopy(segment.Array, segment.Offset + position, destination, offset, count);
+            var segment = NonNullChunk.Bytes;
+            Buffer.BlockCopy(NonNullArray(segment), segment.Offset + position, destination, offset, count);
         }
 
         /// <inheritdoc/>
@@ -200,7 +202,7 @@ namespace MongoDB.Bson.IO
             }
             EnsureIsReadOnly();
 
-            var forkedBuffer = new SingleChunkBuffer(_chunk.Fork(), _length, isReadOnly: true);
+            var forkedBuffer = new SingleChunkBuffer(NonNullChunk.Fork(), _length, isReadOnly: true);
             return new ByteBufferSlice(forkedBuffer, position, length);
         }
 
@@ -221,8 +223,8 @@ namespace MongoDB.Bson.IO
             }
             EnsureIsWritable();
 
-            var segment = _chunk.Bytes;
-            segment.Array[segment.Offset + position] = value;
+            var segment = NonNullChunk.Bytes;
+            NonNullArray(segment)[segment.Offset + position] = value;
         }
 
         /// <inheritdoc/>
@@ -247,8 +249,8 @@ namespace MongoDB.Bson.IO
             }
             EnsureIsWritable();
 
-            var segment = _chunk.Bytes;
-            Buffer.BlockCopy(source, offset, segment.Array, segment.Offset + position, count);
+            var segment = NonNullChunk.Bytes;
+            Buffer.BlockCopy(source, offset, NonNullArray(segment), segment.Offset + position, count);
         }
 
         private void EnsureIsReadOnly()
@@ -266,6 +268,10 @@ namespace MongoDB.Bson.IO
                 throw new InvalidOperationException("MultiChunkBuffer is not writable.");
             }
         }
+
+        private IBsonChunk NonNullChunk => _chunk!; // invariant: _chunk is null only after Dispose() sets _disposed; every member calls ThrowIfDisposed() before reading it and Dispose() only reads it while !_disposed, so no path sees null.
+
+        private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: IBsonChunk.Bytes is a segment over a real array (ByteArrayChunk and BsonChunkPool chunks always are); a default segment would already have failed in ArraySegment/Buffer calls before this pass.
 
         private void ThrowIfDisposed()
         {

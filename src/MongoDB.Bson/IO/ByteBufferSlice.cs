@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 
@@ -115,7 +117,7 @@ namespace MongoDB.Bson.IO
 
             var segment = _buffer.AccessBackingBytes(position + _offset);
             var count = Math.Min(segment.Count, _length - position);
-            return new ArraySegment<byte>(segment.Array, segment.Offset, count);
+            return new ArraySegment<byte>(segment.Array!, segment.Offset, count); // invariant: IByteBuffer.AccessBackingBytes returns a segment over a real array (every IByteBuffer in this assembly does); a default segment would already have thrown in ArraySegment before this pass.
         }
 
         /// <inheritdoc/>

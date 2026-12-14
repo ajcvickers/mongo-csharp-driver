@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -54,13 +56,13 @@ namespace MongoDB.Bson.IO
             {
                 var chunk = chunks[0];
 
-                ByteArrayChunk byteArrayChunk;
+                ByteArrayChunk? byteArrayChunk;
                 if ((byteArrayChunk = chunk as ByteArrayChunk) != null)
                 {
                     var segment = byteArrayChunk.Bytes;
                     if (segment.Offset == 0)
                     {
-                        return new ByteArrayBuffer(segment.Array, segment.Count, isReadOnly: false);
+                        return new ByteArrayBuffer(segment.Array!, segment.Count, isReadOnly: false); // invariant: ByteArrayChunk.Bytes is new ArraySegment<byte>(array) over a non-null array, so Array is non-null.
                     }
                 }
 

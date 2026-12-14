@@ -17,6 +17,7 @@
 // net472 relies on the four-TFM library build (zero warnings) for annotation coverage.
 #if NET6_0_OR_GREATER
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
@@ -336,6 +337,277 @@ namespace MongoDB.Bson.Tests.IO
             writer.WriteString("a", "b");
             writer.WriteEndDocument();
             writer.Document.Should().Be(new BsonDocument("a", "b"));
+        }
+
+        // ---- Buffers and chunks ----
+
+        [Fact]
+        public void ByteArrayBuffer_constructors_should_reject_null_bytes()
+        {
+            foreach (var ctor in typeof(ByteArrayBuffer).GetConstructors())
+            {
+                Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull, ctor.ToString());
+            }
+
+            Assert.Throws<ArgumentNullException>(() => new ByteArrayBuffer(null));
+            Assert.Throws<ArgumentNullException>(() => new ByteArrayBuffer(null, 0));
+        }
+
+        [Fact]
+        public void ByteArrayBuffer_byte_array_parameters_should_be_non_null_and_GetSlice_should_return_non_null()
+        {
+            Param(Method(typeof(ByteArrayBuffer), "GetBytes", typeof(int), typeof(byte[]), typeof(int), typeof(int)), 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(typeof(ByteArrayBuffer), "SetBytes", typeof(int), typeof(byte[]), typeof(int), typeof(int)), 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(Method(typeof(ByteArrayBuffer), "GetSlice", typeof(int), typeof(int))).ReadState.Should().Be(NullabilityState.NotNull);
+
+            using var buffer = new ByteArrayBuffer(new byte[4]);
+            Assert.Throws<ArgumentNullException>(() => buffer.GetBytes(0, null, 0, 0));
+            Assert.Throws<ArgumentNullException>(() => buffer.SetBytes(0, null, 0, 0));
+        }
+
+        [Fact]
+        public void ByteArrayBuffer_should_throw_ObjectDisposedException_after_Dispose()
+        {
+            var buffer = new ByteArrayBuffer(new byte[4]);
+            buffer.Dispose();
+
+            Assert.Throws<ObjectDisposedException>(() => buffer.GetByte(0));
+            Assert.Throws<ObjectDisposedException>(() => buffer.AccessBackingBytes(0));
+        }
+
+        [Fact]
+        public void ByteArrayChunk_should_reject_null_bytes_and_throw_ObjectDisposedException_after_Dispose()
+        {
+            Param(typeof(ByteArrayChunk).GetConstructor(new[] { typeof(byte[]) }), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(Method(typeof(ByteArrayChunk), "Fork", Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.NotNull);
+            Assert.Throws<ArgumentNullException>(() => new ByteArrayChunk((byte[])null));
+
+            var chunk = new ByteArrayChunk(new byte[] { 1, 2 });
+            chunk.Bytes.Count.Should().Be(2);
+            chunk.Fork().Dispose();
+            chunk.Dispose();
+
+            Assert.Throws<ObjectDisposedException>(() => chunk.Bytes);
+            Assert.Throws<ObjectDisposedException>(() => chunk.Fork());
+        }
+
+        [Fact]
+        public void ByteArrayChunk_bytes_field_should_be_nullable_because_Dispose_nulls_it()
+        {
+            var field = typeof(ByteArrayChunk).GetField("_bytes", BindingFlags.Instance | BindingFlags.NonPublic);
+            field.Should().NotBeNull();
+
+            __context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void ByteBufferFactory_Create_should_return_non_null_and_reject_null_source()
+        {
+            var method = Method(typeof(ByteBufferFactory), "Create", typeof(IBsonChunkSource), typeof(int));
+            Return(method).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            Assert.Throws<ArgumentNullException>(() => ByteBufferFactory.Create(null, 1));
+            using var pool = new BsonChunkPool(1, 16);
+            using var buffer = ByteBufferFactory.Create(pool, 8);
+            buffer.Should().NotBeNull();
+            buffer.Capacity.Should().BeGreaterOrEqualTo(8);
+        }
+
+        [Fact]
+        public void ByteBufferSlice_should_reject_null_buffer_and_expose_non_null_Buffer()
+        {
+            Param(typeof(ByteBufferSlice).GetConstructors().Single(), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var property = typeof(ByteBufferSlice).GetProperty("Buffer");
+            property.Should().NotBeNull();
+            __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull);
+            Assert.Throws<ArgumentNullException>(() => new ByteBufferSlice(null, 0, 0));
+
+            using var inner = new ByteArrayBuffer(new byte[] { 1, 2, 3 }, isReadOnly: true);
+            var slice = new ByteBufferSlice(inner, 1, 2);
+            slice.Buffer.Should().BeSameAs(inner);
+            Assert.Throws<ArgumentNullException>(() => slice.GetBytes(0, null, 0, 0));
+        }
+
+        [Fact]
+        public void SingleChunkBuffer_should_reject_null_chunk_and_throw_ObjectDisposedException_after_Dispose()
+        {
+            Param(typeof(SingleChunkBuffer).GetConstructors().Single(), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(Method(typeof(SingleChunkBuffer), "GetSlice", typeof(int), typeof(int))).ReadState.Should().Be(NullabilityState.NotNull);
+            Assert.Throws<ArgumentNullException>(() => new SingleChunkBuffer(null, 0));
+
+            var buffer = new SingleChunkBuffer(new ByteArrayChunk(8), 4);
+            buffer.Dispose();
+            buffer.Dispose();
+
+            Assert.Throws<ObjectDisposedException>(() => buffer.GetByte(0));
+            Assert.Throws<ObjectDisposedException>(() => buffer.AccessBackingBytes(0));
+        }
+
+        [Fact]
+        public void SingleChunkBuffer_chunk_field_should_be_nullable_because_Dispose_nulls_it()
+        {
+            var field = typeof(SingleChunkBuffer).GetField("_chunk", BindingFlags.Instance | BindingFlags.NonPublic);
+            field.Should().NotBeNull();
+
+            __context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void MultiChunkBuffer_constructors_should_reject_null_arguments()
+        {
+            foreach (var ctor in typeof(MultiChunkBuffer).GetConstructors())
+            {
+                Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull, ctor.ToString());
+            }
+
+            Assert.Throws<ArgumentNullException>(() => new MultiChunkBuffer((IBsonChunkSource)null));
+            Assert.Throws<ArgumentNullException>(() => new MultiChunkBuffer((IEnumerable<IBsonChunk>)null));
+        }
+
+        [Fact]
+        public void MultiChunkBuffer_ChunkSource_should_be_nullable_and_null_when_created_from_chunks()
+        {
+            var property = typeof(MultiChunkBuffer).GetProperty("ChunkSource");
+            property.Should().NotBeNull();
+            __context.Create(property).ReadState.Should().Be(NullabilityState.Nullable);
+
+            using var fromChunks = new MultiChunkBuffer(new IBsonChunk[] { new ByteArrayChunk(4) });
+            fromChunks.ChunkSource.Should().BeNull();
+            Assert.Throws<InvalidOperationException>(() => fromChunks.EnsureCapacity(100));
+
+            using var source = new BsonChunkPool(1, 16);
+            using var fromSource = new MultiChunkBuffer(source);
+            fromSource.ChunkSource.Should().BeSameAs(source);
+            fromSource.EnsureCapacity(20);
+            fromSource.Capacity.Should().BeGreaterOrEqualTo(20);
+        }
+
+        [Fact]
+        public void MultiChunkBuffer_fields_nulled_in_Dispose_should_be_nullable_and_use_after_Dispose_should_throw_ObjectDisposedException()
+        {
+            foreach (var name in new[] { "_chunks", "_positions", "_chunkSource" })
+            {
+                var field = typeof(MultiChunkBuffer).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+                field.Should().NotBeNull(name);
+                __context.Create(field).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+
+            var buffer = new MultiChunkBuffer(new IBsonChunk[] { new ByteArrayChunk(4), new ByteArrayChunk(4) });
+            buffer.Dispose();
+            buffer.Dispose();
+
+            Assert.Throws<ObjectDisposedException>(() => buffer.GetByte(0));
+            Assert.Throws<ObjectDisposedException>(() => buffer.SetByte(0, 1));
+            Assert.Throws<ObjectDisposedException>(() => buffer.AccessBackingBytes(0));
+            Assert.Throws<ObjectDisposedException>(() => buffer.GetSlice(0, 0));
+            Assert.Throws<ObjectDisposedException>(() => buffer.EnsureCapacity(1));
+        }
+
+        [Fact]
+        public void MultiChunkBuffer_GetSlice_should_return_non_null()
+        {
+            Return(Method(typeof(MultiChunkBuffer), "GetSlice", typeof(int), typeof(int))).ReadState.Should().Be(NullabilityState.NotNull);
+
+            using var buffer = new MultiChunkBuffer(new IBsonChunk[] { new ByteArrayChunk(new byte[] { 1, 2 }), new ByteArrayChunk(new byte[] { 3, 4 }) }, isReadOnly: true);
+            using var slice = buffer.GetSlice(1, 2);
+            slice.GetByte(0).Should().Be(2);
+        }
+
+        [Fact]
+        public void BsonChunkPool_Default_should_be_non_null_and_reject_null()
+        {
+            var property = typeof(BsonChunkPool).GetProperty("Default");
+            property.Should().NotBeNull();
+            var info = __context.Create(property);
+            info.ReadState.Should().Be(NullabilityState.NotNull);
+            info.WriteState.Should().Be(NullabilityState.NotNull);
+
+            Assert.Throws<ArgumentNullException>(() => BsonChunkPool.Default = null);
+            BsonChunkPool.Default.Should().NotBeNull();
+        }
+
+        [Fact]
+        public void BsonChunkPool_chunks_field_should_be_nullable_and_GetChunk_should_throw_after_Dispose()
+        {
+            var field = typeof(BsonChunkPool).GetField("_chunks", BindingFlags.Instance | BindingFlags.NonPublic);
+            field.Should().NotBeNull();
+            __context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
+
+            var pool = new BsonChunkPool(2, 16);
+            using (var chunk = pool.GetChunk(1))
+            {
+                chunk.Bytes.Count.Should().Be(16);
+            }
+            pool.ChunkCount.Should().Be(1);
+            pool.Dispose();
+
+            Assert.Throws<ObjectDisposedException>(() => pool.GetChunk(1));
+        }
+
+        [Fact]
+        public void InputBufferChunkSource_and_OutputBufferChunkSource_should_reject_null_baseSource_and_expose_non_null_BaseSource()
+        {
+            foreach (var type in new[] { typeof(InputBufferChunkSource), typeof(OutputBufferChunkSource) })
+            {
+                Param(type.GetConstructors().Single(), 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+                __context.Create(type.GetProperty("BaseSource")).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+
+            Assert.Throws<ArgumentNullException>(() => new InputBufferChunkSource(null));
+            Assert.Throws<ArgumentNullException>(() => new OutputBufferChunkSource(null));
+
+            using var pool = new BsonChunkPool(1, 16 * 1024);
+            using var input = new InputBufferChunkSource(pool);
+            using var output = new OutputBufferChunkSource(pool);
+            input.BaseSource.Should().BeSameAs(pool);
+            output.BaseSource.Should().BeSameAs(pool);
+        }
+
+        [Fact]
+        public void ThreadStaticBuffer_should_return_non_null_bytes_and_have_nullable_backing_field()
+        {
+            var type = typeof(ByteArrayBuffer).Assembly.GetType("MongoDB.Bson.IO.ThreadStaticBuffer");
+            type.Should().NotBeNull();
+            var field = type.GetField("__buffer", BindingFlags.Static | BindingFlags.NonPublic);
+            field.Should().NotBeNull();
+            __context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
+
+            using var rented = ThreadStaticBuffer.RentBuffer(10);
+            rented.Bytes.Should().NotBeNull();
+            rented.Bytes.Length.Should().BeGreaterOrEqualTo(10);
+            __context.Create(typeof(ThreadStaticBuffer.RentedBuffer).GetProperty("Bytes")).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void RawBsonSliceHelper_GetValidatedLength_should_reject_null_slice()
+        {
+            Param(typeof(RawBsonSliceHelper).GetMethod("GetValidatedLength"), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            var exception = Record.Exception(() => RawBsonSliceHelper.GetValidatedLength(null, "slice"));
+
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("slice");
+            using var valid = new ByteArrayBuffer(new byte[] { 5, 0, 0, 0, 0 }, isReadOnly: true);
+            RawBsonSliceHelper.GetValidatedLength(valid, "slice").Should().Be(5);
+        }
+
+        [Fact]
+        public void JsonBuffer_should_reject_null_arguments_and_have_nullable_reader()
+        {
+            foreach (var ctor in typeof(JsonBuffer).GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull, ctor.ToString());
+            }
+            var field = typeof(JsonBuffer).GetField("_reader", BindingFlags.Instance | BindingFlags.NonPublic);
+            field.Should().NotBeNull();
+            __context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
+
+            Assert.Throws<ArgumentNullException>(() => new JsonBuffer((string)null));
+            Assert.Throws<ArgumentNullException>(() => new JsonBuffer((TextReader)null));
+            var fromString = new JsonBuffer("ab");
+            fromString.Read().Should().Be('a');
+            var fromReader = new JsonBuffer(new StringReader("ab"));
+            fromReader.Read().Should().Be('a');
         }
     }
 }

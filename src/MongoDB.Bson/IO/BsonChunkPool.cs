@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -47,7 +49,7 @@ namespace MongoDB.Bson.IO
         }
         #endregion
 
-        private Stack<ReferenceCountedChunk> _chunks = new Stack<ReferenceCountedChunk>();
+        private Stack<ReferenceCountedChunk>? _chunks = new Stack<ReferenceCountedChunk>();
         private readonly int _chunkSize;
         private bool _disposed;
         private readonly object _lock = new object();
@@ -107,7 +109,7 @@ namespace MongoDB.Bson.IO
             {
                 lock (_lock)
                 {
-                    return _chunks.Count;
+                    return NonNullChunks.Count;
                 }
             }
         }
@@ -127,12 +129,12 @@ namespace MongoDB.Bson.IO
         {
             ThrowIfDisposed();
 
-            ReferenceCountedChunk referenceCountedChunk = null;
+            ReferenceCountedChunk? referenceCountedChunk = null;
             lock (_lock)
             {
-                if (_chunks.Count > 0)
+                if (NonNullChunks.Count > 0)
                 {
-                    referenceCountedChunk = _chunks.Pop();
+                    referenceCountedChunk = NonNullChunks.Pop();
                 }
             }
 
@@ -145,15 +147,17 @@ namespace MongoDB.Bson.IO
             return new DisposableChunk(referenceCountedChunk);
         }
 
+        private Stack<ReferenceCountedChunk> NonNullChunks => _chunks!; // invariant: _chunks is null only after Dispose() sets _disposed. GetChunk calls ThrowIfDisposed() first and ReleaseChunk reads it only while !_disposed, so those paths see non-null (barring a concurrent Dispose, as before). ChunkCount does NOT check _disposed, so reading it after Dispose() still throws the pre-existing NullReferenceException.
+
         private void ReleaseChunk(ReferenceCountedChunk chunk)
         {
             if (!_disposed)
             {
                 lock (_lock)
                 {
-                    if (_chunks.Count < _maxChunkCount)
+                    if (NonNullChunks.Count < _maxChunkCount)
                     {
-                        _chunks.Push(chunk);
+                        NonNullChunks.Push(chunk);
                     }
                     // otherwise just let it get garbage collected
                 }

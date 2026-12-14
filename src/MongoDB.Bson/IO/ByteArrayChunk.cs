@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.IO
@@ -33,7 +35,7 @@ namespace MongoDB.Bson.IO
         }
         #endregion
 
-        private byte[] _bytes;
+        private byte[]? _bytes;
         private bool _disposed;
 
         /// <summary>
@@ -65,7 +67,7 @@ namespace MongoDB.Bson.IO
             get
             {
                 ThrowIfDisposed();
-                return new ArraySegment<byte>(_bytes);
+                return new ArraySegment<byte>(NonNullBytes);
             }
         }
 
@@ -80,7 +82,7 @@ namespace MongoDB.Bson.IO
         public IBsonChunk Fork()
         {
             ThrowIfDisposed();
-            return new ByteArrayChunk(_bytes);
+            return new ByteArrayChunk(NonNullBytes);
         }
 
         /// <summary>
@@ -95,6 +97,8 @@ namespace MongoDB.Bson.IO
             }
             _disposed = true;
         }
+
+        private byte[] NonNullBytes => _bytes!; // invariant: _bytes is null only after Dispose(true), which also sets _disposed; Bytes and Fork call ThrowIfDisposed() before reading it, so no path sees null.
 
         private void ThrowIfDisposed()
         {
