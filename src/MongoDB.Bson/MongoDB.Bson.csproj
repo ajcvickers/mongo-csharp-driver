@@ -19,6 +19,7 @@
   <ItemGroup>
     <Compile Include="..\MongoDB.Shared\DictionaryComparer.cs" Link="Shared\DictionaryComparer.cs" />
     <Compile Include="..\MongoDB.Shared\Hasher.cs" Link="Shared\Hasher.cs" />
+    <Compile Include="..\MongoDB.Shared\NullableAttributes.cs" Link="Shared\NullableAttributes.cs" />
     <Compile Include="..\MongoDB.Shared\SequenceComparer.cs" Link="Shared\SequenceComparer.cs" />
   </ItemGroup>
 
