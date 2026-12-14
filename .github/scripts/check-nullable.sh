@@ -12,6 +12,9 @@
 # caught; "#nullable enable // note" on one line is reported as unannotated. Fix the code or reword rather than
 # loosening the check.
 #
+# Without --base only rule 2 runs; rule 1 (the ratchet) needs a ref to compare against, so a
+# local run should pass one (CI passes origin/<target branch>).
+#
 #     .github/scripts/check-nullable.sh [--base origin/main]
 
 set -uo pipefail

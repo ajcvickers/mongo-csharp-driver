@@ -68,4 +68,6 @@ jobs:
         run: .github/scripts/test-check-nullable.sh
 
       - name: Verify nullable annotations
-        run: .github/scripts/check-nullable.sh --base "origin/${{ github.base_ref }}"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: .github/scripts/check-nullable.sh --base "origin/$BASE_REF"

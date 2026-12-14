@@ -29,7 +29,6 @@ Annotated (Pass 1a): `ObjectModel/`, `Exceptions/`, and the root files. Not yet:
 - Exception constructors take `string?` message and `Exception?` inner exception, per BCL.
 - `!` is used only with a trailing `// invariant: ...` comment; Raw/Lazy comments state only paths that hold (Clone-after-Dispose still throws `NullReferenceException`, unchanged from before the pass).
 
-Signature-level changes for the 4.0 release notes (consumer-observable annotation changes):
 Signature-level changes for the 4.0 release notes (consumer-observable, warning-causing annotation changes; nullable-aware callers only, no binary or source break for oblivious code):
 
 - `BsonValue` implicit conversions from `string`/`byte[]`/`Regex` return `BsonValue?`, and the explicit conversions to `string`/`byte[]`/`Regex` return nullable; all six are `NotNullIfNotNull`, so non-null input gives non-null output.

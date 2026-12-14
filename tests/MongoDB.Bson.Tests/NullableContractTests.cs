@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// NullabilityInfoContext does not exist on net472, so these contract tests are compiled out there;
+// net472 relies on the four-TFM library build (zero warnings) for annotation coverage.
 #if NET6_0_OR_GREATER
 using System;
 using System.Collections.Generic;
