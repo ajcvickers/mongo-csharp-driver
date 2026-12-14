@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Text;
 
 namespace MongoDB.Bson.IO
@@ -25,7 +27,7 @@ namespace MongoDB.Bson.IO
     {
         private bool _found;
         private readonly BsonTrie<TValue> _trie;
-        private TValue _value;
+        private TValue? _value;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TrieNameDecoder{TValue}"/> class.
@@ -53,7 +55,7 @@ namespace MongoDB.Bson.IO
         /// <value>
         /// The value.
         /// </value>
-        public TValue Value
+        public TValue? Value
         {
             get { return _value; }
         }
@@ -68,7 +70,7 @@ namespace MongoDB.Bson.IO
         /// </returns>
         public string Decode(BsonStream stream, UTF8Encoding encoding)
         {
-            BsonTrieNode<TValue> node;
+            BsonTrieNode<TValue>? node;
             var oldPosition = stream.Position;
             if (_trie.TryGetNode(stream, out node))
             {

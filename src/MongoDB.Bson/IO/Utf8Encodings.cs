@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Text;
 
 namespace MongoDB.Bson.IO

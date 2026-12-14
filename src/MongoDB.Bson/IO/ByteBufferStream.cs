@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Buffers.Binary;
 using System.IO;
@@ -126,7 +128,7 @@ namespace MongoDB.Bson.IO
             {
                 var segment = _buffer.AccessBackingBytes((int)Position);
                 var count = (int)Math.Min(segment.Count, remainingCount);
-                destination.Write(segment.Array, segment.Offset, count);
+                destination.Write(NonNullArray(segment), segment.Offset, count);
                 Position += count;
             }
         }
@@ -290,7 +292,7 @@ namespace MongoDB.Bson.IO
                 var endOfSegmentIndex = segment.Offset + segment.Count;
                 for (var index = segment.Offset; index < endOfSegmentIndex; index++)
                 {
-                    if (segment.Array[index] == 0)
+                    if (NonNullArray(segment)[index] == 0)
                     {
                         return position + (index - segment.Offset);
                     }
@@ -325,6 +327,8 @@ namespace MongoDB.Bson.IO
             _position += count;
             return bytes;
         }
+
+        private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: IByteBuffer.AccessBackingBytes returns a segment over a real array (every IByteBuffer in this assembly does) and EncodingHelper segments are always array-backed; a default segment from a third-party IByteBuffer would have thrown from the array access before this pass, and still does.
 
         private void SetPositionAfterWrite(int position)
         {
@@ -366,7 +370,7 @@ namespace MongoDB.Bson.IO
             ThrowIfDisposed();
 
             var bytes = ReadCStringBytes();
-            return Utf8Helper.DecodeUtf8String(bytes.Array, bytes.Offset, bytes.Count, encoding);
+            return Utf8Helper.DecodeUtf8String(NonNullArray(bytes), bytes.Offset, bytes.Count, encoding);
         }
 
         /// <inheritdoc/>
@@ -376,12 +380,12 @@ namespace MongoDB.Bson.IO
             ThrowIfEndOfStream(1);
 
             var segment = _buffer.AccessBackingBytes(_position);
-            var index = Array.IndexOf<byte>(segment.Array, 0, segment.Offset, segment.Count);
+            var index = Array.IndexOf<byte>(NonNullArray(segment), 0, segment.Offset, segment.Count);
             if (index != -1)
             {
                 var length = index - segment.Offset;
                 _position += length + 1; // advance over the null byte
-                return new ArraySegment<byte>(segment.Array, segment.Offset, length); // without the null byte
+                return new ArraySegment<byte>(NonNullArray(segment), segment.Offset, length); // without the null byte
             }
             else
             {
@@ -413,7 +417,7 @@ namespace MongoDB.Bson.IO
             if (segment.Count >= 8)
             {
                 _position += 8;
-                return BinaryPrimitivesCompat.ReadDoubleLittleEndian(new ReadOnlySpan<byte>(segment.Array, segment.Offset, 8));
+                return BinaryPrimitivesCompat.ReadDoubleLittleEndian(new ReadOnlySpan<byte>(NonNullArray(segment), segment.Offset, 8));
             }
             else
             {
@@ -432,7 +436,7 @@ namespace MongoDB.Bson.IO
             if (segment.Count >= 4)
             {
                 _position += 4;
-                var bytes = segment.Array;
+                var bytes = NonNullArray(segment);
                 var offset = segment.Offset;
                 return bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24);
             }
@@ -453,7 +457,7 @@ namespace MongoDB.Bson.IO
             if (segment.Count >= 8)
             {
                 _position += 8;
-                return BinaryPrimitives.ReadInt64LittleEndian(new ReadOnlySpan<byte>(segment.Array, segment.Offset, 8));
+                return BinaryPrimitives.ReadInt64LittleEndian(new ReadOnlySpan<byte>(NonNullArray(segment), segment.Offset, 8));
             }
             else
             {
@@ -472,7 +476,7 @@ namespace MongoDB.Bson.IO
             if (segment.Count >= 12)
             {
                 _position += 12;
-                return new ObjectId(segment.Array, segment.Offset);
+                return new ObjectId(NonNullArray(segment), segment.Offset);
             }
             else
             {
@@ -514,12 +518,12 @@ namespace MongoDB.Bson.IO
             if (segment.Count >= length)
             {
                 ThrowIfEndOfStream(length);
-                if (segment.Array[segment.Offset + length - 1] != 0)
+                if (NonNullArray(segment)[segment.Offset + length - 1] != 0)
                 {
                     throw new FormatException("String is missing terminating null byte.");
                 }
                 _position += length;
-                return Utf8Helper.DecodeUtf8String(segment.Array, segment.Offset, length - 1, encoding);
+                return Utf8Helper.DecodeUtf8String(NonNullArray(segment), segment.Offset, length - 1, encoding);
             }
             else
             {
@@ -559,8 +563,8 @@ namespace MongoDB.Bson.IO
             var segment = _buffer.AccessBackingBytes(_position);
             if (segment.Count >= maxLength)
             {
-                actualLength = CStringUtf8Encoding.GetBytes(value, segment.Array, segment.Offset, Utf8Encodings.Strict);
-                segment.Array[segment.Offset + actualLength] = 0;
+                actualLength = CStringUtf8Encoding.GetBytes(value, NonNullArray(segment), segment.Offset, Utf8Encodings.Strict);
+                NonNullArray(segment)[segment.Offset + actualLength] = 0;
             }
             else
             {
@@ -580,12 +584,12 @@ namespace MongoDB.Bson.IO
                     var segmentEncoded = rentedSegmentEncoded.Segment;
                     actualLength = segmentEncoded.Count;
 
-                    if (Array.IndexOf<byte>(segmentEncoded.Array, 0, 0, actualLength) != -1)
+                    if (Array.IndexOf<byte>(NonNullArray(segmentEncoded), 0, 0, actualLength) != -1)
                     {
                         throw new ArgumentException("A CString cannot contain null bytes.", "value");
                     }
 
-                    SetBytes(segmentEncoded.Array, actualLength);
+                    SetBytes(NonNullArray(segmentEncoded), actualLength);
                 }
 
                 void SetBytes(byte[] bytes, int length)
@@ -648,10 +652,10 @@ namespace MongoDB.Bson.IO
             var segment = _buffer.AccessBackingBytes(_position);
             if (segment.Count >= 4)
             {
-                segment.Array[segment.Offset] = (byte)value;
-                segment.Array[segment.Offset + 1] = (byte)(value >> 8);
-                segment.Array[segment.Offset + 2] = (byte)(value >> 16);
-                segment.Array[segment.Offset + 3] = (byte)(value >> 24);
+                NonNullArray(segment)[segment.Offset] = (byte)value;
+                NonNullArray(segment)[segment.Offset + 1] = (byte)(value >> 8);
+                NonNullArray(segment)[segment.Offset + 2] = (byte)(value >> 16);
+                NonNullArray(segment)[segment.Offset + 3] = (byte)(value >> 24);
             }
             else
             {
@@ -688,7 +692,7 @@ namespace MongoDB.Bson.IO
             var segment = _buffer.AccessBackingBytes(_position);
             if (segment.Count >= 12)
             {
-                value.ToByteArray(segment.Array, segment.Offset);
+                value.ToByteArray(NonNullArray(segment), segment.Offset);
             }
             else
             {
@@ -711,19 +715,19 @@ namespace MongoDB.Bson.IO
             var segment = _buffer.AccessBackingBytes(_position);
             if (segment.Count >= maxLength)
             {
-                actualLength = encoding.GetBytes(value, 0, value.Length, segment.Array, segment.Offset + 4);
+                actualLength = encoding.GetBytes(value, 0, value.Length, NonNullArray(segment), segment.Offset + 4);
 
                 var lengthPlusOne = actualLength + 1;
-                segment.Array[segment.Offset] = (byte)lengthPlusOne;
-                segment.Array[segment.Offset + 1] = (byte)(lengthPlusOne >> 8);
-                segment.Array[segment.Offset + 2] = (byte)(lengthPlusOne >> 16);
-                segment.Array[segment.Offset + 3] = (byte)(lengthPlusOne >> 24);
-                segment.Array[segment.Offset + 4 + actualLength] = 0;
+                NonNullArray(segment)[segment.Offset] = (byte)lengthPlusOne;
+                NonNullArray(segment)[segment.Offset + 1] = (byte)(lengthPlusOne >> 8);
+                NonNullArray(segment)[segment.Offset + 2] = (byte)(lengthPlusOne >> 16);
+                NonNullArray(segment)[segment.Offset + 3] = (byte)(lengthPlusOne >> 24);
+                NonNullArray(segment)[segment.Offset + 4 + actualLength] = 0;
             }
             else
             {
                 using var rentedSegmentEncoded = encoding.GetBytesUsingThreadStaticBuffer(value);
-                var bytes = rentedSegmentEncoded.Segment.Array;
+                var bytes = NonNullArray(rentedSegmentEncoded.Segment);
                 actualLength = rentedSegmentEncoded.Segment.Count;
 
                 BinaryPrimitives.WriteInt32LittleEndian(_temp, actualLength + 1);

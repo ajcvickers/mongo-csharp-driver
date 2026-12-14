@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MongoDB.Bson.IO
 {
@@ -77,12 +80,12 @@ namespace MongoDB.Bson.IO
         /// otherwise, null. This parameter is passed uninitialized.
         /// </param>
         /// <returns>True if the node was found; otherwise, false.</returns>
-        public bool TryGetNode(ArraySegment<byte> utf8, out BsonTrieNode<TValue> node)
+        public bool TryGetNode(ArraySegment<byte> utf8, [NotNullWhen(true)] out BsonTrieNode<TValue>? node)
         {
             node = _root;
             for (var i = 0; node != null && i < utf8.Count; i++)
             {
-                var keyByte = utf8.Array[utf8.Offset + i];
+                var keyByte = utf8.Array![utf8.Offset + i]; // invariant: the loop body runs only when i < utf8.Count, and an ArraySegment with a positive Count always has a non-null Array.
                 node = node.GetChild(keyByte);
             }
 
@@ -99,7 +102,7 @@ namespace MongoDB.Bson.IO
         /// If the node was found the stream is advanced over the name, otherwise
         /// the stream is repositioned to the beginning of the name.
         /// </returns>
-        public bool TryGetNode(BsonStream stream, out BsonTrieNode<TValue> node)
+        public bool TryGetNode(BsonStream stream, [NotNullWhen(true)] out BsonTrieNode<TValue>? node)
         {
             var position = stream.Position;
             var utf8 = stream.ReadCStringBytes();
@@ -122,9 +125,9 @@ namespace MongoDB.Bson.IO
         /// otherwise, the default value for the type of the value parameter. This parameter is passed uninitialized.
         /// </param>
         /// <returns>True if the value was found; otherwise, false.</returns>
-        public bool TryGetValue(ArraySegment<byte> utf8, out TValue value)
+        public bool TryGetValue(ArraySegment<byte> utf8, [MaybeNullWhen(false)] out TValue value)
         {
-            BsonTrieNode<TValue> node;
+            BsonTrieNode<TValue>? node;
             if (TryGetNode(utf8, out node) && node.HasValue)
             {
                 value = node.Value;
@@ -144,7 +147,7 @@ namespace MongoDB.Bson.IO
         /// otherwise, the default value for the type of the value parameter. This parameter is passed uninitialized.
         /// </param>
         /// <returns>True if the value was found; otherwise, false.</returns>
-        public bool TryGetValue(string elementName, out TValue value)
+        public bool TryGetValue(string elementName, [MaybeNullWhen(false)] out TValue value)
         {
             using var utf8 = Utf8Encodings.Strict.GetBytesUsingThreadStaticBuffer(elementName);
             return TryGetValue(utf8.Segment, out value);
@@ -158,11 +161,11 @@ namespace MongoDB.Bson.IO
     public sealed class BsonTrieNode<TValue>
     {
         private readonly byte _keyByte;
-        private string _elementName;
-        private TValue _value;
-        private BsonTrieNode<TValue> _onlyChild; // used when there is only one child
-        private BsonTrieNode<TValue>[] _children; // used when there are two or more children
-        private byte[] _childrenIndexes; // maps key bytes into indexes into the _children array
+        private string? _elementName;
+        private TValue? _value;
+        private BsonTrieNode<TValue>? _onlyChild; // used when there is only one child
+        private BsonTrieNode<TValue>[]? _children; // used when there are two or more children
+        private byte[]? _childrenIndexes; // maps key bytes into indexes into the _children array
         private byte _minChildKeyByte; // key byte value of first element in _childrenIndexes
 
         internal BsonTrieNode(byte keyByte)
@@ -209,7 +212,7 @@ namespace MongoDB.Bson.IO
                     throw new InvalidOperationException("BsonTrieNode doesn't have a value.");
                 }
 
-                return _value;
+                return _value!; // invariant: _value is assigned together with _elementName in SetValue, and the check above guarantees _elementName (hence the value passed to SetValue) is set.
             }
         }
 
@@ -218,7 +221,7 @@ namespace MongoDB.Bson.IO
         /// </summary>
         /// <param name="keyByte">The key byte.</param>
         /// <returns>The child node if it exists; otherwise, null.</returns>
-        public BsonTrieNode<TValue> GetChild(byte keyByte)
+        public BsonTrieNode<TValue>? GetChild(byte keyByte)
         {
             if (_onlyChild != null)
             {
@@ -231,7 +234,7 @@ namespace MongoDB.Bson.IO
             else if (_children != null)
             {
                 var index = (uint)((int)keyByte - _minChildKeyByte);
-                if (index < _childrenIndexes.Length)
+                if (index < _childrenIndexes!.Length) // invariant: _children and _childrenIndexes are always assigned together in AddChild, so a non-null _children implies a non-null _childrenIndexes.
                 {
                     index = _childrenIndexes[index];
                     if (index < _children.Length)
@@ -257,9 +260,10 @@ namespace MongoDB.Bson.IO
                 Array.Copy(_children, children, _children.Length);
                 children[children.Length - 1] = child;
 
-                var childrenIndexes = _childrenIndexes;
+                var existingIndexes = _childrenIndexes!; // invariant: this branch runs only when _children is non-null, and _children and _childrenIndexes are always assigned together in AddChild.
+                var childrenIndexes = existingIndexes;
                 var minChildKeyByte = _minChildKeyByte;
-                var maxChildKeyByte = _minChildKeyByte + _childrenIndexes.Length - 1;
+                var maxChildKeyByte = _minChildKeyByte + existingIndexes.Length - 1;
 
                 // if new keyByte doesn't fall within existing min/max range expand the range
                 if (child._keyByte < minChildKeyByte)
@@ -267,20 +271,20 @@ namespace MongoDB.Bson.IO
                     // grow the indexes on the min side
                     minChildKeyByte = child._keyByte;
                     childrenIndexes = new byte[maxChildKeyByte - minChildKeyByte + 1];
-                    var sizeDelta = childrenIndexes.Length - _childrenIndexes.Length;
+                    var sizeDelta = childrenIndexes.Length - existingIndexes.Length;
                     for (var i = 0; i < sizeDelta; i++)
                     {
                         childrenIndexes[i] = 255;
                     }
-                    Array.Copy(_childrenIndexes, 0, childrenIndexes, sizeDelta, _childrenIndexes.Length);
+                    Array.Copy(existingIndexes, 0, childrenIndexes, sizeDelta, existingIndexes.Length);
                 }
                 else if (child._keyByte > maxChildKeyByte)
                 {
                     // grow the indexes on the max side
                     maxChildKeyByte = child._keyByte;
                     childrenIndexes = new byte[maxChildKeyByte - minChildKeyByte + 1];
-                    Array.Copy(_childrenIndexes, 0, childrenIndexes, 0, _childrenIndexes.Length);
-                    for (var i = _childrenIndexes.Length; i < childrenIndexes.Length; i++)
+                    Array.Copy(existingIndexes, 0, childrenIndexes, 0, existingIndexes.Length);
+                    for (var i = existingIndexes.Length; i < childrenIndexes.Length; i++)
                     {
                         childrenIndexes[i] = 255;
                     }

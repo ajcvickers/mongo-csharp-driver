@@ -609,6 +609,304 @@ namespace MongoDB.Bson.Tests.IO
             var fromReader = new JsonBuffer(new StringReader("ab"));
             fromReader.Read().Should().Be('a');
         }
+
+        // ---- Streams, encodings, name decoding ----
+
+        [Fact]
+        public void BsonStreamExtensions_should_have_non_null_reference_parameters_and_reject_null_stream()
+        {
+            var methods = typeof(BsonStreamExtensions).GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                .Where(m => m.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute), false) && m.GetParameters().Length >= 1 && !m.IsPrivate)
+                .Where(m => m.GetParameters().Length != 4 || m.GetParameters()[1].ParameterType != typeof(IByteBuffer)) // internal WriteSlice(offset, count) has no guards
+                .ToList();
+            methods.Count.Should().BeGreaterOrEqualTo(10);
+            foreach (var method in methods)
+            {
+                var parameters = method.GetParameters();
+                for (var i = 0; i < parameters.Length; i++)
+                {
+                    if (!parameters[i].ParameterType.IsValueType)
+                    {
+                        Param(method, i).WriteState.Should().Be(NullabilityState.NotNull, $"{method.Name} parameter {parameters[i].Name}");
+                    }
+                }
+                if (method.ReturnType == typeof(byte[]))
+                {
+                    Return(method).ReadState.Should().Be(NullabilityState.NotNull);
+                }
+            }
+
+            using var stream = new BsonStreamAdapter(new MemoryStream(new byte[] { 1, 0, 0, 0 }));
+            Assert.Throws<ArgumentNullException>(() => BsonStreamExtensions.BackpatchSize(null, 0));
+            Assert.Throws<ArgumentNullException>(() => BsonStreamExtensions.ReadBoolean(null));
+            Assert.Throws<ArgumentNullException>(() => BsonStreamExtensions.ReadBytes(null, 1));
+            Assert.Throws<ArgumentNullException>(() => BsonStreamExtensions.ReadBytes(stream, null, 0, 0));
+            Assert.Throws<ArgumentNullException>(() => BsonStreamExtensions.WriteBytes(stream, null, 0, 0));
+            Assert.Throws<ArgumentNullException>(() => BsonStreamExtensions.WriteSlice(stream, null));
+            Assert.Throws<ArgumentNullException>(() => BsonStreamExtensions.WriteSlice(null, new ByteArrayBuffer(new byte[1])));
+            stream.ReadBytes(4).Should().Equal(1, 0, 0, 0);
+        }
+
+        [Theory]
+        [InlineData(typeof(BsonStream))]
+        [InlineData(typeof(BsonStreamAdapter))]
+        [InlineData(typeof(ByteBufferStream))]
+        public void BsonStream_members_should_be_non_null(Type type)
+        {
+            Return(Method(type, "ReadCString", typeof(UTF8Encoding))).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "ReadCString", typeof(UTF8Encoding)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, "ReadString", typeof(UTF8Encoding))).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "ReadString", typeof(UTF8Encoding)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, "ReadSlice")).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "WriteCString", typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "WriteCStringBytes", typeof(byte[])), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var writeString = Method(type, "WriteString", typeof(string), typeof(UTF8Encoding));
+            Param(writeString, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(writeString, 1).WriteState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void BsonStream_overrides_of_System_IO_Stream_should_match_the_BCL_nullability()
+        {
+            // the BCL declares callback/state as nullable on BeginRead/BeginWrite
+            foreach (var name in new[] { "BeginRead", "BeginWrite" })
+            {
+                var method = typeof(BsonStreamAdapter).GetMethod(name);
+                method.Should().NotBeNull();
+                Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull);
+                Param(method, 3).WriteState.Should().Be(NullabilityState.Nullable, "AsyncCallback? callback");
+                Param(method, 4).WriteState.Should().Be(NullabilityState.Nullable, "object? state");
+            }
+
+            using var adapter = new BsonStreamAdapter(new MemoryStream(new byte[] { 1, 0, 0, 0 }));
+            var ar = adapter.BeginRead(new byte[4], 0, 4, null, null);
+            adapter.EndRead(ar).Should().Be(4);
+        }
+
+        [Fact]
+        public void BsonStreamAdapter_should_reject_null_arguments_and_throw_when_disposed()
+        {
+            Param(typeof(BsonStreamAdapter).GetConstructors().Single(), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(typeof(BsonStreamAdapter).GetProperty("BaseStream").GetMethod).ReadState.Should().Be(NullabilityState.NotNull);
+
+            Assert.Throws<ArgumentNullException>(() => new BsonStreamAdapter(null));
+            var adapter = new BsonStreamAdapter(new MemoryStream(new byte[] { (byte)'a', 0 }));
+            Assert.Throws<ArgumentNullException>(() => adapter.ReadCString(null));
+            Assert.Throws<ArgumentNullException>(() => adapter.ReadString(null));
+            Assert.Throws<ArgumentNullException>(() => adapter.WriteCString(null));
+            Assert.Throws<ArgumentNullException>(() => adapter.WriteCStringBytes(null));
+            Assert.Throws<ArgumentNullException>(() => adapter.WriteString(null, Utf8Encodings.Strict));
+            Assert.Throws<ArgumentNullException>(() => adapter.WriteString("x", null));
+            adapter.ReadCString(Utf8Encodings.Strict).Should().Be("a");
+
+            adapter.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => adapter.BaseStream);
+        }
+
+        [Fact]
+        public void ByteBufferStream_should_reject_null_arguments_and_throw_when_disposed()
+        {
+            var ctor = typeof(ByteBufferStream).GetConstructors().Single();
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(typeof(ByteBufferStream).GetProperty("Buffer").GetMethod).ReadState.Should().Be(NullabilityState.NotNull);
+
+            Assert.Throws<ArgumentNullException>(() => new ByteBufferStream(null));
+            var stream = new ByteBufferStream(new ByteArrayBuffer(new byte[] { (byte)'a', 0 }), ownsBuffer: true);
+            Assert.Throws<ArgumentNullException>(() => stream.ReadCString(null));
+            Assert.Throws<ArgumentNullException>(() => stream.ReadString(null));
+            Assert.Throws<ArgumentNullException>(() => stream.WriteCString(null));
+            Assert.Throws<ArgumentNullException>(() => stream.WriteCStringBytes(null));
+            Assert.Throws<ArgumentNullException>(() => stream.Read(null, 0, 0));
+            Assert.Throws<ArgumentNullException>(() => stream.Write(null, 0, 0));
+            // WriteString has no explicit guards; a null argument surfaces as a NullReferenceException (unchanged behavior)
+            Assert.Throws<NullReferenceException>(() => stream.WriteString(null, Utf8Encodings.Strict));
+            Assert.Throws<NullReferenceException>(() => stream.WriteString("x", null));
+            stream.ReadCString(Utf8Encodings.Strict).Should().Be("a");
+
+            stream.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => stream.Buffer);
+            Assert.Throws<ObjectDisposedException>(() => stream.ReadCStringBytes());
+        }
+
+        [Fact]
+        public void ByteBufferStream_buffer_field_should_be_non_null_because_Dispose_never_clears_it()
+        {
+            var field = typeof(ByteBufferStream).GetField("_buffer", BindingFlags.Instance | BindingFlags.NonPublic);
+            field.Should().NotBeNull();
+            __context.Create(field).ReadState.Should().Be(NullabilityState.NotNull);
+            field.IsInitOnly.Should().BeTrue();
+
+            using var buffer = new ByteArrayBuffer(new byte[4]);
+            var stream = new ByteBufferStream(buffer);
+            stream.Dispose();
+            field.GetValue(stream).Should().BeSameAs(buffer);
+        }
+
+        [Fact]
+        public void BsonTrie_TryGetValue_should_use_MaybeNullWhen_false_and_return_default_on_miss()
+        {
+            var overloads = typeof(BsonTrie<string>).GetMethods().Where(m => m.Name == "TryGetValue").ToList();
+            overloads.Count.Should().Be(2);
+            foreach (var method in overloads)
+            {
+                var attribute = method.GetParameters()[1].GetCustomAttribute<MaybeNullWhenAttribute>();
+                attribute.Should().NotBeNull(method.ToString());
+                attribute.ReturnValue.Should().BeFalse();
+                method.GetParameters()[1].GetCustomAttribute<NotNullWhenAttribute>().Should().BeNull();
+            }
+            Param(overloads.Single(m => m.GetParameters()[0].ParameterType == typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            var trie = new BsonTrie<string>();
+            trie.Add("ab", "value");
+            trie.TryGetValue("ab", out var found).Should().BeTrue();
+            found.Should().Be("value");
+            trie.TryGetValue("zz", out var missing).Should().BeFalse();
+            missing.Should().BeNull();
+            trie.TryGetValue(new ArraySegment<byte>(new byte[] { (byte)'a', (byte)'b' }), out found).Should().BeTrue();
+            trie.TryGetValue(new ArraySegment<byte>(new byte[] { (byte)'a' }), out missing).Should().BeFalse(); // prefix node without value
+            missing.Should().BeNull();
+            Assert.Throws<ArgumentNullException>(() => trie.TryGetValue((string)null, out _));
+            Assert.Throws<ArgumentNullException>(() => trie.Add(null, "x"));
+
+            var intTrie = new BsonTrie<int>();
+            intTrie.TryGetValue("q", out var intMissing).Should().BeFalse();
+            intMissing.Should().Be(0);
+        }
+
+        [Fact]
+        public void BsonTrie_TryGetNode_should_use_NotNullWhen_true_and_nodes_should_report_truthfully()
+        {
+            foreach (var method in typeof(BsonTrie<int>).GetMethods().Where(m => m.Name == "TryGetNode"))
+            {
+                var parameter = method.GetParameters()[1];
+                parameter.GetCustomAttribute<NotNullWhenAttribute>().Should().NotBeNull(method.ToString());
+                parameter.GetCustomAttribute<NotNullWhenAttribute>().ReturnValue.Should().BeTrue();
+                Param(method, 1).ReadState.Should().Be(NullabilityState.Nullable);
+            }
+            Return(typeof(BsonTrie<int>).GetProperty("Root").GetMethod).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(typeof(BsonTrieNode<int>).GetMethod("GetChild")).ReadState.Should().Be(NullabilityState.Nullable);
+            Return(typeof(BsonTrieNode<int>).GetProperty("ElementName").GetMethod).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var trie = new BsonTrie<int>();
+            trie.Add("a", 1);
+            trie.Add("b", 2);
+            trie.Add("c", 3);
+            trie.TryGetNode(new ArraySegment<byte>(new byte[] { (byte)'b' }), out var node).Should().BeTrue();
+            node.ElementName.Should().Be("b");
+            node.Value.Should().Be(2);
+            trie.TryGetNode(new ArraySegment<byte>(new byte[] { (byte)'x' }), out node).Should().BeFalse();
+            node.Should().BeNull();
+            trie.Root.GetChild((byte)'x').Should().BeNull();
+            trie.Root.GetChild((byte)'a').Should().NotBeNull();
+            trie.Root.HasValue.Should().BeFalse();
+            Assert.Throws<InvalidOperationException>(() => trie.Root.ElementName);
+        }
+
+        [Fact]
+        public void TrieNameDecoder_and_Utf8NameDecoder_should_match_INameDecoder_and_behave()
+        {
+            foreach (var type in new[] { typeof(TrieNameDecoder<int>), typeof(Utf8NameDecoder) })
+            {
+                var decode = Method(type, "Decode", typeof(BsonStream), typeof(UTF8Encoding));
+                Return(decode).ReadState.Should().Be(NullabilityState.NotNull);
+                Param(decode, 0).WriteState.Should().Be(NullabilityState.NotNull);
+                Param(decode, 1).WriteState.Should().Be(NullabilityState.NotNull);
+                Param(Method(type, "Inform", typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            }
+            Param(typeof(TrieNameDecoder<int>).GetConstructors().Single(), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(typeof(Utf8NameDecoder).GetProperty("Instance").GetMethod).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var trie = new BsonTrie<int>();
+            trie.Add("ab", 7);
+            var decoder = new TrieNameDecoder<int>(trie);
+            using (var stream = new BsonStreamAdapter(new MemoryStream(new byte[] { (byte)'a', (byte)'b', 0, (byte)'z', 0 })))
+            {
+                decoder.Decode(stream, Utf8Encodings.Strict).Should().Be("ab");
+                decoder.Found.Should().BeTrue();
+                decoder.Value.Should().Be(7);
+                decoder.Decode(stream, Utf8Encodings.Strict).Should().Be("z");
+                decoder.Found.Should().BeFalse();
+                decoder.Value.Should().Be(0);
+            }
+            decoder.Inform("ab");
+            decoder.Found.Should().BeTrue();
+            decoder.Value.Should().Be(7);
+            decoder.Inform("nope");
+            decoder.Found.Should().BeFalse();
+            decoder.Value.Should().Be(0);
+
+            using var stream2 = new BsonStreamAdapter(new MemoryStream(new byte[] { (byte)'q', 0 }));
+            Utf8NameDecoder.Instance.Decode(stream2, Utf8Encodings.Strict).Should().Be("q");
+        }
+
+        [Fact]
+        public void TrieNameDecoder_Value_should_be_maybe_null_for_reference_TValue_when_not_found()
+        {
+            var decoder = new TrieNameDecoder<string>(new BsonTrie<string>());
+            decoder.Inform("missing");
+            decoder.Found.Should().BeFalse();
+            decoder.Value.Should().BeNull();
+            __context.Create(typeof(TrieNameDecoder<string>).GetProperty("Value")).ReadState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void Utf8Helper_and_Utf8Encodings_should_be_non_null()
+        {
+            var decode = Method(typeof(Utf8Helper), "DecodeUtf8String", typeof(byte[]), typeof(int), typeof(int), typeof(UTF8Encoding));
+            Return(decode).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(decode, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(decode, 3).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(typeof(Utf8Encodings).GetProperty("Lenient").GetMethod).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(typeof(Utf8Encodings).GetProperty("Strict").GetMethod).ReadState.Should().Be(NullabilityState.NotNull);
+
+            Utf8Helper.DecodeUtf8String(new byte[] { (byte)'h', (byte)'i' }, 0, 2, Utf8Encodings.Strict).Should().Be("hi");
+            Utf8Helper.DecodeUtf8String(new byte[] { (byte)'h' }, 0, 1, Utf8Encodings.Strict).Should().Be("h");
+            Utf8Helper.DecodeUtf8String(new byte[0], 0, 0, Utf8Encodings.Strict).Should().BeEmpty();
+            Assert.Throws<NullReferenceException>(() => Utf8Helper.DecodeUtf8String(null, 0, 1, Utf8Encodings.Strict));
+            Utf8Encodings.Lenient.Should().NotBeNull();
+            Utf8Encodings.Strict.Should().NotBeSameAs(Utf8Encodings.Lenient);
+        }
+
+        [Fact]
+        public void EncodingHelper_should_reject_null_arguments()
+        {
+            var method = typeof(Utf8Encodings).Assembly.GetType("MongoDB.Bson.IO.EncodingHelper").GetMethod("GetBytesUsingThreadStaticBuffer");
+            method.Should().NotBeNull();
+            Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(method, 1).WriteState.Should().Be(NullabilityState.NotNull);
+
+            Assert.Throws<ArgumentNullException>(() => ((Encoding)null).GetBytesUsingThreadStaticBuffer("x"));
+            Assert.Throws<ArgumentNullException>(() => Utf8Encodings.Strict.GetBytesUsingThreadStaticBuffer(null));
+            using var segment = Utf8Encodings.Strict.GetBytesUsingThreadStaticBuffer("ab");
+            segment.Segment.Count.Should().Be(2);
+        }
+
+        [Fact]
+        public void NoOpElementNameValidator_should_match_IElementNameValidator()
+        {
+            var validate = Method(typeof(NoOpElementNameValidator), "IsValidElementName", typeof(string));
+            Param(validate, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var child = Method(typeof(NoOpElementNameValidator), "GetValidatorForChildContent", typeof(string));
+            Param(child, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(child).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(typeof(NoOpElementNameValidator).GetProperty("Instance").GetMethod).ReadState.Should().Be(NullabilityState.NotNull);
+
+            Assert.Throws<ArgumentNullException>(() => NoOpElementNameValidator.Instance.IsValidElementName(null));
+            NoOpElementNameValidator.Instance.IsValidElementName("$any").Should().BeTrue();
+            NoOpElementNameValidator.Instance.GetValidatorForChildContent("x").Should().BeSameAs(NoOpElementNameValidator.Instance);
+        }
+
+        [Fact]
+        public void ArrayElementNameAccelerator_should_return_non_null_bytes()
+        {
+            var type = typeof(Utf8Encodings).Assembly.GetType("MongoDB.Bson.IO.ArrayElementNameAccelerator");
+            type.Should().NotBeNull();
+            Return(type.GetMethod("GetElementNameBytes")).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(type.GetProperty("Default").GetMethod).ReadState.Should().Be(NullabilityState.NotNull);
+            var accelerator = new ArrayElementNameAccelerator(10);
+            accelerator.GetElementNameBytes(3).Should().Equal((byte)'3');
+            accelerator.GetElementNameBytes(12345).Should().Equal(Encoding.ASCII.GetBytes("12345"));
+        }
     }
 }
 #endif

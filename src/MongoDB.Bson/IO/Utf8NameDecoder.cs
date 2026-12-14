@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Text;
@@ -47,7 +49,7 @@ namespace MongoDB.Bson.IO
         public string Decode(BsonStream stream, UTF8Encoding encoding)
         {
             var utf8 = stream.ReadCStringBytes();
-            return Utf8Helper.DecodeUtf8String(utf8.Array, utf8.Offset, utf8.Count, encoding);
+            return Utf8Helper.DecodeUtf8String(utf8.Array!, utf8.Offset, utf8.Count, encoding); // invariant: ByteBufferStream and BsonStreamAdapter return array-backed segments from ReadCStringBytes. A custom BsonStream returning default(ArraySegment<byte>) behaves as before: DecodeUtf8String does not touch the array when count is 0.
         }
 
         /// <summary>

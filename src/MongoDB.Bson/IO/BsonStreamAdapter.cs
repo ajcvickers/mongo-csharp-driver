@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Buffers.Binary;
 using System.IO;
@@ -160,14 +162,14 @@ namespace MongoDB.Bson.IO
         }
 
         /// <inheritdoc/>
-        public override IAsyncResult BeginRead(byte[] buffer, int offset, int count, AsyncCallback callback, object state)
+        public override IAsyncResult BeginRead(byte[] buffer, int offset, int count, AsyncCallback? callback, object? state)
         {
             ThrowIfDisposed();
             return _stream.BeginRead(buffer, offset, count, callback, state);
         }
 
         /// <inheritdoc/>
-        public override IAsyncResult BeginWrite(byte[] buffer, int offset, int count, AsyncCallback callback, object state)
+        public override IAsyncResult BeginWrite(byte[] buffer, int offset, int count, AsyncCallback? callback, object? state)
         {
             ThrowIfDisposed();
             return _stream.BeginWrite(buffer, offset, count, callback, state);
@@ -262,7 +264,7 @@ namespace MongoDB.Bson.IO
             ThrowIfDisposed();
 
             var bytes = ReadCStringBytes();
-            return Utf8Helper.DecodeUtf8String(bytes.Array, 0, bytes.Count, encoding);
+            return Utf8Helper.DecodeUtf8String(NonNullArray(bytes), 0, bytes.Count, encoding);
         }
 
         /// <inheritdoc/>
@@ -399,6 +401,8 @@ namespace MongoDB.Bson.IO
         }
 
         /// <inheritdoc/>
+        private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: every segment passed here is array-backed: ReadCStringBytes wraps MemoryStream.GetBuffer(), and EncodingHelper segments wrap a rented or empty array.
+
         private void ThrowIfDisposed()
         {
             if (_disposed)
@@ -451,12 +455,12 @@ namespace MongoDB.Bson.IO
             {
                 using var rentedSegment = Utf8Encodings.Strict.GetBytesUsingThreadStaticBuffer(value);
                 var segment = rentedSegment.Segment;
-                if (Array.IndexOf<byte>(segment.Array, 0, 0, segment.Count) != -1)
+                if (Array.IndexOf<byte>(NonNullArray(segment), 0, 0, segment.Count) != -1)
                 {
                     throw new ArgumentException("A CString cannot contain null bytes.", "value");
                 }
 
-                WriteBytes(segment.Array, segment.Count);
+                WriteBytes(NonNullArray(segment), segment.Count);
             }
 
             void WriteBytes(byte[] bytes, int length)
@@ -539,7 +543,7 @@ namespace MongoDB.Bson.IO
             var segment = rentedSegment.Segment;
 
             WriteInt32(segment.Count + 1);
-            _stream.Write(segment.Array, 0, segment.Count);
+            _stream.Write(NonNullArray(segment), 0, segment.Count);
             _stream.WriteByte(0);
         }
     }
