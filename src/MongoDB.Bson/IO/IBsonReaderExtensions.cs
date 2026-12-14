@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.IO
@@ -49,7 +51,7 @@ namespace MongoDB.Bson.IO
         /// <param name="reader">The reader.</param>
         /// <param name="name">The name of the element.</param>
         /// <returns>True if the element was found.</returns>
-        public static string FindStringElement(this IBsonReader reader, string name)
+        public static string? FindStringElement(this IBsonReader reader, string name)
         {
             BsonType bsonType;
             while ((bsonType = reader.ReadBsonType()) != BsonType.EndOfDocument)
