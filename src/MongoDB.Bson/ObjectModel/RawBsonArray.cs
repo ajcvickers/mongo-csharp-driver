@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using MongoDB.Bson.IO;
@@ -32,8 +35,8 @@ namespace MongoDB.Bson
     public class RawBsonArray : BsonArray, IDisposable
     {
         private bool _disposed;
-        private IByteBuffer _slice;
-        private List<IDisposable> _disposableItems = new List<IDisposable>();
+        private IByteBuffer? _slice;
+        private List<IDisposable>? _disposableItems = new List<IDisposable>();
         private readonly BsonBinaryReaderSettings _readerSettings = BsonBinaryReaderSettings.Defaults;
 
         /// <summary>
@@ -60,7 +63,7 @@ namespace MongoDB.Bson
             get
             {
                 ThrowIfDisposed();
-                return _slice.Capacity;
+                return NonNullSlice.Capacity;
             }
             set
             {
@@ -76,7 +79,7 @@ namespace MongoDB.Bson
             get
             {
                 ThrowIfDisposed();
-                using (var stream = new ByteBufferStream(_slice, ownsBuffer: false))
+                using (var stream = new ByteBufferStream(NonNullSlice, ownsBuffer: false))
                 using (var bsonReader = new BsonBinaryReader(stream, _readerSettings))
                 {
                     var count = 0;
@@ -109,7 +112,7 @@ namespace MongoDB.Bson
         /// <value>
         /// The slice.
         /// </value>
-        public IByteBuffer Slice
+        public IByteBuffer? Slice
         {
             get { return _slice; }
         }
@@ -122,7 +125,7 @@ namespace MongoDB.Bson
             get
             {
                 ThrowIfDisposed();
-                using (var stream = new ByteBufferStream(_slice, ownsBuffer: false))
+                using (var stream = new ByteBufferStream(NonNullSlice, ownsBuffer: false))
                 using (var bsonReader = new BsonBinaryReader(stream, _readerSettings))
                 {
                     var context = BsonDeserializationContext.CreateRoot(bsonReader);
@@ -153,7 +156,7 @@ namespace MongoDB.Bson
                 }
                 ThrowIfDisposed();
 
-                using (var stream = new ByteBufferStream(_slice, ownsBuffer: false))
+                using (var stream = new ByteBufferStream(NonNullSlice, ownsBuffer: false))
                 using (var bsonReader = new BsonBinaryReader(stream, _readerSettings))
                 {
                     bsonReader.ReadStartDocument();
@@ -266,7 +269,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="values">A list of values to add to the array.</param>
         /// <returns>The array (so method calls can be chained).</returns>
-        public override BsonArray AddRange(IEnumerable<string> values)
+        public override BsonArray AddRange(IEnumerable<string?> values)
         {
             throw new NotSupportedException("RawBsonArray instances are immutable.");
         }
@@ -303,10 +306,10 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The value to test for.</param>
         /// <returns>True if the array contains the value.</returns>
-        public override bool Contains(BsonValue value)
+        public override bool Contains(BsonValue? value)
         {
             ThrowIfDisposed();
-            using (var stream = new ByteBufferStream(_slice, ownsBuffer: false))
+            using (var stream = new ByteBufferStream(NonNullSlice, ownsBuffer: false))
             using (var bsonReader = new BsonBinaryReader(stream, _readerSettings))
             {
                 var context = BsonDeserializationContext.CreateRoot(bsonReader);
@@ -334,7 +337,7 @@ namespace MongoDB.Bson
         public override void CopyTo(BsonValue[] array, int arrayIndex)
         {
             ThrowIfDisposed();
-            using (var stream = new ByteBufferStream(_slice, ownsBuffer: false))
+            using (var stream = new ByteBufferStream(NonNullSlice, ownsBuffer: false))
             using (var bsonReader = new BsonBinaryReader(stream, _readerSettings))
             {
                 var context = BsonDeserializationContext.CreateRoot(bsonReader);
@@ -375,7 +378,7 @@ namespace MongoDB.Bson
         public override IEnumerator<BsonValue> GetEnumerator()
         {
             ThrowIfDisposed();
-            using (var stream = new ByteBufferStream(_slice, ownsBuffer: false))
+            using (var stream = new ByteBufferStream(NonNullSlice, ownsBuffer: false))
             using (var bsonReader = new BsonBinaryReader(stream, _readerSettings))
             {
                 var context = BsonDeserializationContext.CreateRoot(bsonReader);
@@ -421,7 +424,7 @@ namespace MongoDB.Bson
         public override int IndexOf(BsonValue value, int index, int count)
         {
             ThrowIfDisposed();
-            using (var stream = new ByteBufferStream(_slice, ownsBuffer: false))
+            using (var stream = new ByteBufferStream(NonNullSlice, ownsBuffer: false))
             using (var bsonReader = new BsonBinaryReader(stream, _readerSettings))
             {
                 var context = BsonDeserializationContext.CreateRoot(bsonReader);
@@ -577,16 +580,20 @@ namespace MongoDB.Bson
             }
         }
 
+        private IByteBuffer NonNullSlice => _slice!; // invariant: _slice is non-null until Dispose; callers run ThrowIfDisposed first, except Clone() and a Dispose during a lazy enumeration, which keep their pre-existing NullReferenceException
+
+        private List<IDisposable> NonNullDisposableItems => _disposableItems!; // invariant: _disposableItems is non-null until Dispose; nested values are only created while reading a live slice, except when Dispose happens during a lazy enumeration (pre-existing NullReferenceException)
+
         private IByteBuffer CloneSlice()
         {
-            return _slice.GetSlice(0, _slice.Length);
+            return NonNullSlice.GetSlice(0, NonNullSlice.Length);
         }
 
         private RawBsonArray DeserializeRawBsonArray(IBsonReader bsonReader)
         {
             var slice = bsonReader.ReadRawBsonArray();
             var nestedArray = new RawBsonArray(slice);
-            _disposableItems.Add(nestedArray);
+            NonNullDisposableItems.Add(nestedArray);
             return nestedArray;
         }
 
@@ -594,7 +601,7 @@ namespace MongoDB.Bson
         {
             var slice = bsonReader.ReadRawBsonDocument();
             var nestedDocument = new RawBsonDocument(slice);
-            _disposableItems.Add(nestedDocument);
+            NonNullDisposableItems.Add(nestedDocument);
             return nestedDocument;
         }
 

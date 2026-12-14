@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using MongoDB.Bson.IO;
@@ -183,7 +186,7 @@ namespace MongoDB.Bson
         /// <param name="value">The value of the element.</param>
         /// <param name="condition">Whether to add the element to the document.</param>
         /// <returns>The document (so method calls can be chained).</returns>
-        public override BsonDocument Add(string name, BsonValue value, bool condition)
+        public override BsonDocument Add(string name, BsonValue? value, bool condition)
         {
             EnsureIsMaterialized();
             return base.Add(name, value, condition);
@@ -210,7 +213,7 @@ namespace MongoDB.Bson
         /// <returns>
         /// The document (so method calls can be chained).
         /// </returns>
-        public override BsonDocument AddRange(Dictionary<string, object> dictionary)
+        public override BsonDocument AddRange(Dictionary<string, object?> dictionary)
         {
             EnsureIsMaterialized();
             return base.AddRange(dictionary);
@@ -249,7 +252,7 @@ namespace MongoDB.Bson
         /// <returns>
         /// The document (so method calls can be chained).
         /// </returns>
-        public override BsonDocument AddRange(IEnumerable<KeyValuePair<string, object>> dictionary)
+        public override BsonDocument AddRange(IEnumerable<KeyValuePair<string, object?>> dictionary)
         {
             EnsureIsMaterialized();
             return base.AddRange(dictionary);
@@ -283,7 +286,7 @@ namespace MongoDB.Bson
         /// <returns>
         /// A 32-bit signed integer that indicates whether this document is less than, equal to, or greather than the other.
         /// </returns>
-        public override int CompareTo(BsonDocument other)
+        public override int CompareTo(BsonDocument? other)
         {
             EnsureIsMaterialized();
             return base.CompareTo(other);
@@ -294,7 +297,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonValue.</param>
         /// <returns>A 32-bit signed integer that indicates whether this BsonDocument is less than, equal to, or greather than the other BsonValue.</returns>
-        public override int CompareTo(BsonValue other)
+        public override int CompareTo(BsonValue? other)
         {
             EnsureIsMaterialized();
             return base.CompareTo(other);
@@ -354,7 +357,7 @@ namespace MongoDB.Bson
         /// <returns>
         ///   <c>true</c> if the specified <see cref="System.Object" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             EnsureIsMaterialized();
             return base.Equals(obj);
@@ -444,7 +447,8 @@ namespace MongoDB.Bson
         /// <returns>
         /// The value of the element or the default value if the element is not found.
         /// </returns>
-        public override BsonValue GetValue(string name, BsonValue defaultValue)
+        [return: NotNullIfNotNull(nameof(defaultValue))]
+        public override BsonValue? GetValue(string name, BsonValue? defaultValue)
         {
             EnsureIsMaterialized();
             return base.GetValue(name, defaultValue);
@@ -596,7 +600,7 @@ namespace MongoDB.Bson
         /// <returns>
         /// True if an element with that name was found.
         /// </returns>
-        public override bool TryGetValue(string name, out BsonValue value)
+        public override bool TryGetValue(string name, [NotNullWhen(true)] out BsonValue? value)
         {
             EnsureIsMaterialized();
             return base.TryGetValue(name, out value);

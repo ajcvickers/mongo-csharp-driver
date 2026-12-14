@@ -748,6 +748,7 @@ namespace MongoDB.Bson
         /// <param name="name">The name of the element.</param>
         /// <param name="defaultValue">The default value returned if the element is not found.</param>
         /// <returns>The value of the element or the default value if the element is not found.</returns>
+        [return: NotNullIfNotNull(nameof(defaultValue))]
         public virtual BsonValue? GetValue(string name, BsonValue? defaultValue)
         {
             if (name == null)

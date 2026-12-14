@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -215,7 +218,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="values">A list of values to add to the array.</param>
         /// <returns>The array (so method calls can be chained).</returns>
-        public override BsonArray AddRange(IEnumerable<string> values)
+        public override BsonArray AddRange(IEnumerable<string?> values)
         {
             EnsureIsMaterialized();
             return base.AddRange(values);
@@ -258,7 +261,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other array.</param>
         /// <returns>A 32-bit signed integer that indicates whether this array is less than, equal to, or greather than the other.</returns>
-        public override int CompareTo(BsonArray other)
+        public override int CompareTo(BsonArray? other)
         {
             EnsureIsMaterialized();
             return base.CompareTo(other);
@@ -269,7 +272,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="other">The other BsonValue.</param>
         /// <returns>A 32-bit signed integer that indicates whether this array is less than, equal to, or greather than the other BsonValue.</returns>
-        public override int CompareTo(BsonValue other)
+        public override int CompareTo(BsonValue? other)
         {
             EnsureIsMaterialized();
             return base.CompareTo(other);
@@ -280,7 +283,7 @@ namespace MongoDB.Bson
         /// </summary>
         /// <param name="value">The value to test for.</param>
         /// <returns>True if the array contains the value.</returns>
-        public override bool Contains(BsonValue value)
+        public override bool Contains(BsonValue? value)
         {
             EnsureIsMaterialized();
             return base.Contains(value);
@@ -325,7 +328,7 @@ namespace MongoDB.Bson
         /// <returns>
         ///   <c>true</c> if the specified <see cref="System.Object" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             EnsureIsMaterialized();
             return base.Equals(obj);

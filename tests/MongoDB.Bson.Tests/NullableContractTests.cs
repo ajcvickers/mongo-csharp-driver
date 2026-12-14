@@ -440,6 +440,64 @@ namespace MongoDB.Bson.Tests
             Assert.Throws<ArgumentNullException>(act);
             new BsonDocumentWrapper(null).Wrapped.Should().BeNull();
         }
+
+        [Fact]
+        public void BsonDocument_GetValue_with_default_should_return_non_null_when_default_is_non_null()
+        {
+            foreach (var type in new[] { typeof(BsonDocument), typeof(RawBsonDocument), typeof(LazyBsonDocument) })
+            {
+                var method = type.GetMethod("GetValue", new[] { typeof(string), typeof(BsonValue) });
+                var attribute = method.ReturnParameter.GetCustomAttribute<NotNullIfNotNullAttribute>();
+                attribute.Should().NotBeNull(type.Name);
+                attribute.ParameterName.Should().Be("defaultValue");
+            }
+
+            var bytes = new BsonDocument("a", 1).ToBson();
+            BsonDocument[] documents = { new BsonDocument("a", 1), new RawBsonDocument(bytes), new LazyBsonDocument(bytes) };
+            foreach (var document in documents)
+            {
+                document.GetValue("missing", BsonBoolean.True).Should().BeSameAs(BsonBoolean.True);
+                document.GetValue("missing", null).Should().BeNull();
+                document.GetValue("a", null).Should().Be(1);
+            }
+        }
+
+        [Fact]
+        public void Raw_and_lazy_constructors_should_require_non_null_slice_and_bytes()
+        {
+            foreach (var type in new[] { typeof(RawBsonDocument), typeof(RawBsonArray), typeof(LazyBsonDocument), typeof(LazyBsonArray) })
+            {
+                var argumentTypes = type.Name.EndsWith("Array") ? new[] { typeof(MongoDB.Bson.IO.IByteBuffer) } : new[] { typeof(MongoDB.Bson.IO.IByteBuffer), typeof(byte[]) };
+                foreach (var argumentType in argumentTypes)
+                {
+                    var ctor = type.GetConstructor(new[] { argumentType });
+                    Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name + " " + argumentType.Name);
+                    Action act = () => ctor.Invoke(new object[] { null });
+                    var exception = Assert.Throws<TargetInvocationException>(act);
+                    exception.InnerException.Should().BeOfType<ArgumentNullException>();
+                }
+            }
+        }
+
+        [Fact]
+        public void Slice_should_be_nullable_only_where_it_can_be_null_after_dispose_or_materialization()
+        {
+            __context.Create(typeof(RawBsonDocument).GetProperty("Slice")).ReadState.Should().Be(NullabilityState.NotNull);
+            __context.Create(typeof(RawBsonArray).GetProperty("Slice")).ReadState.Should().Be(NullabilityState.Nullable);
+            __context.Create(typeof(LazyBsonDocument).GetProperty("Slice")).ReadState.Should().Be(NullabilityState.Nullable);
+            __context.Create(typeof(LazyBsonArray).GetProperty("Slice")).ReadState.Should().Be(NullabilityState.Nullable);
+
+            var bytes = new BsonDocument("a", 1).ToBson();
+            var raw = new RawBsonArray(new MongoDB.Bson.IO.ByteArrayBuffer(new byte[] { 12, 0, 0, 0, 16, 48, 0, 1, 0, 0, 0, 0 }, isReadOnly: true));
+            raw.Slice.Should().NotBeNull();
+            raw.Dispose();
+            raw.Slice.Should().BeNull();
+
+            var lazy = new LazyBsonDocument(bytes);
+            lazy.Slice.Should().NotBeNull();
+            lazy.ElementCount.Should().Be(1);
+            lazy.Slice.Should().BeNull();
+        }
     }
 }
 #endif

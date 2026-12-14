@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -30,8 +33,8 @@ namespace MongoDB.Bson
     [BsonSerializer(typeof(LazyBsonArraySerializer))]
     public class LazyBsonArray : MaterializedOnDemandBsonArray
     {
-        private IByteBuffer _slice;
-        private List<IDisposable> _disposableItems = new List<IDisposable>();
+        private IByteBuffer? _slice;
+        private List<IDisposable>? _disposableItems = new List<IDisposable>();
         private readonly BsonBinaryReaderSettings _readerSettings = BsonBinaryReaderSettings.Defaults;
 
         /// <summary>
@@ -56,7 +59,7 @@ namespace MongoDB.Bson
         /// <value>
         /// The slice.
         /// </value>
-        public IByteBuffer Slice
+        public IByteBuffer? Slice
         {
             get { return _slice; }
         }
@@ -137,19 +140,23 @@ namespace MongoDB.Bson
         {
             var slice = _slice;
             _slice = null;
-            slice.Dispose();
+            slice!.Dispose(); // invariant: MaterializeCompleted runs once, right after the slice was read by Materialize
         }
+
+        private IByteBuffer NonNullSlice => _slice!; // invariant: _slice is non-null until Dispose or materialization; Clone/DeepClone check for null first, and Materialize runs only after ThrowIfDisposed (a retry after MaterializeCompleted failed keeps its pre-existing NullReferenceException)
+
+        private List<IDisposable> NonNullDisposableItems => _disposableItems!; // invariant: _disposableItems is non-null until Dispose; reached only from Materialize, which runs after ThrowIfDisposed
 
         private IByteBuffer CloneSlice()
         {
-            return _slice.GetSlice(0, _slice.Length);
+            return NonNullSlice.GetSlice(0, NonNullSlice.Length);
         }
 
         private LazyBsonArray DeserializeLazyBsonArray(BsonBinaryReader bsonReader)
         {
             var slice = bsonReader.ReadRawBsonArray();
             var nestedArray = new LazyBsonArray(slice);
-            _disposableItems.Add(nestedArray);
+            NonNullDisposableItems.Add(nestedArray);
             return nestedArray;
         }
 
@@ -157,7 +164,7 @@ namespace MongoDB.Bson
         {
             var slice = bsonReader.ReadRawBsonDocument();
             var nestedDocument = new LazyBsonDocument(slice);
-            _disposableItems.Add(nestedDocument);
+            NonNullDisposableItems.Add(nestedDocument);
             return nestedDocument;
         }
 
@@ -165,7 +172,7 @@ namespace MongoDB.Bson
         {
             var values = new List<BsonValue>();
 
-            using (var stream = new ByteBufferStream(_slice, ownsBuffer: false))
+            using (var stream = new ByteBufferStream(NonNullSlice, ownsBuffer: false))
             using (var bsonReader = new BsonBinaryReader(stream, _readerSettings))
             {
                 var context = BsonDeserializationContext.CreateRoot(bsonReader);
