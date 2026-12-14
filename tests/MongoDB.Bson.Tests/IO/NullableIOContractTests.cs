@@ -1289,6 +1289,205 @@ namespace MongoDB.Bson.Tests.IO
             type.GetProperty("Indentation", flags).GetValue(nullRoot).Should().BeNull();
         }
 
+        // ---- BsonBinaryReader / BsonBinaryWriter ----
+
+        private static byte[] BinaryDocument() =>
+            new BsonDocument { { "b", new BsonBinaryData(new byte[] { 1, 2, 3 }) }, { "s", "text" }, { "d", new BsonDocument("x", 1) }, { "a", new BsonArray { 1 } } }.ToBson();
+
+        [Fact]
+        public void BsonBinaryReader_constructors_should_reject_null_and_expose_non_null_streams_and_settings()
+        {
+            var ctors = typeof(BsonBinaryReader).GetConstructors();
+            foreach (var ctor in ctors)
+            {
+                foreach (var i in Enumerable.Range(0, ctor.GetParameters().Length))
+                {
+                    Param(ctor, i).WriteState.Should().Be(NullabilityState.NotNull);
+                }
+            }
+            Prop(typeof(BsonBinaryReader), "BaseStream").ReadState.Should().Be(NullabilityState.NotNull);
+            Prop(typeof(BsonBinaryReader), "BsonStream").ReadState.Should().Be(NullabilityState.NotNull);
+            Prop(typeof(BsonBinaryReader), "Settings", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).ReadState.Should().Be(NullabilityState.NotNull);
+
+            Assert.Throws<ArgumentNullException>(() => new BsonBinaryReader(null)).ParamName.Should().Be("stream");
+            Assert.Throws<ArgumentNullException>(() => new BsonBinaryReader(new MemoryStream(), null)).ParamName.Should().Be("settings");
+            Assert.Throws<ArgumentNullException>(() => new BsonBinaryReader(null, new BsonBinaryReaderSettings())).ParamName.Should().Be("stream");
+
+            using var stream = new MemoryStream(BinaryDocument());
+            using var reader = new BsonBinaryReader(stream);
+            reader.BaseStream.Should().BeSameAs(stream);
+            reader.BsonStream.Should().NotBeNull();
+            reader.Settings.Should().NotBeNull();
+            reader.Settings.Encoding.Should().NotBeNull();
+        }
+
+        [Fact]
+        public void BsonBinaryReader_read_members_should_be_non_null_and_return_values()
+        {
+            foreach (var name in new[] { "ReadString", "ReadSymbol", "ReadJavaScript", "ReadJavaScriptWithScope", "ReadBytes", "ReadBinaryData", "ReadRegularExpression", "ReadRawBsonDocument", "ReadRawBsonArray", "GetBookmark" })
+            {
+                Return(Method(typeof(BsonBinaryReader), name, Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+            Param(Method(typeof(BsonBinaryReader), "ReadName", typeof(INameDecoder)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(Method(typeof(BsonBinaryReader), "ReadName", typeof(INameDecoder))).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(typeof(BsonBinaryReader), "ReturnToBookmark", typeof(BsonReaderBookmark)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            using var stream = new MemoryStream(BinaryDocument());
+            using var reader = new BsonBinaryReader(stream);
+            reader.ReadStartDocument();
+            reader.ReadName().Should().Be("b");
+            reader.ReadBinaryData().Bytes.Should().Equal(1, 2, 3);
+            reader.ReadName().Should().Be("s");
+            reader.ReadString().Should().Be("text");
+            reader.ReadName().Should().Be("d");
+            reader.ReadRawBsonDocument().Should().NotBeNull();
+            reader.ReadName().Should().Be("a");
+            reader.ReadRawBsonArray().Should().NotBeNull();
+            reader.ReadEndDocument();
+
+            using var stream2 = new MemoryStream(new BsonDocument("b", new BsonBinaryData(new byte[] { 4, 5 })).ToBson());
+            using var reader2 = new BsonBinaryReader(stream2);
+            reader2.ReadStartDocument();
+            reader2.ReadName("b");
+            reader2.ReadBytes().Should().Equal(4, 5);
+        }
+
+        [Fact]
+        public void BsonBinaryReader_ReadName_should_reject_null_decoder_set_CurrentName_and_SkipName_should_clear_it()
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var currentName = typeof(BsonReader).GetProperty("CurrentName", flags);
+            using var stream = new MemoryStream(new BsonDocument { { "a", 1 }, { "b", 2 } }.ToBson());
+            using var reader = new BsonBinaryReader(stream);
+            Assert.Throws<ArgumentNullException>(() => reader.ReadName(null)).ParamName.Should().Be("nameDecoder");
+            reader.ReadStartDocument();
+            currentName.GetValue(reader).Should().BeNull();
+            reader.ReadName().Should().Be("a");
+            currentName.GetValue(reader).Should().Be("a");
+            reader.ReadInt32();
+            reader.ReadBsonType();
+            reader.SkipName();
+            currentName.GetValue(reader).Should().BeNull();
+        }
+
+        [Fact]
+        public void BsonBinaryReader_Dispose_should_not_clear_its_streams_and_further_reads_should_throw_ObjectDisposedException()
+        {
+            using var stream = new MemoryStream(BinaryDocument());
+            var reader = new BsonBinaryReader(stream);
+            reader.ReadStartDocument();
+            reader.Dispose();
+            reader.BaseStream.Should().BeSameAs(stream);
+            reader.BsonStream.Should().NotBeNull();
+            reader.Settings.Should().NotBeNull();
+            reader.State.Should().Be(BsonReaderState.Closed);
+            Assert.Throws<ObjectDisposedException>(() => reader.ReadBsonType());
+            Assert.Throws<ObjectDisposedException>(() => reader.ReadString());
+            Assert.Throws<ObjectDisposedException>(() => reader.ReadName(Utf8NameDecoder.Instance));
+        }
+
+        [Fact]
+        public void BsonBinaryReader_ReturnToBookmark_should_restore_name_and_position()
+        {
+            using var stream = new MemoryStream(new BsonDocument("a", 1).ToBson());
+            using var reader = new BsonBinaryReader(stream);
+            reader.ReadStartDocument();
+            reader.ReadBsonType();
+            var bookmark = reader.GetBookmark();
+            reader.ReadName().Should().Be("a");
+            reader.ReturnToBookmark(bookmark);
+            reader.State.Should().Be(BsonReaderState.Name);
+            reader.ReadName().Should().Be("a");
+            Assert.Throws<NullReferenceException>(() => reader.ReturnToBookmark(null));
+        }
+
+        [Fact]
+        public void BsonBinaryWriter_constructors_should_reject_null_and_expose_non_null_streams_and_settings()
+        {
+            foreach (var ctor in typeof(BsonBinaryWriter).GetConstructors())
+            {
+                foreach (var i in Enumerable.Range(0, ctor.GetParameters().Length))
+                {
+                    Param(ctor, i).WriteState.Should().Be(NullabilityState.NotNull);
+                }
+            }
+            Prop(typeof(BsonBinaryWriter), "BaseStream").ReadState.Should().Be(NullabilityState.NotNull);
+            Prop(typeof(BsonBinaryWriter), "BsonStream").ReadState.Should().Be(NullabilityState.NotNull);
+            Prop(typeof(BsonBinaryWriter), "Settings", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).ReadState.Should().Be(NullabilityState.NotNull);
+
+            Assert.Throws<ArgumentNullException>(() => new BsonBinaryWriter(null)).ParamName.Should().Be("stream");
+            Assert.Throws<ArgumentNullException>(() => new BsonBinaryWriter(new MemoryStream(), null)).ParamName.Should().Be("settings");
+            Assert.Throws<ArgumentNullException>(() => new BsonBinaryWriter(null, new BsonBinaryWriterSettings())).ParamName.Should().Be("stream");
+
+            using var stream = new MemoryStream();
+            using var writer = new BsonBinaryWriter(stream);
+            writer.BaseStream.Should().BeSameAs(stream);
+            writer.BsonStream.Should().NotBeNull();
+            writer.Settings.Should().NotBeNull();
+        }
+
+        [Fact]
+        public void BsonBinaryWriter_write_parameters_should_be_non_null_because_null_throws()
+        {
+            foreach (var name in new[] { "WriteBinaryData", "WriteBytes", "WriteString", "WriteSymbol", "WriteJavaScript", "WriteJavaScriptWithScope", "WriteRegularExpression", "WriteRawBsonDocument", "WriteRawBsonArray" })
+            {
+                var method = typeof(BsonBinaryWriter).GetMethods().Single(m => m.Name == name && m.DeclaringType == typeof(BsonBinaryWriter));
+                Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            Action<Action<BsonBinaryWriter>, Type> expect = (call, exception) =>
+            {
+                using var stream = new MemoryStream();
+                using var writer = new BsonBinaryWriter(stream);
+                writer.WriteStartDocument();
+                writer.WriteName("x");
+                var thrown = Record.Exception(() => call(writer));
+                thrown.Should().NotBeNull();
+                thrown.Should().BeOfType(exception);
+            };
+            expect(w => w.WriteBytes(null), typeof(NullReferenceException));
+            expect(w => w.WriteBinaryData(null), typeof(NullReferenceException));
+            expect(w => w.WriteRegularExpression(null), typeof(NullReferenceException));
+            expect(w => w.WriteString(null), typeof(ArgumentNullException));
+            expect(w => w.WriteSymbol(null), typeof(ArgumentNullException));
+            expect(w => w.WriteJavaScript(null), typeof(ArgumentNullException));
+            expect(w => w.WriteRawBsonDocument(null), typeof(ArgumentNullException));
+            expect(w => w.WriteRawBsonArray(null), typeof(ArgumentNullException));
+        }
+
+        [Fact]
+        public void BsonBinaryWriter_should_write_values_with_names_and_report_invalid_state_when_no_name_was_written()
+        {
+            using var stream = new MemoryStream();
+            using var writer = new BsonBinaryWriter(stream);
+            writer.WriteStartDocument();
+            Assert.Throws<InvalidOperationException>(() => writer.WriteString("v")); // no name yet: state is Name, so the name helper (which needs Name) is unreachable
+            writer.WriteName("s");
+            writer.WriteString("v");
+            writer.WriteName("arr");
+            writer.WriteStartArray();
+            writer.WriteString("e"); // array elements use generated names and never read Name
+            writer.WriteEndArray();
+            writer.WriteEndDocument();
+            writer.Flush();
+            MongoDB.Bson.Serialization.BsonSerializer.Deserialize<BsonDocument>(stream.ToArray()).Should().Be(new BsonDocument { { "s", "v" }, { "arr", new BsonArray { "e" } } });
+        }
+
+        [Fact]
+        public void BsonBinaryWriter_Dispose_should_not_clear_its_streams_and_further_writes_should_throw_ObjectDisposedException()
+        {
+            using var stream = new MemoryStream();
+            var writer = new BsonBinaryWriter(stream);
+            writer.WriteStartDocument();
+            writer.Dispose();
+            writer.BaseStream.Should().BeSameAs(stream);
+            writer.BsonStream.Should().NotBeNull();
+            writer.Settings.Should().NotBeNull();
+            Assert.Throws<ObjectDisposedException>(() => writer.WriteName("a"));
+            Assert.Throws<ObjectDisposedException>(() => writer.WriteString("a"));
+            Assert.Throws<ObjectDisposedException>(() => writer.Flush());
+        }
+
         [Fact]
         public void BsonBinaryWriterContext_should_have_no_reference_members_to_annotate()
         {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -479,15 +481,16 @@ namespace MongoDB.Bson.IO
                 ThrowInvalidState("ReadName", BsonReaderState.Name);
             }
 
-            CurrentName = nameDecoder.Decode(_bsonStream, Settings.Encoding);
+            var name = nameDecoder.Decode(_bsonStream, Settings.Encoding);
+            CurrentName = name;
             State = BsonReaderState.Value;
 
             if (_context.ContextType == ContextType.Document)
             {
-                _context.ElementName = CurrentName;
+                _context.ElementName = name;
             }
 
-            return CurrentName;
+            return name;
         }
 
         /// <summary>

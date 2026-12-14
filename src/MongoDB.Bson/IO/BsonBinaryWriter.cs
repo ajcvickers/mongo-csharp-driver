@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -734,7 +736,7 @@ namespace MongoDB.Bson.IO
             }
             else
             {
-                _bsonStream.WriteCString(Name);
+                _bsonStream.WriteCString(Name!); // invariant: every caller requires State == Value; outside an array context Value is only entered through BsonWriter.WriteName, which sets a non-null Name that is never cleared
             }
         }
     }
