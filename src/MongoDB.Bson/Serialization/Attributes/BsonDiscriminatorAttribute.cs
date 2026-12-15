@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.Serialization.Attributes
@@ -23,7 +25,7 @@ namespace MongoDB.Bson.Serialization.Attributes
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
     public class BsonDiscriminatorAttribute : Attribute, IBsonClassMapAttribute
     {
-        private readonly string _discriminator;
+        private readonly string? _discriminator;
         private bool _required;
         private bool _rootClass;
 
@@ -38,7 +40,7 @@ namespace MongoDB.Bson.Serialization.Attributes
         /// Initializes a new instance of the BsonDiscriminatorAttribute class.
         /// </summary>
         /// <param name="discriminator">The discriminator.</param>
-        public BsonDiscriminatorAttribute(string discriminator)
+        public BsonDiscriminatorAttribute(string? discriminator)
         {
             _discriminator = discriminator;
         }
@@ -46,7 +48,7 @@ namespace MongoDB.Bson.Serialization.Attributes
         /// <summary>
         /// Gets the discriminator.
         /// </summary>
-        public string Discriminator
+        public string? Discriminator
         {
             get { return _discriminator; }
         }

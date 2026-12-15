@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.Serialization.Attributes
@@ -23,13 +25,13 @@ namespace MongoDB.Bson.Serialization.Attributes
     [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
     public class BsonDefaultValueAttribute : Attribute, IBsonMemberMapAttribute
     {
-        private readonly object _defaultValue;
+        private readonly object? _defaultValue;
 
         /// <summary>
         /// Initializes a new instance of the BsonDefaultValueAttribute class.
         /// </summary>
         /// <param name="defaultValue">The default value.</param>
-        public BsonDefaultValueAttribute(object defaultValue)
+        public BsonDefaultValueAttribute(object? defaultValue)
         {
             _defaultValue = defaultValue;
         }
@@ -37,7 +39,7 @@ namespace MongoDB.Bson.Serialization.Attributes
         /// <summary>
         /// Gets the default value.
         /// </summary>
-        public object DefaultValue
+        public object? DefaultValue
         {
             get { return _defaultValue; }
         }

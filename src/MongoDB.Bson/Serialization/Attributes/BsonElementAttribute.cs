@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.Serialization.Attributes
@@ -23,7 +25,7 @@ namespace MongoDB.Bson.Serialization.Attributes
     [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
     public class BsonElementAttribute : Attribute, IBsonMemberMapAttribute
     {
-        private readonly string _elementName;
+        private readonly string? _elementName;
         private int _order = int.MaxValue;
 
         /// <summary>
@@ -36,7 +38,7 @@ namespace MongoDB.Bson.Serialization.Attributes
         /// Initializes a new instance of the BsonElementAttribute class.
         /// </summary>
         /// <param name="elementName">The name of the element.</param>
-        public BsonElementAttribute(string elementName)
+        public BsonElementAttribute(string? elementName)
         {
             _elementName = elementName;
         }
@@ -44,7 +46,7 @@ namespace MongoDB.Bson.Serialization.Attributes
         /// <summary>
         /// Gets the element name.
         /// </summary>
-        public string ElementName
+        public string? ElementName
         {
             get { return _elementName; }
         }
@@ -64,9 +66,9 @@ namespace MongoDB.Bson.Serialization.Attributes
         /// <param name="memberMap">The member map.</param>
         public void Apply(BsonMemberMap memberMap)
         {
-            if (!string.IsNullOrEmpty(_elementName))
+            if (_elementName is { Length: > 0 } elementName)
             {
-                memberMap.SetElementName(_elementName);
+                memberMap.SetElementName(elementName);
             }
             memberMap.SetOrder(_order);
         }

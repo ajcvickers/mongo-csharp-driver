@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.Serialization.Attributes
@@ -23,7 +25,7 @@ namespace MongoDB.Bson.Serialization.Attributes
     [AttributeUsage(AttributeTargets.Method)]
     public class BsonFactoryMethodAttribute : Attribute, IBsonCreatorMapAttribute
     {
-        private readonly string[] _argumentNames;
+        private readonly string[]? _argumentNames;
 
         /// <summary>
         /// Initializes a new instance of the BsonFactoryMethodAttribute class.
@@ -35,7 +37,7 @@ namespace MongoDB.Bson.Serialization.Attributes
         /// Initializes a new instance of the BsonFactoryMethodAttribute class.
         /// </summary>
         /// <param name="argumentNames">The names of the members that the creator argument values come from.</param>
-        public BsonFactoryMethodAttribute(params string[] argumentNames)
+        public BsonFactoryMethodAttribute(params string[]? argumentNames)
         {
             _argumentNames = argumentNames;
         }
@@ -43,7 +45,7 @@ namespace MongoDB.Bson.Serialization.Attributes
         /// <summary>
         /// Gets the names of the members that the creator arguments values come from.
         /// </summary>
-        public string[] ArgumentNames
+        public string[]? ArgumentNames
         {
             get { return _argumentNames; }
         }

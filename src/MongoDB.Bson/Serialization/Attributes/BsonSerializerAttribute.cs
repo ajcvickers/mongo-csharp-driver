@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Reflection;
 
@@ -24,7 +26,7 @@ namespace MongoDB.Bson.Serialization.Attributes
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface | AttributeTargets.Property | AttributeTargets.Field)]
     public class BsonSerializerAttribute : Attribute, IBsonMemberMapAttribute
     {
-        private Type _serializerType;
+        private Type? _serializerType;
 
         /// <summary>
         /// Initializes a new instance of the BsonSerializerAttribute class.
@@ -45,7 +47,7 @@ namespace MongoDB.Bson.Serialization.Attributes
         /// <summary>
         /// Gets or sets the type of the serializer to use for a class.
         /// </summary>
-        public Type SerializerType
+        public Type? SerializerType
         {
             get { return _serializerType; }
             set { _serializerType = value; }
@@ -87,7 +89,8 @@ namespace MongoDB.Bson.Serialization.Attributes
                 throw new InvalidOperationException(message);
             }
 
-            var serializerTypeInfo = _serializerType.GetTypeInfo();
+            var serializerType = _serializerType!; // invariant: none (deliberate, unchanged): null when neither the constructor nor SerializerType supplied a serializer type, and GetTypeInfo on the next line still throws ArgumentNullException
+            var serializerTypeInfo = serializerType.GetTypeInfo();
             if (serializerTypeInfo.ContainsGenericParameters && !typeInfo.IsGenericType)
             {
                 var message = "Cannot create a serializer because the serializer type is an open generic type and the type to serialize is not generic.";
@@ -98,11 +101,11 @@ namespace MongoDB.Bson.Serialization.Attributes
             if (serializerTypeInfo.ContainsGenericParameters)
             {
                 var genericArguments = typeInfo.GetGenericArguments();
-                closedSerializerType = _serializerType.MakeGenericType(genericArguments);
+                closedSerializerType = serializerType.MakeGenericType(genericArguments);
             }
             else
             {
-                closedSerializerType = _serializerType;
+                closedSerializerType = serializerType;
             }
 
             var closedSerializerCtorWithDomain = closedSerializerType.GetConstructor(
@@ -115,7 +118,7 @@ namespace MongoDB.Bson.Serialization.Attributes
                 return (IBsonSerializer)closedSerializerCtorWithDomain.Invoke([serializationDomain]);
             }
 
-            return (IBsonSerializer)Activator.CreateInstance(closedSerializerType);
+            return (IBsonSerializer)Activator.CreateInstance(closedSerializerType)!; // invariant: none (deliberate, unchanged): Activator.CreateInstance returns null only for Nullable<T>, so a Nullable<T> serializer type (not a serializer) still returns null here (SetSerializer then throws ArgumentNullException; AttributedSerializationProvider treats it as not handled)
         }
     }
 }

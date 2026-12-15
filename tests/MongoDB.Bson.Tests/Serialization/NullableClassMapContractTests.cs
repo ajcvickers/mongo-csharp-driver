@@ -27,6 +27,7 @@ using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Bson.Serialization.Conventions;
 using MongoDB.Bson.Serialization.IdGenerators;
+using MongoDB.Bson.Serialization.Options;
 using MongoDB.Bson.Serialization.Serializers;
 using Xunit;
 
@@ -2200,6 +2201,379 @@ namespace MongoDB.Bson.Tests.Serialization
             names.Should().Contain(new[] { "Field", "Id", "Name", "Payload" });
             names.Should().NotContain("Computed");
             names.First().Should().Be("Field"); // fields before properties
+        }
+
+        // ---- Task 7: attributes ----
+
+        private static MethodInfo DeclaredInstanceMethod(Type type, string name, params Type[] parameterTypes)
+        {
+            var method = type.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly, null, parameterTypes, null);
+            method.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return method;
+        }
+
+        private static BsonClassMap<T> AutoMapped<T>()
+        {
+            var classMap = new BsonClassMap<T>(CreateDomain());
+            classMap.AutoMap();
+            return classMap;
+        }
+
+        public sealed class MarkerStringSerializer : SerializerBase<string>
+        {
+        }
+
+        public class AttributeTarget
+        {
+            [BsonId(IdGenerator = typeof(StringObjectIdGenerator), Order = 1)]
+            public string Id { get; set; }
+
+            [BsonElement(null, Order = 2)]
+            public string NullNamed { get; set; }
+
+            [BsonElement("")]
+            public string EmptyNamed { get; set; }
+
+            [BsonElement]
+            public string Unnamed { get; set; }
+
+            [BsonElement("n")]
+            public string Named { get; set; }
+
+            [BsonDefaultValue(null)]
+            public string NullDefault { get; set; }
+
+            [BsonDefaultValue("x")]
+            public string XDefault { get; set; }
+
+            [BsonIgnoreIfNull]
+            public string IgnoredIfNull { get; set; }
+
+            [BsonIgnoreIfDefault]
+            public int IgnoredIfDefault { get; set; }
+
+            [BsonRequired]
+            public int Required { get; set; }
+
+            [BsonIgnore]
+            public string Ignored { get; set; }
+
+            [BsonExtraElements]
+            public BsonDocument Extra { get; set; }
+
+            [BsonSerializer(typeof(MarkerStringSerializer))]
+            public string CustomSerialized { get; set; }
+
+            [BinaryVector(BinaryVectorDataType.Float32)]
+            public float[] Vector { get; set; }
+        }
+
+        public class OptionsTarget
+        {
+            [BsonRepresentation(BsonType.String)]
+            public int AsString { get; set; }
+
+            [BsonRepresentation(BsonType.Array)]
+            public Dictionary<string, int> DictionaryAsArray { get; set; }
+
+            [BsonRepresentation(BsonType.String)]
+            public int[] Numbers { get; set; }
+
+            [BsonDateTimeOptions(DateOnly = true)]
+            public DateTime Date { get; set; }
+
+            [BsonDateTimeOptions(Kind = DateTimeKind.Local)]
+            public DateTime Local { get; set; }
+
+            [BsonDictionaryOptions(DictionaryRepresentation.ArrayOfArrays)]
+            public Dictionary<string, int> Dictionary { get; set; }
+
+            [BsonGuidRepresentation(GuidRepresentation.Standard)]
+            public Guid Guid { get; set; }
+
+            [BsonTimeSpanOptions(BsonType.String)]
+            public TimeSpan Span { get; set; }
+
+            [BsonDateOnlyOptions(BsonType.String)]
+            public DateOnly Day { get; set; }
+
+            [BsonTimeOnlyOptions(BsonType.String)]
+            public TimeOnly Time { get; set; }
+        }
+
+        [BsonDiscriminator(null, RootClass = true, Required = true)]
+        [BsonKnownTypes(typeof(DiscriminatedDerived))]
+        [BsonIgnoreExtraElements(false, Inherited = true)]
+        public class DiscriminatedBase
+        {
+            public int Id { get; set; }
+        }
+
+        [BsonDiscriminator("derived")]
+        public class DiscriminatedDerived : DiscriminatedBase
+        {
+        }
+
+        [BsonNoId]
+        public class NoIdTarget
+        {
+            public int Id { get; set; }
+        }
+
+        public class AttributedCreatorTarget
+        {
+            // the parameter name matches no member, so only the attribute's argument names can map it
+            [BsonConstructor("X")]
+            public AttributedCreatorTarget(int value)
+            {
+                X = value;
+            }
+
+            public int X { get; }
+
+            [BsonFactoryMethod("X")]
+            public static AttributedCreatorTarget Create(int value) => new AttributedCreatorTarget(value);
+        }
+
+        [Fact]
+        public void BsonDefaultValueAttribute_should_accept_a_null_default()
+        {
+            var type = typeof(BsonDefaultValueAttribute);
+            Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Property(type, "DefaultValue").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "Apply", typeof(BsonMemberMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: [BsonDefaultValue(null)] specifies a null default (the object overload of SetDefaultValue, not the Func one)
+            new BsonDefaultValueAttribute(null).DefaultValue.Should().BeNull();
+            var classMap = AutoMapped<AttributeTarget>();
+            var nullDefault = classMap.GetMemberMap(nameof(AttributeTarget.NullDefault));
+            nullDefault.IsDefaultValueSpecified.Should().BeTrue();
+            nullDefault.DefaultValue.Should().BeNull();
+            classMap.GetMemberMap(nameof(AttributeTarget.XDefault)).DefaultValue.Should().Be("x");
+            classMap.GetMemberMap(nameof(AttributeTarget.Named)).IsDefaultValueSpecified.Should().BeFalse();
+            var memberMap = new BsonClassMap<AttributeTarget>(CreateDomain()).MapProperty(t => t.XDefault).SetDefaultValue("y");
+            new BsonDefaultValueAttribute(null).Apply(memberMap);
+            memberMap.DefaultValue.Should().BeNull();
+        }
+
+        [Fact]
+        public void BsonElementAttribute_should_treat_a_null_or_empty_name_as_the_member_name()
+        {
+            var type = typeof(BsonElementAttribute);
+            Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(string)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Property(type, "ElementName").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "Apply", typeof(BsonMemberMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: no name, a null name and an empty name keep the member name; the order is still applied
+            new BsonElementAttribute().ElementName.Should().BeNull();
+            new BsonElementAttribute(null).ElementName.Should().BeNull();
+            var classMap = AutoMapped<AttributeTarget>();
+            var nullNamed = classMap.GetMemberMap(nameof(AttributeTarget.NullNamed));
+            nullNamed.ElementName.Should().Be("NullNamed");
+            nullNamed.Order.Should().Be(2);
+            classMap.GetMemberMap(nameof(AttributeTarget.EmptyNamed)).ElementName.Should().Be("EmptyNamed");
+            classMap.GetMemberMap(nameof(AttributeTarget.Unnamed)).ElementName.Should().Be("Unnamed");
+            classMap.GetMemberMap(nameof(AttributeTarget.Named)).ElementName.Should().Be("n");
+        }
+
+        [Fact]
+        public void BsonDiscriminatorAttribute_should_treat_a_null_discriminator_as_unset()
+        {
+            var type = typeof(BsonDiscriminatorAttribute);
+            Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(string)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Property(type, "Discriminator").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "Apply", typeof(BsonClassMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: a null discriminator keeps the class map's discriminator; RootClass/Required are still applied
+            new BsonDiscriminatorAttribute().Discriminator.Should().BeNull();
+            var domain = CreateDomain();
+            var defaultDiscriminator = new BsonClassMap<DiscriminatedBase>(domain).Discriminator;
+            var baseMap = new BsonClassMap<DiscriminatedBase>(domain);
+            baseMap.AutoMap();
+            baseMap.Discriminator.Should().Be(defaultDiscriminator);
+            baseMap.IsRootClass.Should().BeTrue();
+            baseMap.DiscriminatorIsRequired.Should().BeTrue();
+            AutoMapped<DiscriminatedDerived>().Discriminator.Should().Be("derived");
+            var classMap = new BsonClassMap<DiscriminatedBase>(domain);
+            classMap.SetDiscriminator("d");
+            new BsonDiscriminatorAttribute(null).Apply(classMap);
+            classMap.Discriminator.Should().Be("d");
+        }
+
+        [Fact]
+        public void BsonKnownTypesAttribute_should_require_known_types()
+        {
+            var type = typeof(BsonKnownTypesAttribute);
+            var array = Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(Type[])), 0);
+            array.WriteState.Should().Be(NullabilityState.NotNull);
+            array.ElementType.ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(Type)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var knownTypes = Property(type, "KnownTypes");
+            knownTypes.ReadState.Should().Be(NullabilityState.NotNull);
+            knownTypes.ElementType.ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "Apply", typeof(BsonClassMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: known types are added; a null array or a null type throws NullReferenceException in Apply, unchanged
+            AutoMapped<DiscriminatedBase>().KnownTypes.Should().Equal(typeof(DiscriminatedDerived));
+            var classMap = new BsonClassMap<DiscriminatedBase>(CreateDomain());
+            Assert.Throws<NullReferenceException>(() => new BsonKnownTypesAttribute((Type[])null).Apply(classMap));
+            Assert.Throws<NullReferenceException>(() => new BsonKnownTypesAttribute((Type)null).Apply(classMap));
+            classMap.KnownTypes.Should().BeEmpty();
+        }
+
+        [Fact]
+        public void BsonConstructorAttribute_and_BsonFactoryMethodAttribute_should_treat_null_argument_names_as_none()
+        {
+            foreach (var type in new[] { typeof(BsonConstructorAttribute), typeof(BsonFactoryMethodAttribute) })
+            {
+                var names = Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(string[])), 0);
+                names.WriteState.Should().Be(NullabilityState.Nullable, type.Name);
+                names.ElementType.ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                var argumentNames = Property(type, "ArgumentNames");
+                argumentNames.ReadState.Should().Be(NullabilityState.Nullable, type.Name);
+                argumentNames.ElementType.ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                Param(Method(type, "Apply", typeof(BsonCreatorMap)), 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+
+            // behavior: the names are applied; no names and a null array (the same state) leave the arguments unset
+            new BsonConstructorAttribute().ArgumentNames.Should().BeNull();
+            new BsonFactoryMethodAttribute().ArgumentNames.Should().BeNull();
+            new BsonConstructorAttribute((string[])null).ArgumentNames.Should().BeNull();
+            var classMap = AutoMapped<AttributedCreatorTarget>();
+            classMap.CreatorMaps.Should().HaveCount(2);
+            foreach (var creatorMap in classMap.CreatorMaps)
+            {
+                creatorMap.Arguments.Should().ContainSingle().Which.Name.Should().Be("X");
+            }
+
+            var domain = CreateDomain();
+            var constructorMap = new BsonClassMap<AttributedCreatorTarget>(domain).MapConstructor(typeof(AttributedCreatorTarget).GetConstructor(new[] { typeof(int) }));
+            new BsonConstructorAttribute().Apply(constructorMap);
+            new BsonConstructorAttribute((string[])null).Apply(constructorMap);
+            constructorMap.Arguments.Should().BeNull();
+            new BsonConstructorAttribute("X").Apply(constructorMap);
+            constructorMap.Arguments.Should().ContainSingle().Which.Name.Should().Be("X");
+            var factoryMap = new BsonClassMap<AttributedCreatorTarget>(domain).MapFactoryMethod(typeof(AttributedCreatorTarget).GetMethod(nameof(AttributedCreatorTarget.Create)));
+            new BsonFactoryMethodAttribute().Apply(factoryMap);
+            new BsonFactoryMethodAttribute((string[])null).Apply(factoryMap);
+            factoryMap.Arguments.Should().BeNull();
+            new BsonFactoryMethodAttribute("X").Apply(factoryMap);
+            factoryMap.Arguments.Should().ContainSingle().Which.Name.Should().Be("X");
+        }
+
+        [Fact]
+        public void BsonIdAttribute_should_treat_a_null_IdGenerator_as_none()
+        {
+            var type = typeof(BsonIdAttribute);
+            var idGenerator = Property(type, "IdGenerator");
+            idGenerator.ReadState.Should().Be(NullabilityState.Nullable);
+            idGenerator.WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "Apply", typeof(BsonMemberMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: an IdGenerator type is instantiated; a null IdGenerator leaves the member map's generator unset
+            new BsonIdAttribute().IdGenerator.Should().BeNull();
+            var classMap = AutoMapped<AttributeTarget>();
+            classMap.IdMemberMap.Should().NotBeNull();
+            classMap.IdMemberMap.MemberName.Should().Be(nameof(AttributeTarget.Id));
+            classMap.IdMemberMap.IdGenerator.Should().BeOfType<StringObjectIdGenerator>();
+            classMap.IdMemberMap.Order.Should().Be(1);
+            var plainMap = new BsonClassMap<StringIdTarget>(CreateDomain());
+            var otherMap = plainMap.MapProperty(t => t.Other);
+            new BsonIdAttribute { IdGenerator = null }.Apply(otherMap);
+            otherMap.IdGenerator.Should().BeNull();
+            plainMap.IdMemberMap.Should().BeSameAs(otherMap);
+        }
+
+        [Fact]
+        public void BsonSerializerAttribute_should_report_an_unset_serializer_type_as_null()
+        {
+            var type = typeof(BsonSerializerAttribute);
+            Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(Type)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var serializerType = Property(type, "SerializerType");
+            serializerType.ReadState.Should().Be(NullabilityState.Nullable);
+            serializerType.WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "Apply", typeof(BsonMemberMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var createSerializer = DeclaredInstanceMethod(type, "CreateSerializer", typeof(Type), typeof(IBsonSerializationDomain));
+            Return(createSerializer).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(createSerializer, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(createSerializer, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(DeclaredInstanceMethod(type, "CreateSerializer", typeof(Type))).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: the serializer type is instantiated; an unset serializer type throws ArgumentNullException in Apply, unchanged
+            new BsonSerializerAttribute().SerializerType.Should().BeNull();
+            AutoMapped<AttributeTarget>().GetMemberMap(nameof(AttributeTarget.CustomSerialized)).GetSerializer().Should().BeOfType<MarkerStringSerializer>();
+            var memberMap = new BsonClassMap<AttributeTarget>(CreateDomain()).MapProperty(t => t.Named);
+            Assert.Throws<ArgumentNullException>(() => new BsonSerializerAttribute().Apply(memberMap));
+            Assert.Throws<ArgumentNullException>(() => new BsonSerializerAttribute { SerializerType = null }.Apply(memberMap));
+            // a Nullable<T> serializer type makes Activator.CreateInstance return null, which SetSerializer rejects, unchanged
+            Assert.Throws<ArgumentNullException>(() => new BsonSerializerAttribute(typeof(int?)).Apply(memberMap)).ParamName.Should().Be("serializer");
+        }
+
+        [Fact]
+        public void BsonSerializationOptionsAttributes_should_take_and_return_non_null_serializers()
+        {
+            var baseType = typeof(BsonSerializationOptionsAttribute);
+            Param(Method(baseType, "Apply", typeof(BsonMemberMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            foreach (var type in new[] { baseType, typeof(BsonDateOnlyOptionsAttribute), typeof(BsonDateTimeOptionsAttribute), typeof(BsonDictionaryOptionsAttribute), typeof(BsonGuidRepresentationAttribute), typeof(BsonRepresentationAttribute), typeof(BsonTimeOnlyOptionsAttribute), typeof(BsonTimeSpanOptionsAttribute) })
+            {
+                var apply = DeclaredInstanceMethod(type, "Apply", typeof(IBsonSerializer));
+                Param(apply, 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+                Return(apply).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+
+            // behavior: each attribute reconfigures its serializer (or a child serializer); an unsupported serializer throws NotSupportedException
+            var classMap = AutoMapped<OptionsTarget>();
+            IBsonSerializer Serializer(string name) => classMap.GetMemberMap(name).GetSerializer();
+            Serializer(nameof(OptionsTarget.AsString)).Should().BeOfType<Int32Serializer>().Which.Representation.Should().Be(BsonType.String);
+            ((IDictionaryRepresentationConfigurable)Serializer(nameof(OptionsTarget.DictionaryAsArray))).DictionaryRepresentation.Should().Be(DictionaryRepresentation.ArrayOfArrays);
+            ((IChildSerializerConfigurable)Serializer(nameof(OptionsTarget.Numbers))).ChildSerializer.Should().BeOfType<Int32Serializer>().Which.Representation.Should().Be(BsonType.String);
+            Serializer(nameof(OptionsTarget.Date)).Should().BeOfType<DateTimeSerializer>().Which.DateOnly.Should().BeTrue();
+            Serializer(nameof(OptionsTarget.Local)).Should().BeOfType<DateTimeSerializer>().Which.Kind.Should().Be(DateTimeKind.Local);
+            ((IDictionaryRepresentationConfigurable)Serializer(nameof(OptionsTarget.Dictionary))).DictionaryRepresentation.Should().Be(DictionaryRepresentation.ArrayOfArrays);
+            Serializer(nameof(OptionsTarget.Guid)).Should().BeOfType<GuidSerializer>().Which.GuidRepresentation.Should().Be(GuidRepresentation.Standard);
+            Serializer(nameof(OptionsTarget.Span)).Should().BeOfType<TimeSpanSerializer>().Which.Representation.Should().Be(BsonType.String);
+            Serializer(nameof(OptionsTarget.Day)).Should().BeOfType<DateOnlySerializer>().Which.Representation.Should().Be(BsonType.String);
+            Serializer(nameof(OptionsTarget.Time)).Should().BeOfType<TimeOnlySerializer>().Which.Representation.Should().Be(BsonType.String);
+            var stringMap = new BsonClassMap<AttributeTarget>(CreateDomain()).MapProperty(t => t.Named);
+            Assert.Throws<NotSupportedException>(() => new BsonTimeSpanOptionsAttribute(BsonType.String).Apply(stringMap));
+        }
+
+        [Fact]
+        public void Map_attributes_without_reference_options_should_take_non_null_maps()
+        {
+            var applies = new (Type Type, string MethodName, Type MapType)[]
+            {
+                (typeof(BinaryVectorAttribute), "Apply", typeof(BsonMemberMap)),
+                (typeof(BsonExtraElementsAttribute), "Apply", typeof(BsonMemberMap)),
+                (typeof(BsonIgnoreExtraElementsAttribute), "Apply", typeof(BsonClassMap)),
+                (typeof(BsonIgnoreIfDefaultAttribute), "Apply", typeof(BsonMemberMap)),
+                (typeof(BsonIgnoreIfNullAttribute), "Apply", typeof(BsonMemberMap)),
+                (typeof(BsonNoIdAttribute), "PostProcess", typeof(BsonClassMap)),
+                (typeof(BsonRequiredAttribute), "Apply", typeof(BsonMemberMap))
+            };
+            foreach (var (type, methodName, mapType) in applies)
+            {
+                Param(Method(type, methodName, mapType), 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+
+            // behavior: each attribute configures the map during AutoMap; a null map throws NullReferenceException, unchanged
+            var classMap = AutoMapped<AttributeTarget>();
+            classMap.ExtraElementsMemberMap.Should().NotBeNull();
+            classMap.ExtraElementsMemberMap.MemberName.Should().Be(nameof(AttributeTarget.Extra));
+            classMap.GetMemberMap(nameof(AttributeTarget.IgnoredIfNull)).IgnoreIfNull.Should().BeTrue();
+            classMap.GetMemberMap(nameof(AttributeTarget.IgnoredIfDefault)).IgnoreIfDefault.Should().BeTrue();
+            classMap.GetMemberMap(nameof(AttributeTarget.Required)).IsRequired.Should().BeTrue();
+            classMap.GetMemberMap(nameof(AttributeTarget.Ignored)).Should().BeNull();
+            classMap.GetMemberMap(nameof(AttributeTarget.Vector)).GetSerializer().Should().BeOfType<ArrayAsBinaryVectorSerializer<float>>();
+            var baseMap = AutoMapped<DiscriminatedBase>();
+            baseMap.IgnoreExtraElements.Should().BeFalse();
+            baseMap.IgnoreExtraElementsIsInherited.Should().BeTrue();
+            AutoMapped<NoIdTarget>().IdMemberMap.Should().BeNull();
+            AutoMapped<IntIdTarget>().IdMemberMap.Should().NotBeNull();
+            typeof(BsonIdAttribute).GetCustomAttribute<BsonMemberMapAttributeUsageAttribute>().AllowMultipleMembers.Should().BeFalse();
+            new BsonMemberMapAttributeUsageAttribute().AllowMultipleMembers.Should().BeTrue();
+            Assert.Throws<NullReferenceException>(() => new BsonRequiredAttribute().Apply(null));
+            Assert.Throws<NullReferenceException>(() => new BsonNoIdAttribute().PostProcess(null));
         }
     }
 }

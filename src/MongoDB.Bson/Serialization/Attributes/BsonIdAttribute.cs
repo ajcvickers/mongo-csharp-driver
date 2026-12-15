@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.Serialization.Attributes
@@ -24,7 +26,7 @@ namespace MongoDB.Bson.Serialization.Attributes
     [BsonMemberMapAttributeUsage(AllowMultipleMembers = false)]
     public class BsonIdAttribute : Attribute, IBsonMemberMapAttribute
     {
-        private Type _idGenerator;
+        private Type? _idGenerator;
         private int _order = int.MaxValue;
 
         /// <summary>
@@ -37,7 +39,7 @@ namespace MongoDB.Bson.Serialization.Attributes
         /// <summary>
         /// Gets or sets the Id generator for the Id.
         /// </summary>
-        public Type IdGenerator
+        public Type? IdGenerator
         {
             get { return _idGenerator; }
             set { _idGenerator = value; }
@@ -61,7 +63,7 @@ namespace MongoDB.Bson.Serialization.Attributes
             memberMap.SetOrder(_order);
             if (_idGenerator != null)
             {
-                var idGenerator = (IIdGenerator)Activator.CreateInstance(_idGenerator); // public default constructor required
+                var idGenerator = (IIdGenerator?)Activator.CreateInstance(_idGenerator); // public default constructor required
                 memberMap.SetIdGenerator(idGenerator);
             }
             memberMap.ClassMap.SetIdMember(memberMap);
