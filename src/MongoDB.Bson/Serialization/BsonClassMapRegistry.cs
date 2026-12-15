@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -105,7 +107,7 @@ internal class BsonClassMapRegistry : IBsonClassMapRegistry, IHasSerializationDo
         var classMapDefinition = typeof(BsonClassMap<>);
         var classMapType = classMapDefinition.MakeGenericType(classType);
         var bindingAttr = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-        var newClassMap = (BsonClassMap)Activator.CreateInstance(classMapType, bindingAttr, binder: null, args: [_serializationDomain], culture: null);
+        var newClassMap = (BsonClassMap)Activator.CreateInstance(classMapType, bindingAttr, binder: null, args: [_serializationDomain], culture: null)!; // invariant: BsonClassMap<classType> is a class, and Activator.CreateInstance returns null only for Nullable<T>
         newClassMap.AutoMap();
 
         _serializationDomain.ConfigLock.EnterWriteLock();

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using System.Reflection;
@@ -26,7 +28,7 @@ namespace MongoDB.Bson.Serialization
     public class AttributedSerializationProvider : BsonSerializationProviderBase
     {
         /// <inheritdoc/>
-        public override IBsonSerializer GetSerializer(Type type, IBsonSerializerRegistry serializerRegistry)
+        public override IBsonSerializer? GetSerializer(Type type, IBsonSerializerRegistry serializerRegistry)
         {
             if (type == null)
             {

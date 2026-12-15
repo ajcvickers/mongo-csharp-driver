@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -36,7 +38,6 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     static BsonSerializationDomain()
     {
         var defaultSerializationDomain = new BsonSerializationDomain("Default");
-        defaultSerializationDomain.Initialize();
         defaultSerializationDomain.ConfigureDefaults();
         Default = defaultSerializationDomain;
     }
@@ -49,14 +50,12 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     internal static IBsonSerializationDomain Create(string name)
     {
         var serializationDomain = new BsonSerializationDomain(name);
-        serializationDomain.Initialize();
         return serializationDomain;
     }
 
     internal static IBsonSerializationDomain CreateWithDefaultConfiguration(string name)
     {
         var serializationDomain = new BsonSerializationDomain(name);
-        serializationDomain.Initialize();
         serializationDomain.ConfigureDefaults();
         return serializationDomain;
     }
@@ -66,18 +65,23 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     private readonly ReaderWriterLockSlim _configLock = new(LockRecursionPolicy.SupportsRecursion);
     private IBsonClassMapRegistry _classMapRegistry;
     private IConventionRegistry _conventionRegistry;
-    private readonly Dictionary<Type, IIdGenerator> _idGenerators = new();
+    private readonly Dictionary<Type, IIdGenerator?> _idGenerators = new();
     private readonly Dictionary<Type, IDiscriminatorConvention> _discriminatorConventions = new();
     private readonly Dictionary<BsonValue, HashSet<Type>> _discriminators = new();
     private readonly ConcurrentDictionary<Type, bool> _discriminatedTypes = new();
     private BsonSerializerRegistry _serializerRegistry;
     private TypeMappingSerializationProvider _typeMappingSerializationProvider;
     // ConcurrentDictionary<Type, object> is being used as a concurrent set of Type. The values will always be null.
-    private readonly ConcurrentDictionary<Type, object> _typesWithRegisteredKnownTypes = new();
+    private readonly ConcurrentDictionary<Type, object?> _typesWithRegisteredKnownTypes = new();
 
-    private BsonSerializationDomain(string name = null)
+    private BsonSerializationDomain(string? name = null)
     {
         Name = name ?? "CUSTOM";
+        _serializerRegistry = new BsonSerializerRegistry(this);
+        _typeMappingSerializationProvider = new TypeMappingSerializationProvider();
+        _classMapRegistry = new BsonClassMapRegistry(this);
+        _conventionRegistry = new ConventionRegistryInstance(this);
+        _bsonDefaults = new BsonDefaultsRegistry(this);
     }
 
     public string Name { get; }
@@ -117,7 +121,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// <param name="configurator">The configurator.</param>
     /// <returns>A deserialized value.</returns>
     public TNominalType Deserialize<TNominalType>(BsonDocument document,
-        Action<BsonDeserializationContext.Builder> configurator = null)
+        Action<BsonDeserializationContext.Builder>? configurator = null)
     {
         using (var bsonReader = new BsonDocumentReader(document))
         {
@@ -133,7 +137,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// <param name="configurator">The configurator.</param>
     /// <returns>A deserialized value.</returns>
     public TNominalType Deserialize<TNominalType>(IBsonReader bsonReader,
-        Action<BsonDeserializationContext.Builder> configurator = null)
+        Action<BsonDeserializationContext.Builder>? configurator = null)
     {
         var serializer = LookupSerializer<TNominalType>();
         var context = BsonDeserializationContext.CreateRoot(bsonReader, this, configurator);
@@ -148,7 +152,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// <param name="configurator">The configurator.</param>
     /// <returns>A deserialized value.</returns>
     public TNominalType Deserialize<TNominalType>(byte[] bytes,
-        Action<BsonDeserializationContext.Builder> configurator = null)
+        Action<BsonDeserializationContext.Builder>? configurator = null)
     {
         using (var buffer = new ByteArrayBuffer(bytes, isReadOnly: true))
         using (var stream = new ByteBufferStream(buffer))
@@ -165,7 +169,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// <param name="configurator">The configurator.</param>
     /// <returns>A deserialized value.</returns>
     public TNominalType Deserialize<TNominalType>(Stream stream,
-        Action<BsonDeserializationContext.Builder> configurator = null)
+        Action<BsonDeserializationContext.Builder>? configurator = null)
     {
         using (var bsonReader = new BsonBinaryReader(stream))
         {
@@ -181,7 +185,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// <param name="configurator">The configurator.</param>
     /// <returns>A deserialized value.</returns>
     public TNominalType Deserialize<TNominalType>(string json,
-        Action<BsonDeserializationContext.Builder> configurator = null)
+        Action<BsonDeserializationContext.Builder>? configurator = null)
     {
         using (var bsonReader = new JsonReader(json))
         {
@@ -197,7 +201,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// <param name="configurator">The configurator.</param>
     /// <returns>A deserialized value.</returns>
     public TNominalType Deserialize<TNominalType>(TextReader textReader,
-        Action<BsonDeserializationContext.Builder> configurator = null)
+        Action<BsonDeserializationContext.Builder>? configurator = null)
     {
         using (var bsonReader = new JsonReader(textReader))
         {
@@ -212,8 +216,8 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// <param name="nominalType">The nominal type of the object.</param>
     /// <param name="configurator">The configurator.</param>
     /// <returns>A deserialized value.</returns>
-    public object Deserialize(BsonDocument document, Type nominalType,
-        Action<BsonDeserializationContext.Builder> configurator = null)
+    public object? Deserialize(BsonDocument document, Type nominalType,
+        Action<BsonDeserializationContext.Builder>? configurator = null)
     {
         using (var bsonReader = new BsonDocumentReader(document))
         {
@@ -228,8 +232,8 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// <param name="nominalType">The nominal type of the object.</param>
     /// <param name="configurator">The configurator.</param>
     /// <returns>A deserialized value.</returns>
-    public object Deserialize(IBsonReader bsonReader, Type nominalType,
-        Action<BsonDeserializationContext.Builder> configurator = null)
+    public object? Deserialize(IBsonReader bsonReader, Type nominalType,
+        Action<BsonDeserializationContext.Builder>? configurator = null)
     {
         var serializer = LookupSerializer(nominalType);
         var context = BsonDeserializationContext.CreateRoot(bsonReader, this, configurator);
@@ -243,8 +247,8 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// <param name="nominalType">The nominal type of the object.</param>
     /// <param name="configurator">The configurator.</param>
     /// <returns>A deserialized value.</returns>
-    public object Deserialize(byte[] bytes, Type nominalType,
-        Action<BsonDeserializationContext.Builder> configurator = null)
+    public object? Deserialize(byte[] bytes, Type nominalType,
+        Action<BsonDeserializationContext.Builder>? configurator = null)
     {
         using (var buffer = new ByteArrayBuffer(bytes, isReadOnly: true))
         using (var stream = new ByteBufferStream(buffer))
@@ -260,8 +264,8 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// <param name="nominalType">The nominal type of the object.</param>
     /// <param name="configurator">The configurator.</param>
     /// <returns>A deserialized value.</returns>
-    public object Deserialize(Stream stream, Type nominalType,
-        Action<BsonDeserializationContext.Builder> configurator = null)
+    public object? Deserialize(Stream stream, Type nominalType,
+        Action<BsonDeserializationContext.Builder>? configurator = null)
     {
         using (var bsonReader = new BsonBinaryReader(stream))
         {
@@ -276,8 +280,8 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// <param name="nominalType">The nominal type of the object.</param>
     /// <param name="configurator">The configurator.</param>
     /// <returns>A deserialized value.</returns>
-    public object Deserialize(string json, Type nominalType,
-        Action<BsonDeserializationContext.Builder> configurator = null)
+    public object? Deserialize(string json, Type nominalType,
+        Action<BsonDeserializationContext.Builder>? configurator = null)
     {
         using (var bsonReader = new JsonReader(json))
         {
@@ -292,8 +296,8 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// <param name="nominalType">The nominal type of the object.</param>
     /// <param name="configurator">The configurator.</param>
     /// <returns>A deserialized value.</returns>
-    public object Deserialize(TextReader textReader, Type nominalType,
-        Action<BsonDeserializationContext.Builder> configurator = null)
+    public object? Deserialize(TextReader textReader, Type nominalType,
+        Action<BsonDeserializationContext.Builder>? configurator = null)
     {
         using (var bsonReader = new JsonReader(textReader))
         {
@@ -394,7 +398,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// <param name="nominalType">The nominal type of the object.</param>
     /// <param name="discriminator">The discriminator.</param>
     /// <returns>The actual type of the object.</returns>
-    public Type LookupActualType(Type nominalType, BsonValue discriminator)
+    public Type LookupActualType(Type nominalType, BsonValue? discriminator)
     {
         if (discriminator == null)
         {
@@ -407,9 +411,9 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
         _configLock.EnterReadLock();
         try
         {
-            Type actualType = null;
+            Type? actualType = null;
 
-            HashSet<Type> hashSet;
+            HashSet<Type>? hashSet;
             var nominalTypeInfo = nominalType.GetTypeInfo();
             if (_discriminators.TryGetValue(discriminator, out hashSet))
             {
@@ -473,7 +477,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
         _configLock.EnterReadLock();
         try
         {
-            IDiscriminatorConvention convention;
+            IDiscriminatorConvention? convention;
             if (_discriminatorConventions.TryGetValue(type, out convention))
             {
                 return convention;
@@ -487,7 +491,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
         _configLock.EnterWriteLock();
         try
         {
-            IDiscriminatorConvention convention;
+            IDiscriminatorConvention? convention;
             if (!_discriminatorConventions.TryGetValue(type, out convention))
             {
                 var typeInfo = type.GetTypeInfo();
@@ -507,7 +511,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
                 {
                     // inherit the discriminator convention from the closest parent (that isn't object) that has one
                     // otherwise default to the standard scalar convention
-                    Type parentType = typeInfo.BaseType;
+                    Type? parentType = typeInfo.BaseType;
                     while (true)
                     {
                         if (parentType == typeof(object))
@@ -516,12 +520,12 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
                             break;
                         }
 
-                        if (_discriminatorConventions.TryGetValue(parentType, out convention))
+                        if (_discriminatorConventions.TryGetValue(parentType!, out convention)) // invariant: none (deliberate, unchanged): BaseType is null only for types such as pointers and by-refs, which still make TryGetValue throw ArgumentNullException
                         {
                             break;
                         }
 
-                        parentType = parentType.GetTypeInfo().BaseType;
+                        parentType = parentType!.GetTypeInfo().BaseType; // invariant: TryGetValue above throws ArgumentNullException for a null key, so parentType is not null here
                     }
 
                     // register this convention for all types between this and the parent type where we found the convention
@@ -529,7 +533,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
                     while (unregisteredType != parentType)
                     {
                         RegisterDiscriminatorConvention(unregisteredType, convention);
-                        unregisteredType = unregisteredType.GetTypeInfo().BaseType;
+                        unregisteredType = unregisteredType.GetTypeInfo().BaseType!; // invariant: parentType was reached above by walking this same BaseType chain from type, so every type before it has a base type
                     }
                 }
             }
@@ -547,12 +551,12 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// </summary>
     /// <param name="type">The Id type.</param>
     /// <returns>An IdGenerator for the Id type.</returns>
-    public IIdGenerator LookupIdGenerator(Type type)
+    public IIdGenerator? LookupIdGenerator(Type type)
     {
         _configLock.EnterReadLock();
         try
         {
-            IIdGenerator idGenerator;
+            IIdGenerator? idGenerator;
             if (_idGenerators.TryGetValue(type, out idGenerator))
             {
                 return idGenerator;
@@ -566,7 +570,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
         _configLock.EnterWriteLock();
         try
         {
-            IIdGenerator idGenerator;
+            IIdGenerator? idGenerator;
             if (!_idGenerators.TryGetValue(type, out idGenerator))
             {
                 var typeInfo = type.GetTypeInfo();
@@ -578,7 +582,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
                     {
                         var zeroIdCheckerDefinition = typeof(ZeroIdChecker<>);
                         var zeroIdCheckerType = zeroIdCheckerDefinition.MakeGenericType(type);
-                        idGenerator = (IIdGenerator)Activator.CreateInstance(zeroIdCheckerType);
+                        idGenerator = (IIdGenerator?)Activator.CreateInstance(zeroIdCheckerType);
                     }
                 }
                 else if (UseNullIdChecker)
@@ -639,7 +643,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
         _configLock.EnterWriteLock();
         try
         {
-            HashSet<Type> hashSet;
+            HashSet<Type>? hashSet;
             if (!_discriminators.TryGetValue(discriminator, out hashSet))
             {
                 hashSet = new HashSet<Type>();
@@ -712,7 +716,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     /// </summary>
     /// <param name="type">The Id Type.</param>
     /// <param name="idGenerator">The IdGenerator for the Id Type.</param>
-    public void RegisterIdGenerator(Type type, IIdGenerator idGenerator)
+    public void RegisterIdGenerator(Type type, IIdGenerator? idGenerator)
     {
         if (idGenerator is IHasSerializationDomain hasSerializationDomain && hasSerializationDomain.SerializationDomain != this)
         {
@@ -775,7 +779,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     public void Serialize<TNominalType>(
         IBsonWriter bsonWriter,
         TNominalType value,
-        Action<BsonSerializationContext.Builder> configurator = null,
+        Action<BsonSerializationContext.Builder>? configurator = null,
         BsonSerializationArgs args = default(BsonSerializationArgs))
     {
         args.SetOrValidateNominalType(typeof(TNominalType), "<TNominalType>");
@@ -795,8 +799,8 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     public void Serialize(
         IBsonWriter bsonWriter,
         Type nominalType,
-        object value,
-        Action<BsonSerializationContext.Builder> configurator = null,
+        object? value,
+        Action<BsonSerializationContext.Builder>? configurator = null,
         BsonSerializationArgs args = default(BsonSerializationArgs))
     {
         args.SetOrValidateNominalType(nominalType, "nominalType");
@@ -868,15 +872,6 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     public void Dispose()
     {
         _configLock.Dispose();
-    }
-
-    internal void Initialize()
-    {
-        _serializerRegistry = new BsonSerializerRegistry(this);
-        _typeMappingSerializationProvider = new TypeMappingSerializationProvider();
-        _classMapRegistry = new BsonClassMapRegistry(this);
-        _conventionRegistry = new ConventionRegistryInstance(this);
-        _bsonDefaults = new BsonDefaultsRegistry(this);
     }
 
     internal void ConfigureDefaults()

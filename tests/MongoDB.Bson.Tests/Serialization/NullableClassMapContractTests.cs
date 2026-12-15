@@ -963,6 +963,394 @@ namespace MongoDB.Bson.Tests.Serialization
             Assert.Throws<ArgumentNullException>(() => nameless.GetName()).ParamName.Should().Be("name");
             Assert.Throws<ArgumentNullException>(() => nameless.SetName("x")).ParamName.Should().Be("name");
         }
+
+        // ---- Domain, registries and providers (Task 3) ----
+
+        private const BindingFlags NonPublicStatic = BindingFlags.NonPublic | BindingFlags.Static;
+
+        private static readonly Type[] __providerTypes =
+        {
+            typeof(BsonSerializationProviderBase),
+            typeof(AttributedSerializationProvider),
+            typeof(BsonClassMapSerializationProvider),
+            typeof(BsonObjectModelSerializationProvider),
+            typeof(CollectionsSerializationProvider),
+            typeof(DiscriminatedInterfaceSerializationProvider),
+            typeof(PrimitiveSerializationProvider),
+            typeof(TypeMappingSerializationProvider)
+        };
+
+        [BsonSerializer(typeof(AttributedClassSerializer))]
+        public class AttributedClass
+        {
+        }
+
+        public sealed class AttributedClassSerializer : SerializerBase<AttributedClass>
+        {
+        }
+
+        public sealed class CSerializer : SerializerBase<C>
+        {
+        }
+
+        public sealed class OtherCSerializer : SerializerBase<C>
+        {
+        }
+
+        public sealed class SerializerWithoutSuitableConstructor : SerializerBase<C>
+        {
+            public SerializerWithoutSuitableConstructor(int unused)
+            {
+            }
+        }
+
+        public interface IShape
+        {
+        }
+
+        public struct EquatableStruct : IEquatable<EquatableStruct>
+        {
+            public int Value;
+            public bool Equals(EquatableStruct other) => Value == other.Value;
+        }
+
+        private sealed class ExposingProvider : BsonSerializationProviderBase
+        {
+            public override IBsonSerializer GetSerializer(Type type, IBsonSerializerRegistry serializerRegistry) => null;
+            public IBsonSerializer Create(Type serializerType, IBsonSerializerRegistry registry) => CreateSerializer(serializerType, registry);
+            public IBsonSerializer CreateGeneric(Type definition, Type[] typeArguments, IBsonSerializerRegistry registry) => CreateGenericSerializer(definition, typeArguments, registry);
+        }
+
+        [Fact]
+        public void Serialization_providers_GetSerializer_should_return_nullable()
+        {
+            foreach (var type in __providerTypes)
+            {
+                var getSerializer = Method(type, "GetSerializer", typeof(Type), typeof(IBsonSerializerRegistry));
+                Return(getSerializer).ReadState.Should().Be(NullabilityState.Nullable, type.Name);
+                Param(getSerializer, 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+                Param(getSerializer, 1).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+
+            var baseType = typeof(BsonSerializationProviderBase);
+            var untyped = Method(baseType, "GetSerializer", typeof(Type));
+            Return(untyped).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(untyped, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var createSerializer = NonPublicMethod(baseType, "CreateSerializer", typeof(Type), typeof(IBsonSerializerRegistry));
+            Return(createSerializer).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(createSerializer, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(createSerializer, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(NonPublicMethod(baseType, "CreateSerializer", typeof(Type))).ReadState.Should().Be(NullabilityState.NotNull);
+            var createGeneric = NonPublicMethod(baseType, "CreateGenericSerializer", typeof(Type), typeof(Type[]), typeof(IBsonSerializerRegistry));
+            Return(createGeneric).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(createGeneric, 1).ElementType.WriteState.Should().Be(NullabilityState.NotNull);
+            Return(NonPublicMethod(baseType, "CreateGenericSerializer", typeof(Type), typeof(Type[]))).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: the base creates a serializer or throws; the untyped GetSerializer passes on the abstract overload's null
+            var registry = CreateDomain().SerializerRegistry;
+            var exposing = new ExposingProvider();
+            exposing.GetSerializer(typeof(C)).Should().BeNull();
+            exposing.Create(typeof(CSerializer), registry).Should().BeOfType<CSerializer>();
+            exposing.CreateGeneric(typeof(QueueSerializer<>), new[] { typeof(int) }, registry).Should().BeOfType<QueueSerializer<int>>();
+            Assert.Throws<MissingMethodException>(() => exposing.Create(typeof(SerializerWithoutSuitableConstructor), registry));
+        }
+
+        [Fact]
+        public void Serialization_providers_should_return_a_serializer_for_handled_types()
+        {
+            var domain = CreateDomain();
+            var registry = domain.SerializerRegistry;
+
+            new AttributedSerializationProvider().GetSerializer(typeof(AttributedClass), registry).Should().BeOfType<AttributedClassSerializer>();
+            new BsonClassMapSerializationProvider(domain).GetSerializer(typeof(C), registry).Should().BeOfType<BsonClassMapSerializer<C>>();
+            new BsonObjectModelSerializationProvider().GetSerializer(typeof(BsonDocument), registry).Should().BeSameAs(BsonDocumentSerializer.Instance);
+            new DiscriminatedInterfaceSerializationProvider().GetSerializer(typeof(IShape), registry).Should().BeOfType<DiscriminatedInterfaceSerializer<IShape>>();
+            new PrimitiveSerializationProvider().GetSerializer(typeof(DateTimeKind), registry).Should().BeOfType<EnumSerializer<DateTimeKind>>();
+            new PrimitiveSerializationProvider().GetSerializer(typeof(int?), registry).Should().BeOfType<NullableSerializer<int>>();
+
+            var collections = new CollectionsSerializationProvider();
+            collections.GetSerializer(typeof(C), registry).Should().BeNull();
+            collections.GetSerializer(typeof(List<int>), registry).Should().NotBeNull();
+            collections.GetSerializer(typeof(Queue<int>), registry).Should().BeOfType<QueueSerializer<int>>();
+            collections.GetSerializer(typeof(int[]), registry).Should().BeOfType<ArraySerializer<int>>();
+            collections.GetSerializer(typeof(int[,]), registry).Should().BeOfType<TwoDimensionalArraySerializer<int>>();
+            collections.GetSerializer(typeof(System.Collections.ObjectModel.ReadOnlyDictionary<string, int>), registry).Should().NotBeNull();
+            collections.GetSerializer(typeof(IReadOnlyDictionary<string, int>), registry).Should().NotBeNull();
+            collections.GetSerializer(typeof(IOrderedEnumerable<int>), registry).Should().NotBeNull();
+            collections.GetSerializer(typeof(System.Collections.IEnumerable), registry).Should().NotBeNull();
+            Assert.Throws<BsonSerializationException>(() => collections.GetSerializer(typeof(int[,,,]), registry));
+
+            var typeMapping = new TypeMappingSerializationProvider();
+            typeMapping.GetSerializer(typeof(C), registry).Should().BeNull();
+            typeMapping.RegisterMapping(typeof(C), typeof(CSerializer));
+            typeMapping.GetSerializer(typeof(C), registry).Should().BeOfType<CSerializer>();
+            typeMapping.GetSerializer(typeof(Queue<int>), registry).Should().BeNull();
+            typeMapping.RegisterMapping(typeof(Queue<>), typeof(QueueSerializer<>));
+            typeMapping.GetSerializer(typeof(Queue<int>), registry).Should().BeOfType<QueueSerializer<int>>();
+            var registerMapping = Method(typeof(TypeMappingSerializationProvider), "RegisterMapping", typeof(Type), typeof(Type));
+            Param(registerMapping, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(registerMapping, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Assert.Throws<ArgumentNullException>(() => typeMapping.RegisterMapping(null, typeof(CSerializer))).ParamName.Should().Be("type");
+            Assert.Throws<ArgumentNullException>(() => typeMapping.RegisterMapping(typeof(C), null)).ParamName.Should().Be("serializerType");
+        }
+
+        [Fact]
+        public void BsonSerializerRegistry_members_should_be_non_null()
+        {
+            var type = typeof(BsonSerializerRegistry);
+            var getSerializer = Method(type, "GetSerializer", typeof(Type));
+            Return(getSerializer).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(getSerializer, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(GenericMethod(type, "GetSerializer", 0)).ReadState.Should().Be(NullabilityState.NotNull);
+            var registerSerializer = Method(type, "RegisterSerializer", typeof(Type), typeof(IBsonSerializer));
+            Param(registerSerializer, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(registerSerializer, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            var tryRegisterSerializer = Method(type, "TryRegisterSerializer", typeof(Type), typeof(IBsonSerializer));
+            Param(tryRegisterSerializer, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(tryRegisterSerializer, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "RegisterSerializationProvider", typeof(IBsonSerializationProvider)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: a private registry (no global state touched)
+            var registry = new BsonSerializerRegistry();
+            Assert.Throws<ArgumentNullException>(() => registry.RegisterSerializer(null, new CSerializer())).ParamName.Should().Be("type");
+            Assert.Throws<ArgumentNullException>(() => registry.RegisterSerializer(typeof(C), null)).ParamName.Should().Be("serializer");
+            Assert.Throws<ArgumentNullException>(() => registry.TryRegisterSerializer(null, new CSerializer())).ParamName.Should().Be("type");
+            Assert.Throws<ArgumentNullException>(() => registry.TryRegisterSerializer(typeof(C), null)).ParamName.Should().Be("serializer");
+            Assert.Throws<ArgumentNullException>(() => registry.RegisterSerializationProvider(null)).ParamName.Should().Be("serializationProvider");
+            Assert.Throws<ArgumentException>(() => registry.GetSerializer(typeof(List<>)));
+            var serializer = new CSerializer();
+            registry.TryRegisterSerializer(typeof(C), serializer).Should().BeTrue();
+            registry.TryRegisterSerializer(typeof(C), serializer).Should().BeFalse();
+            registry.TryRegisterSerializer(typeof(C), new CSerializer()).Should().BeFalse(); // serializers compare by value
+            Assert.Throws<BsonSerializationException>(() => registry.TryRegisterSerializer(typeof(C), new OtherCSerializer()));
+            registry.GetSerializer(typeof(C)).Should().BeSameAs(serializer);
+            registry.GetSerializer<C>().Should().BeSameAs(serializer);
+        }
+
+        [Fact]
+        public void BsonClassMapRegistry_should_create_and_register_class_maps()
+        {
+            var type = typeof(BsonClassMapRegistry);
+            var lookup = Method(type, "LookupClassMap", typeof(Type));
+            Return(lookup).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(lookup, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, "GetRegisteredClassMaps")).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(type.GetConstructor(new[] { typeof(IBsonSerializationDomain) }), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: LookupClassMap creates, registers and freezes; TryRegisterClassMap registers once
+            var registry = CreateDomain().ClassMapRegistry;
+            registry.IsClassMapRegistered(typeof(C)).Should().BeFalse();
+            var classMap = registry.LookupClassMap(typeof(C));
+            classMap.IsFrozen.Should().BeTrue();
+            registry.IsClassMapRegistered(typeof(C)).Should().BeTrue();
+            registry.LookupClassMap(typeof(C)).Should().BeSameAs(classMap);
+            registry.GetRegisteredClassMaps().Should().Contain(classMap);
+            registry.TryRegisterClassMap<MapTarget>().Should().BeTrue();
+            registry.TryRegisterClassMap<MapTarget>().Should().BeFalse();
+            registry.TryRegisterClassMap<ClassWithCreator>(cm => cm.AutoMap()).Should().BeTrue();
+            Assert.Throws<ArgumentNullException>(() => registry.TryRegisterClassMap((BsonClassMap<C>)null)).ParamName.Should().Be("classMap");
+            Assert.Throws<ArgumentNullException>(() => registry.TryRegisterClassMap((Action<BsonClassMap<C>>)null)).ParamName.Should().Be("classMapInitializer");
+        }
+
+        [Fact]
+        public void BsonSerializationDomain_should_have_the_expected_nullability()
+        {
+            var type = typeof(BsonSerializationDomain);
+            var defaultProperty = type.GetProperty("Default", BindingFlags.Public | BindingFlags.Static);
+            defaultProperty.Should().NotBeNull();
+            __context.Create(defaultProperty).ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var factoryName in new[] { "Create", "CreateWithDefaultConfiguration" })
+            {
+                var factory = type.GetMethod(factoryName, NonPublicStatic, null, new[] { typeof(string) }, null);
+                factory.Should().NotBeNull(factoryName);
+                Return(factory).ReadState.Should().Be(NullabilityState.NotNull, factoryName);
+                Param(factory, 0).WriteState.Should().Be(NullabilityState.NotNull, factoryName);
+            }
+            var constructor = type.GetConstructor(NonPublicInstance, null, new[] { typeof(string) }, null);
+            Param(constructor, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            foreach (var name in new[] { "Name", "SerializerRegistry", "ClassMapRegistry", "ConventionRegistry", "BsonDefaults", "ConfigLock" })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+            Return(Method(type, "LookupIdGenerator", typeof(Type))).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "RegisterIdGenerator", typeof(Type), typeof(IIdGenerator)), 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "LookupActualType", typeof(Type), typeof(BsonValue)), 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(Method(type, "Deserialize", typeof(string), typeof(Type), typeof(Action<BsonDeserializationContext.Builder>))).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "Serialize", typeof(IBsonWriter), typeof(Type), typeof(object), typeof(Action<BsonSerializationContext.Builder>), typeof(BsonSerializationArgs)), 2).WriteState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: an unconfigured domain has registries but no providers, so lookups throw rather than return null
+            var bare = BsonSerializationDomain.Create("bare");
+            bare.Name.Should().Be("bare");
+            bare.SerializerRegistry.Should().NotBeNull();
+            bare.ClassMapRegistry.Should().NotBeNull();
+            bare.ConventionRegistry.Should().NotBeNull();
+            bare.BsonDefaults.Should().NotBeNull();
+            Assert.Throws<BsonSerializationException>(() => bare.LookupSerializer(typeof(int)));
+            Assert.Throws<BsonSerializationException>(() => bare.LookupSerializer<string>());
+            bare.LookupIdGenerator(typeof(ObjectId)).Should().BeNull(); // no generators registered and no checker enabled (null is cached)
+            bare.LookupIdGenerator(typeof(ObjectId)).Should().BeNull();
+
+            // the default configuration registers id generators; the checkers apply only when enabled
+            var domain = CreateDomain();
+            domain.LookupIdGenerator(typeof(ObjectId)).Should().BeSameAs(MongoDB.Bson.Serialization.IdGenerators.ObjectIdGenerator.Instance);
+            domain.UseZeroIdChecker = true;
+            domain.LookupIdGenerator(typeof(EquatableStruct)).Should().BeOfType<MongoDB.Bson.Serialization.IdGenerators.ZeroIdChecker<EquatableStruct>>();
+            domain.LookupIdGenerator(typeof(StructWithoutIEquatable)).Should().BeNull(); // value type without IEquatable<T>: no generator
+            domain.UseNullIdChecker = true;
+            domain.LookupIdGenerator(typeof(C)).Should().BeSameAs(MongoDB.Bson.Serialization.IdGenerators.NullIdChecker.Instance);
+
+            // discriminator lookups: null discriminator means the nominal type; unknown discriminators throw
+            domain.LookupActualType(typeof(C), null).Should().Be(typeof(C));
+            domain.LookupActualType(typeof(object), "MongoDB.Bson.Tests.Serialization.NullableClassMapContractTests+C, MongoDB.Bson.Tests").Should().Be(typeof(C));
+            Assert.Throws<BsonSerializationException>(() => domain.LookupActualType(typeof(C), "NoSuchDiscriminator"));
+            domain.LookupDiscriminatorConvention(typeof(IShape)).Should().BeSameAs(domain.LookupDiscriminatorConvention(typeof(object)));
+            domain.LookupDiscriminatorConvention(typeof(MapTarget)).Should().BeOfType<ScalarDiscriminatorConvention>();
+            domain.IsDiscriminatorConventionRegisteredAtThisLevel(typeof(MapTarget)).Should().BeTrue();
+            domain.GetOrRegisterDiscriminatorConvention(typeof(MapTarget), new HierarchicalDiscriminatorConvention(domain, "_t")).Should().BeOfType<ScalarDiscriminatorConvention>();
+            // unchanged: a pointer type has no base type, so the parent walk throws
+            Assert.Throws<ArgumentNullException>(() => domain.LookupDiscriminatorConvention(typeof(int*)));
+        }
+
+        [Fact]
+        public void BsonSerializationDomain_generic_Deserialize_and_Serialize_should_round_trip_null()
+        {
+            var domain = CreateDomain();
+            domain.Deserialize<string>("null").Should().BeNull();
+            domain.Deserialize("null", typeof(string)).Should().BeNull();
+            domain.Deserialize<C>(new BsonDocument("Name", BsonNull.Value)).Name.Should().BeNull();
+            domain.Deserialize(new BsonDocument("Name", BsonNull.Value), typeof(C)).Should().BeOfType<C>();
+
+            var document = new BsonDocument();
+            using (var writer = new BsonDocumentWriter(document))
+            {
+                writer.WriteStartDocument();
+                writer.WriteName("x");
+                domain.Serialize<string>(writer, null);
+                writer.WriteEndDocument();
+            }
+            document["x"].Should().Be(BsonNull.Value);
+        }
+
+        [Fact]
+        public void BsonSerializer_facade_properties_and_lookups_should_have_the_expected_nullability()
+        {
+            var type = typeof(BsonSerializer);
+            __context.Create(type.GetProperty("SerializerRegistry")).ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var name in new[] { "DefaultSerializationDomain", "ConfigLock" })
+            {
+                var property = type.GetProperty(name, NonPublicStatic);
+                property.Should().NotBeNull(name);
+                __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            var lookupSerializer = Method(type, "LookupSerializer", typeof(Type));
+            Return(lookupSerializer).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(lookupSerializer, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(GenericMethod(type, "LookupSerializer", 0)).ReadState.Should().Be(NullabilityState.NotNull);
+            var lookupActualType = Method(type, "LookupActualType", typeof(Type), typeof(BsonValue));
+            Return(lookupActualType).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(lookupActualType, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(lookupActualType, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            var lookupDiscriminatorConvention = Method(type, "LookupDiscriminatorConvention", typeof(Type));
+            Return(lookupDiscriminatorConvention).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(lookupDiscriminatorConvention, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var lookupIdGenerator = Method(type, "LookupIdGenerator", typeof(Type));
+            Return(lookupIdGenerator).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(lookupIdGenerator, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "IsTypeDiscriminated", typeof(Type)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var getOrRegister = type.GetMethod("GetOrRegisterDiscriminatorConvention", NonPublicStatic);
+            Return(getOrRegister).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(getOrRegister, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            var getDiscriminators = type.GetMethod("GetDiscriminatorsForTypeAndSubTypes", NonPublicStatic);
+            Return(getDiscriminators).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(getDiscriminators).ElementType.ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior (read-only use of the default domain)
+            BsonSerializer.SerializerRegistry.Should().NotBeNull();
+            BsonSerializer.DefaultSerializationDomain.Should().BeSameAs(BsonSerializationDomain.Default);
+            BsonSerializer.LookupSerializer(typeof(int)).Should().BeOfType<Int32Serializer>();
+            BsonSerializer.LookupSerializer<string>().Should().NotBeNull();
+            Assert.Throws<ArgumentNullException>(() => BsonSerializer.LookupSerializer(null));
+            Assert.Throws<ArgumentException>(() => BsonSerializer.LookupSerializer(typeof(List<>))); // throws rather than returning null
+            BsonSerializer.LookupActualType(typeof(C), null).Should().Be(typeof(C));
+            BsonSerializer.LookupDiscriminatorConvention(typeof(object)).Should().NotBeNull();
+            BsonSerializer.LookupIdGenerator(typeof(ObjectId)).Should().NotBeNull();
+            BsonSerializer.IsTypeDiscriminated(typeof(IShape)).Should().BeTrue();
+        }
+
+        [Fact]
+        public void BsonSerializer_facade_registrations_should_have_the_expected_nullability()
+        {
+            var type = typeof(BsonSerializer);
+            Param(Method(type, "RegisterDiscriminator", typeof(Type), typeof(BsonValue)), 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "RegisterDiscriminatorConvention", typeof(Type), typeof(IDiscriminatorConvention)), 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "RegisterGenericSerializerDefinition", typeof(Type), typeof(Type)), 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "RegisterIdGenerator", typeof(Type), typeof(IIdGenerator)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "RegisterIdGenerator", typeof(Type), typeof(IIdGenerator)), 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "RegisterSerializationProvider", typeof(IBsonSerializationProvider)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "RegisterSerializer", typeof(Type), typeof(IBsonSerializer)), 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(GenericMethod(type, "RegisterSerializer", 1), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "TryRegisterSerializer", typeof(Type), typeof(IBsonSerializer)), 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(GenericMethod(type, "TryRegisterSerializer", 1), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: every guard throws before the default domain is changed
+            Assert.Throws<ArgumentNullException>(() => BsonSerializer.RegisterDiscriminator(typeof(C), null));
+            Assert.Throws<ArgumentNullException>(() => BsonSerializer.RegisterGenericSerializerDefinition(typeof(Queue<>), null)).ParamName.Should().Be("serializerType");
+            Assert.Throws<ArgumentNullException>(() => BsonSerializer.RegisterSerializationProvider(null)).ParamName.Should().Be("serializationProvider");
+            Assert.Throws<ArgumentNullException>(() => BsonSerializer.RegisterSerializer(typeof(C), null)).ParamName.Should().Be("serializer");
+            Assert.Throws<ArgumentNullException>(() => BsonSerializer.TryRegisterSerializer(typeof(C), null)).ParamName.Should().Be("serializer");
+            Assert.Throws<ArgumentNullException>(() => BsonSerializer.TryRegisterSerializer<C>(null)).ParamName.Should().Be("serializer");
+        }
+
+        [Fact]
+        public void BsonSerializer_facade_Serialize_and_Deserialize_should_carry_null()
+        {
+            var type = typeof(BsonSerializer);
+            foreach (var input in new[] { typeof(BsonDocument), typeof(IBsonReader), typeof(byte[]), typeof(System.IO.Stream), typeof(string), typeof(System.IO.TextReader) })
+            {
+                var overload = Method(type, "Deserialize", input, typeof(Type), typeof(Action<BsonDeserializationContext.Builder>));
+                Return(overload).ReadState.Should().Be(NullabilityState.Nullable, input.Name);
+                Param(overload, 0).WriteState.Should().Be(NullabilityState.NotNull, input.Name);
+                Param(overload, 1).WriteState.Should().Be(NullabilityState.NotNull, input.Name);
+                Param(overload, 2).WriteState.Should().Be(NullabilityState.Nullable, input.Name);
+            }
+
+            var genericDeserialize = type.GetMethods().Where(m => m.Name == "Deserialize" && m.IsGenericMethodDefinition).ToList();
+            genericDeserialize.Should().HaveCount(6);
+            foreach (var overload in genericDeserialize)
+            {
+                Return(overload).ReadState.Should().NotBe(NullabilityState.Unknown);
+                IsAnnotatedNullable(overload.ReturnParameter).Should().BeFalse(); // TNominalType carries its own nullability
+                Param(overload, 0).WriteState.Should().Be(NullabilityState.NotNull);
+                Param(overload, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            }
+
+            var serialize = Method(type, "Serialize", typeof(IBsonWriter), typeof(Type), typeof(object), typeof(Action<BsonSerializationContext.Builder>), typeof(BsonSerializationArgs));
+            Param(serialize, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(serialize, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(serialize, 2).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(serialize, 3).WriteState.Should().Be(NullabilityState.Nullable);
+            var genericSerialize = GenericMethod(type, "Serialize", 4);
+            Param(genericSerialize, 1).WriteState.Should().NotBe(NullabilityState.Unknown);
+            IsAnnotatedNullable(genericSerialize.GetParameters()[1]).Should().BeFalse();
+            Param(genericSerialize, 2).WriteState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: null <-> BSON null through the facade (read-only use of the default domain)
+            BsonSerializer.Deserialize<string>("null").Should().BeNull();
+            BsonSerializer.Deserialize("null", typeof(string)).Should().BeNull();
+            var document = new BsonDocument();
+            using (var writer = new BsonDocumentWriter(document))
+            {
+                writer.WriteStartDocument();
+                writer.WriteName("x");
+                BsonSerializer.Serialize(writer, typeof(string), (object)null);
+                writer.WriteName("y");
+                BsonSerializer.Serialize<string>(writer, null);
+                writer.WriteEndDocument();
+            }
+            document["x"].Should().Be(BsonNull.Value);
+            document["y"].Should().Be(BsonNull.Value);
+        }
     }
 }
 #endif

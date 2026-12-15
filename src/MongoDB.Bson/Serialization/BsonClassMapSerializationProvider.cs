@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Reflection;
 
@@ -33,7 +35,7 @@ namespace MongoDB.Bson.Serialization
         public IBsonSerializationDomain SerializationDomain => _serializationDomain;
 
         /// <inheritdoc/>
-        public override IBsonSerializer GetSerializer(Type type, IBsonSerializerRegistry serializerRegistry)
+        public override IBsonSerializer? GetSerializer(Type type, IBsonSerializerRegistry serializerRegistry)
         {
             if (type == null)
             {
@@ -54,7 +56,7 @@ namespace MongoDB.Bson.Serialization
                 var classMapSerializerDefinition = typeof(BsonClassMapSerializer<>);
                 var classMapSerializerType = classMapSerializerDefinition.MakeGenericType(type);
                 var bindingAttr = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-                return (IBsonSerializer)Activator.CreateInstance(classMapSerializerType, bindingAttr, binder: null, args: [_serializationDomain, classMap], culture: null);
+                return (IBsonSerializer?)Activator.CreateInstance(classMapSerializerType, bindingAttr, binder: null, args: [_serializationDomain, classMap], culture: null);
             }
 
             return null;

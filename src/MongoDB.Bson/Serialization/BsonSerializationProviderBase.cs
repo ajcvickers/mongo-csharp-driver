@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Reflection;
 
@@ -24,13 +26,13 @@ namespace MongoDB.Bson.Serialization
     public abstract class BsonSerializationProviderBase : IRegistryAwareBsonSerializationProvider
     {
         /// <inheritdoc/>
-        public virtual IBsonSerializer GetSerializer(Type type)
+        public virtual IBsonSerializer? GetSerializer(Type type)
         {
             return GetSerializer(type, BsonSerializationDomain.Default.SerializerRegistry);
         }
 
         /// <inheritdoc/>
-        public abstract IBsonSerializer GetSerializer(Type type, IBsonSerializerRegistry serializerRegistry);
+        public abstract IBsonSerializer? GetSerializer(Type type, IBsonSerializerRegistry serializerRegistry);
 
         /// <summary>
         /// Creates the serializer from a serializer type definition and type arguments.

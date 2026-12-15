@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Concurrent;
 using System.Reflection;
@@ -177,7 +179,7 @@ namespace MongoDB.Bson.Serialization
         {
             foreach (var serializationProvider in _serializationProviders)
             {
-                IBsonSerializer serializer;
+                IBsonSerializer? serializer;
 
                 var registryAwareSerializationProvider = serializationProvider as IRegistryAwareBsonSerializationProvider;
                 if (registryAwareSerializationProvider != null)

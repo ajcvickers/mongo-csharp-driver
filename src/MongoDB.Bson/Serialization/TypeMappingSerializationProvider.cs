@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Concurrent;
 using System.Reflection;
@@ -35,7 +37,7 @@ namespace MongoDB.Bson.Serialization
         }
 
         /// <inheritdoc/>
-        public override IBsonSerializer GetSerializer(Type type, IBsonSerializerRegistry serializerRegistry)
+        public override IBsonSerializer? GetSerializer(Type type, IBsonSerializerRegistry serializerRegistry)
         {
             if (type == null)
             {
@@ -48,7 +50,7 @@ namespace MongoDB.Bson.Serialization
                 throw new ArgumentException(message, "type");
             }
 
-            Type serializerType;
+            Type? serializerType;
             if (_serializerTypes.TryGetValue(type, out serializerType))
             {
                 return CreateSerializer(serializerType, serializerRegistry);
@@ -56,7 +58,7 @@ namespace MongoDB.Bson.Serialization
 
             if (typeInfo.IsGenericType && !typeInfo.ContainsGenericParameters)
             {
-                Type serializerTypeDefinition;
+                Type? serializerTypeDefinition;
                 if (_serializerTypes.TryGetValue(type.GetGenericTypeDefinition(), out serializerTypeDefinition))
                 {
                     return CreateGenericSerializer(serializerTypeDefinition, typeInfo.GetGenericArguments(), serializerRegistry);
