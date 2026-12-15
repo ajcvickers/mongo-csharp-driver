@@ -1148,6 +1148,230 @@ namespace MongoDB.Bson.Tests.Serialization
             Assert.Throws<NullReferenceException>(() => DeserializeFromValue(serializer, new BsonInt64(1)));
             ((IRepresentationConverterConfigurable)Int32Serializer.Instance).WithConverter(new RepresentationConverter(true, true)).Should().BeOfType<Int32Serializer>();
         }
+
+        // ---- BsonValue and BSON-document serializers ----
+
+        public static IEnumerable<object[]> BsonValueSerializerTypes() => new[]
+        {
+            typeof(BsonArraySerializer), typeof(BsonBinaryDataSerializer), typeof(BsonBooleanSerializer), typeof(BsonDateTimeSerializer),
+            typeof(BsonDecimal128Serializer), typeof(BsonDocumentSerializer), typeof(BsonDoubleSerializer), typeof(BsonInt32Serializer),
+            typeof(BsonInt64Serializer), typeof(BsonJavaScriptSerializer), typeof(BsonJavaScriptWithScopeSerializer), typeof(BsonMaxKeySerializer),
+            typeof(BsonMinKeySerializer), typeof(BsonNullSerializer), typeof(BsonObjectIdSerializer), typeof(BsonRegularExpressionSerializer),
+            typeof(BsonStringSerializer), typeof(BsonSymbolSerializer), typeof(BsonTimestampSerializer), typeof(BsonUndefinedSerializer),
+            typeof(BsonValueSerializer), typeof(LazyBsonDocumentSerializer), typeof(RawBsonDocumentSerializer)
+        }.Select(t => new object[] { t });
+
+        [Theory]
+        [MemberData(nameof(BsonValueSerializerTypes))]
+        public void BsonValue_serializers_should_be_non_null_and_reject_CSharp_null(Type type)
+        {
+            // BsonValueSerializerBase<T> rejects C# null in Serialize and its DeserializeValue never returns null, so every
+            // BsonValue serializer declares a non-null T; the static instances and the value hooks are non-null
+            ConcreteDeserializeReturnState(type).Should().Be(NullabilityState.NotNull, type.Name);
+            ConcreteSerializeValueState(type).Should().Be(NullabilityState.NotNull, type.Name);
+            Return(NonPublicMethod(type, "DeserializeValue")).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+            Param(NonPublicMethod(type, "SerializeValue"), 2).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Static))
+            {
+                __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
+                property.GetValue(null).Should().NotBeNull();
+            }
+
+            // behavior: C# null is rejected; BSON null is rejected unless the serializer's type is BsonNull (or any BsonValue)
+            var serializer = (IBsonSerializer)Activator.CreateInstance(type);
+            Assert.Throws<BsonSerializationException>(() => SerializeToValueUntyped(serializer, null));
+            if (type == typeof(BsonNullSerializer) || type == typeof(BsonValueSerializer))
+            {
+                DeserializeFromValueUntyped(serializer, BsonNull.Value).Should().BeSameAs(BsonNull.Value);
+            }
+            else
+            {
+                Assert.Throws<FormatException>(() => DeserializeFromValueUntyped(serializer, BsonNull.Value));
+            }
+        }
+
+        [Fact]
+        public void BsonValueSerializer_should_serialize_BsonNull_but_not_CSharp_null()
+        {
+            SerializeToValue(BsonValueSerializer.Instance, BsonNull.Value).Should().BeSameAs(BsonNull.Value);
+            DeserializeFromValue(BsonValueSerializer.Instance, BsonNull.Value).Should().BeSameAs(BsonNull.Value);
+            Assert.Throws<BsonSerializationException>(() => SerializeToValue(BsonValueSerializer.Instance, null));
+            Assert.Throws<BsonSerializationException>(() => SerializeToValue(BsonStringSerializer.Instance, null));
+            Assert.Throws<FormatException>(() => DeserializeFromValue(BsonStringSerializer.Instance, BsonNull.Value));
+            SerializeToValue(BsonNullSerializer.Instance, BsonNull.Value).Should().BeSameAs(BsonNull.Value);
+            Assert.Throws<BsonSerializationException>(() => SerializeToValue(BsonNullSerializer.Instance, null));
+        }
+
+        [Fact]
+        public void BsonValueCSharpNullSerializer_should_declare_nullable_value_type_and_round_trip_CSharp_null()
+        {
+            // the serializer exists to round-trip C# null, so it derives from SerializerBase<TBsonValue?>; the wrapped serializer is non-null
+            var openType = typeof(BsonValueCSharpNullSerializer<>);
+            BaseTypeArgumentNullableFlag(openType).Should().Be(2);
+            var type = typeof(BsonValueCSharpNullSerializer<BsonValue>);
+            ConcreteDeserializeReturnState(type).Should().Be(NullabilityState.Nullable);
+            ConcreteSerializeValueState(type).Should().Be(NullabilityState.Nullable);
+            Param(Constructor(type, typeof(IBsonSerializer<BsonValue>)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            foreach (var subclass in new[] { typeof(BsonValueCSharpNullArrayAndDocumentSerializer<BsonValue>), typeof(BsonValueCSharpNullArraySerializer<BsonValue>), typeof(BsonValueCSharpNullDocumentSerializer<BsonValue>) })
+            {
+                ConcreteDeserializeReturnState(subclass).Should().Be(NullabilityState.Nullable, subclass.Name);
+                Param(Constructor(subclass, typeof(IBsonSerializer<BsonValue>)), 0).WriteState.Should().Be(NullabilityState.NotNull, subclass.Name);
+            }
+
+            // behavior: C# null is written as { _csharpnull : true } (not BSON null) and read back as C# null
+            var csharpNull = new BsonDocument("_csharpnull", true);
+            var valueSerializer = new BsonValueCSharpNullSerializer<BsonValue>(BsonValueSerializer.Instance);
+            SerializeToValue(valueSerializer, null).Should().Be(csharpNull);
+            DeserializeFromValue(valueSerializer, csharpNull).Should().BeNull();
+            DeserializeFromValue(valueSerializer, new BsonDocument("$csharpnull", true)).Should().BeNull();
+            DeserializeFromValue(valueSerializer, new BsonDocument("_csharpnull", false)).Should().Be(new BsonDocument("_csharpnull", false));
+            SerializeToValue(valueSerializer, BsonNull.Value).Should().BeSameAs(BsonNull.Value);
+            // BSON null is BsonNull.Value when the nominal type is BsonValue (or BsonNull), and C# null otherwise (legacy data)
+            DeserializeFromValue(valueSerializer, BsonNull.Value).Should().BeSameAs(BsonNull.Value);
+            var int32Serializer = new BsonValueCSharpNullSerializer<BsonInt32>(BsonInt32Serializer.Instance);
+            DeserializeFromValue(int32Serializer, BsonNull.Value).Should().BeNull();
+            SerializeToValue(int32Serializer, null).Should().Be(csharpNull);
+            DeserializeFromValue(int32Serializer, new BsonInt32(1)).Should().Be(new BsonInt32(1));
+            valueSerializer.Equals(null).Should().BeFalse();
+            valueSerializer.Equals(new BsonValueCSharpNullSerializer<BsonValue>(BsonValueSerializer.Instance)).Should().BeTrue();
+
+            // the wrapped serializer is non-null but unguarded: a null one is accepted and only fails when it is needed (unchanged)
+            var unwrapped = new BsonValueCSharpNullSerializer<BsonValue>(null);
+            SerializeToValue(unwrapped, null).Should().Be(csharpNull);
+            Assert.Throws<NullReferenceException>(() => SerializeToValue(unwrapped, new BsonInt32(1)));
+        }
+
+        [Fact]
+        public void BsonValue_serializers_TryGet_serialization_info_should_match_the_interfaces()
+        {
+            // same shape as IBsonArraySerializer/IBsonDocumentSerializer: [NotNullWhen(true)] out BsonSerializationInfo?, non-null memberName
+            var itemTypes = new[]
+            {
+                typeof(BsonArraySerializer), typeof(BsonValueSerializer), typeof(BsonValueCSharpNullArrayAndDocumentSerializer<BsonValue>),
+                typeof(BsonValueCSharpNullArraySerializer<BsonValue>)
+            };
+            foreach (var type in itemTypes)
+            {
+                var tryGetItem = Method(type, "TryGetItemSerializationInfo", typeof(BsonSerializationInfo).MakeByRefType());
+                Param(tryGetItem, 0).ReadState.Should().Be(NullabilityState.Nullable, type.Name);
+                Attribute<NotNullWhenAttribute>(tryGetItem.GetParameters()[0]).ReturnValue.Should().BeTrue();
+
+                // behavior: always true, with a null element name
+                ((IBsonArraySerializer)CreateBsonValueSerializer(type)).TryGetItemSerializationInfo(out var itemInfo).Should().BeTrue();
+                itemInfo.ElementName.Should().BeNull();
+                itemInfo.Serializer.Should().BeSameAs(BsonValueSerializer.Instance);
+            }
+
+            var memberTypes = new[]
+            {
+                typeof(BsonDocumentSerializer), typeof(BsonValueSerializer), typeof(RawBsonDocumentSerializer),
+                typeof(BsonValueCSharpNullArrayAndDocumentSerializer<BsonValue>), typeof(BsonValueCSharpNullDocumentSerializer<BsonValue>)
+            };
+            foreach (var type in memberTypes)
+            {
+                var tryGetMember = Method(type, "TryGetMemberSerializationInfo", typeof(string), typeof(BsonSerializationInfo).MakeByRefType());
+                Param(tryGetMember, 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+                Param(tryGetMember, 1).ReadState.Should().Be(NullabilityState.Nullable, type.Name);
+                Attribute<NotNullWhenAttribute>(tryGetMember.GetParameters()[1]).ReturnValue.Should().BeTrue();
+
+                // behavior: always true; a null memberName is not guarded (unchanged) and gives a null element name
+                var serializer = (IBsonDocumentSerializer)CreateBsonValueSerializer(type);
+                serializer.TryGetMemberSerializationInfo("x", out var memberInfo).Should().BeTrue();
+                memberInfo.ElementName.Should().Be("x");
+                memberInfo.Serializer.Should().BeSameAs(BsonValueSerializer.Instance);
+                serializer.TryGetMemberSerializationInfo(null, out var nullNameInfo).Should().BeTrue();
+                nullNameInfo.ElementName.Should().BeNull();
+            }
+        }
+
+        private static IBsonSerializer CreateBsonValueSerializer(Type type) =>
+            type.IsGenericType
+                ? (IBsonSerializer)Activator.CreateInstance(type, BsonValueSerializer.Instance)
+                : (IBsonSerializer)Activator.CreateInstance(type);
+
+        [Fact]
+        public void BsonDocumentSerializer_id_provider_should_match_IBsonIdProvider()
+        {
+            var type = typeof(BsonDocumentSerializer);
+            var getDocumentId = type.GetMethod("GetDocumentId");
+            var parameters = getDocumentId.GetParameters();
+            Param(getDocumentId, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(getDocumentId, 1).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(getDocumentId, 2).ReadState.Should().Be(NullabilityState.Nullable);
+            Attribute<NotNullWhenAttribute>(parameters[2]).ReturnValue.Should().BeTrue();
+            Param(getDocumentId, 3).ReadState.Should().Be(NullabilityState.Nullable);
+            var setDocumentId = type.GetMethod("SetDocumentId");
+            Param(setDocumentId, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(setDocumentId, 1).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: an _id with no registered id generator returns true with a null generator; a missing _id gives a null id
+            var serializer = BsonDocumentSerializer.Instance;
+            serializer.GetDocumentId(new BsonDocument("_id", 1), out var id, out var idNominalType, out var idGenerator).Should().BeTrue();
+            id.Should().Be(new BsonInt32(1));
+            idNominalType.Should().Be(typeof(BsonValue));
+            idGenerator.Should().BeNull();
+            serializer.GetDocumentId(new BsonDocument("_id", new BsonBinaryData(Guid.Empty, GuidRepresentation.Standard)), out _, out _, out var guidGenerator).Should().BeTrue();
+            guidGenerator.Should().BeSameAs(BsonBinaryDataGuidGenerator.GetInstance(GuidRepresentation.Standard));
+            serializer.GetDocumentId(new BsonDocument(), out var missingId, out _, out var missingIdGenerator).Should().BeTrue();
+            missingId.Should().BeNull();
+            missingIdGenerator.Should().BeSameAs(BsonObjectIdGenerator.Instance);
+            Assert.Throws<NullReferenceException>(() => serializer.GetDocumentId(null, out _, out _, out _));
+            Assert.Throws<ArgumentNullException>(() => serializer.SetDocumentId(null, 1)).ParamName.Should().Be("document");
+            Assert.Throws<ArgumentNullException>(() => serializer.SetDocumentId(new BsonDocument(), null)).ParamName.Should().Be("id");
+            var document = new BsonDocument("x", 1);
+            serializer.SetDocumentId(document, 2);
+            document.Should().Be(new BsonDocument { { "_id", 2 }, { "x", 1 } });
+        }
+
+        [Fact]
+        public void Raw_and_lazy_document_serializers_should_handle_slices()
+        {
+            var bytes = new BsonDocument("x", 1).ToBson();
+
+            // RawBsonDocument.Slice is non-null, so the slice is always written as is
+            var raw = DeserializeFromValue(RawBsonDocumentSerializer.Instance, new RawBsonDocument(bytes));
+            raw.Should().BeOfType<RawBsonDocument>();
+            SerializeToValue(RawBsonDocumentSerializer.Instance, raw).Should().Be(new BsonDocument("x", 1));
+
+            // LazyBsonDocument.Slice is IByteBuffer? (null once materialized); the serializer writes the slice while it is non-null.
+            // The null-slice branch is not exercised here: it forwards to BsonDocumentSerializer, which dispatches back to this
+            // serializer for the LazyBsonDocument actual type and recurses (pre-existing, unchanged)
+            var serializer = new LazyBsonDocumentSerializer();
+            var lazy = new LazyBsonDocument(bytes);
+            lazy.Slice.Should().NotBeNull();
+            SerializeToValue(serializer, lazy).Should().Be(new BsonDocument("x", 1));
+            lazy.ElementCount.Should().Be(1);
+            lazy.Slice.Should().BeNull();
+            DeserializeFromValue(serializer, new BsonDocument("x", 1)).Should().Be(new BsonDocument("x", 1));
+        }
+
+        [Fact]
+        public void PartiallyRawBsonDocumentSerializer_should_be_non_null()
+        {
+            var type = typeof(PartiallyRawBsonDocumentSerializer);
+            var constructor = Constructor(type, typeof(string), typeof(IBsonSerializer));
+            Param(constructor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(constructor, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            ConcreteDeserializeReturnState(type).Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: constructor guards; Deserialize never returns null; Serialize is not supported
+            Assert.Throws<ArgumentNullException>(() => new PartiallyRawBsonDocumentSerializer(null, RawBsonDocumentSerializer.Instance)).ParamName.Should().Be("name");
+            Assert.Throws<ArgumentNullException>(() => new PartiallyRawBsonDocumentSerializer("x", null)).ParamName.Should().Be("rawSerializer");
+            var serializer = new PartiallyRawBsonDocumentSerializer("x", RawBsonDocumentSerializer.Instance);
+            var document = DeserializeFromValue(serializer, new BsonDocument { { "x", new BsonDocument("y", 1) }, { "z", 2 } });
+            document["x"].Should().BeOfType<RawBsonDocument>();
+            document["z"].Should().Be(new BsonInt32(2));
+            Assert.Throws<InvalidOperationException>(() => DeserializeFromValue(serializer, BsonNull.Value));
+            Assert.Throws<NotSupportedException>(() => SerializeToValue(serializer, null));
+            serializer.Equals(null).Should().BeFalse();
+            serializer.Equals(new PartiallyRawBsonDocumentSerializer("x", RawBsonDocumentSerializer.Instance)).Should().BeTrue();
+
+            // a raw serializer that returns C# null makes the document indexer throw (unchanged)
+            var nullReturning = new PartiallyRawBsonDocumentSerializer("x", new BsonValueCSharpNullSerializer<BsonValue>(BsonValueSerializer.Instance));
+            Assert.Throws<ArgumentNullException>(() => DeserializeFromValue(nullReturning, new BsonDocument("x", new BsonDocument("_csharpnull", true)))).ParamName.Should().Be("value");
+        }
     }
 }
 #endif

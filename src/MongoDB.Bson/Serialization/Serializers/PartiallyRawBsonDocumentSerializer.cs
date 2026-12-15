@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Reflection;
 using MongoDB.Bson.IO;
@@ -62,8 +64,8 @@ namespace MongoDB.Bson.Serialization.Serializers
             {
                 var name = reader.ReadName();
                 var serializer = ChooseSerializer(name);
-                var value = (BsonValue)serializer.Deserialize(context);
-                document[name] = value;
+                var value = (BsonValue?)serializer.Deserialize(context);
+                document[name] = value!; // invariant: none (deliberate, unchanged): the raw serializer's untyped result is not checked; a null from it (e.g. from a BsonValueCSharpNullSerializer) makes the indexer throw ArgumentNullException, as before
             }
             reader.ReadEndDocument();
 
@@ -71,7 +73,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }

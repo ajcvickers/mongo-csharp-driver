@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson.IO;
 
 namespace MongoDB.Bson.Serialization.Serializers
@@ -21,7 +24,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// Represents a serializer for a BsonValue that can round trip C# null.
     /// </summary>
     /// <typeparam name="TBsonValue">The type of the BsonValue.</typeparam>
-    public class BsonValueCSharpNullSerializer<TBsonValue> : SerializerBase<TBsonValue> where TBsonValue : BsonValue
+    public class BsonValueCSharpNullSerializer<TBsonValue> : SerializerBase<TBsonValue?> where TBsonValue : BsonValue
     {
         private readonly IBsonSerializer<TBsonValue> _wrappedSerializer;
 
@@ -40,7 +43,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The deserialization context.</param>
         /// <param name="args">The deserialization args.</param>
         /// <returns>A deserialized value.</returns>
-        public override TBsonValue Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
+        public override TBsonValue? Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             var bsonReader = context.Reader;
 
@@ -62,7 +65,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -81,7 +84,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The serialization context.</param>
         /// <param name="args">The serialization args.</param>
         /// <param name="value">The object.</param>
-        public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, TBsonValue value)
+        public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, TBsonValue? value)
         {
             if (value == null)
             {
@@ -147,7 +150,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <returns>
         /// The serialization info for the items.
         /// </returns>
-        public bool TryGetItemSerializationInfo(out BsonSerializationInfo serializationInfo)
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             return BsonValueSerializer.Instance.TryGetItemSerializationInfo(out serializationInfo);
         }
@@ -160,7 +163,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <returns>
         ///   <c>true</c> if the serialization info exists; otherwise <c>false</c>.
         /// </returns>
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             return BsonValueSerializer.Instance.TryGetMemberSerializationInfo(memberName, out serializationInfo);
         }
@@ -189,7 +192,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <returns>
         ///   <c>true</c> if the serialization info exists; otherwise <c>false</c>.
         /// </returns>
-        public bool TryGetItemSerializationInfo(out BsonSerializationInfo serializationInfo)
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             return BsonValueSerializer.Instance.TryGetItemSerializationInfo(out serializationInfo);
         }
@@ -219,7 +222,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <returns>
         ///   <c>true</c> if the serialization info exists; otherwise <c>false</c>.
         /// </returns>
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             return BsonValueSerializer.Instance.TryGetMemberSerializationInfo(memberName, out serializationInfo);
         }

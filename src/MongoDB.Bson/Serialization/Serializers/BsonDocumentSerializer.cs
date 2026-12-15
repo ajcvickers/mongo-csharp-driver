@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization.IdGenerators;
 
@@ -75,13 +78,13 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <returns>True if the document has an Id.</returns>
         public bool GetDocumentId(
             object document,
-            out object id,
-            out Type idNominalType,
-            out IIdGenerator idGenerator)
+            out object? id,
+            [NotNullWhen(true)] out Type? idNominalType,
+            out IIdGenerator? idGenerator)
         {
             var bsonDocument = (BsonDocument)document;
 
-            BsonValue idBsonValue;
+            BsonValue? idBsonValue;
             if (bsonDocument.TryGetValue("_id", out idBsonValue))
             {
                 id = idBsonValue;
@@ -115,7 +118,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <returns>
         ///   <c>true</c> if the serialization info exists; otherwise <c>false</c>.
         /// </returns>
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             serializationInfo = new BsonSerializationInfo(
                 memberName,
