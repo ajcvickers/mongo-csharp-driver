@@ -1449,6 +1449,320 @@ namespace MongoDB.Bson.Tests.Serialization
             SerializerConfigurator.ReconfigureSerializerRecursively(array, _ => null).Should().BeNull();
             SerializerConfigurator.ReconfigureSerializerRecursively(array, _ => replacement).Should().BeOfType<ArraySerializer<string>>();
         }
+
+        // ---- Convention infrastructure and discriminator conventions (Task 5) ----
+
+        [BsonDiscriminator(RootClass = true)]
+        public class RootAnimal
+        {
+        }
+
+        public class Cat : RootAnimal
+        {
+        }
+
+        public class Lion : Cat
+        {
+        }
+
+        private sealed class NamedConvention : ConventionBase
+        {
+            public NamedConvention(string name)
+                : base(name)
+            {
+            }
+        }
+
+        private static ConstructorInfo Constructor(Type type, BindingFlags bindingFlags, params Type[] parameterTypes)
+        {
+            var constructor = type.GetConstructor(bindingFlags, null, parameterTypes, null);
+            constructor.Should().NotBeNull($"{type.Name} constructor should exist");
+            return constructor;
+        }
+
+        private static NullabilityInfo StaticProperty(Type type, string name)
+        {
+            var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.Static);
+            property.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return __context.Create(property);
+        }
+
+        [Fact]
+        public void ConventionBase_and_delegate_conventions_should_be_non_null_and_guard_their_inputs()
+        {
+            Property(typeof(ConventionBase), "Name").ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Constructor(typeof(ConventionBase), BindingFlags.NonPublic | BindingFlags.Instance, typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var delegateConventions = new[]
+            {
+                (typeof(DelegateClassMapConvention), typeof(Action<BsonClassMap>), "Apply", typeof(BsonClassMap)),
+                (typeof(DelegateMemberMapConvention), typeof(Action<BsonMemberMap>), "Apply", typeof(BsonMemberMap)),
+                (typeof(DelegatePostProcessingConvention), typeof(Action<BsonClassMap>), "PostProcess", typeof(BsonClassMap))
+            };
+            foreach (var (type, actionType, methodName, mapType) in delegateConventions)
+            {
+                var constructor = Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(string), actionType);
+                Param(constructor, 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+                Param(constructor, 1).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+                Param(constructor, 1).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                Param(Method(type, methodName, mapType), 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+
+            // behavior: the name and the delegate are guarded; the name defaults to the type name minus "Convention"; the delegate receives the map
+            Assert.Throws<ArgumentNullException>(() => new NamedConvention(null)).ParamName.Should().Be("name");
+            new NamedConvention("custom").Name.Should().Be("custom");
+            new ReadWriteMemberFinderConvention().Name.Should().Be("ReadWriteMemberFinder");
+            Assert.Throws<ArgumentNullException>(() => new DelegateClassMapConvention("x", null)).ParamName.Should().Be("action");
+            Assert.Throws<ArgumentNullException>(() => new DelegateMemberMapConvention(null, mm => { })).ParamName.Should().Be("name");
+            Assert.Throws<ArgumentNullException>(() => new DelegateMemberMapConvention("x", null)).ParamName.Should().Be("action");
+            Assert.Throws<ArgumentNullException>(() => new DelegatePostProcessingConvention(null, cm => { })).ParamName.Should().Be("name");
+            Assert.Throws<ArgumentNullException>(() => new DelegatePostProcessingConvention("x", null)).ParamName.Should().Be("action");
+
+            var classMap = new BsonClassMap<C>();
+            var memberMap = classMap.MapProperty(c => c.Name);
+            var received = new List<object>();
+            new DelegateClassMapConvention("a", received.Add).Apply(classMap);
+            new DelegateMemberMapConvention("b", received.Add).Apply(memberMap);
+            new DelegatePostProcessingConvention("c", received.Add).PostProcess(classMap);
+            received.Should().Equal(classMap, memberMap, classMap);
+        }
+
+        [Fact]
+        public void ConventionPack_should_be_non_null_and_guard_its_inputs()
+        {
+            var type = typeof(ConventionPack);
+            var conventions = Property(type, "Conventions");
+            conventions.ReadState.Should().Be(NullabilityState.NotNull);
+            conventions.GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            var getEnumerator = Method(type, "GetEnumerator");
+            Return(getEnumerator).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(getEnumerator).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "Add", typeof(IConvention)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "AddRange", typeof(IEnumerable<IConvention>)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "AddRange", typeof(IEnumerable<IConvention>)), 0).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "Append", typeof(IConventionPack)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "Remove", typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            foreach (var name in new[] { "InsertAfter", "InsertBefore" })
+            {
+                var method = Method(type, name, typeof(string), typeof(IConvention));
+                Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull, name);
+                Param(method, 1).WriteState.Should().Be(NullabilityState.NotNull, name);
+            }
+            foreach (var (name, actionType) in new[] { ("AddClassMapConvention", typeof(Action<BsonClassMap>)), ("AddMemberMapConvention", typeof(Action<BsonMemberMap>)), ("AddPostProcessingConvention", typeof(Action<BsonClassMap>)) })
+            {
+                var method = Method(type, name, typeof(string), actionType);
+                Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull, name);
+                Param(method, 1).WriteState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            // behavior: every input is guarded (the Add* helpers through the delegate convention constructors); order is kept
+            var pack = new ConventionPack();
+            Assert.Throws<ArgumentNullException>(() => pack.AddRange(null)).ParamName.Should().Be("conventions");
+            Assert.Throws<ArgumentNullException>(() => pack.Append(null)).ParamName.Should().Be("other");
+            Assert.Throws<ArgumentNullException>(() => pack.Remove(null)).ParamName.Should().Be("name");
+            Assert.Throws<ArgumentNullException>(() => pack.InsertAfter(null, new NamedConvention("x"))).ParamName.Should().Be("name");
+            Assert.Throws<ArgumentNullException>(() => pack.InsertBefore("x", null)).ParamName.Should().Be("convention");
+            Assert.Throws<ArgumentNullException>(() => pack.AddClassMapConvention(null, cm => { })).ParamName.Should().Be("name");
+            Assert.Throws<ArgumentNullException>(() => pack.AddMemberMapConvention("x", null)).ParamName.Should().Be("action");
+            Assert.Throws<ArgumentNullException>(() => pack.AddPostProcessingConvention("x", null)).ParamName.Should().Be("action");
+            Assert.Throws<ArgumentOutOfRangeException>(() => pack.InsertAfter("missing", new NamedConvention("x"))).ParamName.Should().Be("name");
+
+            pack.Add(new NamedConvention("b"));
+            pack.InsertBefore("b", new NamedConvention("a"));
+            pack.InsertAfter("b", new NamedConvention("c"));
+            pack.AddClassMapConvention("d", cm => { });
+            pack.Append(new ConventionPack { new NamedConvention("e") });
+            pack.Select(c => c.Name).Should().Equal("a", "b", "c", "d", "e");
+            pack.Remove("c");
+            pack.Conventions.Select(c => c.Name).Should().Equal("a", "b", "d", "e");
+        }
+
+        [Fact]
+        public void ConventionRegistry_and_ConventionRunner_should_be_non_null_and_guard_their_inputs()
+        {
+            foreach (var type in new[] { typeof(ConventionRegistry), typeof(ConventionRegistryInstance) })
+            {
+                var lookup = Method(type, "Lookup", typeof(Type));
+                Return(lookup).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                Param(lookup, 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+                var register = Method(type, "Register", typeof(string), typeof(IConventionPack), typeof(Func<Type, bool>));
+                Param(register, 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+                Param(register, 1).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+                Param(register, 2).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+                Param(register, 2).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                Param(Method(type, "Remove", typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+            Param(Constructor(typeof(ConventionRunner), BindingFlags.Public | BindingFlags.Instance, typeof(IConventionPack)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(typeof(ConventionRunner), "Apply", typeof(BsonClassMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior (static facade): the guards throw before any global state is touched
+            Assert.Throws<ArgumentNullException>(() => ConventionRegistry.Lookup(null)).ParamName.Should().Be("type");
+            Assert.Throws<ArgumentNullException>(() => ConventionRegistry.Register(null, new ConventionPack(), t => true)).ParamName.Should().Be("name");
+            Assert.Throws<ArgumentNullException>(() => ConventionRegistry.Register("x", null, t => true)).ParamName.Should().Be("conventions");
+            Assert.Throws<ArgumentNullException>(() => ConventionRegistry.Register("x", new ConventionPack(), null)).ParamName.Should().Be("filter");
+            Assert.Throws<ArgumentNullException>(() => ConventionRegistry.Remove(null)).ParamName.Should().Be("name");
+            ConventionRegistry.Lookup(typeof(C)).Conventions.Should().NotBeEmpty().And.NotContainNulls();
+
+            // behavior (private domain): filtered registration, attributes last, removal
+            var domain = CreateDomain();
+            var registry = domain.ConventionRegistry;
+            var custom = new ConventionPack(domain) { new NamedConvention("custom") };
+            registry.Register("custom", custom, t => t == typeof(C));
+            var names = registry.Lookup(typeof(C)).Conventions.Select(c => c.Name).ToList();
+            names.Should().Contain("custom");
+            names.Last().Should().Be("Attribute");
+            registry.Lookup(typeof(RootAnimal)).Conventions.Select(c => c.Name).Should().NotContain("custom");
+            registry.Remove("custom");
+            registry.Lookup(typeof(C)).Conventions.Select(c => c.Name).Should().NotContain("custom");
+            Assert.Throws<ArgumentException>(() => registry.Register("other", new ConventionPack(), t => true)); // pack from the default domain
+
+            // behavior (runner): class map, member map, creator map, post-processing conventions run in that order; null is not guarded
+            Assert.Throws<ArgumentNullException>(() => new ConventionRunner(null)).ParamName.Should().Be("conventions");
+            var order = new List<string>();
+            var runnerPack = new ConventionPack
+            {
+                new DelegatePostProcessingConvention("p", cm => order.Add("post")),
+                new DelegateMemberMapConvention("m", mm => order.Add("member " + mm.MemberName)),
+                new DelegateClassMapConvention("c", cm => order.Add("class"))
+            };
+            var classMap = new BsonClassMap<C>();
+            classMap.MapProperty(c => c.Id);
+            var runner = new ConventionRunner(runnerPack);
+            runner.Apply(classMap);
+            order.Should().Equal("class", "member Id", "post");
+            Assert.Throws<NullReferenceException>(() => runner.Apply(null)); // unguarded, unchanged
+        }
+
+        [Fact]
+        public void DefaultConventionPack_and_AttributeConventionPack_should_be_non_null()
+        {
+            foreach (var type in new[] { typeof(DefaultConventionPack), typeof(AttributeConventionPack) })
+            {
+                StaticProperty(type, "Instance").ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                var conventions = Property(type, "Conventions");
+                conventions.ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                conventions.GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+
+            // behavior
+            DefaultConventionPack.Instance.Conventions.Select(c => c.Name).Should().StartWith("ReadWriteMemberFinder");
+            AttributeConventionPack.Instance.Conventions.Should().ContainSingle().Which.Name.Should().Be("Attribute");
+
+            // the attribute convention tolerates a creator map without a MemberInfo (delegate creator)
+            var classMap = new BsonClassMap<ClassWithCreator>();
+            classMap.MapProperty(c => c.X);
+            var creatorMap = classMap.MapCreator(c => new ClassWithCreator(c.X));
+            creatorMap.MemberInfo.Should().BeNull();
+            ((ICreatorMapConvention)AttributeConventionPack.Instance.Conventions.Single()).Apply(creatorMap);
+        }
+
+        [Fact]
+        public void StandardDiscriminatorConventions_should_have_the_expected_nullability()
+        {
+            var type = typeof(StandardDiscriminatorConvention);
+            StaticProperty(type, "Scalar").ReadState.Should().Be(NullabilityState.NotNull);
+            StaticProperty(type, "Hierarchical").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "ElementName").ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Constructor(type, BindingFlags.NonPublic | BindingFlags.Instance, typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            var getActualType = Method(type, "GetActualType", typeof(IBsonReader), typeof(Type));
+            Return(getActualType).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(getActualType, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(getActualType, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            foreach (var conventionType in new[] { type, typeof(ScalarDiscriminatorConvention), typeof(HierarchicalDiscriminatorConvention) })
+            {
+                var getDiscriminator = Method(conventionType, "GetDiscriminator", typeof(Type), typeof(Type));
+                Return(getDiscriminator).ReadState.Should().Be(NullabilityState.Nullable, conventionType.Name);
+                Param(getDiscriminator, 0).WriteState.Should().Be(NullabilityState.NotNull, conventionType.Name);
+                Param(getDiscriminator, 1).WriteState.Should().Be(NullabilityState.NotNull, conventionType.Name);
+            }
+            foreach (var conventionType in new[] { typeof(ScalarDiscriminatorConvention), typeof(HierarchicalDiscriminatorConvention) })
+            {
+                Param(Constructor(conventionType, BindingFlags.Public | BindingFlags.Instance, typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull, conventionType.Name);
+            }
+            var getDiscriminators = Method(typeof(ScalarDiscriminatorConvention), "GetDiscriminatorsForTypeAndSubTypes", typeof(Type));
+            Return(getDiscriminators).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(getDiscriminators).ElementType.ReadState.Should().Be(NullabilityState.NotNull);
+            Param(getDiscriminators, 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: statics exist; element names are guarded (ArgumentException, including for null)
+            StandardDiscriminatorConvention.Scalar.ElementName.Should().Be("_t");
+            StandardDiscriminatorConvention.Hierarchical.ElementName.Should().Be("_t");
+            StandardDiscriminatorConvention.Scalar.Equals(null).Should().BeFalse();
+            Assert.Throws<ArgumentException>(() => new HierarchicalDiscriminatorConvention(null)).ParamName.Should().Be("elementName");
+            Assert.Throws<ArgumentException>(() => new ScalarDiscriminatorConvention("")).ParamName.Should().Be("elementName");
+
+            // behavior: GetDiscriminator returns null when no discriminator is needed, a scalar, or (hierarchical below a root class) an array
+            var domain = CreateDomain();
+            var scalar = new ScalarDiscriminatorConvention(domain, "_t");
+            var hierarchical = new HierarchicalDiscriminatorConvention(domain, "_t");
+            scalar.GetDiscriminator(typeof(C), typeof(C)).Should().BeNull();
+            hierarchical.GetDiscriminator(typeof(C), typeof(C)).Should().BeNull();
+            scalar.GetDiscriminator(typeof(RootAnimal), typeof(Lion)).Should().Be((BsonValue)"Lion");
+            hierarchical.GetDiscriminator(typeof(RootAnimal), typeof(Lion)).Should().Be(new BsonArray { "RootAnimal", "Cat", "Lion" });
+            hierarchical.GetDiscriminator(typeof(RootAnimal), typeof(RootAnimal)).Should().Be((BsonValue)"RootAnimal"); // the root class itself
+            scalar.GetDiscriminatorsForTypeAndSubTypes(typeof(Cat)).Should().NotContainNulls();
+
+            // behavior: GetActualType returns the nominal type when there is nothing to look up, the looked-up type otherwise, and throws for an unknown discriminator
+            Type ActualType(IDiscriminatorConvention convention, BsonDocument document, Type nominalType)
+            {
+                using var reader = new BsonDocumentReader(new BsonDocument("v", document));
+                reader.ReadStartDocument();
+                reader.ReadName("v");
+                return convention.GetActualType(reader, nominalType);
+            }
+            ActualType(hierarchical, new BsonDocument("_t", new BsonArray { "RootAnimal", "Cat", "Lion" }), typeof(RootAnimal)).Should().Be(typeof(Lion));
+            ActualType(scalar, new BsonDocument("_t", "Lion"), typeof(RootAnimal)).Should().Be(typeof(Lion));
+            ActualType(scalar, new BsonDocument("x", 1), typeof(RootAnimal)).Should().Be(typeof(RootAnimal));
+            ActualType(scalar, new BsonDocument("_t", "Lion"), typeof(C)).Should().Be(typeof(C)); // C is not discriminated
+            Assert.Throws<BsonSerializationException>(() => ActualType(scalar, new BsonDocument("_t", "NoSuchDiscriminator"), typeof(RootAnimal)));
+            using (var reader = new BsonDocumentReader(new BsonDocument("v", 1)))
+            {
+                reader.ReadStartDocument();
+                reader.ReadName("v");
+                scalar.GetActualType(reader, typeof(RootAnimal)).Should().Be(typeof(RootAnimal)); // not a document
+            }
+        }
+
+        [Fact]
+        public void ObjectDiscriminatorConvention_should_have_the_expected_nullability()
+        {
+            var type = typeof(ObjectDiscriminatorConvention);
+            StaticProperty(type, "Instance").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "ElementName").ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            var getActualType = Method(type, "GetActualType", typeof(IBsonReader), typeof(Type));
+            Return(getActualType).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(getActualType, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(getActualType, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            var getDiscriminator = Method(type, "GetDiscriminator", typeof(Type), typeof(Type));
+            Return(getDiscriminator).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(getDiscriminator, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(getDiscriminator, 1).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: GetDiscriminator is the type name discriminator, which is null for a generic parameter in a well-known assembly
+            var convention = new ObjectDiscriminatorConvention(CreateDomain(), "_t");
+            ObjectDiscriminatorConvention.Instance.ElementName.Should().Be("_t");
+            convention.Equals(null).Should().BeFalse();
+            convention.GetDiscriminator(typeof(object), typeof(List<int>)).Should().Be((BsonValue)TypeNameDiscriminator.GetDiscriminator(typeof(List<int>)));
+            convention.GetDiscriminator(typeof(object), typeof(List<>).GetGenericArguments()[0]).Should().BeNull();
+            Assert.Throws<ArgumentNullException>(() => convention.GetDiscriminator(typeof(object), null)).ParamName.Should().Be("type");
+
+            // behavior: GetActualType returns a primitive type, the nominal type, a looked-up type, or throws for an unknown discriminator
+            Type ActualType(BsonValue value, Type nominalType)
+            {
+                using var reader = new BsonDocumentReader(new BsonDocument("v", value));
+                reader.ReadStartDocument();
+                reader.ReadName("v");
+                return convention.GetActualType(reader, nominalType);
+            }
+            ActualType("s", typeof(object)).Should().Be(typeof(string));
+            ActualType(new BsonBinaryData(new byte[] { 1 }), typeof(object)).Should().Be(typeof(object)); // not a Guid subtype
+            ActualType("s", typeof(int)).Should().Be(typeof(int)); // primitive type not assignable to the nominal type
+            ActualType(new BsonDocument("x", 1), typeof(object)).Should().Be(typeof(object));
+            ActualType(new BsonDocument("_t", "System.Collections.Generic.List`1[System.Int32]"), typeof(object)).Should().Be(typeof(List<int>));
+            Assert.Throws<BsonSerializationException>(() => ActualType(new BsonDocument("_t", "No.Such.Type, NoSuchAssembly"), typeof(object)));
+        }
     }
 }
 #endif

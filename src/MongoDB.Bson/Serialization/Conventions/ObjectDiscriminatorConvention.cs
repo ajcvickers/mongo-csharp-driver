@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using System.Reflection;
@@ -78,7 +80,7 @@ namespace MongoDB.Bson.Serialization.Conventions
         IBsonSerializationDomain IHasSerializationDomain.SerializationDomain => _serializationDomain;
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -100,7 +102,7 @@ namespace MongoDB.Bson.Serialization.Conventions
             var bsonType = bsonReader.GetCurrentBsonType();
             if (bsonReader.State == BsonReaderState.Value)
             {
-                Type primitiveType = null;
+                Type? primitiveType = null;
                 switch (bsonType)
                 {
                     case BsonType.Boolean: primitiveType = typeof(bool); break;
@@ -158,7 +160,7 @@ namespace MongoDB.Bson.Serialization.Conventions
         /// <param name="nominalType">The nominal type.</param>
         /// <param name="actualType">The actual type.</param>
         /// <returns>The discriminator value.</returns>
-        public BsonValue GetDiscriminator(Type nominalType, Type actualType)
+        public BsonValue? GetDiscriminator(Type nominalType, Type actualType)
         {
             return TypeNameDiscriminator.GetDiscriminator(actualType);
         }

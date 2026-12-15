@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using MongoDB.Bson.IO;
@@ -84,7 +86,7 @@ namespace MongoDB.Bson.Serialization.Conventions
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -139,7 +141,7 @@ namespace MongoDB.Bson.Serialization.Conventions
         /// <param name="nominalType">The nominal type.</param>
         /// <param name="actualType">The actual type.</param>
         /// <returns>The discriminator value.</returns>
-        public abstract BsonValue GetDiscriminator(Type nominalType, Type actualType);
+        public abstract BsonValue? GetDiscriminator(Type nominalType, Type actualType);
 
         /// <inheritdoc/>
         public override int GetHashCode() => 0;

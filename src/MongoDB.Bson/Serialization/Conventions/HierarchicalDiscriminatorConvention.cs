@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -44,7 +46,7 @@ namespace MongoDB.Bson.Serialization.Conventions
         /// <param name="nominalType">The nominal type.</param>
         /// <param name="actualType">The actual type.</param>
         /// <returns>The discriminator value.</returns>
-        public override BsonValue GetDiscriminator(Type nominalType, Type actualType)
+        public override BsonValue? GetDiscriminator(Type nominalType, Type actualType)
         {
             // TODO: this isn't quite right, not all classes are serialized using  a class map serializer
             var classMap = _serializationDomain.ClassMapRegistry.LookupClassMap(actualType);
@@ -53,7 +55,7 @@ namespace MongoDB.Bson.Serialization.Conventions
                 if (classMap.HasRootClass && !classMap.IsRootClass)
                 {
                     var values = new List<BsonValue>();
-                    for (; !classMap.IsRootClass; classMap = classMap.BaseClassMap)
+                    for (; !classMap.IsRootClass; classMap = classMap.BaseClassMap!) // invariant: Freeze sets HasRootClass (never cleared) only after assigning BaseClassMap (never cleared) and only if this map IsRootClass or BaseClassMap.HasRootClass, so the walk reaches a root class before BaseClassMap is null; exception: IsRootClass cleared by Reset/SetIsRootClass after a Freeze that failed past that point, where null reaches the next IsRootClass check (NullReferenceException, as before)
                     {
                         values.Add(classMap.Discriminator);
                     }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 
@@ -108,12 +110,7 @@ namespace MongoDB.Bson.Serialization.Conventions
 
             lock (_lock)
             {
-                var container = new ConventionPackContainer
-                {
-                    Filter = filter,
-                    Name = name,
-                    Pack = conventions
-                };
+                var container = new ConventionPackContainer(filter, name, conventions);
 
                 _conventionPacks.Add(container);
             }
@@ -141,6 +138,13 @@ namespace MongoDB.Bson.Serialization.Conventions
 
         private class ConventionPackContainer
         {
+            public ConventionPackContainer(Func<Type, bool> filter, string name, IConventionPack pack)
+            {
+                Filter = filter;
+                Name = name;
+                Pack = pack;
+            }
+
             public Func<Type, bool> Filter;
             public string Name;
             public IConventionPack Pack;
