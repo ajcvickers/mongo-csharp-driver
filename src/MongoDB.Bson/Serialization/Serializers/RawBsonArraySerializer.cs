@@ -52,7 +52,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         protected override void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, RawBsonArray value)
         {
             var bsonWriter = context.Writer;
-            bsonWriter.WriteRawBsonArray(value.Slice!); // invariant: none (deliberate, unchanged): Slice is null only after the RawBsonArray is disposed, and a disposed array's null slice is passed to WriteRawBsonArray as before, which throws
+            bsonWriter.WriteRawBsonArray(value.Slice!); // invariant: none (deliberate, unchanged): Slice is null only after the RawBsonArray is disposed, and a disposed array's null slice is passed to WriteRawBsonArray as before, which the built-in writers reject
         }
     }
 }

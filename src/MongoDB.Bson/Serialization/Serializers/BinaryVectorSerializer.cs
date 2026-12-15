@@ -47,11 +47,12 @@ namespace MongoDB.Bson.Serialization.Serializers
             }
 
             // BinaryVector
-            if (type == typeof(BinaryVectorFloat32) ||
+            if ((type == typeof(BinaryVectorFloat32) ||
                 type == typeof(BinaryVectorInt8) ||
-                type == typeof(BinaryVectorPackedBit))
+                type == typeof(BinaryVectorPackedBit)) &&
+                type.BaseType is Type baseType)
             {
-                return CreateBinaryVectorSerializer(type, GetItemType(type.BaseType!), binaryVectorDataType); // invariant: BinaryVectorFloat32/Int8/PackedBit derive from BinaryVector<TItem>, so BaseType is non-null
+                return CreateBinaryVectorSerializer(type, GetItemType(baseType), binaryVectorDataType);
             }
 
             // Memory/ReadonlyMemory

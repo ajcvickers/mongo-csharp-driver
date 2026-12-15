@@ -264,7 +264,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             {
                 var key = DeserializeKeyString(bsonReader.ReadName());
                 var value = _valueSerializer.Deserialize(context);
-                dictionary.Add(key!, value); // invariant: none (deliberate, unchanged): the key serializer's result for the element name is passed to IDictionary.Add as is; a key serializer that returns null for a string key is rejected there as before
+                dictionary.Add(key!, value); // invariant: none (deliberate, unchanged): the key serializer's result for the element name is passed to IDictionary.Add as is; a key serializer that returns null for a string key is passed to IDictionary.Add as before (the BCL dictionaries reject it)
             }
             bsonReader.ReadEndDocument();
             return dictionary;
