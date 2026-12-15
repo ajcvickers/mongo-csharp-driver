@@ -13,12 +13,14 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 
 namespace MongoDB.Bson.Serialization
 {
     internal interface ICreatorSelector
     {
-        BsonCreatorMap SelectCreator(BsonClassMap classMap, Dictionary<string, object> values);
+        BsonCreatorMap? SelectCreator(BsonClassMap classMap, Dictionary<string, object?> values);
     }
 }

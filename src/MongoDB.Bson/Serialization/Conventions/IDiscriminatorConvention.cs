@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.IO;
 
@@ -42,6 +44,6 @@ namespace MongoDB.Bson.Serialization.Conventions
         /// <param name="nominalType">The nominal type.</param>
         /// <param name="actualType">The actual type.</param>
         /// <returns>The discriminator value.</returns>
-        BsonValue GetDiscriminator(Type nominalType, Type actualType);
+        BsonValue? GetDiscriminator(Type nominalType, Type actualType);
     }
 }

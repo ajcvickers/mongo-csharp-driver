@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.Serialization
@@ -27,7 +29,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="type">The type.</param>
         /// <returns>A serializer.</returns>
-        IBsonSerializer GetSerializer(Type type);
+        IBsonSerializer? GetSerializer(Type type);
     }
 
     /// <summary>
@@ -46,6 +48,6 @@ namespace MongoDB.Bson.Serialization
         /// <returns>
         /// A serializer.
         /// </returns>
-        IBsonSerializer GetSerializer(Type type, IBsonSerializerRegistry serializerRegistry);
+        IBsonSerializer? GetSerializer(Type type, IBsonSerializerRegistry serializerRegistry);
     }
 }
