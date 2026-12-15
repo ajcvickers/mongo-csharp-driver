@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.IO;
 
@@ -24,15 +26,15 @@ namespace MongoDB.Bson.Serialization
     public class BsonDeserializationContext
     {
         private readonly bool _allowDuplicateElementNames;
-        private readonly IBsonSerializer _dynamicArraySerializer;
-        private readonly IBsonSerializer _dynamicDocumentSerializer;
+        private readonly IBsonSerializer? _dynamicArraySerializer;
+        private readonly IBsonSerializer? _dynamicDocumentSerializer;
         private readonly IBsonReader _reader;
 
         private BsonDeserializationContext(
             IBsonReader reader,
             bool allowDuplicateElementNames,
-            IBsonSerializer dynamicArraySerializer,
-            IBsonSerializer dynamicDocumentSerializer)
+            IBsonSerializer? dynamicArraySerializer,
+            IBsonSerializer? dynamicDocumentSerializer)
         {
             _reader = reader;
             _allowDuplicateElementNames = allowDuplicateElementNames;
@@ -57,7 +59,7 @@ namespace MongoDB.Bson.Serialization
         /// <value>
         /// The dynamic array serializer.
         /// </value>
-        public IBsonSerializer DynamicArraySerializer
+        public IBsonSerializer? DynamicArraySerializer
         {
             get { return _dynamicArraySerializer; }
         }
@@ -68,7 +70,7 @@ namespace MongoDB.Bson.Serialization
         /// <value>
         /// The dynamic document serializer.
         /// </value>
-        public IBsonSerializer DynamicDocumentSerializer
+        public IBsonSerializer? DynamicDocumentSerializer
         {
             get { return _dynamicDocumentSerializer; }
         }
@@ -94,7 +96,7 @@ namespace MongoDB.Bson.Serialization
         /// </returns>
         public static BsonDeserializationContext CreateRoot(
             IBsonReader reader,
-            Action<Builder> configurator = null)
+            Action<Builder>? configurator = null)
         {
             var builder = new Builder(reader, BsonSerializationDomain.Default);
             if (configurator != null)
@@ -107,7 +109,7 @@ namespace MongoDB.Bson.Serialization
         internal static BsonDeserializationContext CreateRoot(
             IBsonReader reader,
             IBsonSerializationDomain serializationDomain,
-            Action<Builder> configurator = null)
+            Action<Builder>? configurator = null)
         {
             var builder = new Builder(reader, serializationDomain);
             if (configurator != null)
@@ -125,7 +127,7 @@ namespace MongoDB.Bson.Serialization
         /// A new context.
         /// </returns>
         public BsonDeserializationContext With(
-            Action<Builder> configurator = null)
+            Action<Builder>? configurator = null)
         {
             var builder = new Builder(this, _reader);
             if (configurator != null)
@@ -141,8 +143,8 @@ namespace MongoDB.Bson.Serialization
         public class Builder
         {
             private bool _allowDuplicateElementNames;
-            private IBsonSerializer _dynamicArraySerializer;
-            private IBsonSerializer _dynamicDocumentSerializer;
+            private IBsonSerializer? _dynamicArraySerializer;
+            private IBsonSerializer? _dynamicDocumentSerializer;
             private readonly IBsonReader _reader;
 
             internal Builder(IBsonReader reader, IBsonSerializationDomain serializationDomain)
@@ -161,7 +163,7 @@ namespace MongoDB.Bson.Serialization
                 _dynamicDocumentSerializer = serializationDomain.BsonDefaults.DynamicDocumentSerializer;
             }
 
-            internal Builder(BsonDeserializationContext other, IBsonReader reader)
+            internal Builder(BsonDeserializationContext? other, IBsonReader reader)
             {
                 if (reader == null)
                 {
@@ -195,7 +197,7 @@ namespace MongoDB.Bson.Serialization
             /// <value>
             /// The dynamic array serializer.
             /// </value>
-            public IBsonSerializer DynamicArraySerializer
+            public IBsonSerializer? DynamicArraySerializer
             {
                 get { return _dynamicArraySerializer; }
                 set { _dynamicArraySerializer = value; }
@@ -207,7 +209,7 @@ namespace MongoDB.Bson.Serialization
             /// <value>
             /// The dynamic document serializer.
             /// </value>
-            public IBsonSerializer DynamicDocumentSerializer
+            public IBsonSerializer? DynamicDocumentSerializer
             {
                 get { return _dynamicDocumentSerializer; }
                 set { _dynamicDocumentSerializer = value; }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -41,8 +43,8 @@ namespace MongoDB.Bson.Serialization
         #endregion
 
         // note: while _elementName could have been modeled with an _elementPath of length 1, treating this is a special case avoids some allocations
-        private readonly string _elementName;
-        private readonly IReadOnlyList<string> _elementPath;
+        private readonly string? _elementName;
+        private readonly IReadOnlyList<string>? _elementPath;
         private readonly IBsonSerializer _serializer;
         private readonly Type _nominalType;
 
@@ -52,7 +54,7 @@ namespace MongoDB.Bson.Serialization
         /// <param name="elementName">The element name.</param>
         /// <param name="serializer">The serializer.</param>
         /// <param name="nominalType">The nominal type.</param>
-        public BsonSerializationInfo(string elementName, IBsonSerializer serializer, Type nominalType)
+        public BsonSerializationInfo(string? elementName, IBsonSerializer serializer, Type nominalType)
         {
             _elementName = elementName;
             _serializer = serializer;
@@ -69,7 +71,7 @@ namespace MongoDB.Bson.Serialization
         /// <summary>
         /// Gets the element name.
         /// </summary>
-        public string ElementName
+        public string? ElementName
         {
             get
             {
@@ -84,7 +86,7 @@ namespace MongoDB.Bson.Serialization
         /// <summary>
         /// Gets element path.
         /// </summary>
-        public IReadOnlyList<string> ElementPath
+        public IReadOnlyList<string>? ElementPath
         {
             get { return _elementPath; }
         }
@@ -110,7 +112,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="value">The value.</param>
         /// <returns>A deserialized value.</returns>
-        public object DeserializeValue(BsonValue value)
+        public object? DeserializeValue(BsonValue value)
         {
             var tempDocument = new BsonDocument("value", value);
             using (var reader = new BsonDocumentReader(tempDocument))
@@ -125,7 +127,7 @@ namespace MongoDB.Bson.Serialization
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -146,7 +148,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="value">The value.</param>
         /// <returns>The serialized value.</returns>
-        public BsonValue SerializeValue(object value)
+        public BsonValue SerializeValue(object? value)
         {
             var tempDocument = new BsonDocument();
             using (var bsonWriter = new BsonDocumentWriter(tempDocument))
@@ -190,7 +192,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="elementName">Name of the element.</param>
         /// <returns>A new BsonSerializationInfo.</returns>
-        public BsonSerializationInfo WithNewName(string elementName)
+        public BsonSerializationInfo WithNewName(string? elementName)
         {
             return new BsonSerializationInfo(
                 elementName,

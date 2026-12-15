@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MongoDB.Bson.Serialization
 {
@@ -30,7 +33,7 @@ namespace MongoDB.Bson.Serialization
         /// <param name="idNominalType">The nominal type of the Id.</param>
         /// <param name="idGenerator">The IdGenerator for the Id type.</param>
         /// <returns>True if the document has an Id field (regardless of the value).</returns>
-        bool GetDocumentId(object document, out object id, out Type idNominalType, out IIdGenerator idGenerator);
+        bool GetDocumentId(object document, out object? id, [NotNullWhen(true)] out Type? idNominalType, out IIdGenerator? idGenerator);
 
         /// <summary>
         /// Sets the document Id.

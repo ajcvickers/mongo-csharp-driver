@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.Serialization
@@ -36,7 +38,7 @@ namespace MongoDB.Bson.Serialization
         /// <param name="context">The deserialization context.</param>
         /// <param name="args">The deserialization args.</param>
         /// <returns>A deserialized value.</returns>
-        object Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args);
+        object? Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args);
 
         /// <summary>
         /// Serializes a value.
@@ -44,7 +46,7 @@ namespace MongoDB.Bson.Serialization
         /// <param name="context">The serialization context.</param>
         /// <param name="args">The serialization args.</param>
         /// <param name="value">The value.</param>
-        void Serialize(BsonSerializationContext context, BsonSerializationArgs args, object value);
+        void Serialize(BsonSerializationContext context, BsonSerializationArgs args, object? value);
     }
 
     /// <summary>

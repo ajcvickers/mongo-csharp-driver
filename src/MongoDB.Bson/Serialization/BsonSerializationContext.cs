@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.IO;
 
@@ -23,12 +25,12 @@ namespace MongoDB.Bson.Serialization
     /// </summary>
     public class BsonSerializationContext
     {
-        private readonly Func<Type, bool> _isDynamicType;
+        private readonly Func<Type, bool>? _isDynamicType;
         private readonly IBsonWriter _writer;
 
         private BsonSerializationContext(
             IBsonWriter writer,
-            Func<Type, bool> isDynamicType)
+            Func<Type, bool>? isDynamicType)
         {
             _writer = writer;
             _isDynamicType = isDynamicType;
@@ -38,7 +40,7 @@ namespace MongoDB.Bson.Serialization
         /// Gets a function that, when executed, will indicate whether the type
         /// is a dynamic type.
         /// </summary>
-        public Func<Type, bool> IsDynamicType
+        public Func<Type, bool>? IsDynamicType
         {
             get { return _isDynamicType; }
         }
@@ -64,7 +66,7 @@ namespace MongoDB.Bson.Serialization
         /// </returns>
         public static BsonSerializationContext CreateRoot(
             IBsonWriter writer,
-            Action<Builder> configurator = null)
+            Action<Builder>? configurator = null)
         {
             var builder = new Builder(writer, BsonSerializationDomain.Default);
             if (configurator != null)
@@ -77,7 +79,7 @@ namespace MongoDB.Bson.Serialization
         internal static BsonSerializationContext CreateRoot(
             IBsonWriter writer,
             IBsonSerializationDomain serializationDomain,
-            Action<Builder> configurator = null)
+            Action<Builder>? configurator = null)
         {
             var builder = new Builder(writer, serializationDomain);
             if (configurator != null)
@@ -95,7 +97,7 @@ namespace MongoDB.Bson.Serialization
         /// A new context.
         /// </returns>
         public BsonSerializationContext With(
-            Action<Builder> configurator = null)
+            Action<Builder>? configurator = null)
         {
             var builder = new Builder(this, _writer);
             if (configurator != null)
@@ -110,7 +112,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         public class Builder
         {
-            private Func<Type, bool> _isDynamicType;
+            private Func<Type, bool>? _isDynamicType;
             private readonly IBsonWriter _writer;
 
             internal Builder(IBsonWriter writer, IBsonSerializationDomain serializationDomain)
@@ -128,7 +130,7 @@ namespace MongoDB.Bson.Serialization
                 _isDynamicType = BuildDefaultIsDynamicType(serializationDomain);
             }
 
-            internal Builder(BsonSerializationContext other, IBsonWriter writer)
+            internal Builder(BsonSerializationContext? other, IBsonWriter writer)
             {
                 if (writer == null)
                 {
@@ -142,7 +144,7 @@ namespace MongoDB.Bson.Serialization
             /// <summary>
             /// Gets or sets the function used to determine if a type is a dynamic type.
             /// </summary>
-            public Func<Type, bool> IsDynamicType
+            public Func<Type, bool>? IsDynamicType
             {
                 get { return _isDynamicType; }
                 set { _isDynamicType = value; }

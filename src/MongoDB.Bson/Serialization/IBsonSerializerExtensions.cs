@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization.Conventions;
@@ -30,7 +32,7 @@ namespace MongoDB.Bson.Serialization
         /// <param name="serializer">The serializer.</param>
         /// <param name="context">The deserialization context.</param>
         /// <returns>A deserialized value.</returns>
-        public static object Deserialize(this IBsonSerializer serializer, BsonDeserializationContext context)
+        public static object? Deserialize(this IBsonSerializer serializer, BsonDeserializationContext context)
         {
             var args = new BsonDeserializationArgs { NominalType = serializer.ValueType };
             return serializer.Deserialize(context, args);
@@ -146,7 +148,7 @@ namespace MongoDB.Bson.Serialization
         /// <param name="serializer">The serializer.</param>
         /// <param name="context">The serialization context.</param>
         /// <param name="value">The value.</param>
-        public static void Serialize(this IBsonSerializer serializer, BsonSerializationContext context, object value)
+        public static void Serialize(this IBsonSerializer serializer, BsonSerializationContext context, object? value)
         {
             var args = new BsonSerializationArgs { NominalType = serializer.ValueType };
             serializer.Serialize(context, args, value);
@@ -171,7 +173,7 @@ namespace MongoDB.Bson.Serialization
         /// <param name="serializer">The serializer.</param>
         /// <param name="value">The value.</param>
         /// <returns>The serialized value.</returns>
-        public static BsonValue ToBsonValue(this IBsonSerializer serializer, object value)
+        public static BsonValue ToBsonValue(this IBsonSerializer serializer, object? value)
         {
             var document = new BsonDocument();
             using (var writer = new BsonDocumentWriter(document))
