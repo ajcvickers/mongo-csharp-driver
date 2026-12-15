@@ -55,7 +55,7 @@ namespace MongoDB.Bson.Serialization.Conventions
                 if (classMap.HasRootClass && !classMap.IsRootClass)
                 {
                     var values = new List<BsonValue>();
-                    for (; !classMap.IsRootClass; classMap = classMap.BaseClassMap!) // invariant: Freeze sets HasRootClass (never cleared) only after assigning BaseClassMap (never cleared) and only if this map IsRootClass or BaseClassMap.HasRootClass, so the walk reaches a root class before BaseClassMap is null; exception: IsRootClass cleared by Reset/SetIsRootClass after a Freeze that failed past that point, where null reaches the next IsRootClass check (NullReferenceException, as before)
+                    for (; !classMap.IsRootClass; classMap = classMap.BaseClassMap!) // invariant: Freeze sets HasRootClass (never cleared) only after assigning BaseClassMap (never cleared) and only if this map IsRootClass or BaseClassMap.HasRootClass, so the walk reaches a root class before BaseClassMap is null; exception: IsRootClass cleared by Reset/SetIsRootClass after Freeze passed that line but before it completed (a Freeze that failed part-way and was retried, or a racing configuration call), where null reaches the next IsRootClass check (NullReferenceException, as before)
                     {
                         values.Add(classMap.Discriminator);
                     }

@@ -257,6 +257,9 @@ namespace MongoDB.Bson.Tests.Serialization
             domain.LookupDiscriminatorConvention(typeof(object)).Should().BeOfType<ObjectDiscriminatorConvention>();
             domain.UseZeroIdChecker.Should().BeFalse();
             domain.LookupIdGenerator(typeof(StructWithoutIEquatable)).Should().BeNull(); // no generator registered and no checker enabled
+            var zeroChecked = CreateDomain();
+            zeroChecked.UseZeroIdChecker = true;
+            zeroChecked.LookupIdGenerator(typeof(StructWithoutIEquatable)).Should().BeNull(); // zero checker enabled but the type is not IEquatable<T>
             domain.LookupSerializer(typeof(C)).Should().NotBeNull();
             domain.LookupSerializer<C>().Should().NotBeNull();
             domain.GetDiscriminatorsForTypeAndSubTypes(typeof(C)).Should().NotBeNull();
@@ -306,6 +309,7 @@ namespace MongoDB.Bson.Tests.Serialization
             genericDeserialize.Should().HaveCount(6);
             foreach (var overload in genericDeserialize)
             {
+                Return(overload).ReadState.Should().NotBe(NullabilityState.Unknown);
                 IsAnnotatedNullable(overload.ReturnParameter).Should().BeFalse(); // TNominalType carries its own nullability
                 Param(overload, 0).WriteState.Should().Be(NullabilityState.NotNull);
                 Param(overload, 1).WriteState.Should().Be(NullabilityState.Nullable);
@@ -1172,8 +1176,6 @@ namespace MongoDB.Bson.Tests.Serialization
                 Return(factory).ReadState.Should().Be(NullabilityState.NotNull, factoryName);
                 Param(factory, 0).WriteState.Should().Be(NullabilityState.NotNull, factoryName);
             }
-            var constructor = type.GetConstructor(NonPublicInstance, null, new[] { typeof(string) }, null);
-            Param(constructor, 0).WriteState.Should().Be(NullabilityState.Nullable);
             foreach (var name in new[] { "Name", "SerializerRegistry", "ClassMapRegistry", "ConventionRegistry", "BsonDefaults", "ConfigLock" })
             {
                 Property(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);

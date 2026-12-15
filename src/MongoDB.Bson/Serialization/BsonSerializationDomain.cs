@@ -71,7 +71,7 @@ internal sealed class BsonSerializationDomain : IBsonSerializationDomain, IDispo
     private readonly ConcurrentDictionary<Type, bool> _discriminatedTypes = new();
     private BsonSerializerRegistry _serializerRegistry;
     private TypeMappingSerializationProvider _typeMappingSerializationProvider;
-    // ConcurrentDictionary<Type, object> is being used as a concurrent set of Type. The values will always be null.
+    // ConcurrentDictionary<Type, object?> is being used as a concurrent set of Type. The values will always be null.
     private readonly ConcurrentDictionary<Type, object?> _typesWithRegisteredKnownTypes = new();
 
     private BsonSerializationDomain(string? name = null)

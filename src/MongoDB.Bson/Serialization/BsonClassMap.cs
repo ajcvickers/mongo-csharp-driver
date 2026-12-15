@@ -1619,7 +1619,7 @@ namespace MongoDB.Bson.Serialization
             var memberInfo = memberExpression.Member;
             if (memberInfo is PropertyInfo)
             {
-                if (memberInfo.DeclaringType!.GetTypeInfo().IsInterface) // invariant: memberInfo is a PropertyInfo, and properties are always declared on a type (only global fields and methods have no declaring type)
+                if (memberInfo.DeclaringType!.GetTypeInfo().IsInterface) // invariant: memberInfo is a PropertyInfo, and a reflection PropertyInfo is always declared on a type (a custom PropertyInfo returning a null DeclaringType still throws NullReferenceException here, as before)
                 {
                     memberInfo = FindPropertyImplementation((PropertyInfo)memberInfo, typeof(TClass));
                 }
@@ -1638,7 +1638,7 @@ namespace MongoDB.Bson.Serialization
 
         private static PropertyInfo FindPropertyImplementation(PropertyInfo interfacePropertyInfo, Type actualType)
         {
-            var interfaceType = interfacePropertyInfo.DeclaringType!; // invariant: properties are always declared on a type (only global fields and methods have no declaring type), here the interface that declares the property
+            var interfaceType = interfacePropertyInfo.DeclaringType!; // invariant: a reflection PropertyInfo is always declared on a type, here the interface that declares the property (a custom PropertyInfo returning a null DeclaringType still throws NullReferenceException here, as before)
 
             // An interface map must be used because because there is no
             // other officially documented way to derive the explicitly

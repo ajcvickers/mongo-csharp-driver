@@ -639,7 +639,7 @@ namespace MongoDB.Bson.Serialization
                 {
                     var message = string.Format(
                         "The property '{0} {1}' of class '{2}' has no 'get' accessor.",
-                        propertyInfo.PropertyType.FullName, propertyInfo.Name, propertyInfo.DeclaringType!.FullName); // invariant: properties are always declared on a type (only global fields and methods have no declaring type)
+                        propertyInfo.PropertyType.FullName, propertyInfo.Name, propertyInfo.DeclaringType!.FullName); // invariant: a reflection PropertyInfo is always declared on a type (a custom PropertyInfo returning a null DeclaringType still throws NullReferenceException here, as before)
                     throw new BsonSerializationException(message);
                 }
             }
@@ -649,7 +649,7 @@ namespace MongoDB.Bson.Serialization
             var lambdaExpression = Expression.Lambda<Func<object, object?>>(
                 Expression.Convert(
                     Expression.MakeMemberAccess(
-                        Expression.Convert(objParameter, _memberInfo.DeclaringType!), // invariant: none (deliberate, unchanged): a member map built by BsonClassMap.MapMember has a member declared on its class (and properties always have a declaring type); a global field passed to the public BsonMemberMap constructor still makes Expression.Convert throw ArgumentNullException, as before
+                        Expression.Convert(objParameter, _memberInfo.DeclaringType!), // invariant: none (deliberate, unchanged): a member map built by BsonClassMap.MapMember has a member declared on its class (and a reflection PropertyInfo always has a declaring type); a global field passed to the public BsonMemberMap constructor still makes Expression.Convert throw ArgumentNullException, as before
                         _memberInfo
                     ),
                     typeof(object)
@@ -668,11 +668,11 @@ namespace MongoDB.Bson.Serialization
             {
                 var message = string.Format(
                     "The property '{0} {1}' of class '{2}' has no 'set' accessor. To avoid this exception, call IsReadOnly to ensure that setting a value is allowed.",
-                    propertyInfo.PropertyType.FullName, propertyInfo.Name, propertyInfo.DeclaringType!.FullName); // invariant: properties are always declared on a type (only global fields and methods have no declaring type)
+                    propertyInfo.PropertyType.FullName, propertyInfo.Name, propertyInfo.DeclaringType!.FullName); // invariant: a reflection PropertyInfo is always declared on a type (a custom PropertyInfo returning a null DeclaringType still throws NullReferenceException here, as before)
                 throw new BsonSerializationException(message);
             }
 
-            if (propertyInfo.DeclaringType!.IsValueType) // invariant: properties are always declared on a type (only global fields and methods have no declaring type)
+            if (propertyInfo.DeclaringType!.IsValueType) // invariant: a reflection PropertyInfo is always declared on a type (a custom PropertyInfo returning a null DeclaringType still throws NullReferenceException here, as before)
             {
                 // Fallback to reflection for value type to avoid boxing-unboxing problems
                 return (instance, value) => propertyInfo.SetValue(instance, value);
@@ -683,7 +683,7 @@ namespace MongoDB.Bson.Serialization
             var valueParameter = Expression.Parameter(typeof(object), "value");
             var lambdaExpression = Expression.Lambda<Action<object, object?>>(
                 Expression.Call(
-                    Expression.Convert(objParameter, _memberInfo.DeclaringType!), // invariant: _memberInfo is the PropertyInfo above, and properties are always declared on a type (only global fields and methods have no declaring type)
+                    Expression.Convert(objParameter, _memberInfo.DeclaringType!), // invariant: _memberInfo is the PropertyInfo above, and a reflection PropertyInfo is always declared on a type (a custom PropertyInfo returning a null DeclaringType still throws NullReferenceException here, as before)
                     setMethodInfo!, // invariant: none (deliberate, unchanged): IsReadOnly above is !CanWrite, and for a reflection PropertyInfo CanWrite is true exactly when SetMethod (which includes non-public accessors) is non-null; a custom PropertyInfo whose CanWrite and SetMethod disagree still makes Expression.Call throw ArgumentNullException, as before
                     Expression.Convert(valueParameter, _memberType)
                 ),
