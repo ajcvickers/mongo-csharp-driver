@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MongoDB.Bson.Serialization.Serializers
 {
@@ -21,7 +24,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// Represents an abstract base class for class serializers.
     /// </summary>
     /// <typeparam name="TValue">The type of the value.</typeparam>
-    public abstract class ClassSerializerBase<TValue> : SerializerBase<TValue> where TValue : class
+    public abstract class ClassSerializerBase<TValue> : SerializerBase<TValue> where TValue : class?
     {
         /// <summary>
         /// Deserializes a value.
@@ -35,7 +38,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             if (bsonReader.GetCurrentBsonType() == BsonType.Null)
             {
                 bsonReader.ReadNull();
-                return null;
+                return null!; // invariant: none (deliberate, unchanged): BSON null deserializes to C# null even when TValue is a non-nullable type argument; TValue carries its own nullability, so only a <TClass?> type argument declares this null to nullable-aware callers.
             }
             else
             {
@@ -47,7 +50,7 @@ namespace MongoDB.Bson.Serialization.Serializers
                 else
                 {
                     var actualTypeSerializer = this.LookupSerializerInSameDomain(actualType);
-                    return (TValue)actualTypeSerializer.Deserialize(context, args);
+                    return (TValue)actualTypeSerializer.Deserialize(context, args)!; // invariant: none (deliberate, unchanged): the actual-type serializer's untyped result is forwarded as is; a null from it reaches the caller as before.
                 }
             }
         }
@@ -86,6 +89,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The deserialization context.</param>
         /// <param name="args">The deserialization args.</param>
         /// <returns>A deserialized value.</returns>
+        [return: NotNull]
         protected virtual TValue DeserializeValue(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             throw CreateCannotBeDeserializedException();
@@ -108,7 +112,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The serialization context.</param>
         /// <param name="args">The serialization args.</param>
         /// <param name="value">The value.</param>
-        protected virtual void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, TValue value)
+        protected virtual void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, [DisallowNull] TValue value)
         {
             throw CreateCannotBeSerializedException();
         }

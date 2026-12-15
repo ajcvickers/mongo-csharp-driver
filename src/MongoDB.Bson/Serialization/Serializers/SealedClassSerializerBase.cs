@@ -13,13 +13,17 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
+
 namespace MongoDB.Bson.Serialization.Serializers
 {
     /// <summary>
     /// Represents an abstract base class for sealed class serializers.
     /// </summary>
     /// <typeparam name="TValue">The type of the value.</typeparam>
-    public abstract class SealedClassSerializerBase<TValue> : SerializerBase<TValue> where TValue : class
+    public abstract class SealedClassSerializerBase<TValue> : SerializerBase<TValue> where TValue : class?
     {
         /// <summary>
         /// Deserializes a value.
@@ -33,7 +37,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             if (bsonReader.GetCurrentBsonType() == BsonType.Null)
             {
                 bsonReader.ReadNull();
-                return null;
+                return null!; // invariant: none (deliberate, unchanged): BSON null deserializes to C# null even when TValue is a non-nullable type argument; TValue carries its own nullability, so only a <TClass?> type argument declares this null to nullable-aware callers.
             }
             else
             {
@@ -66,6 +70,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The deserialization context.</param>
         /// <param name="args">The deserialization args.</param>
         /// <returns>A deserialized value.</returns>
+        [return: NotNull]
         protected virtual TValue DeserializeValue(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             throw CreateCannotBeDeserializedException();
@@ -77,7 +82,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The serialization context.</param>
         /// <param name="args">The serialization args.</param>
         /// <param name="value">The value.</param>
-        protected virtual void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, TValue value)
+        protected virtual void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, [DisallowNull] TValue value)
         {
             throw CreateCannotBeSerializedException();
         }

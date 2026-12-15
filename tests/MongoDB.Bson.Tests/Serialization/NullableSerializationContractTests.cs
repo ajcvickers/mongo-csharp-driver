@@ -622,6 +622,348 @@ namespace MongoDB.Bson.Tests.Serialization
             ((IHasDiscriminatorConvention)BsonSerializer.LookupSerializer<ClassWithStringId>()).DiscriminatorConvention.Should().NotBeNull();
             Assert.Throws<ArgumentNullException>(() => new ObjectSerializer((IDiscriminatorConvention)null));
         }
+
+        // ---- serializer base classes ----
+
+        public class BaseTestClass
+        {
+            public int X { get; set; }
+        }
+
+        public sealed class BaseTestSealedClass
+        {
+            public int X { get; set; }
+        }
+
+        public abstract class BaseTestAbstractClass
+        {
+        }
+
+        private class CountingClassSerializer : ClassSerializerBase<BaseTestClass>
+        {
+            public int DeserializeValueCalls { get; private set; }
+            public int SerializeValueCalls { get; private set; }
+
+            protected override BaseTestClass DeserializeValue(BsonDeserializationContext context, BsonDeserializationArgs args)
+            {
+                DeserializeValueCalls++;
+                var reader = context.Reader;
+                reader.ReadStartDocument();
+                var x = reader.ReadInt32("X");
+                reader.ReadEndDocument();
+                return new BaseTestClass { X = x };
+            }
+
+            protected override void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, BaseTestClass value)
+            {
+                SerializeValueCalls++;
+                var writer = context.Writer;
+                writer.WriteStartDocument();
+                writer.WriteInt32("X", value.X);
+                writer.WriteEndDocument();
+            }
+        }
+
+        private class CountingSealedClassSerializer : SealedClassSerializerBase<BaseTestSealedClass>
+        {
+            public int DeserializeValueCalls { get; private set; }
+            public int SerializeValueCalls { get; private set; }
+
+            protected override BaseTestSealedClass DeserializeValue(BsonDeserializationContext context, BsonDeserializationArgs args)
+            {
+                DeserializeValueCalls++;
+                return new BaseTestSealedClass { X = context.Reader.ReadInt32() };
+            }
+
+            protected override void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, BaseTestSealedClass value)
+            {
+                SerializeValueCalls++;
+                context.Writer.WriteInt32(value.X);
+            }
+        }
+
+        private class RecordingSerializer : SerializerBase<BaseTestClass>
+        {
+            public bool SerializeCalled { get; private set; }
+            public BaseTestClass LastValue { get; private set; }
+
+            public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, BaseTestClass value)
+            {
+                SerializeCalled = true;
+                LastValue = value;
+                context.Writer.WriteNull();
+            }
+        }
+
+        private static BsonValue SerializeToValue<T>(IBsonSerializer<T> serializer, T value)
+        {
+            var document = new BsonDocument();
+            using (var writer = new BsonDocumentWriter(document))
+            {
+                writer.WriteStartDocument();
+                writer.WriteName("v");
+                serializer.Serialize(BsonSerializationContext.CreateRoot(writer), new BsonSerializationArgs { NominalType = typeof(T) }, value);
+                writer.WriteEndDocument();
+            }
+            return document["v"];
+        }
+
+        private static T DeserializeFromValue<T>(IBsonSerializer<T> serializer, BsonValue value)
+        {
+            using (var reader = new BsonDocumentReader(new BsonDocument("v", value)))
+            {
+                reader.ReadStartDocument();
+                reader.ReadName("v");
+                var result = serializer.Deserialize(BsonDeserializationContext.CreateRoot(reader), new BsonDeserializationArgs { NominalType = typeof(T) });
+                reader.ReadEndDocument();
+                return result;
+            }
+        }
+
+        // the nullability the compiler recorded for a generic type parameter's 'class' constraint (2 = 'class?', 1 = 'class'):
+        // its own NullableAttribute, else the declaring type's NullableContextAttribute; null when there is neither (oblivious)
+        private static byte? GenericParameterNullableFlag(Type openGenericType)
+        {
+            var attribute =
+                openGenericType.GetGenericArguments()[0].CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableAttribute") ??
+                openGenericType.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableContextAttribute");
+            return attribute == null ? null : (byte)attribute.ConstructorArguments[0].Value;
+        }
+
+        private static MethodInfo NonPublicMethod(Type type, string name)
+        {
+            var method = type.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Instance);
+            method.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return method;
+        }
+
+        [Fact]
+        public void SerializerBase_TValue_should_carry_its_own_nullability()
+        {
+            // decision 1: no 'TValue?' on the generic base; the type argument decides (SerializerBase<string?> vs SerializerBase<string>)
+            var openType = typeof(SerializerBase<>);
+            var deserialize = openType.GetMethods().Single(m => m.Name == "Deserialize");
+            var serialize = openType.GetMethods().Single(m => m.Name == "Serialize");
+            Return(deserialize).ReadState.Should().NotBe(NullabilityState.Unknown);
+            Param(serialize, 2).WriteState.Should().NotBe(NullabilityState.Unknown);
+            IsAnnotatedNullable(deserialize.ReturnParameter).Should().BeFalse();
+            IsAnnotatedNullable(serialize.GetParameters()[2]).Should().BeFalse();
+            Param(deserialize, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(serialize, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(openType, "ValueType").ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(openType, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(NonPublicMethod(openType, "CreateCannotBeDeserializedException")).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(NonPublicMethod(openType, "CreateCannotBeSerializedException")).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(NonPublicMethod(openType, "CreateCannotDeserializeFromBsonTypeException")).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(NonPublicMethod(openType, "EnsureBsonTypeEquals"), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior
+            var serializer = new RecordingSerializer();
+            serializer.Equals(null).Should().BeFalse();
+            serializer.Equals(new RecordingSerializer()).Should().BeTrue();
+            serializer.Equals(new CountingClassSerializer()).Should().BeFalse();
+            Assert.Throws<NotSupportedException>(() => DeserializeFromValue(serializer, new BsonInt32(1)));
+        }
+
+        [Fact]
+        public void SerializerBase_explicit_untyped_members_should_carry_null()
+        {
+            var openType = typeof(SerializerBase<>);
+            var deserialize = NonPublicMethod(openType, "MongoDB.Bson.Serialization.IBsonSerializer.Deserialize");
+            var serialize = NonPublicMethod(openType, "MongoDB.Bson.Serialization.IBsonSerializer.Serialize");
+            Return(deserialize).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(serialize, 2).WriteState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: the untyped Serialize forwards null unchanged to the typed Serialize of a reference-type serializer...
+            var serializer = new RecordingSerializer();
+            var document = new BsonDocument();
+            using (var writer = new BsonDocumentWriter(document))
+            {
+                writer.WriteStartDocument();
+                writer.WriteName("v");
+                ((IBsonSerializer)serializer).Serialize(BsonSerializationContext.CreateRoot(writer), new BsonSerializationArgs { NominalType = typeof(BaseTestClass) }, null);
+                writer.WriteEndDocument();
+            }
+            serializer.SerializeCalled.Should().BeTrue();
+            serializer.LastValue.Should().BeNull();
+
+            // ...and the unboxing cast of a value-type serializer throws NullReferenceException, as before
+            using (var writer = new BsonDocumentWriter(new BsonDocument()))
+            {
+                writer.WriteStartDocument();
+                writer.WriteName("v");
+                Assert.Throws<NullReferenceException>(() => ((IBsonSerializer)Int32Serializer.Instance).Serialize(BsonSerializationContext.CreateRoot(writer), new BsonSerializationArgs { NominalType = typeof(int) }, null));
+            }
+
+            // ...while for Nullable<T> the cast yields null, which the typed Serialize writes as BSON null
+            var nullableDocument = new BsonDocument();
+            using (var writer = new BsonDocumentWriter(nullableDocument))
+            {
+                writer.WriteStartDocument();
+                writer.WriteName("v");
+                ((IBsonSerializer)new NullableSerializer<int>()).Serialize(BsonSerializationContext.CreateRoot(writer), new BsonSerializationArgs { NominalType = typeof(int?) }, null);
+                writer.WriteEndDocument();
+            }
+            nullableDocument["v"].Should().Be(BsonNull.Value);
+
+            // the untyped Deserialize returns null for BSON null
+            using (var reader = new BsonDocumentReader(new BsonDocument("v", BsonNull.Value)))
+            {
+                reader.ReadStartDocument();
+                reader.ReadName("v");
+                ((IBsonSerializer)new CountingClassSerializer()).Deserialize(BsonDeserializationContext.CreateRoot(reader), new BsonDeserializationArgs { NominalType = typeof(BaseTestClass) }).Should().BeNull();
+            }
+        }
+
+        [Fact]
+        public void ClassSerializerBase_should_round_trip_null_without_calling_the_value_hooks()
+        {
+            // decision 3: TValue may be nullable (ClassSerializerBase<TClass?>); the base filters null before the hooks, which are non-null
+            var openType = typeof(ClassSerializerBase<>);
+            GenericParameterNullableFlag(openType).Should().Be(2);
+            var deserializeValue = NonPublicMethod(openType, "DeserializeValue");
+            var serializeValue = NonPublicMethod(openType, "SerializeValue");
+            Attribute<NotNullAttribute>(deserializeValue.ReturnParameter);
+            Attribute<DisallowNullAttribute>(serializeValue.GetParameters()[2]);
+            Param(deserializeValue, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(serializeValue, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var getActualType = NonPublicMethod(openType, "GetActualType");
+            Return(getActualType).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(getActualType, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var deserialize = openType.GetMethods().Single(m => m.Name == "Deserialize");
+            IsAnnotatedNullable(deserialize.ReturnParameter).Should().BeFalse();
+
+            // behavior: null <-> BSON null, hooks not called
+            var serializer = new CountingClassSerializer();
+            SerializeToValue(serializer, null).Should().Be(BsonNull.Value);
+            DeserializeFromValue(serializer, BsonNull.Value).Should().BeNull();
+            serializer.SerializeValueCalls.Should().Be(0);
+            serializer.DeserializeValueCalls.Should().Be(0);
+
+            // a non-null value goes through the hooks
+            var bson = SerializeToValue(serializer, new BaseTestClass { X = 1 });
+            bson.Should().Be(new BsonDocument("X", 1));
+            DeserializeFromValue(serializer, bson).X.Should().Be(1);
+            serializer.SerializeValueCalls.Should().Be(1);
+            serializer.DeserializeValueCalls.Should().Be(1);
+        }
+
+        [Fact]
+        public void SealedClassSerializerBase_should_round_trip_null_without_calling_the_value_hooks()
+        {
+            var openType = typeof(SealedClassSerializerBase<>);
+            GenericParameterNullableFlag(openType).Should().Be(2);
+            var deserializeValue = NonPublicMethod(openType, "DeserializeValue");
+            var serializeValue = NonPublicMethod(openType, "SerializeValue");
+            Attribute<NotNullAttribute>(deserializeValue.ReturnParameter);
+            Attribute<DisallowNullAttribute>(serializeValue.GetParameters()[2]);
+            Param(deserializeValue, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(serializeValue, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var deserialize = openType.GetMethods().Single(m => m.Name == "Deserialize");
+            IsAnnotatedNullable(deserialize.ReturnParameter).Should().BeFalse();
+
+            // behavior
+            var serializer = new CountingSealedClassSerializer();
+            SerializeToValue(serializer, null).Should().Be(BsonNull.Value);
+            DeserializeFromValue(serializer, BsonNull.Value).Should().BeNull();
+            serializer.SerializeValueCalls.Should().Be(0);
+            serializer.DeserializeValueCalls.Should().Be(0);
+
+            SerializeToValue(serializer, new BaseTestSealedClass { X = 2 }).Should().Be(new BsonInt32(2));
+            DeserializeFromValue(serializer, new BsonInt32(2)).X.Should().Be(2);
+            serializer.SerializeValueCalls.Should().Be(1);
+            serializer.DeserializeValueCalls.Should().Be(1);
+        }
+
+        [Fact]
+        public void AbstractClassSerializer_should_round_trip_null()
+        {
+            GenericParameterNullableFlag(typeof(AbstractClassSerializer<>)).Should().Be(2);
+
+            // behavior: null <-> BSON null; a non-null document of the abstract type itself still cannot be deserialized
+            var serializer = new AbstractClassSerializer<BaseTestAbstractClass>();
+            SerializeToValue(serializer, null).Should().Be(BsonNull.Value);
+            DeserializeFromValue(serializer, BsonNull.Value).Should().BeNull();
+            Assert.Throws<NotSupportedException>(() => DeserializeFromValue(serializer, new BsonDocument()));
+        }
+
+        [Fact]
+        public void BsonValueSerializerBase_should_reject_null()
+        {
+            var openType = typeof(BsonValueSerializerBase<>);
+            var deserialize = openType.GetMethods().Single(m => m.Name == "Deserialize");
+            var serialize = openType.GetMethods().Single(m => m.Name == "Serialize");
+            var deserializeValue = NonPublicMethod(openType, "DeserializeValue");
+            var serializeValue = NonPublicMethod(openType, "SerializeValue");
+            // TBsonValue's non-nullability is recorded on its 'BsonValue' constraint, which NullabilityInfoContext reports as Unknown
+            // for TBsonValue-typed members, so check the non-generic parameters' state and that no 'TBsonValue?' was written
+            Param(deserialize, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(serialize, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(deserializeValue, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(serializeValue, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            IsAnnotatedNullable(deserialize.ReturnParameter).Should().BeFalse();
+            IsAnnotatedNullable(serialize.GetParameters()[2]).Should().BeFalse();
+            IsAnnotatedNullable(deserializeValue.ReturnParameter).Should().BeFalse();
+            IsAnnotatedNullable(serializeValue.GetParameters()[2]).Should().BeFalse();
+
+            // behavior: C# null cannot be serialized and BSON null is not a BsonInt32
+            Assert.Throws<BsonSerializationException>(() => SerializeToValue(BsonInt32Serializer.Instance, null));
+            Assert.Throws<FormatException>(() => DeserializeFromValue(BsonInt32Serializer.Instance, BsonNull.Value));
+            DeserializeFromValue(BsonInt32Serializer.Instance, new BsonInt32(3)).Should().Be(new BsonInt32(3));
+        }
+
+        [Fact]
+        public void StructSerializerBase_untyped_null_should_still_throw()
+        {
+            // StructSerializerBase<TValue> declares no members, so there is no annotation to observe; pin the null behavior inherited from SerializerBase
+            Assert.Throws<NullReferenceException>(() => SerializeToValueUntyped(Int32Serializer.Instance, null));
+            Assert.Throws<FormatException>(() => DeserializeFromValue(Int32Serializer.Instance, BsonNull.Value));
+        }
+
+        private static void SerializeToValueUntyped(IBsonSerializer serializer, object value)
+        {
+            using (var writer = new BsonDocumentWriter(new BsonDocument()))
+            {
+                writer.WriteStartDocument();
+                writer.WriteName("v");
+                serializer.Serialize(BsonSerializationContext.CreateRoot(writer), new BsonSerializationArgs { NominalType = serializer.ValueType }, value);
+            }
+        }
+
+        [Fact]
+        public void SerializerHelper_members_should_be_non_null()
+        {
+            var constructor = Constructor(typeof(SerializerHelper), typeof(SerializerHelper.Member[]));
+            Param(constructor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(constructor, 0).ElementType.WriteState.Should().Be(NullabilityState.NotNull);
+            var deserializeMembers = Method(typeof(SerializerHelper), "DeserializeMembers", typeof(BsonDeserializationContext), typeof(Action<string, long>));
+            Param(deserializeMembers, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(deserializeMembers, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(deserializeMembers, 1).GenericTypeArguments[0].WriteState.Should().Be(NullabilityState.NotNull);
+            var memberConstructor = Constructor(typeof(SerializerHelper.Member), typeof(string), typeof(long), typeof(bool));
+            Param(memberConstructor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(SerializerHelper.Member), "ElementName").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior
+            Assert.Throws<ArgumentNullException>(() => new SerializerHelper(null));
+            Assert.Throws<ArgumentException>(() => new SerializerHelper.Member(null, 1));
+            Assert.Throws<ArgumentException>(() => new SerializerHelper.Member("", 1));
+
+            var helper = new SerializerHelper(new SerializerHelper.Member("a", 1), new SerializerHelper.Member("*", 2, isOptional: true));
+            var names = new List<string>();
+            using (var reader = new BsonDocumentReader(new BsonDocument { { "a", 1 }, { "b", 2 } }))
+            {
+                var found = helper.DeserializeMembers(BsonDeserializationContext.CreateRoot(reader), (name, flag) => { names.Add(name); reader.SkipValue(); });
+                found.Should().Be(3);
+            }
+            names.Should().Equal("a", "b");
+
+            using (var reader = new BsonDocumentReader(new BsonDocument("b", 2)))
+            {
+                var exception = Assert.Throws<BsonSerializationException>(() => helper.DeserializeMembers(BsonDeserializationContext.CreateRoot(reader), (name, flag) => reader.SkipValue()));
+                exception.Message.Should().Contain("'a'");
+            }
+        }
     }
 }
 #endif

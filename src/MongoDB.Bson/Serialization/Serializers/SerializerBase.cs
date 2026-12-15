@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.IO;
 
@@ -47,7 +49,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -120,14 +122,14 @@ namespace MongoDB.Bson.Serialization.Serializers
             }
         }
 
-        object IBsonSerializer.Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
+        object? IBsonSerializer.Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             return Deserialize(context, args);
         }
 
-        void IBsonSerializer.Serialize(BsonSerializationContext context, BsonSerializationArgs args, object value)
+        void IBsonSerializer.Serialize(BsonSerializationContext context, BsonSerializationArgs args, object? value)
         {
-            Serialize(context, args, (TValue)value);
+            Serialize(context, args, (TValue)value!); // invariant: none (deliberate pass-through, unchanged): null is forwarded to the typed Serialize even when TValue is a non-nullable reference type argument; for a non-nullable value-type TValue the unboxing cast throws NullReferenceException, and for Nullable<T> it yields null.
         }
     }
 }
