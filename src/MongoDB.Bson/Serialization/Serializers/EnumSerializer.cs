@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -104,7 +106,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -287,7 +289,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             }
 
             var enumSerializerType = typeof(EnumSerializer<>).MakeGenericType(valueType);
-            return (IBsonSerializer)Activator.CreateInstance(enumSerializerType);
+            return (IBsonSerializer)Activator.CreateInstance(enumSerializerType)!; // invariant: EnumSerializer<TEnum> is a class, and Activator.CreateInstance returns null only for Nullable<T>
         }
     }
 }

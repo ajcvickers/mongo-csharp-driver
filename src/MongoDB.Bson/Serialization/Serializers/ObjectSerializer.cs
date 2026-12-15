@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -25,7 +27,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// <summary>
     /// Represents a serializer for objects.
     /// </summary>
-    public sealed class ObjectSerializer : ClassSerializerBase<object>, IHasDiscriminatorConvention, IHasSerializationDomain
+    public sealed class ObjectSerializer : ClassSerializerBase<object?>, IHasDiscriminatorConvention, IHasSerializationDomain
     {
         #region static
         private static readonly Func<Type, bool> __allAllowedTypes = t => true;
@@ -214,7 +216,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The deserialization context.</param>
         /// <param name="args">The deserialization args.</param>
         /// <returns>A deserialized value.</returns>
-        public override object Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
+        public override object? Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             var bsonReader = context.Reader;
 
@@ -279,7 +281,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -301,7 +303,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The serialization context.</param>
         /// <param name="args">The serialization args.</param>
         /// <param name="value">The object.</param>
-        public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, object value)
+        public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, object? value)
         {
             var bsonWriter = context.Writer;
 
@@ -404,7 +406,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             return new ObjectSerializer(_serializationDomain, _discriminatorConvention, _guidRepresentation, allowedDeserializationTypes, allowedSerializationTypes);
         }
 
-        private object DeserializeDiscriminatedValue(BsonDeserializationContext context, BsonDeserializationArgs args)
+        private object? DeserializeDiscriminatedValue(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             var bsonReader = context.Reader;
 
@@ -441,7 +443,7 @@ namespace MongoDB.Bson.Serialization.Serializers
                 }
                 else
                 {
-                    object value = null;
+                    object? value = null;
                     var wasValuePresent = false;
 
                     bsonReader.ReadStartDocument();
@@ -605,7 +607,7 @@ namespace MongoDB.Bson.Serialization.Serializers
                 static bool IsAllowedType(Type type) =>
                     typeof(BsonValue).IsAssignableFrom(type) ||
                     __allowedNonGenericTypesSet.Contains(type) ||
-                    type.IsArray && AllowedTypesImplementation(type.GetElementType()) ||
+                    type.IsArray && type.GetElementType() is Type elementType && AllowedTypesImplementation(elementType) ||
                     type.IsEnum;
 
                 static bool IsAllowedGenericType(Type type) =>

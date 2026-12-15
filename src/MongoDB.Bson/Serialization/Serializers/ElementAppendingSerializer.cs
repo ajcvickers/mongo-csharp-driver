@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -30,7 +32,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     {
         private readonly IBsonSerializer<TDocument> _documentSerializer;
         private readonly List<BsonElement> _elements;
-        private readonly Action<BsonWriterSettings> _writerSettingsConfigurator;
+        private readonly Action<BsonWriterSettings>? _writerSettingsConfigurator;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ElementAppendingSerializer{TDocument}" /> class.
@@ -41,7 +43,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         public ElementAppendingSerializer(
             IBsonSerializer<TDocument> documentSerializer,
             IEnumerable<BsonElement> elements,
-            Action<BsonWriterSettings> writerSettingsConfigurator = null)
+            Action<BsonWriterSettings>? writerSettingsConfigurator = null)
         {
             if (documentSerializer == null) { throw new ArgumentNullException(nameof(documentSerializer)); }
             if (elements == null) { throw new ArgumentNullException(nameof(elements)); }
@@ -59,13 +61,13 @@ namespace MongoDB.Bson.Serialization.Serializers
             throw new NotSupportedException();
         }
 
-        object IBsonSerializer.Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
+        object? IBsonSerializer.Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             throw new NotSupportedException();
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -90,9 +92,9 @@ namespace MongoDB.Bson.Serialization.Serializers
             _documentSerializer.Serialize(elementAppendingContext, args, value);
         }
 
-        void IBsonSerializer.Serialize(BsonSerializationContext context, BsonSerializationArgs args, object value)
+        void IBsonSerializer.Serialize(BsonSerializationContext context, BsonSerializationArgs args, object? value)
         {
-            Serialize(context, args, (TDocument)value);
+            Serialize(context, args, (TDocument)value!); // invariant: none (deliberate pass-through, unchanged, as SerializerBase): null is forwarded to the typed Serialize even when TDocument is a non-nullable reference type argument; for a non-nullable value-type TDocument the unboxing cast throws NullReferenceException
         }
 
         private void ConfigureElementAppendingContext(BsonSerializationContext.Builder builder, BsonSerializationContext originalContext)

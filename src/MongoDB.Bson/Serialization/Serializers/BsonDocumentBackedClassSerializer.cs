@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Shared;
 
@@ -25,7 +28,7 @@ namespace MongoDB.Bson.Serialization
     /// </summary>
     /// <typeparam name="TClass">The subclass of BsonDocumentBackedClass.</typeparam>
     public abstract class BsonDocumentBackedClassSerializer<TClass> : ClassSerializerBase<TClass>, IBsonDocumentSerializer
-        where TClass : BsonDocumentBackedClass
+        where TClass : BsonDocumentBackedClass?
     {
         private readonly Dictionary<string, BsonSerializationInfo> _memberSerializationInfo;
 
@@ -38,7 +41,7 @@ namespace MongoDB.Bson.Serialization
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -59,12 +62,13 @@ namespace MongoDB.Bson.Serialization
         /// <returns>
         ///   <c>true</c> if the serialization info exists; otherwise <c>false</c>.
         /// </returns>
-        public virtual bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public virtual bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             return _memberSerializationInfo.TryGetValue(memberName, out serializationInfo);
         }
 
         /// <inheritdoc />
+        [return: NotNull]
         protected override TClass DeserializeValue(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             var backingDocument = BsonDocumentSerializer.Instance.Deserialize(context);
@@ -97,7 +101,7 @@ namespace MongoDB.Bson.Serialization
         }
 
         /// <inheritdoc />
-        protected override void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, TClass value)
+        protected override void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, [DisallowNull] TClass value)
         {
             var backingDocument = ((BsonDocumentBackedClass)value).BackingDocument;
             BsonDocumentSerializer.Instance.Serialize(context, backingDocument);
@@ -108,6 +112,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="backingDocument">The backing document.</param>
         /// <returns>An instance of TClass.</returns>
+        [return: NotNull]
         protected abstract TClass CreateInstance(BsonDocument backingDocument);
     }
 }

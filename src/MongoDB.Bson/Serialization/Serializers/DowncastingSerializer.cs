@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MongoDB.Bson.Serialization.Serializers
 {
@@ -56,7 +59,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             IBsonSerializer derivedTypeSerializer)
         {
             var downcastingSerializerType = typeof(DowncastingSerializer<,>).MakeGenericType(baseType, derivedType);
-            return (IBsonSerializer)Activator.CreateInstance(downcastingSerializerType, derivedTypeSerializer);
+            return (IBsonSerializer)Activator.CreateInstance(downcastingSerializerType, derivedTypeSerializer)!; // invariant: DowncastingSerializer<TBase, TDerived> is a class, and Activator.CreateInstance returns null only for Nullable<T>
         }
     }
 
@@ -100,7 +103,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -116,11 +119,11 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <inheritdoc/>
         public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, TBase value)
         {
-            _derivedSerializer.Serialize(context, (TDerived)value);
+            _derivedSerializer.Serialize(context, (TDerived)value!); // invariant: none (deliberate, unchanged): a null value is forwarded to the derived serializer as before
         }
 
         /// <inheritdoc/>
-        public bool TryGetItemSerializationInfo(out BsonSerializationInfo serializationInfo)
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             if (_derivedSerializer is IBsonArraySerializer arraySerializer)
             {
@@ -131,7 +134,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             if (_derivedSerializer is IBsonDocumentSerializer documentSerializer)
             {

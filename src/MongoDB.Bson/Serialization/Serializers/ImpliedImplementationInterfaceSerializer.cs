@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using MongoDB.Bson.Serialization.Options;
 
@@ -212,7 +215,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             if (bsonReader.GetCurrentBsonType() == BsonType.Null)
             {
                 bsonReader.ReadNull();
-                return default(TInterface);
+                return default(TInterface)!; // invariant: none (deliberate, unchanged): BSON null deserializes to null even when TInterface is a non-nullable type argument; TInterface carries its own nullability, so only a <TInterface?> type argument declares this null to nullable-aware callers
             }
             else
             {
@@ -221,7 +224,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -241,7 +244,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <returns>
         ///   <c>true</c> if the serialization info exists; otherwise <c>false</c>.
         /// </returns>
-        public bool TryGetItemSerializationInfo(out BsonSerializationInfo serializationInfo)
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             var arraySerializer = _lazyImplementationSerializer.Value as IBsonArraySerializer;
             if (arraySerializer != null)
@@ -261,7 +264,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <returns>
         ///   <c>true</c> if the serialization info exists; otherwise <c>false</c>.
         /// </returns>
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             var documentSerializer = _lazyImplementationSerializer.Value as IBsonDocumentSerializer;
             if (documentSerializer != null)

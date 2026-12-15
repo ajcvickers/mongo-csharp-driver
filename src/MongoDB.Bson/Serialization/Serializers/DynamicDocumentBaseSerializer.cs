@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Dynamic;
 using System.Linq.Expressions;
 using MongoDB.Bson.IO;
@@ -25,9 +28,9 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// </summary>
     /// <typeparam name="T">The dynamic type.</typeparam>
     public abstract class DynamicDocumentBaseSerializer<T> : SerializerBase<T>, IHasSerializationDomain
-        where T : class, IDynamicMetaObjectProvider
+        where T : class?, IDynamicMetaObjectProvider?
     {
-        private IBsonSerializer<object> _objectSerializer;
+        private IBsonSerializer<object?>? _objectSerializer;
         private readonly IBsonSerializationDomain _serializationDomain;
 
         /// <summary>
@@ -74,7 +77,7 @@ namespace MongoDB.Bson.Serialization.Serializers
 
                 case BsonType.Null:
                     bsonReader.ReadNull();
-                    return null;
+                    return null!; // invariant: none (deliberate, unchanged): BSON null deserializes to C# null even when T is a non-nullable type argument; T carries its own nullability, so only a <T?> type argument declares this null to nullable-aware callers
 
                 default:
                     message = string.Format("Cannot deserialize a '{0}' from BsonType '{1}'.", BsonUtils.GetFriendlyTypeName(typeof(T)), bsonType);
@@ -105,7 +108,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             bsonWriter.WriteStartDocument();
             foreach (var memberName in memberNames)
             {
-                object memberValue;
+                object? memberValue;
                 if (TryGetValueForMember(value, memberName, out memberValue))
                 {
                     bsonWriter.WriteName(memberName);
@@ -131,6 +134,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// Creates the document.
         /// </summary>
         /// <returns>A <typeparamref name="T"/></returns>
+        [return: NotNull]
         protected abstract T CreateDocument();
 
         /// <summary>
@@ -139,7 +143,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="document">The document.</param>
         /// <param name="memberName">Name of the member.</param>
         /// <param name="value">The value.</param>
-        protected abstract void SetValueForMember(T document, string memberName, object value);
+        protected abstract void SetValueForMember([DisallowNull] T document, string memberName, object? value);
 
         /// <summary>
         /// Tries to get the value for a member.  Returns true if the member should be serialized.
@@ -148,11 +152,11 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="memberName">Name of the member.</param>
         /// <param name="value">The value.</param>
         /// <returns><c>true</c> if the member should be serialized; otherwise <c>false</c>.</returns>
-        protected abstract bool TryGetValueForMember(T document, string memberName, out object value);
+        protected abstract bool TryGetValueForMember([DisallowNull] T document, string memberName, out object? value);
 
-        private IBsonSerializer<object> GetObjectSerializer()
+        private IBsonSerializer<object?> GetObjectSerializer()
         {
-            return _objectSerializer ??= _serializationDomain.LookupSerializer<object>();
+            return _objectSerializer ??= _serializationDomain.LookupSerializer<object?>();
         }
     }
 }

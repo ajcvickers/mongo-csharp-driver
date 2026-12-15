@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MongoDB.Bson.Serialization.Serializers
 {
@@ -49,7 +52,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             var keyType = keySerializer.ValueType;
             var valueType = valueSerializer.ValueType;
             var keyValuePairSerializerType = typeof(KeyValuePairSerializer<,>).MakeGenericType(keyType, valueType);
-            return (IBsonSerializer)Activator.CreateInstance(keyValuePairSerializerType, [representation, keySerializer, valueSerializer]);
+            return (IBsonSerializer)Activator.CreateInstance(keyValuePairSerializerType, [representation, keySerializer, valueSerializer])!; // invariant: KeyValuePairSerializer<TKey, TValue> is a class, and Activator.CreateInstance returns null only for Nullable<T>
         }
     }
 
@@ -214,7 +217,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -257,7 +260,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc />
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             if (_representation != BsonType.Document)
             {
@@ -301,7 +304,7 @@ namespace MongoDB.Bson.Serialization.Serializers
                     case Flags.Value: value = _lazyValueSerializer.Value.Deserialize(context); break;
                 }
             });
-            return new KeyValuePair<TKey, TValue>(key, value);
+            return new KeyValuePair<TKey, TValue>(key!, value!); // invariant: "k" and "v" are required SerializerHelper members, so DeserializeMembers throws unless the handler assigned key and value from the key and value serializers (typed TKey and TValue)
         }
 
         private void SerializeArrayRepresentation(BsonSerializationContext context, KeyValuePair<TKey, TValue> value)

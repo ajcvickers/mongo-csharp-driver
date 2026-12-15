@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson.Serialization.Conventions;
 
 namespace MongoDB.Bson.Serialization.Serializers
@@ -81,7 +83,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             var actualType = _discriminatorConvention.GetActualType(bsonReader, nominalType);
             var serializer = _serializationDomain.LookupSerializer(actualType);
 
-            TValue value = default(TValue);
+            TValue? value = default(TValue);
             _helper.DeserializeMembers(context, (elementName, flag) =>
             {
                 switch (flag)
@@ -91,16 +93,16 @@ namespace MongoDB.Bson.Serialization.Serializers
                         break;
                     case Flags.Value:
                         var valueDeserializationArgs = new BsonDeserializationArgs { NominalType = actualType };
-                        value = (TValue)serializer.Deserialize(context, valueDeserializationArgs);
+                        value = (TValue?)serializer.Deserialize(context, valueDeserializationArgs);
                         break;
                 }
             });
 
-            return value;
+            return value!; // invariant: none (deliberate, unchanged): _v is a required member, so DeserializeMembers throws unless the handler assigned value, which is the actual-type serializer's untyped result forwarded as is (null for a BSON null _v)
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -149,7 +151,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         {
             var bsonWriter = context.Writer;
             var nominalType = args.NominalType;
-            var actualType = value.GetType();
+            var actualType = value!.GetType(); // invariant: none (deliberate, unchanged): the wrapper needs the actual type, so a null value throws NullReferenceException here, as before
             var discriminator = _discriminatorConvention.GetDiscriminator(nominalType, actualType);
 
             bsonWriter.WriteStartDocument();

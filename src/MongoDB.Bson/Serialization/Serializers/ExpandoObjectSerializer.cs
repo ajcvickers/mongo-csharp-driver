@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Dynamic;
 
@@ -26,9 +28,9 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// To get the best experience out of using an <see cref="ExpandoObject"/>, any member wanting to be used
     /// as an array should use <see cref="List{Object}"/>.
     /// </remarks>
-    public sealed class ExpandoObjectSerializer : DynamicDocumentBaseSerializer<ExpandoObject>
+    public sealed class ExpandoObjectSerializer : DynamicDocumentBaseSerializer<ExpandoObject?>
     {
-        private readonly IBsonSerializer<List<object>> _listSerializer;
+        private readonly IBsonSerializer<List<object?>> _listSerializer;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ExpandoObjectSerializer"/> class.
@@ -41,7 +43,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         internal ExpandoObjectSerializer(IBsonSerializationDomain serializationDomain)
             : base(serializationDomain)
         {
-            _listSerializer = serializationDomain.LookupSerializer<List<object>>();
+            _listSerializer = serializationDomain.LookupSerializer<List<object?>>();
         }
 
         /// <summary>
@@ -80,9 +82,9 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="document">The document.</param>
         /// <param name="memberName">Name of the member.</param>
         /// <param name="value">The value.</param>
-        protected override void SetValueForMember(ExpandoObject document, string memberName, object value)
+        protected override void SetValueForMember(ExpandoObject document, string memberName, object? value)
         {
-            ((IDictionary<string, object>)document)[memberName] = value;
+            ((IDictionary<string, object?>)document)[memberName] = value;
         }
 
         /// <summary>
@@ -92,9 +94,9 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="memberName">Name of the member.</param>
         /// <param name="memberValue">The member value.</param>
         /// <returns><c>true</c> if the member should be serialized; otherwise <c>false</c>.</returns>
-        protected override bool TryGetValueForMember(ExpandoObject value, string memberName, out object memberValue)
+        protected override bool TryGetValueForMember(ExpandoObject value, string memberName, out object? memberValue)
         {
-            return ((IDictionary<string, object>)value).TryGetValue(memberName, out memberValue);
+            return ((IDictionary<string, object?>)value).TryGetValue(memberName, out memberValue);
         }
     }
 }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.Serialization.Serializers
@@ -109,7 +111,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         {
             var valueType = valueSerializer.ValueType;
             var nullableSerializerType = typeof(NullableSerializer<>).MakeGenericType(valueType);
-            return (IBsonSerializer)Activator.CreateInstance(nullableSerializerType, valueSerializer);
+            return (IBsonSerializer)Activator.CreateInstance(nullableSerializerType, valueSerializer)!; // invariant: NullableSerializer<T> is a class, and Activator.CreateInstance returns null only for Nullable<T>
         }
     }
 
@@ -192,7 +194,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
