@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 #if NET6_0_OR_GREATER
 using System.Collections.Immutable;
 
@@ -22,7 +24,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// Represents a serializer for ImmutableHashSets.
     /// </summary>
     /// <typeparam name="T">The type of element stored by the collection.</typeparam>
-    public class ImmutableHashSetSerializer<T>: EnumerableInterfaceImplementerSerializerBase<ImmutableHashSet<T>, T>
+    public class ImmutableHashSetSerializer<T>: EnumerableInterfaceImplementerSerializerBase<ImmutableHashSet<T>?, T>
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="ImmutableHashSetSerializer{T}"/> class.

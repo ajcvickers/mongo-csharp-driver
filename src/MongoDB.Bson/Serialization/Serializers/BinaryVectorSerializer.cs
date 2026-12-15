@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.IO;
 
@@ -39,9 +41,8 @@ namespace MongoDB.Bson.Serialization.Serializers
         public static IBsonSerializer CreateSerializer(Type type, BinaryVectorDataType binaryVectorDataType)
         {
             // Arrays
-            if (type.IsArray)
+            if (type.IsArray && type.GetElementType() is Type itemType)
             {
-                var itemType = type.GetElementType();
                 return CreateArraySerializer(itemType, binaryVectorDataType);
             }
 
@@ -50,7 +51,7 @@ namespace MongoDB.Bson.Serialization.Serializers
                 type == typeof(BinaryVectorInt8) ||
                 type == typeof(BinaryVectorPackedBit))
             {
-                return CreateBinaryVectorSerializer(type, GetItemType(type.BaseType), binaryVectorDataType);
+                return CreateBinaryVectorSerializer(type, GetItemType(type.BaseType!), binaryVectorDataType); // invariant: BinaryVectorFloat32/Int8/PackedBit derive from BinaryVector<TItem>, so BaseType is non-null
             }
 
             // Memory/ReadonlyMemory
@@ -79,7 +80,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         private static IBsonSerializer CreateSerializerInstance(Type serializerType, BinaryVectorDataType binaryVectorDataType) =>
-             (IBsonSerializer)Activator.CreateInstance(serializerType, binaryVectorDataType);
+             (IBsonSerializer)Activator.CreateInstance(serializerType, binaryVectorDataType)!; // invariant: serializerType is one of the serializer classes above closed by MakeGenericType (never Nullable<T>), and Activator.CreateInstance returns null only for Nullable<T>
     }
 
     /// <summary>
@@ -110,7 +111,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         public override int GetHashCode() => 0;
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }

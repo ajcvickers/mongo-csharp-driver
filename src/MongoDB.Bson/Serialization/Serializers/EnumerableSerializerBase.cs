@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson.Serialization.Conventions;
 
 namespace MongoDB.Bson.Serialization.Serializers
@@ -24,7 +27,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// Represents a base serializer for enumerable values.
     /// </summary>
     /// <typeparam name="TValue">The type of the value.</typeparam>
-    public abstract class EnumerableSerializerBase<TValue> : SerializerBase<TValue>, IBsonArraySerializer where TValue : IEnumerable
+    public abstract class EnumerableSerializerBase<TValue> : SerializerBase<TValue>, IBsonArraySerializer where TValue : IEnumerable?
     {
         private readonly IDiscriminatorConvention _discriminatorConvention = new ScalarDiscriminatorConvention("_t");
         private readonly Lazy<IBsonSerializer> _lazyItemSerializer;
@@ -109,7 +112,7 @@ namespace MongoDB.Bson.Serialization.Serializers
                         throw new FormatException($"Cannot deserialize a null value into a value type (type: {BsonUtils.GetFriendlyTypeName(typeof(TValue))}).");
                     }
                     bsonReader.ReadNull();
-                    return default;
+                    return default!; // invariant: none (deliberate, unchanged): BSON null deserializes to null even when TValue is a non-nullable type argument (a value-type TValue throws above); TValue carries its own nullability, so only a <TValue?> type argument declares this null to nullable-aware callers.
 
                 case BsonType.Array:
                     bsonReader.ReadStartArray();
@@ -139,7 +142,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -159,7 +162,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <returns>
         ///   <c>true</c> if the serialization info exists; otherwise <c>false</c>.
         /// </returns>
-        public bool TryGetItemSerializationInfo(out BsonSerializationInfo serializationInfo)
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             var itemSerializer = _lazyItemSerializer.Value;
             serializationInfo = new BsonSerializationInfo(null, itemSerializer, itemSerializer.ValueType);
@@ -205,7 +208,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// </summary>
         /// <param name="accumulator">The accumulator.</param>
         /// <param name="item">The item.</param>
-        protected abstract void AddItem(object accumulator, object item);
+        protected abstract void AddItem(object accumulator, object? item);
 
         /// <summary>
         /// Creates the accumulator.
@@ -218,13 +221,14 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// </summary>
         /// <param name="value">The value.</param>
         /// <returns>The items.</returns>
-        protected abstract IEnumerable EnumerateItemsInSerializationOrder(TValue value);
+        protected abstract IEnumerable EnumerateItemsInSerializationOrder([DisallowNull] TValue value);
 
         /// <summary>
         /// Finalizes the result.
         /// </summary>
         /// <param name="accumulator">The accumulator.</param>
         /// <returns>The final result.</returns>
+        [return: NotNull]
         protected abstract TValue FinalizeResult(object accumulator);
     }
 
@@ -233,7 +237,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// </summary>
     /// <typeparam name="TValue">The type of the value.</typeparam>
     /// <typeparam name="TItem">The type of the items.</typeparam>
-    public abstract class EnumerableSerializerBase<TValue, TItem> : SerializerBase<TValue>, IBsonArraySerializer where TValue : IEnumerable<TItem>
+    public abstract class EnumerableSerializerBase<TValue, TItem> : SerializerBase<TValue>, IBsonArraySerializer where TValue : IEnumerable<TItem>?
     {
         private readonly IDiscriminatorConvention _discriminatorConvention = new ScalarDiscriminatorConvention("_t");
         private readonly Lazy<IBsonSerializer<TItem>> _lazyItemSerializer;
@@ -318,7 +322,7 @@ namespace MongoDB.Bson.Serialization.Serializers
                         throw new FormatException($"Cannot deserialize a null value into a value type (type: {BsonUtils.GetFriendlyTypeName(typeof(TValue))}).");
                     }
                     bsonReader.ReadNull();
-                    return default;
+                    return default!; // invariant: none (deliberate, unchanged): BSON null deserializes to null even when TValue is a non-nullable type argument (a value-type TValue throws above); TValue carries its own nullability, so only a <TValue?> type argument declares this null to nullable-aware callers.
 
                 case BsonType.Array:
                     bsonReader.ReadStartArray();
@@ -349,7 +353,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -369,7 +373,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <returns>
         /// The serialization info for the items.
         /// </returns>
-        public bool TryGetItemSerializationInfo(out BsonSerializationInfo serializationInfo)
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             var serializer = _lazyItemSerializer.Value;
             serializationInfo = new BsonSerializationInfo(null, serializer, serializer.ValueType);
@@ -428,13 +432,14 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// </summary>
         /// <param name="value">The value.</param>
         /// <returns>The items.</returns>
-        protected abstract IEnumerable<TItem> EnumerateItemsInSerializationOrder(TValue value);
+        protected abstract IEnumerable<TItem> EnumerateItemsInSerializationOrder([DisallowNull] TValue value);
 
         /// <summary>
         /// Finalizes the result.
         /// </summary>
         /// <param name="accumulator">The accumulator.</param>
         /// <returns>The result.</returns>
+        [return: NotNull]
         protected abstract TValue FinalizeResult(object accumulator);
     }
 }

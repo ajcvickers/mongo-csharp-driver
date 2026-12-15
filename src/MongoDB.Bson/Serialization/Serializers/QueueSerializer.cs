@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections;
 using System.Collections.Generic;
 
@@ -22,7 +24,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// Represents a serializer for Queues.
     /// </summary>
     public sealed class QueueSerializer :
-        EnumerableSerializerBase<Queue>,
+        EnumerableSerializerBase<Queue?>,
         IChildSerializerConfigurable,
         IBsonArraySerializer
     {
@@ -66,7 +68,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// </summary>
         /// <param name="accumulator">The accumulator.</param>
         /// <param name="item">The item.</param>
-        protected override void AddItem(object accumulator, object item)
+        protected override void AddItem(object accumulator, object? item)
         {
             ((Queue)accumulator).Enqueue(item);
         }
@@ -116,7 +118,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// </summary>
     /// <typeparam name="TItem">The type of the elements.</typeparam>
     public sealed class QueueSerializer<TItem> :
-        EnumerableSerializerBase<Queue<TItem>, TItem>,
+        EnumerableSerializerBase<Queue<TItem>?, TItem>,
         IChildSerializerConfigurable,
         IBsonArraySerializer
     {

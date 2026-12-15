@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace MongoDB.Bson.Serialization.Serializers
@@ -27,7 +30,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     public sealed class EnumerableInterfaceImplementerSerializer<TValue> :
         EnumerableInterfaceImplementerSerializerBase<TValue>,
         IChildSerializerConfigurable
-            where TValue : IEnumerable, new()
+            where TValue : IEnumerable?, new()
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="EnumerableInterfaceImplementerSerializer{TValue}"/> class.
@@ -102,7 +105,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     public sealed class EnumerableInterfaceImplementerSerializer<TValue, TItem> :
         EnumerableInterfaceImplementerSerializerBase<TValue, TItem>,
         IChildSerializerConfigurable
-            where TValue : IEnumerable<TItem>
+            where TValue : IEnumerable<TItem>?
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="EnumerableInterfaceImplementerSerializer{TValue, TItem}"/> class.
@@ -163,6 +166,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// </summary>
         /// <param name="accumulator">The accumulator.</param>
         /// <returns>The final result.</returns>
+        [return: NotNull]
         protected override TValue FinalizeResult(object accumulator)
         {
             // find and call a constructor that we can pass the accumulator to
@@ -181,7 +185,7 @@ namespace MongoDB.Bson.Serialization.Serializers
                 var value = (TValue)noArgumentConstructorInfo.Invoke(null);
                 foreach (var item in (IEnumerable<TItem>)accumulator)
                 {
-                    addMethodInfo.Invoke(value, new object[] { item });
+                    addMethodInfo.Invoke(value, new object?[] { item });
                 }
                 return value;
             }
@@ -199,7 +203,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             throw new BsonSerializationException(message);
         }
 
-        private static ConstructorInfo FindSingleArgumentConstructor(Type argumentType)
+        private static ConstructorInfo? FindSingleArgumentConstructor(Type argumentType)
         {
             foreach (var constructorInfo in typeof(TValue).GetTypeInfo().GetConstructors())
             {

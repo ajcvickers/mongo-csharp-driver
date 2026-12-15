@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -82,6 +84,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         private static T[] ReadBsonArray<T>(
             IBsonReader bsonReader,
             ConversionType conversionType)
+            where T : struct
         {
             var (bsonDataType, bsonDataSize) = GetBsonDataTypeAndSize(conversionType);
 

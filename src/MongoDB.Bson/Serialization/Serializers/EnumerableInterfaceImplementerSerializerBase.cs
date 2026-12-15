@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MongoDB.Bson.Serialization.Serializers
 {
@@ -22,7 +25,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// Represents a serializer for enumerable values.
     /// </summary>
     /// <typeparam name="TValue">The type of the value.</typeparam>
-    public abstract class EnumerableInterfaceImplementerSerializerBase<TValue> : EnumerableSerializerBase<TValue> where TValue : IEnumerable
+    public abstract class EnumerableInterfaceImplementerSerializerBase<TValue> : EnumerableSerializerBase<TValue> where TValue : IEnumerable?
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="EnumerableInterfaceImplementerSerializerBase{TValue}"/> class.
@@ -64,7 +67,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// </summary>
         /// <param name="accumulator">The accumulator.</param>
         /// <param name="item">The item.</param>
-        protected override void AddItem(object accumulator, object item)
+        protected override void AddItem(object accumulator, object? item)
         {
             ((IList)accumulator).Add(item);
         }
@@ -74,7 +77,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// </summary>
         /// <param name="value">The value.</param>
         /// <returns>The items.</returns>
-        protected override IEnumerable EnumerateItemsInSerializationOrder(TValue value)
+        protected override IEnumerable EnumerateItemsInSerializationOrder([DisallowNull] TValue value)
         {
             return value;
         }
@@ -84,6 +87,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// </summary>
         /// <param name="accumulator">The accumulator.</param>
         /// <returns>The result.</returns>
+        [return: NotNull]
         protected override TValue FinalizeResult(object accumulator)
         {
             return (TValue)accumulator;
@@ -95,7 +99,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// </summary>
     /// <typeparam name="TValue">The type of the value.</typeparam>
     /// <typeparam name="TItem">The type of the items.</typeparam>
-    public abstract class EnumerableInterfaceImplementerSerializerBase<TValue, TItem> : EnumerableSerializerBase<TValue, TItem> where TValue : IEnumerable<TItem>
+    public abstract class EnumerableInterfaceImplementerSerializerBase<TValue, TItem> : EnumerableSerializerBase<TValue, TItem> where TValue : IEnumerable<TItem>?
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="EnumerableInterfaceImplementerSerializerBase{TValue, TItem}"/> class.
@@ -147,7 +151,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// </summary>
         /// <param name="value">The value.</param>
         /// <returns>The items.</returns>
-        protected override IEnumerable<TItem> EnumerateItemsInSerializationOrder(TValue value)
+        protected override IEnumerable<TItem> EnumerateItemsInSerializationOrder([DisallowNull] TValue value)
         {
             return value;
         }
@@ -157,6 +161,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// </summary>
         /// <param name="accumulator">The accumulator.</param>
         /// <returns>The result.</returns>
+        [return: NotNull]
         protected override TValue FinalizeResult(object accumulator)
         {
             return (TValue)accumulator;

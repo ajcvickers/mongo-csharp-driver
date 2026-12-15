@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 
@@ -23,7 +25,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// </summary>
     /// <typeparam name="TItem">The type of the elements.</typeparam>
     public sealed class TwoDimensionalArraySerializer<TItem> :
-        SealedClassSerializerBase<TItem[,]>,
+        SealedClassSerializerBase<TItem[,]?>,
         IChildSerializerConfigurable
     {
         private readonly Lazy<IBsonSerializer<TItem>> _lazyItemSerializer;
@@ -76,7 +78,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }

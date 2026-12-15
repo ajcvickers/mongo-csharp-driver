@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 #if NET6_0_OR_GREATER
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -24,7 +26,8 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// </summary>
     /// <typeparam name="TKey">The type of the keys in the dictionary.</typeparam>
     /// <typeparam name="TValue">The type of the values in the dictionary.</typeparam>
-    public class ImmutableSortedDictionarySerializer<TKey, TValue>: DictionaryInterfaceImplementerSerializer<ImmutableSortedDictionary<TKey, TValue>, TKey, TValue>
+    public class ImmutableSortedDictionarySerializer<TKey, TValue>: DictionaryInterfaceImplementerSerializer<ImmutableSortedDictionary<TKey, TValue>?, TKey, TValue>
+        where TKey : notnull
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="ImmutableSortedDictionarySerializer{TKey, TValue}"/> class.

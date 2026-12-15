@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Globalization;
 
@@ -21,7 +23,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// <summary>
     /// Represents a serializer for ByteArrays.
     /// </summary>
-    public sealed class ByteArraySerializer : SealedClassSerializerBase<byte[]>, IRepresentationConfigurable<ByteArraySerializer>
+    public sealed class ByteArraySerializer : SealedClassSerializerBase<byte[]?>, IRepresentationConfigurable<ByteArraySerializer>
     {
         #region static
         private static readonly ByteArraySerializer __instance = new ByteArraySerializer();
@@ -74,7 +76,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }

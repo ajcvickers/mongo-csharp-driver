@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson.Serialization.Options;
 
 namespace MongoDB.Bson.Serialization.Serializers
@@ -30,7 +33,8 @@ namespace MongoDB.Bson.Serialization.Serializers
         IChildSerializerConfigurable,
         IMultipleChildSerializersConfigurable,
         IDictionaryRepresentationConfigurable<ReadOnlyDictionaryInterfaceImplementerSerializer<TDictionary, TKey, TValue>>
-            where TDictionary : class, IReadOnlyDictionary<TKey, TValue>
+            where TDictionary : class?, IReadOnlyDictionary<TKey, TValue>?
+            where TKey : notnull
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="ReadOnlyDictionaryInterfaceImplementerSerializer{TDictionary, TKey, TValue}"/> class.
@@ -151,11 +155,12 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
+        [return: NotNull]
         protected override TDictionary FinalizeAccumulator(ICollection<KeyValuePair<TKey, TValue>> accumulator)
         {
             try
             {
-                return (TDictionary)Activator.CreateInstance(typeof(TDictionary), new object[] { accumulator });
+                return (TDictionary)Activator.CreateInstance(typeof(TDictionary), new object[] { accumulator })!; // invariant: TDictionary is a class (never Nullable<T>), and Activator.CreateInstance returns null only for Nullable<T>
             }
             catch (MissingMethodException exception)
             {

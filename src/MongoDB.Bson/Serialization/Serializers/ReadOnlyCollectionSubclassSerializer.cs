@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MongoDB.Bson.Serialization.Serializers
 {
@@ -24,7 +27,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// </summary>
     /// <typeparam name="TValue">The type of the value.</typeparam>
     /// <typeparam name="TItem">The type of the item.</typeparam>
-    public sealed class ReadOnlyCollectionSubclassSerializer<TValue, TItem> : EnumerableInterfaceImplementerSerializerBase<TValue, TItem> where TValue : ReadOnlyCollection<TItem>
+    public sealed class ReadOnlyCollectionSubclassSerializer<TValue, TItem> : EnumerableInterfaceImplementerSerializerBase<TValue, TItem> where TValue : ReadOnlyCollection<TItem>?
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="ReadOnlyCollectionSubclassSerializer{TValue, TItem}"/> class.
@@ -65,10 +68,11 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// </summary>
         /// <param name="accumulator">The accumulator.</param>
         /// <returns>The final result.</returns>
+        [return: NotNull]
         protected override TValue FinalizeResult(object accumulator)
         {
             // the subclass must have a constructor that takes an IList<T> to wrap
-            return (TValue)Activator.CreateInstance(typeof(TValue), accumulator);
+            return (TValue)Activator.CreateInstance(typeof(TValue), accumulator)!; // invariant: TValue is a ReadOnlyCollection<TItem> subclass (a class, never Nullable<T>), and Activator.CreateInstance returns null only for Nullable<T>
         }
     }
 }

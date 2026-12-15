@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -23,7 +25,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// Represents a serializer for Stacks.
     /// </summary>
     public sealed class StackSerializer :
-        EnumerableSerializerBase<Stack>,
+        EnumerableSerializerBase<Stack?>,
         IChildSerializerConfigurable,
         IBsonArraySerializer
     {
@@ -67,7 +69,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// </summary>
         /// <param name="accumulator">The accumulator.</param>
         /// <param name="item">The item.</param>
-        protected override void AddItem(object accumulator, object item)
+        protected override void AddItem(object accumulator, object? item)
         {
             ((Stack)accumulator).Push(item);
         }
@@ -117,7 +119,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// </summary>
     /// <typeparam name="TItem">The type of the elements.</typeparam>
     public sealed class StackSerializer<TItem> :
-        EnumerableSerializerBase<Stack<TItem>, TItem>,
+        EnumerableSerializerBase<Stack<TItem>?, TItem>,
         IChildSerializerConfigurable,
         IBsonArraySerializer
     {

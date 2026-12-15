@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 #if NET6_0_OR_GREATER
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -24,7 +26,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// Represents a serializer for ImmutableStacks.
     /// </summary>
     /// <typeparam name="T">The type of element stored by the collection.</typeparam>
-    public class ImmutableStackSerializer<T>: EnumerableInterfaceImplementerSerializerBase<ImmutableStack<T>, T>
+    public class ImmutableStackSerializer<T>: EnumerableInterfaceImplementerSerializerBase<ImmutableStack<T>?, T>
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="ImmutableStackSerializer{T}"/> class.

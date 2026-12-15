@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -118,7 +120,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     {
         private static readonly bool __isByte = (typeof(TItem) == typeof(byte));
 
-        private readonly Func<IBsonReader, TItem[]> _readItems;
+        private readonly Func<IBsonReader, TItem[]?> _readItems;
         private readonly BsonType _representation;
         private readonly Action<IBsonWriter, Memory<TItem>> _writeItems;
 
@@ -159,21 +161,21 @@ namespace MongoDB.Bson.Serialization.Serializers
                 case BsonType.Array:
                     var items = _readItems(reader);
 
-                    return CreateMemory(items);
+                    return CreateMemory(items!); // invariant: GetReaderAndWriter picks the reader by typeof(TItem) (and throws for any other type), so each reader's 'as TItem[]' converts the non-null array PrimitivesArrayReader returns for exactly that element type and never yields null
                 case BsonType.Binary:
                     if (!__isByte)
                     {
                         throw CreateCannotDeserializeFromBsonTypeException(bsonType);
                     }
                     var bytes = reader.ReadBytes();
-                    return CreateMemory(bytes as TItem[]);
+                    return CreateMemory((bytes as TItem[])!); // invariant: __isByte is true here, so TItem is byte and the byte[] is a TItem[]
                 default:
                     throw CreateCannotDeserializeFromBsonTypeException(bsonType);
             }
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -225,9 +227,9 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <returns>The Memory{TITem} structure.</returns>
         protected abstract Memory<TItem> GetMemory(TMemory memory);
 
-        private static (Func<IBsonReader, TItem[]> reader, Action<IBsonWriter, Memory<TItem>> writer) GetReaderAndWriter()
+        private static (Func<IBsonReader, TItem[]?> reader, Action<IBsonWriter, Memory<TItem>> writer) GetReaderAndWriter()
         {
-            Func<IBsonReader, TItem[]> readItems;
+            Func<IBsonReader, TItem[]?> readItems;
             Action<IBsonWriter, Memory<TItem>> writeItems;
 
             switch (typeof(TItem))

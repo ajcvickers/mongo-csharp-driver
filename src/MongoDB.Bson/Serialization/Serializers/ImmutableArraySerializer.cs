@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 #if NET6_0_OR_GREATER
 using System.Collections.Immutable;
 

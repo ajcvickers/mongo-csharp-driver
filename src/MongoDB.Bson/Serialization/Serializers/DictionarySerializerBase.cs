@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization.Options;
 
@@ -29,7 +32,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         ClassSerializerBase<TDictionary>,
         IBsonDocumentSerializer,
         IBsonDictionarySerializer
-        where TDictionary : class, IDictionary
+        where TDictionary : class?, IDictionary?
     {
         private static class Flags
         {
@@ -117,7 +120,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -133,7 +136,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         public override int GetHashCode() => 0;
 
         /// <inheritdoc/>
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             if (_dictionaryRepresentation != DictionaryRepresentation.Document)
             {
@@ -154,6 +157,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The deserialization context.</param>
         /// <param name="args">The deserialization args.</param>
         /// <returns>A deserialized value.</returns>
+        [return: NotNull]
         protected override TDictionary DeserializeValue(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             var bsonReader = context.Reader;
@@ -175,7 +179,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The serialization context.</param>
         /// <param name="args">The serialization args.</param>
         /// <param name="value">The object.</param>
-        protected override void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, TDictionary value)
+        protected override void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, [DisallowNull] TDictionary value)
         {
             var bsonWriter = context.Writer;
 
@@ -203,6 +207,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// Creates the instance.
         /// </summary>
         /// <returns>The instance.</returns>
+        [return: NotNull]
         protected abstract TDictionary CreateInstance();
 
         private TDictionary DeserializeArrayRepresentation(BsonDeserializationContext context)
@@ -213,8 +218,8 @@ namespace MongoDB.Bson.Serialization.Serializers
             bsonReader.ReadStartArray();
             while (bsonReader.ReadBsonType() != BsonType.EndOfDocument)
             {
-                object key;
-                object value;
+                object? key;
+                object? value;
 
                 var bsonType = bsonReader.GetCurrentBsonType();
                 switch (bsonType)
@@ -243,7 +248,7 @@ namespace MongoDB.Bson.Serialization.Serializers
                         throw CreateCannotDeserializeFromBsonTypeException(bsonType);
                 }
 
-                dictionary.Add(key, value);
+                dictionary.Add(key!, value); // invariant: none (deliberate, unchanged): a key the key serializer deserialized as null (BSON null) is passed to IDictionary.Add as before, which rejects it for the BCL dictionaries (ArgumentNullException)
             }
             bsonReader.ReadEndArray();
 
@@ -259,13 +264,13 @@ namespace MongoDB.Bson.Serialization.Serializers
             {
                 var key = DeserializeKeyString(bsonReader.ReadName());
                 var value = _valueSerializer.Deserialize(context);
-                dictionary.Add(key, value);
+                dictionary.Add(key!, value); // invariant: none (deliberate, unchanged): the key serializer's result for the element name is passed to IDictionary.Add as is; a key serializer that returns null for a string key is rejected there as before
             }
             bsonReader.ReadEndDocument();
             return dictionary;
         }
 
-        private object DeserializeKeyString(string keyString)
+        private object? DeserializeKeyString(string keyString)
         {
             var keyDocument = new BsonDocument("k", keyString);
             using (var keyReader = new BsonDocumentReader(keyDocument))
@@ -279,7 +284,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             }
         }
 
-        private void SerializeArrayOfArraysRepresentation(BsonSerializationContext context, TDictionary value)
+        private void SerializeArrayOfArraysRepresentation(BsonSerializationContext context, [DisallowNull] TDictionary value)
         {
             var bsonWriter = context.Writer;
             bsonWriter.WriteStartArray();
@@ -293,7 +298,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             bsonWriter.WriteEndArray();
         }
 
-        private void SerializeArrayOfDocumentsRepresentation(BsonSerializationContext context, TDictionary value)
+        private void SerializeArrayOfDocumentsRepresentation(BsonSerializationContext context, [DisallowNull] TDictionary value)
         {
             var bsonWriter = context.Writer;
             bsonWriter.WriteStartArray();
@@ -309,7 +314,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             bsonWriter.WriteEndArray();
         }
 
-        private void SerializeDocumentRepresentation(BsonSerializationContext context, TDictionary value)
+        private void SerializeDocumentRepresentation(BsonSerializationContext context, [DisallowNull] TDictionary value)
         {
             var bsonWriter = context.Writer;
             bsonWriter.WriteStartDocument();
@@ -354,7 +359,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         IBsonArraySerializer,
         IBsonDocumentSerializer,
         IBsonDictionarySerializer
-        where TDictionary : class, IEnumerable<KeyValuePair<TKey, TValue>>
+        where TDictionary : class?, IEnumerable<KeyValuePair<TKey, TValue>>?
     {
         private static class Flags
         {
@@ -478,7 +483,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -494,7 +499,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         public override int GetHashCode() => 0;
 
         /// <inheritdoc/>
-        public bool TryGetItemSerializationInfo(out BsonSerializationInfo serializationInfo)
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             if (_dictionaryRepresentation == DictionaryRepresentation.Document && !IsNumericType(typeof(TKey)))
             {
@@ -522,7 +527,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             if (_dictionaryRepresentation != DictionaryRepresentation.Document)
             {
@@ -543,6 +548,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The deserialization context.</param>
         /// <param name="args">The deserialization args.</param>
         /// <returns>A deserialized value.</returns>
+        [return: NotNull]
         protected override TDictionary DeserializeValue(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             var bsonReader = context.Reader;
@@ -565,7 +571,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The serialization context.</param>
         /// <param name="args">The serialization args.</param>
         /// <param name="value">The object.</param>
-        protected override void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, TDictionary value)
+        protected override void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, [DisallowNull] TDictionary value)
         {
             var bsonWriter = context.Writer;
 
@@ -606,6 +612,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// </summary>
         /// <param name="accumulator">The accumulator to finalize</param>
         /// <returns>The instance.</returns>
+        [return: NotNull]
         protected virtual TDictionary FinalizeAccumulator(ICollection<KeyValuePair<TKey, TValue>> accumulator)
         {
             return (TDictionary)accumulator;
@@ -619,8 +626,8 @@ namespace MongoDB.Bson.Serialization.Serializers
             bsonReader.ReadStartArray();
             while (bsonReader.ReadBsonType() != BsonType.EndOfDocument)
             {
-                TKey key;
-                TValue value;
+                TKey? key;
+                TValue? value;
 
                 var bsonType = bsonReader.GetCurrentBsonType();
                 switch (bsonType)
@@ -649,7 +656,7 @@ namespace MongoDB.Bson.Serialization.Serializers
                         throw CreateCannotDeserializeFromBsonTypeException(bsonType);
                 }
 
-                accumulator.Add(new KeyValuePair<TKey, TValue>(key, value));
+                accumulator.Add(new KeyValuePair<TKey, TValue>(key!, value!)); // invariant: both branches assign key and value from the key and value serializers (typed TKey and TValue): the array branch directly, the document branch through the handler, because "k" and "v" are required SerializerHelper members and DeserializeMembers throws unless both were read
             }
             bsonReader.ReadEndArray();
 
@@ -687,7 +694,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             }
         }
 
-        private void SerializeArrayOfArraysRepresentation(BsonSerializationContext context, TDictionary value)
+        private void SerializeArrayOfArraysRepresentation(BsonSerializationContext context, [DisallowNull] TDictionary value)
         {
             var bsonWriter = context.Writer;
             bsonWriter.WriteStartArray();
@@ -701,7 +708,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             bsonWriter.WriteEndArray();
         }
 
-        private void SerializeArrayOfDocumentsRepresentation(BsonSerializationContext context, TDictionary value)
+        private void SerializeArrayOfDocumentsRepresentation(BsonSerializationContext context, [DisallowNull] TDictionary value)
         {
             var bsonWriter = context.Writer;
             bsonWriter.WriteStartArray();
@@ -717,7 +724,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             bsonWriter.WriteEndArray();
         }
 
-        private void SerializeDocumentRepresentation(BsonSerializationContext context, TDictionary value)
+        private void SerializeDocumentRepresentation(BsonSerializationContext context, [DisallowNull] TDictionary value)
         {
             var bsonWriter = context.Writer;
             bsonWriter.WriteStartDocument();

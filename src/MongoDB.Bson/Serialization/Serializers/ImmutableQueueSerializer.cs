@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 #if NET6_0_OR_GREATER
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -23,7 +25,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// Represents a serializer for ImmutableQueues.
     /// </summary>
     /// <typeparam name="T">The type of element stored by the collection.</typeparam>
-    public class ImmutableQueueSerializer<T>: EnumerableInterfaceImplementerSerializerBase<ImmutableQueue<T>, T>
+    public class ImmutableQueueSerializer<T>: EnumerableInterfaceImplementerSerializerBase<ImmutableQueue<T>?, T>
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="ImmutableQueueSerializer{T}"/> class.

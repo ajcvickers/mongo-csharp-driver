@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 
@@ -32,7 +34,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         {
             var itemType = itemSerializer.ValueType;
             var arraySerializerType = typeof(ArraySerializer<>).MakeGenericType(itemType);
-            return (IBsonSerializer)Activator.CreateInstance(arraySerializerType, itemSerializer);
+            return (IBsonSerializer)Activator.CreateInstance(arraySerializerType, itemSerializer)!; // invariant: ArraySerializer<T> is a class, and Activator.CreateInstance returns null only for Nullable<T>
         }
     }
 
@@ -41,7 +43,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// </summary>
     /// <typeparam name="TItem">The type of the elements.</typeparam>
     public sealed class ArraySerializer<TItem> :
-        EnumerableSerializerBase<TItem[], TItem>,
+        EnumerableSerializerBase<TItem[]?, TItem>,
         IBsonArraySerializer,
         IChildSerializerConfigurable
     {

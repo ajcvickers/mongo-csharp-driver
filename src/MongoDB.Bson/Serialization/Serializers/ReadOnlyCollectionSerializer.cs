@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 
@@ -23,7 +25,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// </summary>
     /// <typeparam name="TItem">The type of the item.</typeparam>
     public sealed class ReadOnlyCollectionSerializer<TItem> :
-        EnumerableInterfaceImplementerSerializerBase<ReadOnlyCollection<TItem>, TItem>
+        EnumerableInterfaceImplementerSerializerBase<ReadOnlyCollection<TItem>?, TItem>
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="ReadOnlyCollectionSerializer{TItem}"/> class.

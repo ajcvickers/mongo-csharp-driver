@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Text;
@@ -23,7 +25,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// <summary>
     /// Represents a serializer for BitArrays.
     /// </summary>
-    public sealed class BitArraySerializer : SealedClassSerializerBase<BitArray>, IRepresentationConfigurable<BitArraySerializer>
+    public sealed class BitArraySerializer : SealedClassSerializerBase<BitArray?>, IRepresentationConfigurable<BitArraySerializer>
     {
         private static class Flags
         {
@@ -80,7 +82,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -113,7 +115,7 @@ namespace MongoDB.Bson.Serialization.Serializers
 
                 case BsonType.Document:
                     int length = 0;
-                    byte[] bytes = null;
+                    byte[]? bytes = null;
                     _helper.DeserializeMembers(context, (elementName, flag) =>
                     {
                         switch (flag)
@@ -122,7 +124,7 @@ namespace MongoDB.Bson.Serialization.Serializers
                             case Flags.Bytes: bytes = bsonReader.ReadBytes(); break;
                         }
                     });
-                    bitArray = new BitArray(bytes);
+                    bitArray = new BitArray(bytes!); // invariant: "Bytes" is a required SerializerHelper member, so DeserializeMembers throws unless the handler assigned bytes from ReadBytes (non-null)
                     bitArray.Length = length;
                     return bitArray;
 

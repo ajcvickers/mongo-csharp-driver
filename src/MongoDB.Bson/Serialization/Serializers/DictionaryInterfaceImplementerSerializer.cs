@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson.Serialization.Options;
 
 namespace MongoDB.Bson.Serialization.Serializers
@@ -29,7 +32,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         IChildSerializerConfigurable,
         IMultipleChildSerializersConfigurable,
         IDictionaryRepresentationConfigurable
-            where TDictionary : class, IDictionary, new()
+            where TDictionary : class?, IDictionary?, new()
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="DictionaryInterfaceImplementerSerializer{TDictionary}"/> class.
@@ -137,6 +140,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// Creates the instance.
         /// </summary>
         /// <returns>The instance.</returns>
+        [return: NotNull]
         protected override TDictionary CreateInstance()
         {
             return new TDictionary();
@@ -187,7 +191,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         IChildSerializerConfigurable,
         IMultipleChildSerializersConfigurable,
         IDictionaryRepresentationConfigurable<DictionaryInterfaceImplementerSerializer<TDictionary, TKey, TValue>>
-            where TDictionary : class, IDictionary<TKey, TValue>
+            where TDictionary : class?, IDictionary<TKey, TValue>?
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="DictionaryInterfaceImplementerSerializer{TDictionary, TKey, TValue}"/> class.
@@ -342,7 +346,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <inheritdoc/>
         protected override ICollection<KeyValuePair<TKey, TValue>> CreateAccumulator()
         {
-            return Activator.CreateInstance<TDictionary>();
+            return Activator.CreateInstance<TDictionary>()!; // invariant: TDictionary is a class (never Nullable<T>), and Activator.CreateInstance<T> returns null only for Nullable<T>
         }
 
     }

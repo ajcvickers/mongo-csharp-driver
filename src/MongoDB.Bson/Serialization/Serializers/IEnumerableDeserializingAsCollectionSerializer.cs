@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MongoDB.Bson.Serialization.Serializers
 {
@@ -28,7 +31,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         SerializerBase<TIEnumerable>,
         IBsonArraySerializer,
         IChildSerializerConfigurable
-        where TIEnumerable : class, IEnumerable<TItem> // TIEnumerable must be an interface
+        where TIEnumerable : class?, IEnumerable<TItem>? // TIEnumerable must be an interface
         where TCollection : class, ICollection<TItem>, new()
     {
         #region static
@@ -98,7 +101,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             if (reader.GetCurrentBsonType() == BsonType.Null)
             {
                 reader.ReadNull();
-                return null;
+                return null!; // invariant: none (deliberate, unchanged): BSON null deserializes to null even when TIEnumerable is a non-nullable type argument; TIEnumerable carries its own nullability, so only a <TIEnumerable?> type argument declares this null to nullable-aware callers.
             }
             else
             {
@@ -116,7 +119,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -157,7 +160,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <returns>
         /// The serialization info for the items.
         /// </returns>
-        public bool TryGetItemSerializationInfo(out BsonSerializationInfo serializationInfo)
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             var itemSerializer = _lazyItemSerializer.Value;
             serializationInfo = new BsonSerializationInfo(null, itemSerializer, itemSerializer.ValueType);
