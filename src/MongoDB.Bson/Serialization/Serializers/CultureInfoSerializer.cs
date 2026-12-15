@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Globalization;
 using MongoDB.Bson.IO;
 
@@ -21,7 +23,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// <summary>
     /// Represents a serializer for CultureInfos.
     /// </summary>
-    public sealed class CultureInfoSerializer : ClassSerializerBase<CultureInfo>
+    public sealed class CultureInfoSerializer : ClassSerializerBase<CultureInfo?>
     {
         private static class Flags
         {
@@ -57,7 +59,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             switch (bsonType)
             {
                 case BsonType.Document:
-                    string name = null;
+                    string? name = null;
                     bool useUserOverride = true;
                     _helper.DeserializeMembers(context, (elementName, flag) =>
                     {
@@ -67,7 +69,7 @@ namespace MongoDB.Bson.Serialization.Serializers
                             case Flags.UseUserOverride: useUserOverride = BooleanSerializer.Instance.Deserialize(context); break;
                         }
                     });
-                    return new CultureInfo(name, useUserOverride);
+                    return new CultureInfo(name!, useUserOverride); // invariant: Name is a required SerializerHelper member, so DeserializeMembers throws unless the handler assigned name from ReadString(), which never returns null
 
                 case BsonType.String:
                     return new CultureInfo(bsonReader.ReadString());

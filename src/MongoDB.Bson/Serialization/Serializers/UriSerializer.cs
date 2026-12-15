@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.Serialization.Serializers
@@ -20,7 +22,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// <summary>
     /// Represents a serializer for Uris.
     /// </summary>
-    public sealed class UriSerializer : ClassSerializerBase<Uri>
+    public sealed class UriSerializer : ClassSerializerBase<Uri?>
     {
         /// <summary>
         /// Initializes a new instance of the UriSerializer class.

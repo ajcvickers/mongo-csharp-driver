@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Net;
 using System.Net.Sockets;
@@ -22,7 +24,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// <summary>
     /// Represents a serializer for IPAddresses.
     /// </summary>
-    public sealed class IPAddressSerializer : ClassSerializerBase<IPAddress>
+    public sealed class IPAddressSerializer : ClassSerializerBase<IPAddress?>
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="IPAddressSerializer"/> class.
@@ -43,7 +45,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             EnsureBsonTypeEquals(bsonReader, BsonType.String);
 
             var stringValue = bsonReader.ReadString();
-            IPAddress address;
+            IPAddress? address;
             if (IPAddress.TryParse(stringValue, out address))
             {
                 return address;
@@ -54,7 +56,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, IPAddress value)
+        public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, IPAddress? value)
         {
             args.SerializeAsNominalType = true;
             base.Serialize(context, args, value);

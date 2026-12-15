@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Net;
 using System.Net.Sockets;
@@ -23,7 +25,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// <summary>
     /// Represents a serializer for IPEndPoints.
     /// </summary>
-    public sealed class IPEndPointSerializer : ClassSerializerBase<IPEndPoint>
+    public sealed class IPEndPointSerializer : ClassSerializerBase<IPEndPoint?>
     {
         /// <summary>
         /// Initializes a new instance of the IPEndPointSerializer class.
@@ -47,7 +49,7 @@ namespace MongoDB.Bson.Serialization.Serializers
             var match = Regex.Match(stringValue, @"^(?<address>(.+|\[.*\]))\:(?<port>\d+)$");
             if (match.Success)
             {
-                IPAddress address;
+                IPAddress? address;
                 if (IPAddress.TryParse(match.Groups["address"].Value, out address))
                 {
                     int port;

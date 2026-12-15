@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Text.RegularExpressions;
 
@@ -21,7 +23,7 @@ namespace MongoDB.Bson.Serialization.Serializers
     /// <summary>
     /// Represents a serializer for Regex.
     /// </summary>
-    public sealed class RegexSerializer : SealedClassSerializerBase<Regex>, IRepresentationConfigurable<RegexSerializer>
+    public sealed class RegexSerializer : SealedClassSerializerBase<Regex?>, IRepresentationConfigurable<RegexSerializer>
     {
         #region static
         private static readonly RegexSerializer __regularExpressionInstance = new RegexSerializer(BsonType.RegularExpression);
@@ -79,7 +81,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The deserialization context.</param>
         /// <param name="args">The deserialization args.</param>
         /// <returns>A deserialized value.</returns>
-        public override Regex Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
+        public override Regex? Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             var reader = context.Reader;
 
@@ -102,7 +104,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -121,7 +123,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         /// <param name="context">The serialization context.</param>
         /// <param name="args">The serialization args.</param>
         /// <param name="value">The object.</param>
-        public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, Regex value)
+        public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, Regex? value)
         {
             var writer = context.Writer;
 

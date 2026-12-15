@@ -964,6 +964,190 @@ namespace MongoDB.Bson.Tests.Serialization
                 exception.Message.Should().Contain("'a'");
             }
         }
+
+        // ---- scalar and BCL-type serializers ----
+
+        public static IEnumerable<object[]> ScalarSerializerTypes() => new[]
+        {
+            typeof(BooleanSerializer), typeof(ByteSerializer), typeof(CharSerializer), typeof(CultureInfoSerializer),
+            typeof(DateOnlySerializer), typeof(DateTimeOffsetSerializer), typeof(DateTimeSerializer), typeof(Decimal128Serializer),
+            typeof(DecimalSerializer), typeof(DoubleSerializer), typeof(GuidSerializer), typeof(HalfSerializer),
+            typeof(IPAddressSerializer), typeof(IPEndPointSerializer), typeof(Int16Serializer), typeof(Int32Serializer),
+            typeof(Int64Serializer), typeof(ObjectIdSerializer), typeof(RegexSerializer), typeof(SByteSerializer),
+            typeof(SingleSerializer), typeof(StringSerializer), typeof(TimeOnlySerializer), typeof(TimeSpanSerializer),
+            typeof(UInt16Serializer), typeof(UInt32Serializer), typeof(UInt64Serializer), typeof(UriSerializer),
+            typeof(VersionSerializer)
+        }.Select(t => new object[] { t });
+
+        [Theory]
+        [MemberData(nameof(ScalarSerializerTypes))]
+        public void Scalar_serializers_members_should_be_annotated(Type type)
+        {
+            // Equals(object?) per BCL; static instances, reference-typed constructor parameters (RepresentationConverter),
+            // reference-typed properties (Converter) and the With* reconfiguration methods are all non-null
+            Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Static))
+            {
+                __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
+                property.GetValue(null).Should().NotBeNull();
+            }
+            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => !p.PropertyType.IsValueType))
+            {
+                __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
+            }
+            foreach (var constructor in type.GetConstructors())
+            {
+                foreach (var parameter in constructor.GetParameters().Where(p => !p.ParameterType.IsValueType))
+                {
+                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}({parameter.Name})");
+                }
+            }
+            foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => m.Name.StartsWith("With")))
+            {
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{method.Name}");
+                foreach (var parameter in method.GetParameters().Where(p => !p.ParameterType.IsValueType))
+                {
+                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{method.Name}({parameter.Name})");
+                }
+            }
+
+            // behavior
+            var serializer = Activator.CreateInstance(type);
+            serializer.Equals(null).Should().BeFalse();
+            serializer.Equals(Activator.CreateInstance(type)).Should().BeTrue();
+            if (serializer is IRepresentationConfigurable configurable)
+            {
+                var reconfigured = configurable.WithRepresentation(configurable.Representation);
+                reconfigured.Should().BeOfType(type).And.Be(serializer); // GuidSerializer returns a new equal instance, the others return this
+            }
+        }
+
+        public static IEnumerable<object[]> ValueTypeScalarSerializerTypes() =>
+            ScalarSerializerTypes().Where(row => ((IBsonSerializer)Activator.CreateInstance((Type)row[0])).ValueType.IsValueType);
+
+        [Theory]
+        [MemberData(nameof(ValueTypeScalarSerializerTypes))]
+        public void Value_type_scalar_serializers_should_reject_null(Type type)
+        {
+            // decision 4: no '?' for value types; pin that BSON null and an untyped C# null are still rejected
+            var serializer = (IBsonSerializer)Activator.CreateInstance(type);
+            if (type == typeof(BooleanSerializer))
+            {
+                DeserializeFromValueUntyped(serializer, BsonNull.Value).Should().Be(false); // BooleanSerializer reads BSON null as false
+            }
+            else
+            {
+                Assert.Throws<FormatException>(() => DeserializeFromValueUntyped(serializer, BsonNull.Value));
+            }
+            Assert.Throws<NullReferenceException>(() => SerializeToValueUntyped(serializer, null));
+        }
+
+        private static object DeserializeFromValueUntyped(IBsonSerializer serializer, BsonValue value)
+        {
+            using (var reader = new BsonDocumentReader(new BsonDocument("v", value)))
+            {
+                reader.ReadStartDocument();
+                reader.ReadName("v");
+                return serializer.Deserialize(BsonDeserializationContext.CreateRoot(reader), new BsonDeserializationArgs { NominalType = serializer.ValueType });
+            }
+        }
+
+        // the nullability of TValue as seen by a consumer of the concrete serializer (resolved through its base type argument)
+        private static NullabilityState ConcreteDeserializeReturnState(Type type) =>
+            Return(Method(type, "Deserialize", typeof(BsonDeserializationContext), typeof(BsonDeserializationArgs))).ReadState;
+
+        private static NullabilityState ConcreteSerializeValueState(Type type) =>
+            Param(type.GetMethods().Single(m => m.Name == "Serialize" && m.GetParameters().Length == 3 && m.GetParameters()[2].ParameterType != typeof(object)), 2).WriteState;
+
+        // the nullability the compiler recorded for the (single) type argument of a type's generic base class
+        // (2 = 'T?', 1 = 'T'): the last byte of the NullableAttribute on the type definition; null when absent (oblivious)
+        private static byte? BaseTypeArgumentNullableFlag(Type type)
+        {
+            var attribute = type.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableAttribute");
+            if (attribute == null)
+            {
+                return null;
+            }
+
+            var argument = attribute.ConstructorArguments[0];
+            return argument.Value is byte b
+                ? b
+                : (byte)((IReadOnlyCollection<CustomAttributeTypedArgument>)argument.Value).Last().Value;
+        }
+
+        private static void AssertNullRoundTrip<T>(IBsonSerializer<T> serializer) where T : class
+        {
+            SerializeToValue(serializer, null).Should().Be(BsonNull.Value);
+            DeserializeFromValue(serializer, BsonNull.Value).Should().BeNull();
+        }
+
+        [Fact]
+        public void Reference_type_scalar_serializers_should_declare_nullable_value_type()
+        {
+            // decision 1: these derive from ClassSerializerBase/SealedClassSerializerBase, which map BSON null <-> C# null,
+            // so null is a reachable value and each declares <T?>; the DeserializeValue/SerializeValue hooks stay non-null
+            var types = new[]
+            {
+                typeof(CultureInfoSerializer), typeof(IPAddressSerializer), typeof(IPEndPointSerializer), typeof(RegexSerializer),
+                typeof(StringSerializer), typeof(UriSerializer), typeof(VersionSerializer)
+            };
+            foreach (var type in types)
+            {
+                BaseTypeArgumentNullableFlag(type).Should().Be(2, type.Name); // the base type argument is written 'T?'
+                ConcreteDeserializeReturnState(type).Should().Be(NullabilityState.Nullable, type.Name);
+                ConcreteSerializeValueState(type).Should().Be(NullabilityState.Nullable, type.Name);
+                var deserializeValue = type.GetMethod("DeserializeValue", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+                if (deserializeValue != null) // RegexSerializer overrides Deserialize/Serialize instead
+                {
+                    Return(deserializeValue).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                    var serializeValue = type.GetMethod("SerializeValue", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+                    Param(serializeValue, 2).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+                }
+            }
+
+            // behavior: C# null -> BSON null -> C# null for every one of them
+            AssertNullRoundTrip(new CultureInfoSerializer());
+            AssertNullRoundTrip(new IPAddressSerializer());
+            AssertNullRoundTrip(new IPEndPointSerializer());
+            AssertNullRoundTrip(new RegexSerializer());
+            AssertNullRoundTrip(new RegexSerializer(BsonType.String));
+            AssertNullRoundTrip(StringSerializer.Instance);
+            AssertNullRoundTrip(new StringSerializer(BsonType.ObjectId)); // null never reaches ObjectId.Parse
+            AssertNullRoundTrip(new StringSerializer(BsonType.Symbol));
+            AssertNullRoundTrip(new UriSerializer());
+            AssertNullRoundTrip(new VersionSerializer());
+            AssertNullRoundTrip(new VersionSerializer(BsonType.Document));
+        }
+
+        [Fact]
+        public void StringSerializer_should_deserialize_BsonNull_and_reject_other_types()
+        {
+            DeserializeFromValue(StringSerializer.Instance, BsonNull.Value).Should().BeNull();
+            DeserializeFromValue(StringSerializer.Instance, new BsonString("a")).Should().Be("a");
+            DeserializeFromValue(new StringSerializer(BsonType.ObjectId), ObjectId.Empty).Should().Be(ObjectId.Empty.ToString());
+            Assert.Throws<FormatException>(() => DeserializeFromValue(StringSerializer.Instance, new BsonInt32(1)));
+        }
+
+        [Fact]
+        public void CultureInfoSerializer_document_form_should_require_Name()
+        {
+            // the Name member is required (SerializerHelper throws when it is missing), so a deserialized CultureInfo never sees a null name
+            var serializer = new CultureInfoSerializer();
+            Assert.Throws<BsonSerializationException>(() => DeserializeFromValue(serializer, new BsonDocument("UseUserOverride", false)));
+            DeserializeFromValue(serializer, new BsonDocument { { "Name", "en-US" }, { "UseUserOverride", false } }).Name.Should().Be("en-US");
+        }
+
+        [Fact]
+        public void Numeric_serializers_RepresentationConverter_is_non_null_but_unguarded()
+        {
+            // the converter parameter is non-null (as IRepresentationConverterConfigurable.Converter/WithConverter), but there is
+            // no guard: a null converter is accepted and only fails when a conversion is needed (unchanged)
+            var serializer = new Int32Serializer(BsonType.Int32, null);
+            serializer.Converter.Should().BeNull();
+            DeserializeFromValue(serializer, new BsonInt32(1)).Should().Be(1);
+            Assert.Throws<NullReferenceException>(() => DeserializeFromValue(serializer, new BsonInt64(1)));
+            ((IRepresentationConverterConfigurable)Int32Serializer.Instance).WithConverter(new RepresentationConverter(true, true)).Should().BeOfType<Int32Serializer>();
+        }
     }
 }
 #endif
