@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -34,7 +36,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         {
             var itemSerializersArray = itemSerializers.ToArray();
             var valueTupleSerializerType = CreateValueTupleSerializerType(itemSerializersArray);
-            return (IBsonSerializer)Activator.CreateInstance(valueTupleSerializerType, itemSerializersArray);
+            return (IBsonSerializer)Activator.CreateInstance(valueTupleSerializerType, itemSerializersArray)!; // invariant: valueTupleSerializerType is a closed ValueTupleSerializer<...> class (never Nullable<T>), and Activator.CreateInstance returns null only for Nullable<T>
 
             static Type CreateValueTupleSerializerType(IBsonSerializer[] itemSerializersArray)
             {
@@ -111,7 +113,7 @@ namespace MongoDB.Bson.Serialization.Serializers
         {
             var reader = context.Reader;
 
-            T1 item1 = default;
+            T1? item1 = default;
             switch (reader.GetCurrentBsonType())
             {
                 case BsonType.Array:
@@ -138,11 +140,11 @@ namespace MongoDB.Bson.Serialization.Serializers
                     throw new BsonSerializationException($"Cannot deserialize a ValueTuple when BsonType is: {reader.CurrentBsonType}.");
             }
 
-            return new ValueTuple<T1>(item1);
+            return new ValueTuple<T1>(item1!); // invariant: none (deliberate, unchanged): an item missing from the document form stays default (null for a reference-type item) even when its type argument is non-nullable
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -236,8 +238,8 @@ namespace MongoDB.Bson.Serialization.Serializers
         {
             var reader = context.Reader;
 
-            T1 item1 = default;
-            T2 item2 = default;
+            T1? item1 = default;
+            T2? item2 = default;
             switch (reader.GetCurrentBsonType())
             {
                 case BsonType.Array:
@@ -266,11 +268,11 @@ namespace MongoDB.Bson.Serialization.Serializers
                     throw new BsonSerializationException($"Cannot deserialize a ValueTuple when BsonType is: {reader.CurrentBsonType}.");
             }
 
-            return new ValueTuple<T1, T2>(item1, item2);
+            return new ValueTuple<T1, T2>(item1!, item2!); // invariant: none (deliberate, unchanged): an item missing from the document form stays default (null for a reference-type item) even when its type argument is non-nullable
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -379,9 +381,9 @@ namespace MongoDB.Bson.Serialization.Serializers
         {
             var reader = context.Reader;
 
-            T1 item1 = default;
-            T2 item2 = default;
-            T3 item3 = default;
+            T1? item1 = default;
+            T2? item2 = default;
+            T3? item3 = default;
             switch (reader.GetCurrentBsonType())
             {
                 case BsonType.Array:
@@ -412,11 +414,11 @@ namespace MongoDB.Bson.Serialization.Serializers
                     throw new BsonSerializationException($"Cannot deserialize a ValueTuple when BsonType is: {reader.CurrentBsonType}.");
             }
 
-            return new ValueTuple<T1, T2, T3>(item1, item2, item3);
+            return new ValueTuple<T1, T2, T3>(item1!, item2!, item3!); // invariant: none (deliberate, unchanged): an item missing from the document form stays default (null for a reference-type item) even when its type argument is non-nullable
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -540,10 +542,10 @@ namespace MongoDB.Bson.Serialization.Serializers
         {
             var reader = context.Reader;
 
-            T1 item1 = default;
-            T2 item2 = default;
-            T3 item3 = default;
-            T4 item4 = default;
+            T1? item1 = default;
+            T2? item2 = default;
+            T3? item3 = default;
+            T4? item4 = default;
             switch (reader.GetCurrentBsonType())
             {
                 case BsonType.Array:
@@ -576,11 +578,11 @@ namespace MongoDB.Bson.Serialization.Serializers
                     throw new BsonSerializationException($"Cannot deserialize a ValueTuple when BsonType is: {reader.CurrentBsonType}.");
             }
 
-            return new ValueTuple<T1, T2, T3, T4>(item1, item2, item3, item4);
+            return new ValueTuple<T1, T2, T3, T4>(item1!, item2!, item3!, item4!); // invariant: none (deliberate, unchanged): an item missing from the document form stays default (null for a reference-type item) even when its type argument is non-nullable
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -719,11 +721,11 @@ namespace MongoDB.Bson.Serialization.Serializers
         {
             var reader = context.Reader;
 
-            T1 item1 = default;
-            T2 item2 = default;
-            T3 item3 = default;
-            T4 item4 = default;
-            T5 item5 = default;
+            T1? item1 = default;
+            T2? item2 = default;
+            T3? item3 = default;
+            T4? item4 = default;
+            T5? item5 = default;
             switch (reader.GetCurrentBsonType())
             {
                 case BsonType.Array:
@@ -758,11 +760,11 @@ namespace MongoDB.Bson.Serialization.Serializers
                     throw new BsonSerializationException($"Cannot deserialize a ValueTuple when BsonType is: {reader.CurrentBsonType}.");
             }
 
-            return new ValueTuple<T1, T2, T3, T4, T5>(item1, item2, item3, item4, item5);
+            return new ValueTuple<T1, T2, T3, T4, T5>(item1!, item2!, item3!, item4!, item5!); // invariant: none (deliberate, unchanged): an item missing from the document form stays default (null for a reference-type item) even when its type argument is non-nullable
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -916,12 +918,12 @@ namespace MongoDB.Bson.Serialization.Serializers
         {
             var reader = context.Reader;
 
-            T1 item1 = default;
-            T2 item2 = default;
-            T3 item3 = default;
-            T4 item4 = default;
-            T5 item5 = default;
-            T6 item6 = default;
+            T1? item1 = default;
+            T2? item2 = default;
+            T3? item3 = default;
+            T4? item4 = default;
+            T5? item5 = default;
+            T6? item6 = default;
             switch (reader.GetCurrentBsonType())
             {
                 case BsonType.Array:
@@ -958,11 +960,11 @@ namespace MongoDB.Bson.Serialization.Serializers
                     throw new BsonSerializationException($"Cannot deserialize a ValueTuple when BsonType is: {reader.CurrentBsonType}.");
             }
 
-            return new ValueTuple<T1, T2, T3, T4, T5, T6>(item1, item2, item3, item4, item5, item6);
+            return new ValueTuple<T1, T2, T3, T4, T5, T6>(item1!, item2!, item3!, item4!, item5!, item6!); // invariant: none (deliberate, unchanged): an item missing from the document form stays default (null for a reference-type item) even when its type argument is non-nullable
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -1131,13 +1133,13 @@ namespace MongoDB.Bson.Serialization.Serializers
         {
             var reader = context.Reader;
 
-            T1 item1 = default;
-            T2 item2 = default;
-            T3 item3 = default;
-            T4 item4 = default;
-            T5 item5 = default;
-            T6 item6 = default;
-            T7 item7 = default;
+            T1? item1 = default;
+            T2? item2 = default;
+            T3? item3 = default;
+            T4? item4 = default;
+            T5? item5 = default;
+            T6? item6 = default;
+            T7? item7 = default;
             switch (reader.GetCurrentBsonType())
             {
                 case BsonType.Array:
@@ -1176,11 +1178,11 @@ namespace MongoDB.Bson.Serialization.Serializers
                     throw new BsonSerializationException($"Cannot deserialize a ValueTuple when BsonType is: {reader.CurrentBsonType}.");
             }
 
-            return new ValueTuple<T1, T2, T3, T4, T5, T6, T7>(item1, item2, item3, item4, item5, item6, item7);
+            return new ValueTuple<T1, T2, T3, T4, T5, T6, T7>(item1!, item2!, item3!, item4!, item5!, item6!, item7!); // invariant: none (deliberate, unchanged): an item missing from the document form stays default (null for a reference-type item) even when its type argument is non-nullable
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -1365,13 +1367,13 @@ namespace MongoDB.Bson.Serialization.Serializers
         {
             var reader = context.Reader;
 
-            T1 item1 = default;
-            T2 item2 = default;
-            T3 item3 = default;
-            T4 item4 = default;
-            T5 item5 = default;
-            T6 item6 = default;
-            T7 item7 = default;
+            T1? item1 = default;
+            T2? item2 = default;
+            T3? item3 = default;
+            T4? item4 = default;
+            T5? item5 = default;
+            T6? item6 = default;
+            T7? item7 = default;
             TRest rest = default;
             switch (reader.GetCurrentBsonType())
             {
@@ -1413,11 +1415,11 @@ namespace MongoDB.Bson.Serialization.Serializers
                     throw new BsonSerializationException($"Cannot deserialize a ValueTuple when BsonType is: {reader.CurrentBsonType}.");
             }
 
-            return new ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest>(item1, item2, item3, item4, item5, item6, item7, rest);
+            return new ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest>(item1!, item2!, item3!, item4!, item5!, item6!, item7!, rest); // invariant: none (deliberate, unchanged): an item missing from the document form stays default (null for a reference-type item) even when its type argument is non-nullable
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }

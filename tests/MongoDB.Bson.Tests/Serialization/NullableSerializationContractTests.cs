@@ -2524,6 +2524,146 @@ namespace MongoDB.Bson.Tests.Serialization
             DeserializeFromValue(lazySerializer, new BsonArray { 1 }).Should().BeOfType<LazyBsonArray>();
             Assert.Throws<BsonSerializationException>(() => SerializeToValue(lazySerializer, null));
         }
+
+        // every nullability flag the compiler recorded for a type's base type (and its type arguments); empty when oblivious
+        private static byte[] BaseTypeNullableFlags(Type type)
+        {
+            var attribute = type.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableAttribute");
+            if (attribute == null)
+            {
+                return Array.Empty<byte>();
+            }
+
+            var argument = attribute.ConstructorArguments[0];
+            return argument.Value is byte b
+                ? new[] { b }
+                : ((IReadOnlyCollection<CustomAttributeTypedArgument>)argument.Value).Select(a => (byte)a.Value).ToArray();
+        }
+
+        [Fact]
+        public void TupleSerializers_should_declare_nullable_value_type_with_non_null_item_serializers()
+        {
+            // decision 1: SealedClassSerializerBase maps BSON null <-> C# null and the serializer fixes the Tuple<...> type (the caller
+            // only chooses the item types), so each declares SealedClassSerializerBase<Tuple<...>?>; items carry their own nullability
+            foreach (var type in new[] { typeof(TupleSerializer<string>), typeof(TupleSerializer<int, string>), typeof(TupleSerializer<int, string, int, string, int, string, int, Tuple<string>>) })
+            {
+                // the base type argument is written 'Tuple<...>?' (on an oblivious subclass the context falls back to the base's
+                // 'class?' constraint and also reports Nullable, so the recorded flags are checked as well)
+                BaseTypeNullableFlags(type.GetGenericTypeDefinition()).Should().Contain(2, type.Name);
+                ConcreteDeserializeReturnState(type).Should().Be(NullabilityState.Nullable, type.Name);
+                ConcreteSerializeValueState(type).Should().Be(NullabilityState.Nullable, type.Name);
+                var deserializeValue = type.GetMethod("DeserializeValue", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+                Return(deserializeValue).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                var serializeValue = type.GetMethod("SerializeValue", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+                Param(serializeValue, 2).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+                Property(type, "Item1Serializer").ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                Return(Method(type, "GetItemSerializer", typeof(int))).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable, type.Name);
+                Param(Constructor(type, typeof(IBsonSerializerRegistry)), 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+            Param(Constructor(typeof(TupleSerializer<string>), typeof(IBsonSerializer<string>)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(TupleSerializer<int, string, int, string, int, string, int, Tuple<string>>), "RestSerializer").ReadState.Should().Be(NullabilityState.NotNull);
+            // Tuple<T1, ..., T7, TRest> requires 'TRest : notnull' (BCL), so the serializer repeats it
+            GenericParameterFlag(typeof(TupleSerializer<,,,,,,,>), 7).Should().Be(1);
+            Return(Method(typeof(IBsonTupleSerializer), "GetItemSerializer", typeof(int))).ReadState.Should().Be(NullabilityState.NotNull);
+            var create = Method(typeof(TupleSerializer), "Create", typeof(IEnumerable<IBsonSerializer>));
+            Param(create, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(create).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(typeof(TupleSerializer), "TryParseItemName", typeof(string), typeof(int).MakeByRefType()), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: C# null <-> BSON null; null items round-trip; the item serializers are non-null (guarded or looked up)
+            var serializer = new TupleSerializer<string>();
+            AssertNullRoundTrip(serializer);
+            SerializeToValue(serializer, Tuple.Create<string>(null)).Should().Be(new BsonArray { BsonNull.Value });
+            DeserializeFromValue(serializer, new BsonArray { BsonNull.Value }).Item1.Should().BeNull();
+            serializer.Item1Serializer.Should().BeOfType<StringSerializer>();
+            serializer.GetItemSerializer(1).Should().BeSameAs(serializer.Item1Serializer);
+            Assert.Throws<IndexOutOfRangeException>(() => serializer.GetItemSerializer(2));
+            Assert.Throws<ArgumentNullException>(() => new TupleSerializer<string>((IBsonSerializer<string>)null)).ParamName.Should().Be("item1Serializer");
+            Assert.Throws<ArgumentNullException>(() => new TupleSerializer<string>((IBsonSerializerRegistry)null)).ParamName.Should().Be("serializerRegistry");
+            Assert.Throws<ArgumentNullException>(() => new TupleSerializer<int, string>(Int32Serializer.Instance, null)).ParamName.Should().Be("item2Serializer");
+            serializer.Equals(null).Should().BeFalse();
+            serializer.Equals(new TupleSerializer<string>()).Should().BeTrue();
+
+            var pairSerializer = new TupleSerializer<int, string>();
+            AssertNullRoundTrip(pairSerializer);
+            DeserializeFromValue(pairSerializer, SerializeToValue(pairSerializer, Tuple.Create(1, (string)null))).Should().Be(Tuple.Create(1, (string)null));
+            Assert.Throws<InvalidOperationException>(() => DeserializeFromValue(pairSerializer, new BsonInt32(1))); // the reader rejects it (unchanged)
+
+            // the largest arity: Rest is a nested Tuple serialized by RestSerializer
+            var octupleSerializer = new TupleSerializer<int, string, int, string, int, string, int, Tuple<string>>();
+            AssertNullRoundTrip(octupleSerializer);
+            var octuple = new Tuple<int, string, int, string, int, string, int, Tuple<string>>(1, null, 3, "d", 5, null, 7, Tuple.Create<string>(null));
+            var octupleBson = SerializeToValue(octupleSerializer, octuple);
+            octupleBson.Should().Be(new BsonArray { 1, BsonNull.Value, 3, "d", 5, BsonNull.Value, 7, new BsonArray { BsonNull.Value } });
+            DeserializeFromValue(octupleSerializer, octupleBson).Should().Be(octuple);
+            octupleSerializer.GetItemSerializer(8).Should().BeSameAs(octupleSerializer.RestSerializer);
+
+            // the factory and item-name parser: neither guards its argument explicitly; the BCL rejects null
+            TupleSerializer.Create(new IBsonSerializer[] { StringSerializer.Instance }).Should().BeOfType<TupleSerializer<string>>();
+            Assert.Throws<ArgumentNullException>(() => TupleSerializer.Create(null));
+            TupleSerializer.TryParseItemName("Rest", out var restNumber).Should().BeTrue();
+            restNumber.Should().Be(8);
+            TupleSerializer.TryParseItemName("Item3", out var itemNumber).Should().BeTrue();
+            itemNumber.Should().Be(3);
+            TupleSerializer.TryParseItemName("Other", out _).Should().BeFalse();
+            Assert.Throws<ArgumentNullException>(() => TupleSerializer.TryParseItemName(null, out _));
+        }
+
+        [Fact]
+        public void ValueTupleSerializers_should_be_non_null_with_items_carrying_their_own_nullability()
+        {
+            // ValueTuple<...> is a struct (StructSerializerBase): no '?' on the value; item serializers are non-null
+            foreach (var type in new[] { typeof(ValueTupleSerializer<string>), typeof(ValueTupleSerializer<int, string>), typeof(ValueTupleSerializer<int, string, int, string, int, string, int, ValueTuple<string>>) })
+            {
+                ConcreteDeserializeReturnState(type).Should().Be(NullabilityState.NotNull, type.Name);
+                Property(type, "Item1Serializer").ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                Return(Method(type, "GetItemSerializer", typeof(int))).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable, type.Name);
+                Param(Constructor(type, typeof(IBsonSerializerRegistry)), 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+            Param(Constructor(typeof(ValueTupleSerializer<string>), typeof(IBsonSerializer<string>)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(ValueTupleSerializer<int, string, int, string, int, string, int, ValueTuple<string>>), "RestSerializer").ReadState.Should().Be(NullabilityState.NotNull);
+            var create = Method(typeof(ValueTupleSerializer), "Create", typeof(IEnumerable<IBsonSerializer>));
+            Param(create, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(create).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: null items round-trip in both the array and the document forms
+            var serializer = new ValueTupleSerializer<string>();
+            SerializeToValue(serializer, new ValueTuple<string>(null)).Should().Be(new BsonArray { BsonNull.Value });
+            DeserializeFromValue(serializer, new BsonArray { BsonNull.Value }).Item1.Should().BeNull();
+            DeserializeFromValue(serializer, new BsonDocument("Item1", BsonNull.Value)).Item1.Should().BeNull();
+            DeserializeFromValue(serializer, new BsonDocument("Item1", "a")).Item1.Should().Be("a");
+            // an item missing from the document form stays default(T) (null for a reference type), unchanged
+            DeserializeFromValue(serializer, new BsonDocument()).Item1.Should().BeNull();
+            DeserializeFromValue(new ValueTupleSerializer<int, string>(), new BsonDocument()).Should().Be((0, (string)null));
+            Assert.Throws<BsonSerializationException>(() => DeserializeFromValue(serializer, new BsonDocument("Item2", 1)));
+            // BSON null and C# null are not ValueTuples (unchanged)
+            Assert.Throws<BsonSerializationException>(() => DeserializeFromValue(serializer, BsonNull.Value));
+            Assert.Throws<NullReferenceException>(() => SerializeToValueUntyped(serializer, null));
+
+            serializer.Item1Serializer.Should().BeOfType<StringSerializer>();
+            serializer.GetItemSerializer(1).Should().BeSameAs(serializer.Item1Serializer);
+            Assert.Throws<IndexOutOfRangeException>(() => serializer.GetItemSerializer(2));
+            Assert.Throws<ArgumentNullException>(() => new ValueTupleSerializer<string>((IBsonSerializer<string>)null)).ParamName.Should().Be("item1Serializer");
+            Assert.Throws<ArgumentNullException>(() => new ValueTupleSerializer<string>((IBsonSerializerRegistry)null)).ParamName.Should().Be("serializerRegistry");
+            Assert.Throws<ArgumentNullException>(() => new ValueTupleSerializer<int, string>(Int32Serializer.Instance, null)).ParamName.Should().Be("item2Serializer");
+            serializer.Equals(null).Should().BeFalse();
+            serializer.Equals(new ValueTupleSerializer<string>()).Should().BeTrue();
+
+            // the largest arity: Rest is a nested ValueTuple; a missing Rest is default(TRest), whose items are default too
+            var octupleSerializer = new ValueTupleSerializer<int, string, int, string, int, string, int, ValueTuple<string>>();
+            var octuple = new ValueTuple<int, string, int, string, int, string, int, ValueTuple<string>>(1, null, 3, "d", 5, null, 7, new ValueTuple<string>(null));
+            var octupleBson = SerializeToValue(octupleSerializer, octuple);
+            octupleBson.Should().Be(new BsonArray { 1, BsonNull.Value, 3, "d", 5, BsonNull.Value, 7, new BsonArray { BsonNull.Value } });
+            DeserializeFromValue(octupleSerializer, octupleBson).Should().Be(octuple);
+            DeserializeFromValue(octupleSerializer, new BsonDocument("Item1", 1)).Should().Be(new ValueTuple<int, string, int, string, int, string, int, ValueTuple<string>>(1, null, 0, null, 0, null, 0, default));
+            octupleSerializer.GetItemSerializer(8).Should().BeSameAs(octupleSerializer.RestSerializer);
+
+            // the factory: no explicit guard; the BCL rejects null
+            ValueTupleSerializer.Create(new IBsonSerializer[] { StringSerializer.Instance }).Should().BeOfType<ValueTupleSerializer<string>>();
+            Assert.Throws<ArgumentNullException>(() => ValueTupleSerializer.Create(null));
+        }
     }
 }
 #endif
