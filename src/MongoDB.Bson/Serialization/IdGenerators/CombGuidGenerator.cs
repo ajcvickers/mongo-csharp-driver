@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Buffers.Binary;
 
@@ -46,7 +48,7 @@ namespace MongoDB.Bson.Serialization.IdGenerators
         /// <param name="container">The container of the document (will be a MongoCollection when called from the C# driver). </param>
         /// <param name="document">The document.</param>
         /// <returns>An Id.</returns>
-        public object GenerateId(object container, object document)
+        public object GenerateId(object? container, object document)
         {
             var guid = Guid.NewGuid();
             var timestamp = DateTime.UtcNow;
@@ -58,7 +60,7 @@ namespace MongoDB.Bson.Serialization.IdGenerators
         /// </summary>
         /// <param name="id">The Id.</param>
         /// <returns>True if the Id is empty.</returns>
-        public bool IsEmpty(object id)
+        public bool IsEmpty(object? id)
         {
             return id == null || (Guid)id == Guid.Empty;
         }

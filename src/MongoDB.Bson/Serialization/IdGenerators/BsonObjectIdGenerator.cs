@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Bson.Serialization.IdGenerators
 {
     /// <summary>
@@ -43,7 +45,7 @@ namespace MongoDB.Bson.Serialization.IdGenerators
         /// <param name="container">The container of the document (will be a MongoCollection when called from the C# driver). </param>
         /// <param name="document">The document.</param>
         /// <returns>An Id.</returns>
-        public object GenerateId(object container, object document)
+        public object GenerateId(object? container, object document)
         {
             return new BsonObjectId(ObjectId.GenerateNewId());
         }
@@ -53,7 +55,7 @@ namespace MongoDB.Bson.Serialization.IdGenerators
         /// </summary>
         /// <param name="id">The Id.</param>
         /// <returns>True if the Id is empty.</returns>
-        public bool IsEmpty(object id)
+        public bool IsEmpty(object? id)
         {
             return id == null || ((BsonValue)id).IsBsonNull || ((BsonObjectId)id).Value == ObjectId.Empty;
         }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Buffers.Binary;
 using System.Threading;
@@ -60,7 +62,7 @@ namespace MongoDB.Bson.Serialization.IdGenerators
         /// MongoCollection when called from the driver). </param>
         /// <param name="document">The document it was generated for.</param>
         /// <returns>A Guid.</returns>
-        public object GenerateId(object container, object document)
+        public object GenerateId(object? container, object document)
         {
             var increment = Interlocked.Increment(ref __increment) & 0x00ffffff;
             return GenerateId(DateTime.UtcNow.Ticks, __random, increment);
@@ -102,7 +104,7 @@ namespace MongoDB.Bson.Serialization.IdGenerators
         /// </summary>
         /// <param name="id">The id to test.</param>
         /// <returns>True if the Id is empty. False otherwise</returns>
-        public bool IsEmpty(object id)
+        public bool IsEmpty(object? id)
         {
             return id == null || (Guid)id == Guid.Empty;
         }

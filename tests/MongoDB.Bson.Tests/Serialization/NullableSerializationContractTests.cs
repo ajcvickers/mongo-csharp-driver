@@ -27,6 +27,7 @@ using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Conventions;
 using MongoDB.Bson.Serialization.IdGenerators;
+using MongoDB.Bson.Serialization.Options;
 using MongoDB.Bson.Serialization.Serializers;
 using Xunit;
 
@@ -470,6 +471,113 @@ namespace MongoDB.Bson.Tests.Serialization
             BsonObjectIdGenerator.Instance.IsEmpty(null).Should().BeTrue();
             BsonObjectIdGenerator.Instance.GenerateId(null, new BsonDocument()).Should().NotBeNull();
             Assert.Throws<InvalidOperationException>(() => NullIdChecker.Instance.GenerateId(null, new object()));
+        }
+
+        // ---- options and id generators ----
+
+        [Fact]
+        public void RepresentationConverter_Equals_should_accept_null()
+        {
+            var equals = Method(typeof(RepresentationConverter), "Equals", typeof(object));
+            Param(equals, 0).WriteState.Should().Be(NullabilityState.Nullable);
+
+            var converter = new RepresentationConverter(true, false);
+            converter.Equals(null).Should().BeFalse();
+            converter.Equals(new RepresentationConverter(true, false)).Should().BeTrue();
+            converter.Equals(new RepresentationConverter(false, false)).Should().BeFalse();
+        }
+
+        public static IEnumerable<object[]> IdGeneratorTypes() => new[]
+        {
+            new object[] { typeof(AscendingGuidGenerator) },
+            new object[] { typeof(BsonBinaryDataGuidGenerator) },
+            new object[] { typeof(BsonObjectIdGenerator) },
+            new object[] { typeof(CombGuidGenerator) },
+            new object[] { typeof(GuidGenerator) },
+            new object[] { typeof(NullIdChecker) },
+            new object[] { typeof(ObjectIdGenerator) },
+            new object[] { typeof(StringObjectIdGenerator) },
+            new object[] { typeof(ZeroIdChecker<int>) }
+        };
+
+        [Theory]
+        [MemberData(nameof(IdGeneratorTypes))]
+        public void IdGenerators_should_have_nullable_container_and_id_and_non_null_result(Type type)
+        {
+            var generateId = Method(type, "GenerateId", typeof(object), typeof(object));
+            Return(generateId).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(generateId, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(generateId, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "IsEmpty", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: every generator treats a null id as empty
+            var generator = type == typeof(BsonBinaryDataGuidGenerator)
+                ? BsonBinaryDataGuidGenerator.StandardInstance
+                : (IIdGenerator)Activator.CreateInstance(type);
+            generator.IsEmpty(null).Should().BeTrue();
+        }
+
+        [Fact]
+        public void IdGenerators_GenerateId_should_return_values_and_accept_null_container()
+        {
+            var document = new object();
+            AscendingGuidGenerator.Instance.GenerateId(null, document).Should().BeOfType<Guid>();
+            BsonBinaryDataGuidGenerator.StandardInstance.GenerateId(null, document).Should().BeOfType<BsonBinaryData>();
+            BsonObjectIdGenerator.Instance.GenerateId(null, document).Should().BeOfType<BsonObjectId>();
+            CombGuidGenerator.Instance.GenerateId(null, document).Should().BeOfType<Guid>();
+            GuidGenerator.Instance.GenerateId(null, document).Should().BeOfType<Guid>();
+            ObjectIdGenerator.Instance.GenerateId(null, document).Should().BeOfType<ObjectId>();
+            StringObjectIdGenerator.Instance.GenerateId(null, document).Should().BeOfType<string>();
+            Assert.Throws<InvalidOperationException>(() => NullIdChecker.Instance.GenerateId(null, document));
+            Assert.Throws<InvalidOperationException>(() => new ZeroIdChecker<int>().GenerateId(null, document));
+        }
+
+        [Fact]
+        public void IdGenerators_IsEmpty_should_still_distinguish_empty_from_non_empty()
+        {
+            AscendingGuidGenerator.Instance.IsEmpty(Guid.Empty).Should().BeTrue();
+            AscendingGuidGenerator.Instance.IsEmpty(Guid.NewGuid()).Should().BeFalse();
+            BsonObjectIdGenerator.Instance.IsEmpty(BsonNull.Value).Should().BeTrue();
+            ObjectIdGenerator.Instance.IsEmpty(ObjectId.GenerateNewId()).Should().BeFalse();
+            StringObjectIdGenerator.Instance.IsEmpty("").Should().BeTrue();
+            StringObjectIdGenerator.Instance.IsEmpty("x").Should().BeFalse();
+            NullIdChecker.Instance.IsEmpty(1).Should().BeFalse();
+            new ZeroIdChecker<int>().IsEmpty(0).Should().BeTrue();
+        }
+
+        [Fact]
+        public void IdGenerator_Instance_properties_should_be_non_null()
+        {
+            var instances = new (Type Type, string Name)[]
+            {
+                (typeof(AscendingGuidGenerator), "Instance"),
+                (typeof(BsonObjectIdGenerator), "Instance"),
+                (typeof(CombGuidGenerator), "Instance"),
+                (typeof(GuidGenerator), "Instance"),
+                (typeof(NullIdChecker), "Instance"),
+                (typeof(ObjectIdGenerator), "Instance"),
+                (typeof(StringObjectIdGenerator), "Instance"),
+                (typeof(BsonBinaryDataGuidGenerator), "CSharpLegacyInstance"),
+                (typeof(BsonBinaryDataGuidGenerator), "JavaLegacyInstance"),
+                (typeof(BsonBinaryDataGuidGenerator), "PythonLegacyInstance"),
+                (typeof(BsonBinaryDataGuidGenerator), "StandardInstance"),
+                (typeof(BsonBinaryDataGuidGenerator), "UnspecifedInstance")
+            };
+            foreach (var (type, name) in instances)
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{name}");
+                type.GetProperty(name).GetValue(null).Should().NotBeNull();
+            }
+            BsonBinaryDataGuidGenerator.GetInstance(GuidRepresentation.Standard).Should().BeSameAs(BsonBinaryDataGuidGenerator.StandardInstance);
+        }
+
+        [Fact]
+        public void AscendingGuidGenerator_GenerateId_should_reject_null_machineProcessId()
+        {
+            var method = Method(typeof(AscendingGuidGenerator), "GenerateId", typeof(long), typeof(byte[]), typeof(int));
+            Param(method, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(method).ReadState.Should().Be(NullabilityState.NotNull);
+            Assert.Throws<ArgumentNullException>(() => AscendingGuidGenerator.Instance.GenerateId(1L, null, 1));
         }
 
         // ---- configurable / dictionary / discriminator interfaces ----
