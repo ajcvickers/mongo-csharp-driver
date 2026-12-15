@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -48,8 +50,8 @@ namespace MongoDB.Bson.Serialization.Conventions
         /// </summary>
         public static ObjectSerializerAllowedTypesConvention GetAllowAllCallingAssemblyAndDefaultFrameworkTypesConvention() => new(Assembly.GetCallingAssembly());
 
-        private readonly Func<Type, bool> _allowedDeserializationTypes;
-        private readonly Func<Type, bool> _allowedSerializationTypes;
+        private readonly Func<Type, bool>? _allowedDeserializationTypes;
+        private readonly Func<Type, bool>? _allowedSerializationTypes;
         private readonly bool _allowDefaultFrameworkTypes = true;
         private readonly Lazy<Func<Type, bool>> _effectiveAllowedDeserializationTypes;
         private readonly Lazy<Func<Type, bool>> _effectiveAllowedSerializationTypes;
@@ -58,7 +60,7 @@ namespace MongoDB.Bson.Serialization.Conventions
         /// Initializes a new instance of the <see cref="ObjectSerializerAllowedTypesConvention"/> class.
         /// </summary>
         /// <param name="allowedTypes">A delegate that determines what types are allowed to be serialized and deserialized.</param>
-        public ObjectSerializerAllowedTypesConvention(Func<Type, bool> allowedTypes)
+        public ObjectSerializerAllowedTypesConvention(Func<Type, bool>? allowedTypes)
             : this(allowedTypes, allowedTypes)
         {
         }
@@ -68,7 +70,7 @@ namespace MongoDB.Bson.Serialization.Conventions
         /// </summary>
         /// <param name="allowedDeserializationTypes">A delegate that determines what types are allowed to be deserialized.</param>
         /// <param name="allowedSerializationTypes">A delegate that determines what types are allowed to be serialized.</param>
-        public ObjectSerializerAllowedTypesConvention(Func<Type, bool> allowedDeserializationTypes, Func<Type, bool> allowedSerializationTypes)
+        public ObjectSerializerAllowedTypesConvention(Func<Type, bool>? allowedDeserializationTypes, Func<Type, bool>? allowedSerializationTypes)
             : this()
         {
             _allowedDeserializationTypes = allowedDeserializationTypes;
@@ -121,7 +123,7 @@ namespace MongoDB.Bson.Serialization.Conventions
             _effectiveAllowedDeserializationTypes = new Lazy<Func<Type, bool>>(() => CreateEffectiveAllowedTypes(_allowedDeserializationTypes));
             _effectiveAllowedSerializationTypes = new Lazy<Func<Type, bool>>(() => CreateEffectiveAllowedTypes(_allowedSerializationTypes));
 
-            Func<Type, bool> CreateEffectiveAllowedTypes(Func<Type, bool> allowedTypes)
+            Func<Type, bool> CreateEffectiveAllowedTypes(Func<Type, bool>? allowedTypes)
             {
                 return (allowedTypes, _allowDefaultFrameworkTypes) switch
                 {
@@ -177,7 +179,8 @@ namespace MongoDB.Bson.Serialization.Conventions
                     }
 
                     return t == typeof(object) ||
-                           (t.IsArray && CouldApplyCore(t.GetElementType())) || // This is covered by IEnumerable<T>, but it's a good short-circuit
+                           // This is covered by IEnumerable<T>, but it's a good short-circuit
+                           (t.IsArray && CouldApplyCore(t.GetElementType()!)) || // invariant: IsArray is true, and a runtime array type always has an element type (a custom Type whose IsArray and GetElementType disagree still throws NullReferenceException in CouldApplyCore, as before)
                            IsNonGenericEnumerable(t) ||
                            t.GetInterfaces().Prepend(t).Any(
                                i =>
@@ -194,7 +197,7 @@ namespace MongoDB.Bson.Serialization.Conventions
                    !type.GetInterfaces().Prepend(type).Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
         }
 
-        private IBsonSerializer Reconfigure(IBsonSerializer serializer)
+        private IBsonSerializer? Reconfigure(IBsonSerializer serializer)
         {
             if (serializer.ValueType == typeof(object) && serializer is ObjectSerializer objectSerializer)
             {

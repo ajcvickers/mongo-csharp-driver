@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -95,7 +97,7 @@ namespace MongoDB.Bson.Serialization.Conventions
 
                 if (member != null)
                 {
-                    Type memberType = null;
+                    Type? memberType = null;
                     var fieldInfo = member as FieldInfo;
                     if (fieldInfo != null)
                     {

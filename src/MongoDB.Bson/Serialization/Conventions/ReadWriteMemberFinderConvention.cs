@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Reflection;
 
 namespace MongoDB.Bson.Serialization.Conventions
@@ -113,7 +115,7 @@ namespace MongoDB.Bson.Serialization.Conventions
             }
 
             // skip overridden properties (they are already included by the base class)
-            var getMethodInfo = propertyInfo.GetMethod;
+            var getMethodInfo = propertyInfo.GetMethod!; // invariant: CanRead was checked above, and for a runtime PropertyInfo CanRead is GetMethod != null (a custom PropertyInfo whose CanRead and GetMethod disagree still throws NullReferenceException on the next line, as before)
             if (getMethodInfo.IsVirtual && getMethodInfo.GetBaseDefinition().DeclaringType != classMap.ClassType)
             {
                 return;

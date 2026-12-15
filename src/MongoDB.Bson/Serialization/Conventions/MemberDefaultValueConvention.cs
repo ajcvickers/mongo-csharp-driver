@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Bson.Serialization.Conventions
@@ -23,14 +25,14 @@ namespace MongoDB.Bson.Serialization.Conventions
     public class MemberDefaultValueConvention : ConventionBase, IMemberMapConvention
     {
         private readonly Type _type;
-        private readonly object _defaultValue;
+        private readonly object? _defaultValue;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MemberDefaultValueConvention"/> class.
         /// </summary>
         /// <param name="type">The type of the member.</param>
         /// <param name="defaultValue">The default value for members of this type.</param>
-        public MemberDefaultValueConvention(Type type, object defaultValue)
+        public MemberDefaultValueConvention(Type type, object? defaultValue)
         {
             _type = type;
             _defaultValue = defaultValue;

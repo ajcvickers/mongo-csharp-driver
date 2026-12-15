@@ -26,6 +26,7 @@ using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Bson.Serialization.Conventions;
+using MongoDB.Bson.Serialization.IdGenerators;
 using MongoDB.Bson.Serialization.Serializers;
 using Xunit;
 
@@ -1762,6 +1763,443 @@ namespace MongoDB.Bson.Tests.Serialization
             ActualType(new BsonDocument("x", 1), typeof(object)).Should().Be(typeof(object));
             ActualType(new BsonDocument("_t", "System.Collections.Generic.List`1[System.Int32]"), typeof(object)).Should().Be(typeof(List<int>));
             Assert.Throws<BsonSerializationException>(() => ActualType(new BsonDocument("_t", "No.Such.Type, NoSuchAssembly"), typeof(object)));
+        }
+
+        // ---- Remaining conventions (Task 6) ----
+
+        public enum Color
+        {
+            Red,
+            Green
+        }
+
+        public class ConventionTarget
+        {
+            public ObjectId Id { get; set; }
+            public string Name { get; set; }
+            public int Count { get; set; }
+            public Color Color { get; set; }
+            public Color[] Colors { get; set; }
+            public object Payload { get; set; }
+            public int Computed => Count + 1;
+            public int Field;
+            public BsonDocument Extra { get; set; }
+            public string NotExtra { get; set; }
+        }
+
+        public class StringIdTarget
+        {
+            public string Id { get; set; }
+            public string Other { get; set; }
+        }
+
+        public class IntIdTarget
+        {
+            public int Id { get; set; }
+        }
+
+        public class ImmutableTarget
+        {
+            public ImmutableTarget(int x, string name)
+            {
+                X = x;
+                Name = name;
+            }
+
+            public int X { get; }
+            public string Name { get; }
+        }
+
+        public class UnmatchedCreatorTarget
+        {
+            public UnmatchedCreatorTarget(int x, string unmatched)
+            {
+                X = x;
+            }
+
+            public int X { get; }
+        }
+
+        private static readonly (Type Type, string MethodName, Type MapType)[] __task6Conventions =
+        {
+            (typeof(CamelCaseElementNameConvention), "Apply", typeof(BsonMemberMap)),
+            (typeof(EnumRepresentationConvention), "Apply", typeof(BsonMemberMap)),
+            (typeof(IgnoreExtraElementsConvention), "Apply", typeof(BsonClassMap)),
+            (typeof(IgnoreIfDefaultConvention), "Apply", typeof(BsonMemberMap)),
+            (typeof(IgnoreIfNullConvention), "Apply", typeof(BsonMemberMap)),
+            (typeof(ImmutableTypeClassMapConvention), "Apply", typeof(BsonClassMap)),
+            (typeof(LookupIdGeneratorConvention), "PostProcess", typeof(BsonClassMap)),
+            (typeof(MemberDefaultValueConvention), "Apply", typeof(BsonMemberMap)),
+            (typeof(MemberNameElementNameConvention), "Apply", typeof(BsonMemberMap)),
+            (typeof(NamedExtraElementsMemberConvention), "Apply", typeof(BsonClassMap)),
+            (typeof(NamedIdMemberConvention), "Apply", typeof(BsonClassMap)),
+            (typeof(NamedParameterCreatorMapConvention), "Apply", typeof(BsonCreatorMap)),
+            (typeof(NoIdMemberConvention), "PostProcess", typeof(BsonClassMap)),
+            (typeof(ObjectSerializerAllowedTypesConvention), "Apply", typeof(BsonMemberMap)),
+            (typeof(ReadWriteMemberFinderConvention), "Apply", typeof(BsonClassMap)),
+            (typeof(ResetClassMapConvention), "Apply", typeof(BsonClassMap)),
+            (typeof(ResetMemberMapsConvention), "Apply", typeof(BsonMemberMap)),
+            (typeof(StringIdStoredAsObjectIdConvention), "Apply", typeof(BsonMemberMap)),
+            (typeof(StringObjectIdIdGeneratorConvention), "PostProcess", typeof(BsonClassMap))
+        };
+
+        [Fact]
+        public void Remaining_conventions_should_take_non_null_maps()
+        {
+            foreach (var (type, methodName, mapType) in __task6Conventions)
+            {
+                Param(Method(type, methodName, mapType), 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+
+            // behavior: the convention receives a map and changes it; a null map throws NullReferenceException (unguarded, unchanged)
+            var classMap = new BsonClassMap<ConventionTarget>(CreateDomain());
+            var nameMap = classMap.MapProperty(c => c.Name);
+            new CamelCaseElementNameConvention().Apply(nameMap);
+            nameMap.ElementName.Should().Be("name");
+            new MemberNameElementNameConvention().Apply(nameMap);
+            nameMap.ElementName.Should().Be("Name");
+            new IgnoreExtraElementsConvention(true).Apply(classMap);
+            classMap.IgnoreExtraElements.Should().BeTrue();
+            Assert.Throws<NullReferenceException>(() => new CamelCaseElementNameConvention().Apply(null));
+            Assert.Throws<NullReferenceException>(() => new IgnoreExtraElementsConvention(true).Apply(null));
+            Assert.Throws<NullReferenceException>(() => new NoIdMemberConvention().PostProcess(null));
+        }
+
+        [Fact]
+        public void IgnoreIfNull_and_IgnoreIfDefault_conventions_should_handle_null_values_and_defaults()
+        {
+            var classMap = new BsonClassMap<ConventionTarget>(CreateDomain());
+            var target = new ConventionTarget();
+            var nameMap = classMap.MapProperty(c => c.Name);
+            var countMap = classMap.MapProperty(c => c.Count);
+
+            new IgnoreIfNullConvention(true).Apply(nameMap);
+            nameMap.IgnoreIfNull.Should().BeTrue();
+            nameMap.ShouldSerialize(target, null).Should().BeFalse();
+            nameMap.ShouldSerialize(target, "x").Should().BeTrue();
+            new IgnoreIfNullConvention(false).Apply(nameMap);
+            nameMap.ShouldSerialize(target, null).Should().BeTrue();
+
+            // a reference-type member's default value is null, so IgnoreIfDefault ignores null
+            nameMap.DefaultValue.Should().BeNull();
+            new IgnoreIfDefaultConvention(true).Apply(nameMap);
+            nameMap.IgnoreIfDefault.Should().BeTrue();
+            nameMap.ShouldSerialize(target, null).Should().BeFalse();
+            nameMap.ShouldSerialize(target, "x").Should().BeTrue();
+
+            new IgnoreIfDefaultConvention(true).Apply(countMap);
+            countMap.DefaultValue.Should().Be(0);
+            countMap.ShouldSerialize(target, 0).Should().BeFalse();
+            countMap.ShouldSerialize(target, 1).Should().BeTrue();
+        }
+
+        [Fact]
+        public void Reset_and_NoId_conventions_should_clear_nullable_state()
+        {
+            var classMap = new BsonClassMap<ConventionTarget>(CreateDomain());
+            var nameMap = classMap.MapProperty(c => c.Name).SetElementName("n").SetDefaultValue("d").SetIdGenerator(ObjectIdGenerator.Instance).SetShouldSerializeMethod(o => false);
+            new ResetMemberMapsConvention().Apply(nameMap);
+            nameMap.ElementName.Should().Be("Name");
+            nameMap.DefaultValue.Should().BeNull();
+            nameMap.IdGenerator.Should().BeNull();
+            nameMap.ShouldSerializeMethod.Should().BeNull();
+
+            classMap.SetIgnoreExtraElements(false);
+            classMap.SetDiscriminator("x");
+            classMap.MapIdProperty(c => c.Id);
+            classMap.MapExtraElementsProperty(c => c.Extra);
+            new ResetClassMapConvention().Apply(classMap);
+            classMap.IgnoreExtraElements.Should().BeTrue();
+            classMap.Discriminator.Should().Be("ConventionTarget");
+            classMap.IdMemberMap.Should().BeNull();
+            classMap.ExtraElementsMemberMap.Should().BeNull();
+            classMap.DeclaredMemberMaps.Should().BeEmpty();
+
+            var noId = new NoIdMemberConvention();
+            classMap.IdMemberMap.Should().BeNull();
+            noId.PostProcess(classMap); // already null
+            classMap.IdMemberMap.Should().BeNull();
+            classMap.MapIdProperty(c => c.Id);
+            classMap.IdMemberMap.Should().NotBeNull();
+            noId.PostProcess(classMap);
+            classMap.IdMemberMap.Should().BeNull();
+        }
+
+        [Fact]
+        public void IdGenerator_conventions_should_handle_missing_id_members_and_generators()
+        {
+            var domain = CreateDomain();
+
+            // LookupIdGenerator: no id member, a type without a registered generator, an existing generator, a looked-up generator
+            var lookup = new LookupIdGeneratorConvention(domain);
+            var noIdMap = new BsonClassMap<ConventionTarget>(domain);
+            lookup.PostProcess(noIdMap);
+            noIdMap.IdMemberMap.Should().BeNull();
+            var intIdMap = new BsonClassMap<IntIdTarget>(domain);
+            intIdMap.MapIdProperty(c => c.Id);
+            lookup.PostProcess(intIdMap);
+            intIdMap.IdMemberMap.IdGenerator.Should().BeNull();
+            var objectIdMap = new BsonClassMap<ConventionTarget>(domain);
+            objectIdMap.MapIdProperty(c => c.Id);
+            lookup.PostProcess(objectIdMap);
+            objectIdMap.IdMemberMap.IdGenerator.Should().BeSameAs(ObjectIdGenerator.Instance);
+            var existing = new BsonClassMap<ConventionTarget>(domain);
+            existing.MapIdProperty(c => c.Id).SetIdGenerator(BsonObjectIdGenerator.Instance);
+            lookup.PostProcess(existing);
+            existing.IdMemberMap.IdGenerator.Should().BeSameAs(BsonObjectIdGenerator.Instance);
+
+            // StringObjectIdIdGenerator: no id member, a string id not represented as ObjectId, an ObjectId-represented string id
+            var stringObjectId = new StringObjectIdIdGeneratorConvention();
+            stringObjectId.PostProcess(new BsonClassMap<StringIdTarget>(domain));
+            var plain = new BsonClassMap<StringIdTarget>(domain);
+            plain.MapIdProperty(c => c.Id);
+            stringObjectId.PostProcess(plain);
+            plain.IdMemberMap.IdGenerator.Should().BeNull();
+            var represented = new BsonClassMap<StringIdTarget>(domain);
+            represented.MapIdProperty(c => c.Id).SetSerializer(new StringSerializer(BsonType.ObjectId));
+            stringObjectId.PostProcess(represented);
+            represented.IdMemberMap.IdGenerator.Should().BeSameAs(StringObjectIdGenerator.Instance);
+
+            // StringIdStoredAsObjectId: only the id member, only strings, only the domain's default string serializer, only without a generator
+            var storedAsObjectId = new StringIdStoredAsObjectIdConvention();
+            var classMap = new BsonClassMap<StringIdTarget>(domain);
+            var otherMap = classMap.MapProperty(c => c.Other);
+            storedAsObjectId.Apply(otherMap); // not the id member (IdMemberMap is null)
+            otherMap.GetSerializer().Should().BeSameAs(domain.LookupSerializer(typeof(string)));
+            otherMap.IdGenerator.Should().BeNull();
+            var idMap = classMap.MapIdProperty(c => c.Id);
+            storedAsObjectId.Apply(idMap);
+            idMap.GetSerializer().Should().BeOfType<StringSerializer>().Which.Representation.Should().Be(BsonType.ObjectId);
+            idMap.IdGenerator.Should().BeSameAs(StringObjectIdGenerator.Instance);
+            var withGenerator = new BsonClassMap<StringIdTarget>(domain);
+            var withGeneratorId = withGenerator.MapIdProperty(c => c.Id).SetIdGenerator(NullIdChecker.Instance);
+            storedAsObjectId.Apply(withGeneratorId);
+            withGeneratorId.GetSerializer().Should().BeSameAs(domain.LookupSerializer(typeof(string)));
+            var intId = new BsonClassMap<IntIdTarget>(domain).MapIdProperty(c => c.Id);
+            storedAsObjectId.Apply(intId);
+            intId.IdGenerator.Should().BeNull();
+        }
+
+        [Fact]
+        public void MemberDefaultValueConvention_should_accept_a_null_default_value()
+        {
+            var constructor = Constructor(typeof(MemberDefaultValueConvention), BindingFlags.Public | BindingFlags.Instance, typeof(Type), typeof(object));
+            Param(constructor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(constructor, 1).WriteState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: a null default value is set (not the Func overload); a non-matching or null type does nothing
+            var classMap = new BsonClassMap<ConventionTarget>(CreateDomain());
+            var nameMap = classMap.MapProperty(c => c.Name).SetDefaultValue("x");
+            new MemberDefaultValueConvention(typeof(string), null).Apply(nameMap);
+            nameMap.DefaultValue.Should().BeNull();
+            var countMap = classMap.MapProperty(c => c.Count);
+            new MemberDefaultValueConvention(typeof(int), 5).Apply(countMap);
+            countMap.DefaultValue.Should().Be(5);
+            new MemberDefaultValueConvention(typeof(string), "s").Apply(countMap);
+            countMap.DefaultValue.Should().Be(5);
+            new MemberDefaultValueConvention(null, 7).Apply(countMap);
+            countMap.DefaultValue.Should().Be(5);
+        }
+
+        [Fact]
+        public void EnumRepresentationConvention_should_have_the_expected_nullability()
+        {
+            Param(Constructor(typeof(EnumRepresentationConvention), BindingFlags.Public | BindingFlags.Instance, typeof(BsonType), typeof(bool)), 0).WriteState.Should().Be(NullabilityState.NotNull); // value type
+            Param(Method(typeof(EnumRepresentationConvention), "Apply", typeof(BsonMemberMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: enums are reconfigured; non-enums and (top level only) enum arrays keep their serializer
+            Assert.Throws<ArgumentException>(() => new EnumRepresentationConvention(BsonType.Double)).ParamName.Should().Be("representation");
+            var domain = CreateDomain();
+            var classMap = new BsonClassMap<ConventionTarget>(domain);
+            var colorMap = classMap.MapProperty(c => c.Color);
+            new EnumRepresentationConvention(BsonType.String).Apply(colorMap);
+            ((IRepresentationConfigurable)colorMap.GetSerializer()).Representation.Should().Be(BsonType.String);
+            var nameMap = classMap.MapProperty(c => c.Name);
+            new EnumRepresentationConvention(BsonType.String).Apply(nameMap);
+            nameMap.GetSerializer().Should().BeSameAs(domain.LookupSerializer(typeof(string)));
+            var colorsMap = classMap.MapProperty(c => c.Colors);
+            var originalColorsSerializer = colorsMap.GetSerializer();
+            new EnumRepresentationConvention(BsonType.String, topLevelOnly: true).Apply(colorsMap);
+            colorsMap.GetSerializer().Should().BeSameAs(originalColorsSerializer);
+            new EnumRepresentationConvention(BsonType.String, topLevelOnly: false).Apply(colorsMap);
+            var itemSerializer = ((IChildSerializerConfigurable)colorsMap.GetSerializer()).ChildSerializer;
+            ((IRepresentationConfigurable)itemSerializer).Representation.Should().Be(BsonType.String);
+        }
+
+        [Fact]
+        public void ImmutableTypeClassMapConvention_should_map_immutable_types_only()
+        {
+            Param(Method(typeof(ImmutableTypeClassMapConvention), "Apply", typeof(BsonClassMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            var domain = CreateDomain();
+            var convention = new ImmutableTypeClassMapConvention();
+            var mutable = new BsonClassMap<C>(domain);
+            convention.Apply(mutable);
+            mutable.CreatorMaps.Should().BeEmpty();
+            mutable.DeclaredMemberMaps.Should().BeEmpty();
+
+            var immutable = new BsonClassMap<ImmutableTarget>(domain);
+            convention.Apply(immutable);
+            immutable.CreatorMaps.Should().ContainSingle().Which.MemberInfo.Should().BeAssignableTo<ConstructorInfo>();
+            immutable.DeclaredMemberMaps.Select(m => m.MemberName).Should().BeEquivalentTo("X", "Name");
+
+            var anonymousValue = new { A = 1, B = (string)null };
+            var anonymous = new BsonClassMap(domain, anonymousValue.GetType());
+            convention.Apply(anonymous);
+            anonymous.IsAnonymous.Should().BeTrue();
+            anonymous.GetMemberMap("B").DefaultValue.Should().BeNull();
+            anonymous.GetMemberMap("B").IsDefaultValueSpecified.Should().BeTrue(); // the (null) default value was set through SetDefaultValue(object)
+            anonymous.GetMemberMap("A").DefaultValue.Should().Be(0);
+        }
+
+        [Fact]
+        public void NamedExtraElementsMemberConvention_should_guard_names_and_tolerate_no_match()
+        {
+            var type = typeof(NamedExtraElementsMemberConvention);
+            Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            foreach (var parameterTypes in new[] { new[] { typeof(IEnumerable<string>) }, new[] { typeof(IEnumerable<string>), typeof(MemberTypes) }, new[] { typeof(IEnumerable<string>), typeof(BindingFlags) }, new[] { typeof(IEnumerable<string>), typeof(MemberTypes), typeof(BindingFlags) } })
+            {
+                var names = Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, parameterTypes), 0);
+                names.WriteState.Should().Be(NullabilityState.NotNull, parameterTypes.Length.ToString());
+                names.GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull, parameterTypes.Length.ToString());
+            }
+
+            // behavior: names are guarded; a null name throws when applied; no match (or a match of the wrong type) leaves ExtraElementsMemberMap null
+            Assert.Throws<ArgumentNullException>(() => new NamedExtraElementsMemberConvention((IEnumerable<string>)null)).ParamName.Should().Be("names");
+            var domain = CreateDomain();
+            Assert.Throws<ArgumentNullException>(() => new NamedExtraElementsMemberConvention((string)null).Apply(new BsonClassMap<ConventionTarget>(domain)));
+            var classMap = new BsonClassMap<ConventionTarget>(domain);
+            new NamedExtraElementsMemberConvention(new[] { "Missing", "NotExtra" }).Apply(classMap);
+            classMap.ExtraElementsMemberMap.Should().BeNull();
+            new NamedExtraElementsMemberConvention(new[] { "Missing", "Extra" }).Apply(classMap);
+            classMap.ExtraElementsMemberMap.Should().NotBeNull();
+            classMap.ExtraElementsMemberMap.MemberName.Should().Be("Extra");
+        }
+
+        [Fact]
+        public void NamedIdMemberConvention_should_guard_names_and_tolerate_no_match()
+        {
+            var type = typeof(NamedIdMemberConvention);
+            var paramsNames = Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(string[])), 0);
+            paramsNames.WriteState.Should().Be(NullabilityState.NotNull);
+            paramsNames.ElementType.ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var parameterTypes in new[] { new[] { typeof(IEnumerable<string>) }, new[] { typeof(IEnumerable<string>), typeof(MemberTypes) }, new[] { typeof(IEnumerable<string>), typeof(BindingFlags) }, new[] { typeof(IEnumerable<string>), typeof(MemberTypes), typeof(BindingFlags) } })
+            {
+                var names = Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, parameterTypes), 0);
+                names.WriteState.Should().Be(NullabilityState.NotNull, parameterTypes.Length.ToString());
+                names.GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull, parameterTypes.Length.ToString());
+            }
+
+            // behavior: a null names array is rejected by the guard; no match leaves IdMemberMap null; a match maps the id member
+            Assert.Throws<ArgumentNullException>(() => new NamedIdMemberConvention((string[])null)).ParamName.Should().Be("names");
+            Assert.Throws<ArgumentNullException>(() => new NamedIdMemberConvention((IEnumerable<string>)null)).ParamName.Should().Be("names");
+            var domain = CreateDomain();
+            var classMap = new BsonClassMap<ConventionTarget>(domain);
+            new NamedIdMemberConvention("Missing").Apply(classMap);
+            classMap.IdMemberMap.Should().BeNull();
+            new NamedIdMemberConvention("Missing", "Id").Apply(classMap);
+            classMap.IdMemberMap.Should().NotBeNull();
+            classMap.IdMemberMap.MemberName.Should().Be("Id");
+        }
+
+        [Fact]
+        public void NamedParameterCreatorMapConvention_should_tolerate_missing_member_info_and_arguments()
+        {
+            Param(Method(typeof(NamedParameterCreatorMapConvention), "Apply", typeof(BsonCreatorMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            var domain = CreateDomain();
+            var convention = new NamedParameterCreatorMapConvention();
+
+            // a constructor whose parameters all match members gets its arguments
+            var classMap = new BsonClassMap<ClassWithCreator>(domain);
+            var constructorMap = classMap.MapConstructor(typeof(ClassWithCreator).GetConstructor(new[] { typeof(int) }));
+            constructorMap.Arguments.Should().BeNull();
+            convention.Apply(constructorMap);
+            constructorMap.Arguments.Should().ContainSingle().Which.Name.Should().Be("X");
+
+            // a delegate creator (MemberInfo null) and an unmatched parameter leave Arguments null
+            var delegateMap = classMap.MapCreator(new Func<int, ClassWithCreator>(x => new ClassWithCreator(x)));
+            delegateMap.MemberInfo.Should().BeNull();
+            convention.Apply(delegateMap);
+            delegateMap.Arguments.Should().BeNull();
+            var unmatchedMap = new BsonClassMap<UnmatchedCreatorTarget>(domain).MapConstructor(typeof(UnmatchedCreatorTarget).GetConstructors().Single());
+            convention.Apply(unmatchedMap);
+            unmatchedMap.Arguments.Should().BeNull();
+
+            // existing arguments are kept
+            var explicitMap = new BsonClassMap<ImmutableTarget>(domain).MapConstructor(typeof(ImmutableTarget).GetConstructors().Single(), "X", "Name");
+            var explicitArguments = explicitMap.Arguments;
+            convention.Apply(explicitMap);
+            explicitMap.Arguments.Should().BeSameAs(explicitArguments);
+        }
+
+        [Fact]
+        public void ObjectSerializerAllowedTypesConvention_should_treat_a_null_delegate_as_the_default()
+        {
+            var type = typeof(ObjectSerializerAllowedTypesConvention);
+            foreach (var name in new[] { "AllowAllTypes", "AllowNoTypes", "AllowOnlyDefaultFrameworkTypes" })
+            {
+                StaticProperty(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+            Return(Method(type, "GetAllowAllCallingAssemblyAndDefaultFrameworkTypesConvention")).ReadState.Should().Be(NullabilityState.NotNull);
+            var single = Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(Func<Type, bool>)), 0);
+            single.WriteState.Should().Be(NullabilityState.Nullable);
+            single.GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            var pair = Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(Func<Type, bool>), typeof(Func<Type, bool>));
+            Param(pair, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(pair, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            var types = Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(IEnumerable<Type>)), 0);
+            types.WriteState.Should().Be(NullabilityState.NotNull);
+            types.GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            var typePair = Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(IEnumerable<Type>), typeof(IEnumerable<Type>));
+            Param(typePair, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(typePair, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            var assemblies = Param(Constructor(type, BindingFlags.Public | BindingFlags.Instance, typeof(Assembly[])), 0);
+            assemblies.WriteState.Should().Be(NullabilityState.NotNull);
+            assemblies.ElementType.ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "Apply", typeof(BsonMemberMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: a null delegate means "default framework types" (or none when those are excluded); type collections are required
+            var domain = CreateDomain();
+            ObjectSerializer Applied(ObjectSerializerAllowedTypesConvention convention)
+            {
+                var memberMap = new BsonClassMap<ConventionTarget>(domain).MapProperty(c => c.Payload);
+                memberMap.GetSerializer().Should().BeOfType<ObjectSerializer>(); // the domain's object serializer
+                convention.Apply(memberMap);
+                return memberMap.GetSerializer().Should().BeOfType<ObjectSerializer>().Subject;
+            }
+            var defaulted = Applied(new ObjectSerializerAllowedTypesConvention((Func<Type, bool>)null));
+            defaulted.AllowedDeserializationTypes.Should().BeSameAs(ObjectSerializer.DefaultAllowedTypes);
+            defaulted.AllowedSerializationTypes.Should().BeSameAs(ObjectSerializer.DefaultAllowedTypes);
+            var none = Applied(new ObjectSerializerAllowedTypesConvention((Func<Type, bool>)null, (Func<Type, bool>)null) { AllowDefaultFrameworkTypes = false });
+            none.AllowedDeserializationTypes.Should().BeSameAs(ObjectSerializer.NoAllowedTypes);
+            none.AllowedSerializationTypes.Should().BeSameAs(ObjectSerializer.NoAllowedTypes);
+            var custom = Applied(new ObjectSerializerAllowedTypesConvention(t => t == typeof(C), null));
+            custom.AllowedDeserializationTypes(typeof(C)).Should().BeTrue();
+            custom.AllowedSerializationTypes(typeof(C)).Should().BeFalse();
+            custom.AllowedSerializationTypes(typeof(int)).Should().BeTrue();
+            Assert.Throws<ArgumentNullException>(() => new ObjectSerializerAllowedTypesConvention((IEnumerable<Type>)null));
+            // unguarded params array: construction with a null array does not throw (the delegate is lazy), unchanged
+            new ObjectSerializerAllowedTypesConvention((Assembly[])null).Should().NotBeNull();
+
+            // a non-object member keeps its serializer
+            var countMap = new BsonClassMap<ConventionTarget>(domain).MapProperty(c => c.Count);
+            var countSerializer = countMap.GetSerializer();
+            ObjectSerializerAllowedTypesConvention.AllowAllTypes.Apply(countMap);
+            countMap.GetSerializer().Should().BeSameAs(countSerializer);
+        }
+
+        [Fact]
+        public void ReadWriteMemberFinderConvention_should_map_read_write_members_only()
+        {
+            Param(Method(typeof(ReadWriteMemberFinderConvention), "Apply", typeof(BsonClassMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            var classMap = new BsonClassMap<ConventionTarget>(CreateDomain());
+            new ReadWriteMemberFinderConvention().Apply(classMap);
+            var names = classMap.DeclaredMemberMaps.Select(m => m.MemberName).ToList();
+            names.Should().Contain(new[] { "Field", "Id", "Name", "Payload" });
+            names.Should().NotContain("Computed");
+            names.First().Should().Be("Field"); // fields before properties
         }
     }
 }

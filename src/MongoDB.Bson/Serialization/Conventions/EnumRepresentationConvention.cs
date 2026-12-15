@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -84,7 +86,7 @@ namespace MongoDB.Bson.Serialization.Conventions
                 memberMap.SetSerializer(reconfiguredSerializer);
             }
 
-            IBsonSerializer Reconfigure(IBsonSerializer s)
+            IBsonSerializer? Reconfigure(IBsonSerializer s)
                 => s.ValueType.IsEnum ? (s as IRepresentationConfigurable)?.WithRepresentation(_representation) : null;
 
             bool CouldApply(Type type)
@@ -101,7 +103,8 @@ namespace MongoDB.Bson.Serialization.Conventions
 
                     return t.IsEnum ||
                            t.IsNullableEnum() ||
-                           (t.IsArray && CouldApplyCore(t.GetElementType())) || // This is covered by IEnumerable<T>, but it's a good short-circuit
+                           // This is covered by IEnumerable<T>, but it's a good short-circuit
+                           (t.IsArray && CouldApplyCore(t.GetElementType()!)) || // invariant: IsArray is true, and a runtime array type always has an element type (a custom Type whose IsArray and GetElementType disagree still throws NullReferenceException in CouldApplyCore, as before)
                            t.GetInterfaces().Prepend(t).Any(
                                i =>
                                    i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>) && CouldApplyCore(i.GetGenericArguments()[0]) || // IEnumerable<T>

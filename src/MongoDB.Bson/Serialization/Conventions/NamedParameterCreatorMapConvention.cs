@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -55,9 +57,9 @@ namespace MongoDB.Bson.Serialization.Conventions
             }
         }
 
-        private MemberInfo FindMatchingArgument(Type classType, ParameterInfo parameter)
+        private MemberInfo? FindMatchingArgument(Type classType, ParameterInfo parameter)
         {
-            MemberInfo argument;
+            MemberInfo? argument;
             if ((argument = Match(classType, MemberTypes.Property, BindingFlags.Public, parameter)) != null)
             {
                 return argument;
@@ -95,7 +97,7 @@ namespace MongoDB.Bson.Serialization.Conventions
             throw new BsonInternalException();
         }
 
-        private IEnumerable<ParameterInfo> GetParameters(MemberInfo memberInfo)
+        private IEnumerable<ParameterInfo>? GetParameters(MemberInfo memberInfo)
         {
             var constructorInfo = memberInfo as ConstructorInfo;
             if (constructorInfo != null)
@@ -112,11 +114,11 @@ namespace MongoDB.Bson.Serialization.Conventions
             return null;
         }
 
-        private MemberInfo Match(Type classType, MemberTypes memberType, BindingFlags visibility, ParameterInfo parameter)
+        private MemberInfo? Match(Type classType, MemberTypes memberType, BindingFlags visibility, ParameterInfo parameter)
         {
             var classTypeInfo = classType.GetTypeInfo();
             var bindingAttr = BindingFlags.IgnoreCase | BindingFlags.Instance;
-            var memberInfos = classTypeInfo.GetMember(parameter.Name, memberType, bindingAttr | visibility);
+            var memberInfos = classTypeInfo.GetMember(parameter.Name!, memberType, bindingAttr | visibility); // invariant: none (deliberate, unchanged): a parameter without a name (e.g. a Reflection.Emit constructor or method whose parameters were never named) still makes GetMember throw ArgumentNullException
             if (memberInfos.Length == 1 && GetMemberType(memberInfos[0]) == parameter.ParameterType)
             {
                 return memberInfos[0];
