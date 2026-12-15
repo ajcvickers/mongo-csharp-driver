@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 
@@ -22,9 +24,9 @@ namespace MongoDB.Bson.Serialization
     {
         // Reconfigures a serializer recursively.
         // The reconfigure Func should return null if it does not apply to a given serializer.
-        internal static IBsonSerializer ReconfigureSerializerRecursively(
+        internal static IBsonSerializer? ReconfigureSerializerRecursively(
             IBsonSerializer serializer,
-            Func<IBsonSerializer, IBsonSerializer> reconfigure)
+            Func<IBsonSerializer, IBsonSerializer?> reconfigure)
         {
             switch (serializer)
             {

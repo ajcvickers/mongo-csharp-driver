@@ -82,6 +82,10 @@ namespace MongoDB.Bson.Tests.Serialization
         private static IBsonSerializationDomain CreateDomain() =>
             BsonSerializationDomain.CreateWithDefaultConfiguration("NullableClassMapContractTests");
 
+        public class GenericHolder<T>
+        {
+        }
+
         public class ClassWithCreator
         {
             public ClassWithCreator(int x)
@@ -1350,6 +1354,100 @@ namespace MongoDB.Bson.Tests.Serialization
             }
             document["x"].Should().Be(BsonNull.Value);
             document["y"].Should().Be(BsonNull.Value);
+        }
+
+        [Fact]
+        public void TypeNameDiscriminator_should_return_null_for_unresolvable_names_and_guard_types()
+        {
+            var type = typeof(TypeNameDiscriminator);
+            var getActualType = Method(type, "GetActualType", typeof(string));
+            Return(getActualType).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(getActualType, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var getDiscriminator = Method(type, "GetDiscriminator", typeof(Type));
+            Return(getDiscriminator).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(getDiscriminator, 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            TypeNameDiscriminator.GetActualType("No.Such.Type, NoSuchAssembly").Should().BeNull();
+            TypeNameDiscriminator.GetActualType("System.Collections.Generic.List`1[No.Such.Type]").Should().BeNull();
+            TypeNameDiscriminator.GetActualType("System.String").Should().Be(typeof(string));
+            TypeNameDiscriminator.GetActualType(TypeNameDiscriminator.GetDiscriminator(typeof(List<int>))).Should().Be(typeof(List<int>));
+            Assert.Throws<ArgumentNullException>(() => TypeNameDiscriminator.GetDiscriminator(null)).ParamName.Should().Be("type");
+
+            // a generic parameter has no FullName: null in a well-known assembly, ", assembly" otherwise, NullReferenceException when nested in a constructed generic
+            var wellKnownParameter = typeof(List<>).GetGenericArguments()[0];
+            TypeNameDiscriminator.GetDiscriminator(wellKnownParameter).Should().BeNull();
+            TypeNameDiscriminator.GetDiscriminator(wellKnownParameter.MakeArrayType()).Should().BeNull();
+            Assert.Throws<NullReferenceException>(() => TypeNameDiscriminator.GetDiscriminator(typeof(List<>).MakeGenericType(wellKnownParameter)));
+            var otherParameter = typeof(NullableClassMapContractTests.GenericHolder<>).GetGenericArguments()[0];
+            TypeNameDiscriminator.GetDiscriminator(otherParameter).Should().StartWith(", ");
+            Assert.Throws<ArgumentNullException>(() => TypeNameDiscriminator.GetActualType(null));
+        }
+
+        [Fact]
+        public void BinaryVector_helpers_should_have_non_null_inputs_and_results()
+        {
+            var vector = new BinaryVectorFloat32(new float[] { 1f, 2f });
+            var toBinaryData = GenericMethod(typeof(BinaryVectorExtensions), "ToBsonBinaryData", 1);
+            Param(toBinaryData, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(toBinaryData).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var toVector = GenericMethod(typeof(BsonBinaryDataExtensions), "ToBinaryVector", 1);
+            var toBytes = Method(typeof(BsonBinaryDataExtensions), "ToBinaryVectorAsBytes", typeof(BsonBinaryData));
+            var toArray = GenericMethod(typeof(BsonBinaryDataExtensions), "ToBinaryVectorAsArray", 1);
+            foreach (var method in new[] { toVector, toBytes, toArray })
+            {
+                Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull, method.Name);
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull, method.Name);
+            }
+
+            var readBinaryVector = GenericMethod(typeof(BinaryVectorReader), "ReadBinaryVector", 1);
+            Return(readBinaryVector).ReadState.Should().Be(NullabilityState.NotNull);
+            var writeToBytes = typeof(BinaryVectorWriter).GetMethods().Single(m => m.Name == "WriteToBytes" && m.GetParameters().Length == 1);
+            Param(writeToBytes, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(writeToBytes).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: round trip, and null 'this' arguments fail with NullReferenceException (unchanged)
+            var binaryData = vector.ToBsonBinaryData();
+            binaryData.SubType.Should().Be(BsonBinarySubType.Vector);
+            binaryData.ToBinaryVector<float>().Data.ToArray().Should().Equal(1f, 2f);
+            binaryData.ToBinaryVectorAsArray<float>().Items.Should().Equal(1f, 2f);
+            binaryData.ToBinaryVectorAsBytes().VectorDataType.Should().Be(BinaryVectorDataType.Float32);
+            Assert.Throws<NullReferenceException>(() => BinaryVectorExtensions.ToBsonBinaryData<float>(null));
+            Assert.Throws<NullReferenceException>(() => BsonBinaryDataExtensions.ToBinaryVector<float>(null));
+            Assert.Throws<InvalidOperationException>(() => new BsonBinaryData(new byte[] { 1 }).ToBinaryVectorAsBytes());
+        }
+
+        [Fact]
+        public void TypeExtensions_and_SerializerConfigurator_should_tell_the_truth()
+        {
+            foreach (var name in new[] { "IsAnonymousType", "IsNullable", "IsNullableEnum" })
+            {
+                var method = Method(typeof(MongoDB.Bson.Serialization.TypeExtensions), name, typeof(Type));
+                Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull, name);
+            }
+            typeof(int?).IsNullable().Should().BeTrue();
+            typeof(int).IsNullable().Should().BeFalse();
+            typeof(DayOfWeek?).IsNullableEnum().Should().BeTrue();
+            typeof(int?).IsNullableEnum().Should().BeFalse();
+            typeof(DayOfWeek).IsNullableEnum().Should().BeFalse();
+            new { A = 1 }.GetType().IsAnonymousType().Should().BeTrue();
+            Assert.Throws<NullReferenceException>(() => MongoDB.Bson.Serialization.TypeExtensions.IsNullable(null));
+
+            var reconfigure = typeof(SerializerConfigurator).GetMethod("ReconfigureSerializerRecursively", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+            reconfigure.Should().NotBeNull();
+            Return(reconfigure).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(reconfigure, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(reconfigure, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(reconfigure, 1).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Param(reconfigure, 1).GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable);
+
+            var serializer = new StringSerializer();
+            SerializerConfigurator.ReconfigureSerializerRecursively(serializer, _ => null).Should().BeNull();
+            var replacement = new StringSerializer(BsonType.Symbol);
+            SerializerConfigurator.ReconfigureSerializerRecursively(serializer, _ => replacement).Should().BeSameAs(replacement);
+            var array = new ArraySerializer<string>(serializer);
+            SerializerConfigurator.ReconfigureSerializerRecursively(array, _ => null).Should().BeNull();
+            SerializerConfigurator.ReconfigureSerializerRecursively(array, _ => replacement).Should().BeOfType<ArraySerializer<string>>();
         }
     }
 }

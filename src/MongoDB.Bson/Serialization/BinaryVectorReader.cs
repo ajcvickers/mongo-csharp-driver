@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -90,13 +92,13 @@ namespace MongoDB.Bson.Serialization
             {
                 case BinaryVectorDataType.Float32:
                     ValidateItemTypeForBinaryVector<TItem, float, BinaryVectorFloat32>();
-                    return new BinaryVectorFloat32(AsTypedArrayOrThrow<float>()) as BinaryVector<TItem>;
+                    return (BinaryVector<TItem>)(object)new BinaryVectorFloat32(AsTypedArrayOrThrow<float>());
                 case BinaryVectorDataType.Int8:
                     ValidateItemTypeForBinaryVector<TItem, sbyte, BinaryVectorInt8>();
-                    return new BinaryVectorInt8(AsTypedArrayOrThrow<sbyte>()) as BinaryVector<TItem>;
+                    return (BinaryVector<TItem>)(object)new BinaryVectorInt8(AsTypedArrayOrThrow<sbyte>());
                 case BinaryVectorDataType.PackedBit:
                     ValidateItemTypeForBinaryVector<TItem, byte, BinaryVectorPackedBit>();
-                    return new BinaryVectorPackedBit(AsTypedArrayOrThrow<byte>(), padding) as BinaryVector<TItem>;
+                    return (BinaryVector<TItem>)(object)new BinaryVectorPackedBit(AsTypedArrayOrThrow<byte>(), padding);
                 default:
                     throw new NotSupportedException($"Vector data type {vectorDataType} is not supported.");
             }

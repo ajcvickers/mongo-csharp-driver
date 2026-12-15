@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -39,7 +41,7 @@ namespace MongoDB.Bson.Serialization
         {
             return
                 type.IsNullable() &&
-                Nullable.GetUnderlyingType(type).IsEnum;
+                Nullable.GetUnderlyingType(type) is { IsEnum: true };
         }
     }
 }

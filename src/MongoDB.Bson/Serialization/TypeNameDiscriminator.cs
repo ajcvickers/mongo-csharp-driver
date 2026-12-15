@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -51,7 +54,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="typeName">The type name.</param>
         /// <returns>The type if type type name can be resolved; otherwise, null.</returns>
-        public static Type GetActualType(string typeName)
+        public static Type? GetActualType(string typeName)
         {
             var type = Type.GetType(typeName);
             if (type != null)
@@ -68,8 +71,8 @@ namespace MongoDB.Bson.Serialization
                 }
             }
 
-            string genericTypeDefinitionName;
-            string[] typeArgumentNames;
+            string? genericTypeDefinitionName;
+            string[]? typeArgumentNames;
             if (TryParseGenericTypeName(typeName, out genericTypeDefinitionName, out typeArgumentNames))
             {
                 var genericTypeDefinition = GetActualType(genericTypeDefinitionName);
@@ -100,8 +103,8 @@ namespace MongoDB.Bson.Serialization
         /// Gets a type name to be used as a discriminator (like AssemblyQualifiedName but shortened for common DLLs).
         /// </summary>
         /// <param name="type">The type.</param>
-        /// <returns>The type name.</returns>
-        public static string GetDiscriminator(Type type)
+        /// <returns>The type name; null when the type has no <see cref="Type.FullName"/> (for example a generic type parameter) and it is defined in a well-known assembly.</returns>
+        public static string? GetDiscriminator(Type type)
         {
             if (type == null)
             {
@@ -109,13 +112,13 @@ namespace MongoDB.Bson.Serialization
             }
             var typeInfo = type.GetTypeInfo();
 
-            string typeName;
+            string? typeName;
             if (typeInfo.IsGenericType)
             {
                 var typeArgumentNames = "";
                 foreach (var typeArgument in typeInfo.GetGenericArguments())
                 {
-                    var typeArgumentName = GetDiscriminator(typeArgument);
+                    var typeArgumentName = GetDiscriminator(typeArgument)!; // invariant: none (deliberate, unchanged): null when the argument is a type parameter (or array/pointer/byref of one) of a well-known assembly, which then throws NullReferenceException on the next line as before
                     if (typeArgumentName.IndexOf(',') != -1)
                     {
                         typeArgumentName = "[" + typeArgumentName + "]";
@@ -134,17 +137,17 @@ namespace MongoDB.Bson.Serialization
             }
 
             var assembly = typeInfo.Assembly;
-            string assemblyName = null;
+            string? assemblyName = null;
             if (!__wellKnownAssemblies.Contains(assembly))
             {
-                assemblyName = assembly.FullName;
+                assemblyName = assembly.FullName!; // invariant: none (deliberate, unchanged): null only for a custom Assembly subclass, which threw ArgumentNullException in Regex.Match before
                 Match match = Regex.Match(assemblyName, "(?<dll>[^,]+), Version=[^,]+, Culture=[^,]+, PublicKeyToken=(?<token>[^,]+)");
                 if (match.Success)
                 {
                     var publicKeyToken = match.Groups["token"].Value;
                     if (publicKeyToken == "null" ||
                         // MongoDB's assemblies should use "type name, assembly name" discriminator format for backward compatibility
-                        (assembly.FullName.StartsWith("MongoDB") && publicKeyToken == "94992a530f44e321"))
+                        (assemblyName.StartsWith("MongoDB") && publicKeyToken == "94992a530f44e321"))
                     {
                         var dllName = match.Groups["dll"].Value;
                         assemblyName = dllName;
@@ -162,7 +165,7 @@ namespace MongoDB.Bson.Serialization
             }
         }
 
-        private static bool TryParseGenericTypeName(string typeName, out string genericTypeDefinitionName, out string[] typeArgumentNames)
+        private static bool TryParseGenericTypeName(string typeName, [NotNullWhen(true)] out string? genericTypeDefinitionName, [NotNullWhen(true)] out string[]? typeArgumentNames)
         {
             var leftBracketIndex = typeName.IndexOf('[');
             if (leftBracketIndex != -1)
