@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 
@@ -26,14 +29,14 @@ namespace MongoDB.Bson.Serialization
     public class BsonCreatorMap
     {
         private readonly BsonClassMap _classMap;
-        private readonly MemberInfo _memberInfo; // null if there is no corresponding constructor or factory method
+        private readonly MemberInfo? _memberInfo; // null if there is no corresponding constructor or factory method
         private readonly Delegate _delegate;
         private bool _isFrozen;
-        private List<MemberInfo> _arguments; // the members that define the values for the delegate's parameters
+        private List<MemberInfo>? _arguments; // the members that define the values for the delegate's parameters
 
         // these values are set when Freeze is called
-        private List<string> _elementNames; // the element names of the serialized arguments
-        private Dictionary<string, object> _defaultValues; // not all arguments have default values
+        private List<string>? _elementNames; // the element names of the serialized arguments
+        private Dictionary<string, object?>? _defaultValues; // not all arguments have default values
 
         /// <summary>
         /// Initializes a new instance of the BsonCreatorMap class.
@@ -41,7 +44,7 @@ namespace MongoDB.Bson.Serialization
         /// <param name="classMap">The class map.</param>
         /// <param name="memberInfo">The member info (null if none).</param>
         /// <param name="delegate">The delegate.</param>
-        public BsonCreatorMap(BsonClassMap classMap, MemberInfo memberInfo, Delegate @delegate)
+        public BsonCreatorMap(BsonClassMap classMap, MemberInfo? memberInfo, Delegate @delegate)
         {
             if (classMap == null)
             {
@@ -60,7 +63,7 @@ namespace MongoDB.Bson.Serialization
         /// <summary>
         /// Gets the arguments.
         /// </summary>
-        public IEnumerable<MemberInfo> Arguments
+        public IEnumerable<MemberInfo>? Arguments
         {
             get { return _arguments; }
         }
@@ -89,20 +92,25 @@ namespace MongoDB.Bson.Serialization
             get
             {
                 if (!_isFrozen) { ThrowNotFrozenException(); }
-                return _elementNames;
+                return NonNullElementNames;
             }
         }
 
         /// <summary>
         /// Gets the member info (null if none).
         /// </summary>
-        public MemberInfo MemberInfo
+        public MemberInfo? MemberInfo
         {
             get { return _memberInfo; }
         }
 
+        // _elementNames and _defaultValues are set (non-null) by Freeze together with _isFrozen, and stay set
+        private List<string> NonNullElementNames => _elementNames!; // invariant: read only after a frozen check (ElementNames) or by CreateInstance, which runs only for a creator map the selector matched through ElementNames (which throws unless frozen)
+
+        private Dictionary<string, object?> NonNullDefaultValues => _defaultValues!; // invariant: read only after a frozen check (HasDefaultValue) or by CreateInstance, which runs only for a creator map the selector matched through ElementNames (which throws unless frozen)
+
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -125,7 +133,7 @@ namespace MongoDB.Bson.Serialization
                 var allMemberMaps = _classMap.AllMemberMaps;
 
                 var elementNames = new List<string>();
-                var defaultValues = new Dictionary<string, object>();
+                var defaultValues = new Dictionary<string, object?>();
 
                 var expectedArgumentsCount = GetExpectedArgumentsCount();
                 if (_arguments != null)
@@ -175,7 +183,7 @@ namespace MongoDB.Bson.Serialization
         public bool HasDefaultValue(string elementName)
         {
             if (!_isFrozen) { ThrowNotFrozenException(); }
-            return _defaultValues.ContainsKey(elementName);
+            return NonNullDefaultValues.ContainsKey(elementName);
         }
 
         /// <summary>
@@ -240,19 +248,19 @@ namespace MongoDB.Bson.Serialization
             return this;
         }
 
-        internal object CreateInstance(Dictionary<string, object> values)
+        internal object? CreateInstance(Dictionary<string, object?> values)
         {
-            var arguments = new List<object>();
+            var arguments = new List<object?>();
 
             // get the values for the arguments to be passed to the creator delegate
-            foreach (var elementName in _elementNames)
+            foreach (var elementName in NonNullElementNames)
             {
-                object argument;
+                object? argument;
                 if (values.TryGetValue(elementName, out argument))
                 {
                     values.Remove(elementName);
                 }
-                else if (!_defaultValues.TryGetValue(elementName, out argument))
+                else if (!NonNullDefaultValues.TryGetValue(elementName, out argument))
                 {
                     // shouldn't happen unless there is a bug in ChooseBestCreator
                     throw new BsonInternalException();
@@ -302,11 +310,13 @@ namespace MongoDB.Bson.Serialization
             return a.Module == b.Module && a.MetadataToken == b.MetadataToken;
         }
 
+        [DoesNotReturn]
         private void ThrowFrozenException()
         {
             throw new InvalidOperationException("BsonCreatorMap is frozen.");
         }
 
+        [DoesNotReturn]
         private void ThrowNotFrozenException()
         {
             throw new InvalidOperationException("BsonCreatorMap is not frozen.");

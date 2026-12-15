@@ -13,15 +13,17 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 
 namespace MongoDB.Bson.Serialization
 {
     internal class MostArgumentsCreatorSelector : ICreatorSelector
     {
-        public BsonCreatorMap SelectCreator(BsonClassMap classMap, Dictionary<string, object> values)
+        public BsonCreatorMap? SelectCreator(BsonClassMap classMap, Dictionary<string, object?> values)
         {
-            MatchData bestMatch = null;
+            MatchData? bestMatch = null;
 
             foreach (var creatorMap in classMap.CreatorMaps)
             {
@@ -62,7 +64,7 @@ namespace MongoDB.Bson.Serialization
             }
         }
 
-        private MatchData Match(BsonCreatorMap creatorMap, Dictionary<string, object> values)
+        private MatchData? Match(BsonCreatorMap creatorMap, Dictionary<string, object?> values)
         {
             var argumentCount = 0;
             var defaultValueCount = 0;
@@ -84,11 +86,18 @@ namespace MongoDB.Bson.Serialization
                 }
             }
 
-            return new MatchData { CreatorMap = creatorMap, ArgumentCount = argumentCount, DefaultValueCount = defaultValueCount };
+            return new MatchData(creatorMap, argumentCount, defaultValueCount);
         }
 
         private class MatchData
         {
+            public MatchData(BsonCreatorMap creatorMap, int argumentCount, int defaultValueCount)
+            {
+                CreatorMap = creatorMap;
+                ArgumentCount = argumentCount;
+                DefaultValueCount = defaultValueCount;
+            }
+
             public BsonCreatorMap CreatorMap;
             public int ArgumentCount;
             public int DefaultValueCount;

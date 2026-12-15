@@ -19,6 +19,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using FluentAssertions;
 using MongoDB.Bson.IO;
@@ -497,6 +498,470 @@ namespace MongoDB.Bson.Tests.Serialization
             ((IBsonMemberMapAttribute)new BsonElementAttribute("n")).Apply(memberMap);
             memberMap.ElementName.Should().Be("n");
             Assert.Throws<NullReferenceException>(() => ((IBsonClassMapAttribute)new BsonIgnoreExtraElementsAttribute()).Apply(null)); // unguarded, unchanged
+        }
+
+        // ---- Class maps, member maps, creator maps (Task 2) ----
+
+        private const BindingFlags NonPublicInstance = BindingFlags.NonPublic | BindingFlags.Instance;
+
+        private static NullabilityInfo NonPublicProperty(Type type, string name)
+        {
+            var property = type.GetProperty(name, NonPublicInstance);
+            property.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return __context.Create(property);
+        }
+
+        private static MethodInfo NonPublicMethod(Type type, string name, params Type[] parameterTypes)
+        {
+            var method = type.GetMethod(name, NonPublicInstance, null, parameterTypes, null);
+            method.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return method;
+        }
+
+        public class MapTarget
+        {
+            public int Id { get; set; }
+            public string Name { get; set; }
+            public int? Count { get; set; }
+            public Dictionary<string, object> Extra { get; set; }
+            public BsonDocument ExtraDocument { get; set; }
+            public Dictionary<string, int> NotExtra { get; set; }
+        }
+
+        public class ClassWithArray
+        {
+            public ClassWithArray(int[] values)
+            {
+                Values = values;
+            }
+
+            public int X { get; set; }
+            public int[] Values { get; }
+        }
+
+        public class Backed : BsonDocumentBackedClass
+        {
+            public Backed(BsonDocument backingDocument, IBsonDocumentSerializer serializer)
+                : base(backingDocument, serializer)
+            {
+            }
+
+            public string GetName() => GetValue<string>("Name");
+            public string GetNameOr(string defaultValue) => GetValue("Name", defaultValue);
+            public void SetName(string value) => SetValue("Name", value);
+        }
+
+        private sealed class BackedSerializer : BsonDocumentBackedClassSerializer<Backed>
+        {
+            public BackedSerializer()
+            {
+                RegisterMember("Name", "name", StringSerializer.Instance);
+            }
+
+            protected override Backed CreateInstance(BsonDocument backingDocument) => new Backed(backingDocument, this);
+        }
+
+        // a third-party document serializer whose member infos have no element name
+        private sealed class NamelessMemberSerializer : SerializerBase<Backed>, IBsonDocumentSerializer
+        {
+            public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+            {
+                serializationInfo = new BsonSerializationInfo(null, StringSerializer.Instance, typeof(string));
+                return true;
+            }
+        }
+
+        private sealed class VisitingCompiler : CreatorMapDelegateCompiler
+        {
+            public Expression VisitExpression(Expression node) => Visit(node);
+        }
+
+        [Fact]
+        public void BsonClassMap_properties_should_have_the_expected_nullability()
+        {
+            var type = typeof(BsonClassMap);
+            foreach (var name in new[] { "BaseClassMap", "IdMemberMap", "ExtraElementsMemberMap" })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+            foreach (var name in new[] { "AllMemberMaps", "ClassType", "CreatorMaps", "ConventionPack", "DeclaredMemberMaps", "Discriminator", "KnownTypes" })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+            Property(type, "CreatorMaps").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "DeclaredMemberMaps").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            NonPublicProperty(type, "ElementTrie").ReadState.Should().Be(NullabilityState.NotNull);
+            Return(NonPublicMethod(type, "GetDiscriminatorConvention")).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(type.GetConstructor(new[] { typeof(Type), typeof(BsonClassMap) }), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(type.GetConstructor(new[] { typeof(Type), typeof(BsonClassMap) }), 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(typeof(BsonClassMap<MapTarget>).GetConstructor(new[] { typeof(BsonClassMap) }), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: null before freezing and for "none"; a null base class map means "look it up when freezing"
+            var domain = CreateDomain();
+            var classMap = new BsonClassMap<MapTarget>(domain);
+            classMap.BaseClassMap.Should().BeNull();
+            classMap.IdMemberMap.Should().BeNull();
+            classMap.ExtraElementsMemberMap.Should().BeNull();
+            classMap.Discriminator.Should().Be("MapTarget");
+            classMap.Equals(null).Should().BeFalse();
+            classMap.Freeze();
+            classMap.BaseClassMap.Should().BeSameAs(domain.ClassMapRegistry.LookupClassMap(typeof(object)));
+            classMap.IdMemberMap.Should().BeNull();
+            classMap.ExtraElementsMemberMap.Should().BeNull();
+            classMap.GetDiscriminatorConvention().Should().NotBeNull();
+            domain.ClassMapRegistry.LookupClassMap(typeof(object)).BaseClassMap.Should().BeNull(); // null for class object
+
+            var withNullBase = new BsonClassMap(domain, typeof(MapTarget), null);
+            withNullBase.BaseClassMap.Should().BeNull();
+            withNullBase.Freeze().BaseClassMap.Should().NotBeNull();
+        }
+
+        [Fact]
+        public void BsonClassMap_member_lookups_should_return_nullable()
+        {
+            var type = typeof(BsonClassMap);
+            var getMemberMap = Method(type, "GetMemberMap", typeof(string));
+            Return(getMemberMap).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(getMemberMap, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var getMemberMapForElement = Method(type, "GetMemberMapForElement", typeof(string));
+            Return(getMemberMapForElement).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(getMemberMapForElement, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var genericGetMemberMap = GenericMethod(typeof(BsonClassMap<MapTarget>), "GetMemberMap", 1);
+            Return(genericGetMemberMap).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(genericGetMemberMap, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(GenericMethod(typeof(BsonClassMap<MapTarget>), "MapMember", 1)).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior
+            var classMap = new BsonClassMap<MapTarget>(CreateDomain());
+            classMap.MapProperty(c => c.Name);
+            classMap.GetMemberMap("Name").Should().NotBeNull();
+            classMap.GetMemberMap("Missing").Should().BeNull();
+            classMap.GetMemberMap(c => c.Id).Should().BeNull(); // not mapped
+            Assert.Throws<ArgumentNullException>(() => classMap.GetMemberMap((string)null)).ParamName.Should().Be("memberName");
+            classMap.Freeze();
+            classMap.GetMemberMapForElement("Name").Should().NotBeNull();
+            classMap.GetMemberMapForElement("missing").Should().BeNull();
+            Assert.Throws<ArgumentNullException>(() => classMap.GetMemberMapForElement(null)).ParamName.Should().Be("elementName");
+        }
+
+        [Fact]
+        public void BsonClassMap_CreateInstance_and_SetCreator_should_carry_null()
+        {
+            var type = typeof(BsonClassMap);
+            Return(Method(type, "CreateInstance")).ReadState.Should().Be(NullabilityState.Nullable);
+            var setCreator = Method(type, "SetCreator", typeof(Func<object>));
+            Param(setCreator, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(setCreator, 0).GenericTypeArguments[0].WriteState.Should().Be(NullabilityState.Nullable);
+            Return(setCreator).ReadState.Should().Be(NullabilityState.NotNull);
+            var typedCreateInstance = typeof(BsonClassMap<MapTarget>).GetMethod("CreateInstance", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+            Return(typedCreateInstance).ReadState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: a creator may return null (the class map serializer checks for it); a null creator means the default creator
+            var classMap = new BsonClassMap<MapTarget>(CreateDomain());
+            classMap.SetCreator(() => null);
+            classMap.SetCreator(null).Should().BeSameAs(classMap);
+            classMap.Freeze();
+            classMap.CreateInstance().Should().BeOfType<MapTarget>();
+
+            var nullCreating = new BsonClassMap<MapTarget>(CreateDomain());
+            nullCreating.SetCreator(() => null);
+            nullCreating.Freeze();
+            nullCreating.CreateInstance().Should().BeNull();
+            ((BsonClassMap)nullCreating).CreateInstance().Should().BeNull();
+            Assert.Throws<InvalidOperationException>(() => new BsonClassMap<MapTarget>(CreateDomain()).CreateInstance()); // not frozen
+        }
+
+        [Fact]
+        public void BsonClassMap_setters_should_have_the_expected_nullability()
+        {
+            var type = typeof(BsonClassMap);
+            Param(Method(type, "SetIdMember", typeof(BsonMemberMap)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "SetExtraElementsMember", typeof(BsonMemberMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "SetDiscriminator", typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "SetDiscriminatorConvention", typeof(IDiscriminatorConvention)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "AddKnownType", typeof(Type)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "MapMember", typeof(MemberInfo)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "MapCreator", typeof(Delegate), typeof(string[])), 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "MapCreator", typeof(Delegate), typeof(string[])), 1).ElementType.WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: SetIdMember(null) means "no id member"; the others are guarded
+            var classMap = new BsonClassMap<MapTarget>(CreateDomain());
+            var idMap = classMap.MapIdProperty(c => c.Id);
+            classMap.IdMemberMap.Should().BeSameAs(idMap);
+            classMap.SetIdMember(null);
+            classMap.IdMemberMap.Should().BeNull();
+            Assert.Throws<ArgumentNullException>(() => classMap.SetExtraElementsMember(null)).ParamName.Should().Be("memberMap");
+            Assert.Throws<ArgumentNullException>(() => classMap.SetDiscriminator(null)).ParamName.Should().Be("discriminator");
+            Assert.Throws<ArgumentNullException>(() => classMap.SetDiscriminatorConvention(null)).ParamName.Should().Be("discriminatorConvention");
+            Assert.Throws<ArgumentNullException>(() => classMap.MapMember((MemberInfo)null)).ParamName.Should().Be("memberInfo");
+            Assert.Throws<NullReferenceException>(() => classMap.AddKnownType(null)); // unguarded, unchanged
+            Assert.Throws<ArgumentNullException>(() => classMap.MapCreator((Delegate)(Func<int, MapTarget>)(x => new MapTarget()), (string[])null)).ParamName.Should().Be("argumentNames");
+        }
+
+        [Fact]
+        public void BsonClassMap_SetExtraElementsMember_should_accept_only_BsonDocument_or_IDictionary_string_object()
+        {
+            // the 1c BsonClassMapSerializer invariant: Activator.CreateInstance(extraElementsMemberMap.MemberType) is never asked for a Nullable<T>
+            var classMap = new BsonClassMap<MapTarget>(CreateDomain());
+            Assert.Throws<InvalidOperationException>(() => classMap.MapExtraElementsMember(c => c.Count));
+            Assert.Throws<InvalidOperationException>(() => classMap.MapExtraElementsMember(c => c.Name));
+            Assert.Throws<InvalidOperationException>(() => classMap.MapExtraElementsMember(c => c.NotExtra));
+            classMap.ExtraElementsMemberMap.Should().BeNull();
+            classMap.MapExtraElementsMember(c => c.ExtraDocument).MemberType.Should().Be(typeof(BsonDocument));
+            classMap.MapExtraElementsMember(c => c.Extra).MemberType.Should().Be(typeof(Dictionary<string, object>));
+            classMap.ExtraElementsMemberMap.MemberName.Should().Be("Extra");
+            classMap.UnmapMember(c => c.Extra);
+            classMap.ExtraElementsMemberMap.Should().BeNull();
+        }
+
+        [Fact]
+        public void BsonClassMap_Freeze_should_reject_duplicate_element_names_and_be_idempotent()
+        {
+            // the 1c BsonClassMapSerializer invariant: no other member uses the extra elements member's element name
+            var duplicate = new BsonClassMap<MapTarget>(CreateDomain());
+            duplicate.MapExtraElementsMember(c => c.Extra);
+            duplicate.MapProperty(c => c.Name).SetElementName("Extra");
+            Assert.Throws<BsonSerializationException>(() => duplicate.Freeze());
+
+            Return(Method(typeof(BsonClassMap), "Freeze")).ReadState.Should().Be(NullabilityState.NotNull);
+            var classMap = new BsonClassMap<MapTarget>(CreateDomain());
+            classMap.MapExtraElementsMember(c => c.Extra);
+            classMap.MapProperty(c => c.Name);
+            classMap.Freeze().Should().BeSameAs(classMap);
+            classMap.Freeze().Should().BeSameAs(classMap);
+            classMap.ExtraElementsMemberMap.Should().NotBeNull();
+            classMap.ExtraElementsMemberMapIndex.Should().BeGreaterOrEqualTo(0);
+            classMap.AllMemberMaps[classMap.ExtraElementsMemberMapIndex].Should().BeSameAs(classMap.ExtraElementsMemberMap);
+            Assert.Throws<InvalidOperationException>(() => classMap.SetIdMember(null));
+        }
+
+        [Fact]
+        public void BsonClassMap_static_helpers_should_be_non_null()
+        {
+            var type = typeof(BsonClassMap);
+            Param(Method(type, "IsClassMapRegistered", typeof(Type)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var lookup = Method(type, "LookupClassMap", typeof(Type));
+            Return(lookup).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(lookup, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "RegisterClassMap", typeof(BsonClassMap)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(GenericMethod(type, "RegisterClassMap", 1), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, "GetMemberInfoType", typeof(MemberInfo))).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: guarded (these throw before touching the default registry)
+            Assert.Throws<ArgumentNullException>(() => BsonClassMap.IsClassMapRegistered(null));
+            Assert.Throws<ArgumentNullException>(() => BsonClassMap.LookupClassMap(null));
+            Assert.Throws<ArgumentNullException>(() => BsonClassMap.RegisterClassMap((BsonClassMap)null));
+            Assert.Throws<ArgumentNullException>(() => BsonClassMap.GetMemberInfoType(null)).ParamName.Should().Be("memberInfo");
+        }
+
+        [Fact]
+        public void BsonMemberMap_properties_should_have_the_expected_nullability()
+        {
+            var type = typeof(BsonMemberMap);
+            foreach (var name in new[] { "IdGenerator", "ShouldSerializeMethod", "DefaultValue" })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+            foreach (var name in new[] { "ClassMap", "MemberName", "MemberType", "ElementName", "MemberInfo", "Getter", "Setter" })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+            Property(type, "Getter").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "Getter").GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, "Setter").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "Setter").GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable);
+            Return(Method(type, "GetSerializer")).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            var constructor = type.GetConstructor(new[] { typeof(BsonClassMap), typeof(MemberInfo) });
+            Param(constructor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(constructor, 1).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior
+            var classMap = new BsonClassMap<MapTarget>(CreateDomain());
+            var nameMap = classMap.MapProperty(c => c.Name);
+            nameMap.IdGenerator.Should().BeNull();
+            nameMap.ShouldSerializeMethod.Should().BeNull();
+            nameMap.DefaultValue.Should().BeNull(); // the default of a reference type
+            nameMap.ElementName.Should().Be("Name");
+            var target = new MapTarget();
+            nameMap.Getter(target).Should().BeNull();
+            nameMap.Setter(target, "x");
+            nameMap.Setter(target, null);
+            target.Name.Should().BeNull();
+            nameMap.GetSerializer().Should().NotBeNull();
+            nameMap.Equals(null).Should().BeFalse();
+            Assert.Throws<NullReferenceException>(() => new BsonMemberMap(null, typeof(MapTarget).GetProperty("Name")));
+            Assert.Throws<ArgumentNullException>(() => new BsonMemberMap(classMap, null)).ParamName.Should().Be("memberInfo");
+        }
+
+        [Fact]
+        public void BsonMemberMap_setters_should_have_the_expected_nullability()
+        {
+            var type = typeof(BsonMemberMap);
+            Param(Method(type, "SetDefaultValue", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            var setDefaultValueCreator = Method(type, "SetDefaultValue", typeof(Func<object>));
+            Param(setDefaultValueCreator, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(setDefaultValueCreator, 0).GenericTypeArguments[0].WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "SetIdGenerator", typeof(IIdGenerator)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "SetShouldSerializeMethod", typeof(Func<object, bool>)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "SetSerializer", typeof(IBsonSerializer)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "SetElementName", typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var shouldSerialize = Method(type, "ShouldSerialize", typeof(object), typeof(object));
+            Param(shouldSerialize, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(shouldSerialize, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "ApplyDefaultValue", typeof(object)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, "Reset")).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior
+            var classMap = new BsonClassMap<MapTarget>(CreateDomain());
+            var nameMap = classMap.MapProperty(c => c.Name);
+            Assert.Throws<ArgumentNullException>(() => nameMap.SetDefaultValue(null)).ParamName.Should().Be("defaultValueCreator"); // a null literal binds to the Func<object> overload
+            nameMap.SetDefaultValue((object)null);
+            nameMap.IsDefaultValueSpecified.Should().BeTrue();
+            nameMap.DefaultValue.Should().BeNull();
+            nameMap.SetDefaultValue(() => null);
+            nameMap.DefaultValue.Should().BeNull();
+            var target = new MapTarget { Name = "x" };
+            nameMap.ApplyDefaultValue(target);
+            target.Name.Should().BeNull();
+            nameMap.SetIdGenerator(null).IdGenerator.Should().BeNull();
+            nameMap.SetShouldSerializeMethod(o => false);
+            nameMap.ShouldSerialize(target, "x").Should().BeFalse();
+            nameMap.SetShouldSerializeMethod(null).ShouldSerializeMethod.Should().BeNull();
+            nameMap.ShouldSerialize(target, null).Should().BeTrue();
+            nameMap.SetIgnoreIfNull(true);
+            nameMap.ShouldSerialize(target, null).Should().BeFalse();
+            Assert.Throws<ArgumentNullException>(() => nameMap.SetSerializer(null)).ParamName.Should().Be("serializer");
+            Assert.Throws<ArgumentNullException>(() => nameMap.SetElementName(null)).ParamName.Should().Be("elementName");
+        }
+
+        [Fact]
+        public void BsonCreatorMap_should_have_the_expected_nullability()
+        {
+            var type = typeof(BsonCreatorMap);
+            var constructor = type.GetConstructor(new[] { typeof(BsonClassMap), typeof(MemberInfo), typeof(Delegate) });
+            Param(constructor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(constructor, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(constructor, 2).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(type, "MemberInfo").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, "Arguments").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, "Arguments").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var name in new[] { "ClassMap", "Delegate", "ElementNames" })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+            Param(Method(type, "SetArguments", typeof(IEnumerable<MemberInfo>)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "SetArguments", typeof(IEnumerable<string>)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "HasDefaultValue", typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            var createInstance = NonPublicMethod(type, "CreateInstance", typeof(Dictionary<string, object>));
+            Return(createInstance).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(createInstance, 0).GenericTypeArguments[1].WriteState.Should().Be(NullabilityState.Nullable);
+
+            // behavior
+            var classMap = new BsonClassMap<ClassWithCreator>(CreateDomain());
+            classMap.MapProperty(c => c.X);
+            var creatorMap = classMap.MapCreator((Func<int, ClassWithCreator>)(x => x < 0 ? null : new ClassWithCreator(x)));
+            creatorMap.MemberInfo.Should().BeNull();
+            creatorMap.Arguments.Should().BeNull();
+            Assert.Throws<InvalidOperationException>(() => creatorMap.ElementNames); // not frozen
+            Assert.Throws<ArgumentNullException>(() => creatorMap.SetArguments((IEnumerable<string>)null)).ParamName.Should().Be("argumentNames");
+            Assert.Throws<ArgumentNullException>(() => new BsonCreatorMap(classMap, null, null)).ParamName.Should().Be("delegate");
+            creatorMap.SetArguments(new[] { "X" });
+            creatorMap.Arguments.Should().ContainSingle();
+            creatorMap.Equals(null).Should().BeFalse();
+            classMap.Freeze();
+            creatorMap.ElementNames.Should().Equal("X");
+            creatorMap.HasDefaultValue("X").Should().BeFalse();
+            creatorMap.CreateInstance(new Dictionary<string, object> { { "X", -1 } }).Should().BeNull(); // a creator delegate may return null
+            creatorMap.CreateInstance(new Dictionary<string, object> { { "X", 1 } }).Should().BeOfType<ClassWithCreator>();
+        }
+
+        [Fact]
+        public void MostArgumentsCreatorSelector_should_match_ICreatorSelector()
+        {
+            var selectCreator = Method(typeof(MostArgumentsCreatorSelector), "SelectCreator", typeof(BsonClassMap), typeof(Dictionary<string, object>));
+            Return(selectCreator).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(selectCreator, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(selectCreator, 1).GenericTypeArguments[1].WriteState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: the creator with the most matching arguments wins; null when none matches
+            var classMap = new BsonClassMap<ClassWithCreator>(CreateDomain());
+            classMap.MapProperty(c => c.X).SetDefaultValue(7);
+            var noArguments = classMap.MapCreator((Func<ClassWithCreator>)(() => new ClassWithCreator(0)));
+            var oneArgument = classMap.MapCreator(c => new ClassWithCreator(c.X));
+            classMap.Freeze();
+            var selector = new MostArgumentsCreatorSelector();
+            selector.SelectCreator(classMap, new Dictionary<string, object> { { "X", null } }).Should().BeSameAs(oneArgument);
+            selector.SelectCreator(classMap, new Dictionary<string, object>()).Should().BeSameAs(oneArgument); // a default value counts
+            noArguments.ElementNames.Should().BeEmpty();
+            selector.SelectCreator(new BsonClassMap<MapTarget>(CreateDomain()).Freeze(), new Dictionary<string, object>()).Should().BeNull();
+        }
+
+        [Fact]
+        public void CreatorMapDelegateCompiler_and_ExpressionVisitor_should_have_the_expected_nullability()
+        {
+            var visit = NonPublicMethod(typeof(MongoDB.Bson.Serialization.ExpressionVisitor), "Visit", typeof(Expression));
+            Param(visit, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(visit).ReadState.Should().Be(NullabilityState.Nullable);
+            visit.ReturnParameter.CustomAttributes.Should().Contain(a => a.AttributeType.Name == "NotNullIfNotNullAttribute");
+            Return(NonPublicMethod(typeof(MongoDB.Bson.Serialization.ExpressionVisitor), "VisitNew", typeof(NewExpression))).ReadState.Should().Be(NullabilityState.NotNull);
+            var type = typeof(CreatorMapDelegateCompiler);
+            var compileConstructor = Method(type, "CompileConstructorDelegate", typeof(ConstructorInfo));
+            Return(compileConstructor).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(compileConstructor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, "CompileFactoryMethodDelegate", typeof(MethodInfo))).ReadState.Should().Be(NullabilityState.NotNull);
+            var compileCreator = GenericMethod(type, "CompileCreatorDelegate", 2);
+            Return(compileCreator).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(compileCreator, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(compileCreator, 1).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: Visit(null) returns null; prototype members become parameters, also inside rewritten new and new[] nodes
+            var compiler = new VisitingCompiler();
+            compiler.VisitExpression(null).Should().BeNull();
+            var constant = Expression.Constant(1);
+            compiler.VisitExpression(constant).Should().BeSameAs(constant);
+            var @delegate = new CreatorMapDelegateCompiler().CompileCreatorDelegate<ClassWithArray>(c => new ClassWithArray(new[] { c.X, 2 }), out var arguments);
+            arguments.Select(a => a.Name).Should().Equal("X");
+            ((ClassWithArray)@delegate.DynamicInvoke(1)).Values.Should().Equal(1, 2);
+            Assert.Throws<BsonSerializationException>(() => new CreatorMapDelegateCompiler().CompileCreatorDelegate<ClassWithCreator>(c => c, out _));
+        }
+
+        [Fact]
+        public void BsonDocumentBackedClass_should_have_the_expected_nullability()
+        {
+            var type = typeof(BsonDocumentBackedClass);
+            NonPublicProperty(type, "BackingDocument").ReadState.Should().Be(NullabilityState.NotNull);
+            var setValue = NonPublicMethod(type, "SetValue", typeof(string), typeof(object));
+            Param(setValue, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(setValue, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            foreach (var getValue in type.GetMethods(NonPublicInstance).Where(m => m.Name == "GetValue"))
+            {
+                Return(getValue).ReadState.Should().NotBe(NullabilityState.Unknown);
+                IsAnnotatedNullable(getValue.ReturnParameter).Should().BeFalse(); // T carries the caller's nullability
+                Param(getValue, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            }
+            var constructor = type.GetConstructor(NonPublicInstance, null, new[] { typeof(BsonDocument), typeof(IBsonDocumentSerializer) }, null);
+            Param(constructor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(constructor, 1).WriteState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: null <-> BSON null through the member serializer; missing and unknown members throw
+            var backed = new Backed(new BsonDocument(), new BackedSerializer());
+            Assert.Throws<KeyNotFoundException>(() => backed.GetName());
+            backed.GetNameOr("d").Should().Be("d");
+            backed.SetName(null);
+            backed.BackingDocument["name"].Should().Be(BsonNull.Value);
+            backed.GetName().Should().BeNull();
+            backed.SetName("x");
+            backed.GetNameOr(null).Should().Be("x");
+            Assert.Throws<ArgumentNullException>(() => new Backed(null, new BackedSerializer())).ParamName.Should().Be("backingDocument");
+            Assert.Throws<ArgumentNullException>(() => new Backed(new BsonDocument(), null)).ParamName.Should().Be("serializer");
+
+            // unchanged: a member info without an element name makes the backing document throw
+            var nameless = new Backed(new BsonDocument(), new NamelessMemberSerializer());
+            Assert.Throws<ArgumentNullException>(() => nameless.GetName()).ParamName.Should().Be("name");
+            Assert.Throws<ArgumentNullException>(() => nameless.SetName("x")).ParamName.Should().Be("name");
         }
     }
 }

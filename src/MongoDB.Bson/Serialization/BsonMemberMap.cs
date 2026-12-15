@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using MongoDB.Bson.Serialization.Serializers;
@@ -34,16 +37,16 @@ namespace MongoDB.Bson.Serialization
         private string _elementName;
         private bool _frozen; // once a class map has been frozen no further changes are allowed
         private int _order;
-        private Func<object, object> _getter;
-        private Action<object, object> _setter;
-        private volatile IBsonSerializer _serializer;
-        private IIdGenerator _idGenerator;
+        private Func<object, object?>? _getter;
+        private Action<object, object?>? _setter;
+        private volatile IBsonSerializer? _serializer;
+        private IIdGenerator? _idGenerator;
         private bool _isRequired;
-        private Func<object, bool> _shouldSerializeMethod;
+        private Func<object, bool>? _shouldSerializeMethod;
         private bool _ignoreIfDefault;
         private bool _ignoreIfNull;
-        private object _defaultValue;
-        private Func<object> _defaultValueCreator;
+        private object? _defaultValue;
+        private Func<object?>? _defaultValueCreator;
         private bool _defaultValueSpecified;
 
         /// <summary>
@@ -126,7 +129,7 @@ namespace MongoDB.Bson.Serialization
         /// <summary>
         /// Gets the getter function.
         /// </summary>
-        public Func<object, object> Getter
+        public Func<object, object?> Getter
         {
             get
             {
@@ -143,7 +146,7 @@ namespace MongoDB.Bson.Serialization
         /// <summary>
         /// Gets the setter function.
         /// </summary>
-        public Action<object, object> Setter
+        public Action<object, object?> Setter
         {
             get
             {
@@ -165,7 +168,7 @@ namespace MongoDB.Bson.Serialization
         /// <summary>
         /// Gets the Id generator.
         /// </summary>
-        public IIdGenerator IdGenerator
+        public IIdGenerator? IdGenerator
         {
             get { return _idGenerator; }
         }
@@ -189,7 +192,7 @@ namespace MongoDB.Bson.Serialization
         /// <summary>
         /// Gets the method that will be called to determine whether the member should be serialized.
         /// </summary>
-        public Func<object, bool> ShouldSerializeMethod
+        public Func<object, bool>? ShouldSerializeMethod
         {
             get { return _shouldSerializeMethod; }
         }
@@ -213,7 +216,7 @@ namespace MongoDB.Bson.Serialization
         /// <summary>
         /// Gets the default value.
         /// </summary>
-        public object DefaultValue
+        public object? DefaultValue
         {
             get { return _defaultValueCreator != null ? _defaultValueCreator() : _defaultValue; }
         }
@@ -243,7 +246,7 @@ namespace MongoDB.Bson.Serialization
                     throw new NotSupportedException(
                        string.Format("Only fields and properties are supported by BsonMemberMap. The member {0} of class {1} is a {2}.",
                        _memberInfo.Name,
-                       _memberInfo.DeclaringType.Name,
+                       _memberInfo.DeclaringType!.Name, // invariant: unreachable, the constructor (GetMemberInfoType) rejects members that are neither fields nor properties
                        _memberInfo is FieldInfo ? "field" : "property"));
                 }
             }
@@ -272,7 +275,7 @@ namespace MongoDB.Bson.Serialization
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -331,7 +334,7 @@ namespace MongoDB.Bson.Serialization
                     }
 
                     var csharpNullSerializerType = csharpNullSerializerDefinition.MakeGenericType(_memberType);
-                    var csharpNullSerializer = (IBsonSerializer)Activator.CreateInstance(csharpNullSerializerType, wrappedSerializer);
+                    var csharpNullSerializer = (IBsonSerializer)Activator.CreateInstance(csharpNullSerializerType, wrappedSerializer)!; // invariant: csharpNullSerializerType is a generic class closed over _memberType, and Activator.CreateInstance returns null only for Nullable<T>
                     _serializer = csharpNullSerializer;
                 }
                 else
@@ -346,6 +349,7 @@ namespace MongoDB.Bson.Serialization
         /// Resets the member map back to its initial state.
         /// </summary>
         /// <returns>The member map.</returns>
+        [MemberNotNull(nameof(_elementName))]
         public BsonMemberMap Reset()
         {
             if (_frozen) { ThrowFrozenException(); }
@@ -370,7 +374,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="defaultValueCreator">The default value creator (note: the supplied delegate must be thread safe).</param>
         /// <returns>The member map.</returns>
-        public BsonMemberMap SetDefaultValue(Func<object> defaultValueCreator)
+        public BsonMemberMap SetDefaultValue(Func<object?> defaultValueCreator)
         {
             if (defaultValueCreator == null)
             {
@@ -388,7 +392,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="defaultValue">The default value.</param>
         /// <returns>The member map.</returns>
-        public BsonMemberMap SetDefaultValue(object defaultValue)
+        public BsonMemberMap SetDefaultValue(object? defaultValue)
         {
             if (_frozen) { ThrowFrozenException(); }
             _defaultValue = defaultValue;
@@ -423,7 +427,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="idGenerator">The Id generator.</param>
         /// <returns>The member map.</returns>
-        public BsonMemberMap SetIdGenerator(IIdGenerator idGenerator)
+        public BsonMemberMap SetIdGenerator(IIdGenerator? idGenerator)
         {
             if (_frozen) { ThrowFrozenException(); }
             _idGenerator = idGenerator;
@@ -519,7 +523,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="shouldSerializeMethod">The method.</param>
         /// <returns>The member map.</returns>
-        public BsonMemberMap SetShouldSerializeMethod(Func<object, bool> shouldSerializeMethod)
+        public BsonMemberMap SetShouldSerializeMethod(Func<object, bool>? shouldSerializeMethod)
         {
             if (_frozen) { ThrowFrozenException(); }
             _shouldSerializeMethod = shouldSerializeMethod;
@@ -532,7 +536,7 @@ namespace MongoDB.Bson.Serialization
         /// <param name="obj">The object.</param>
         /// <param name="value">The value.</param>
         /// <returns>True if the value should be serialized.</returns>
-        public bool ShouldSerialize(object obj, object value)
+        public bool ShouldSerialize(object obj, object? value)
         {
             if (_ignoreIfNull)
             {
@@ -559,7 +563,7 @@ namespace MongoDB.Bson.Serialization
             return true;
         }
 
-        private static object GetDefaultValue(Type type)
+        private static object? GetDefaultValue(Type type)
         {
             var typeInfo = type.GetTypeInfo();
             if (typeInfo.IsEnum)
@@ -597,7 +601,7 @@ namespace MongoDB.Bson.Serialization
             return null;
         }
 
-        private Action<object, object> GetFieldSetter()
+        private Action<object, object?> GetFieldSetter()
         {
             var fieldInfo = (FieldInfo)_memberInfo;
 
@@ -605,11 +609,11 @@ namespace MongoDB.Bson.Serialization
             {
                 var message = string.Format(
                     "The field '{0} {1}' of class '{2}' is readonly. To avoid this exception, call IsReadOnly to ensure that setting a value is allowed.",
-                    fieldInfo.FieldType.FullName, fieldInfo.Name, fieldInfo.DeclaringType.FullName);
+                    fieldInfo.FieldType.FullName, fieldInfo.Name, fieldInfo.DeclaringType!.FullName); // invariant: none (deliberate, unchanged): a member map built by BsonClassMap.MapMember has a member declared on its class; a global field (no declaring type) passed to the public BsonMemberMap constructor still throws NullReferenceException here, as before
                 throw new BsonSerializationException(message);
             }
 
-            if (fieldInfo.DeclaringType.IsValueType)
+            if (fieldInfo.DeclaringType!.IsValueType) // invariant: none (deliberate, unchanged): a member map built by BsonClassMap.MapMember has a member declared on its class; a global field (no declaring type) passed to the public BsonMemberMap constructor still throws NullReferenceException here, as before
             {
                 // Fallback to reflection for value type to avoid boxing-unboxing problems
                 return (instance, value) => fieldInfo.SetValue(instance, value);
@@ -621,11 +625,11 @@ namespace MongoDB.Bson.Serialization
             var value = Expression.Convert(valueParameter, fieldInfo.FieldType);
             var body = Expression.Assign(field, value);
 
-            var lambda = Expression.Lambda<Action<object, object>>(body, objParameter, valueParameter);
+            var lambda = Expression.Lambda<Action<object, object?>>(body, objParameter, valueParameter);
             return lambda.Compile();
         }
 
-        private Func<object, object> GetGetter()
+        private Func<object, object?> GetGetter()
         {
             var propertyInfo = _memberInfo as PropertyInfo;
             if (propertyInfo != null)
@@ -635,17 +639,17 @@ namespace MongoDB.Bson.Serialization
                 {
                     var message = string.Format(
                         "The property '{0} {1}' of class '{2}' has no 'get' accessor.",
-                        propertyInfo.PropertyType.FullName, propertyInfo.Name, propertyInfo.DeclaringType.FullName);
+                        propertyInfo.PropertyType.FullName, propertyInfo.Name, propertyInfo.DeclaringType!.FullName); // invariant: properties are always declared on a type (only global fields and methods have no declaring type)
                     throw new BsonSerializationException(message);
                 }
             }
 
             // lambdaExpression = (obj) => (object) ((TClass) obj).Member
             var objParameter = Expression.Parameter(typeof(object), "obj");
-            var lambdaExpression = Expression.Lambda<Func<object, object>>(
+            var lambdaExpression = Expression.Lambda<Func<object, object?>>(
                 Expression.Convert(
                     Expression.MakeMemberAccess(
-                        Expression.Convert(objParameter, _memberInfo.DeclaringType),
+                        Expression.Convert(objParameter, _memberInfo.DeclaringType!), // invariant: none (deliberate, unchanged): a member map built by BsonClassMap.MapMember has a member declared on its class (and properties always have a declaring type); a global field passed to the public BsonMemberMap constructor still makes Expression.Convert throw ArgumentNullException, as before
                         _memberInfo
                     ),
                     typeof(object)
@@ -656,7 +660,7 @@ namespace MongoDB.Bson.Serialization
             return lambdaExpression.Compile();
         }
 
-        private Action<object, object> GetPropertySetter()
+        private Action<object, object?> GetPropertySetter()
         {
             var propertyInfo = (PropertyInfo)_memberInfo;
             var setMethodInfo = propertyInfo.SetMethod;
@@ -664,11 +668,11 @@ namespace MongoDB.Bson.Serialization
             {
                 var message = string.Format(
                     "The property '{0} {1}' of class '{2}' has no 'set' accessor. To avoid this exception, call IsReadOnly to ensure that setting a value is allowed.",
-                    propertyInfo.PropertyType.FullName, propertyInfo.Name, propertyInfo.DeclaringType.FullName);
+                    propertyInfo.PropertyType.FullName, propertyInfo.Name, propertyInfo.DeclaringType!.FullName); // invariant: properties are always declared on a type (only global fields and methods have no declaring type)
                 throw new BsonSerializationException(message);
             }
 
-            if (propertyInfo.DeclaringType.IsValueType)
+            if (propertyInfo.DeclaringType!.IsValueType) // invariant: properties are always declared on a type (only global fields and methods have no declaring type)
             {
                 // Fallback to reflection for value type to avoid boxing-unboxing problems
                 return (instance, value) => propertyInfo.SetValue(instance, value);
@@ -677,10 +681,10 @@ namespace MongoDB.Bson.Serialization
             // lambdaExpression = (obj, value) => ((TClass) obj).SetMethod((TMember) value)
             var objParameter = Expression.Parameter(typeof(object), "obj");
             var valueParameter = Expression.Parameter(typeof(object), "value");
-            var lambdaExpression = Expression.Lambda<Action<object, object>>(
+            var lambdaExpression = Expression.Lambda<Action<object, object?>>(
                 Expression.Call(
-                    Expression.Convert(objParameter, _memberInfo.DeclaringType),
-                    setMethodInfo,
+                    Expression.Convert(objParameter, _memberInfo.DeclaringType!), // invariant: _memberInfo is the PropertyInfo above, and properties are always declared on a type (only global fields and methods have no declaring type)
+                    setMethodInfo!, // invariant: none (deliberate, unchanged): IsReadOnly above is !CanWrite, and for a reflection PropertyInfo CanWrite is true exactly when SetMethod (which includes non-public accessors) is non-null; a custom PropertyInfo whose CanWrite and SetMethod disagree still makes Expression.Call throw ArgumentNullException, as before
                     Expression.Convert(valueParameter, _memberType)
                 ),
                 objParameter,
@@ -690,6 +694,7 @@ namespace MongoDB.Bson.Serialization
             return lambdaExpression.Compile();
         }
 
+        [DoesNotReturn]
         private void ThrowFrozenException()
         {
             var message = string.Format("Member map for {0}.{1} has been frozen and no further changes are allowed.", _classMap.ClassType.FullName, _memberInfo.Name);

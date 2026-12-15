@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 
 namespace MongoDB.Bson.Serialization
@@ -40,7 +43,8 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="node">The Expression.</param>
         /// <returns>The Expression (posibly modified).</returns>
-        protected virtual Expression Visit(Expression node)
+        [return: NotNullIfNotNull(nameof(node))]
+        protected virtual Expression? Visit(Expression? node)
         {
             if (node == null)
             {
@@ -118,7 +122,7 @@ namespace MongoDB.Bson.Serialization
         /// <returns>The Expression list (possibly modified).</returns>
         protected ReadOnlyCollection<Expression> Visit(ReadOnlyCollection<Expression> nodes)
         {
-            List<Expression> list = null;
+            List<Expression>? list = null;
             for (int i = 0, n = nodes.Count; i < n; i++)
             {
                 Expression node = Visit(nodes[i]);
@@ -152,7 +156,7 @@ namespace MongoDB.Bson.Serialization
         {
             Expression left = Visit(node.Left);
             Expression right = Visit(node.Right);
-            Expression conversion = Visit(node.Conversion);
+            Expression? conversion = Visit(node.Conversion);
             if (left != node.Left || right != node.Right || conversion != node.Conversion)
             {
                 if (node.NodeType == ExpressionType.Coalesce && node.Conversion != null)
@@ -220,7 +224,7 @@ namespace MongoDB.Bson.Serialization
         protected virtual IEnumerable<ElementInit> VisitElementInitList(
             ReadOnlyCollection<ElementInit> nodes)
         {
-            List<ElementInit> list = null;
+            List<ElementInit>? list = null;
             for (int i = 0, n = nodes.Count; i < n; i++)
             {
                 ElementInit node = VisitElementInit(nodes[i]);
@@ -302,7 +306,7 @@ namespace MongoDB.Bson.Serialization
         /// <returns>The MemberExpression (possibly modified).</returns>
         protected virtual Expression VisitMember(MemberExpression node)
         {
-            Expression exp = Visit(node.Expression);
+            Expression? exp = Visit(node.Expression);
             if (exp != node.Expression)
             {
                 return Expression.MakeMemberAccess(exp, node.Member);
@@ -355,7 +359,7 @@ namespace MongoDB.Bson.Serialization
         /// <returns>The MemberBinding list (possibly modified).</returns>
         protected virtual IEnumerable<MemberBinding> VisitMemberBindingList(ReadOnlyCollection<MemberBinding> nodes)
         {
-            List<MemberBinding> list = null;
+            List<MemberBinding>? list = null;
             for (int i = 0, n = nodes.Count; i < n; i++)
             {
                 MemberBinding node = VisitMemberBinding(nodes[i]);
@@ -433,7 +437,7 @@ namespace MongoDB.Bson.Serialization
         /// <returns>The MethodCallExpression (possibly modified).</returns>
         protected virtual Expression VisitMethodCall(MethodCallExpression node)
         {
-            Expression obj = Visit(node.Object);
+            Expression? obj = Visit(node.Object);
             IEnumerable<Expression> args = Visit(node.Arguments);
             if (obj != node.Object || args != node.Arguments)
             {
@@ -454,11 +458,11 @@ namespace MongoDB.Bson.Serialization
             {
                 if (node.Members != null)
                 {
-                    return Expression.New(node.Constructor, args, node.Members);
+                    return Expression.New(node.Constructor!, args, node.Members); // invariant: args differs from node.Arguments only when an argument was rewritten, and a NewExpression with arguments always has a constructor (Constructor is null only for a parameterless value-type new)
                 }
                 else
                 {
-                    return Expression.New(node.Constructor, args);
+                    return Expression.New(node.Constructor!, args); // invariant: args differs from node.Arguments only when an argument was rewritten, and a NewExpression with arguments always has a constructor (Constructor is null only for a parameterless value-type new)
                 }
             }
             return node;
@@ -476,11 +480,11 @@ namespace MongoDB.Bson.Serialization
             {
                 if (node.NodeType == ExpressionType.NewArrayInit)
                 {
-                    return Expression.NewArrayInit(node.Type.GetElementType(), exprs);
+                    return Expression.NewArrayInit(node.Type.GetElementType()!, exprs); // invariant: the Type of a NewArrayExpression is always an array type
                 }
                 else
                 {
-                    return Expression.NewArrayBounds(node.Type.GetElementType(), exprs);
+                    return Expression.NewArrayBounds(node.Type.GetElementType()!, exprs); // invariant: the Type of a NewArrayExpression is always an array type
                 }
             }
             return node;

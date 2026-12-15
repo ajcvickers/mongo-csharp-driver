@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -46,17 +49,17 @@ namespace MongoDB.Bson.Serialization
         private readonly IBsonSerializationDomain _serializationDomain;
 
         private bool _frozen; // once a class map has been frozen no further changes are allowed
-        private BsonClassMap _baseClassMap; // null for class object and interfaces
-        private volatile IDiscriminatorConvention _discriminatorConvention;
-        private Func<object> _creator;
+        private BsonClassMap? _baseClassMap; // null for class object and interfaces
+        private volatile IDiscriminatorConvention? _discriminatorConvention;
+        private Func<object?>? _creator;
         private string _discriminator;
         private bool _discriminatorIsRequired;
         private bool _hasRootClass;
         private bool _isRootClass;
-        private BsonMemberMap _idMemberMap;
+        private BsonMemberMap? _idMemberMap;
         private bool _ignoreExtraElements;
         private bool _ignoreExtraElementsIsInherited;
-        private BsonMemberMap _extraElementsMemberMap;
+        private BsonMemberMap? _extraElementsMemberMap;
         private int _extraElementsMemberIndex = -1;
         private readonly List<Type> _knownTypes = new List<Type>();
 
@@ -74,7 +77,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="classType">The class type.</param>
         /// <param name="baseClassMap">The base class map.</param>
-        public BsonClassMap(Type classType, BsonClassMap baseClassMap)
+        public BsonClassMap(Type classType, BsonClassMap? baseClassMap)
             : this(BsonSerializationDomain.Default, classType, baseClassMap)
         {
         }
@@ -94,7 +97,7 @@ namespace MongoDB.Bson.Serialization
             Reset();
         }
 
-        internal BsonClassMap(IBsonSerializationDomain serializationDomain, Type classType, BsonClassMap baseClassMap)
+        internal BsonClassMap(IBsonSerializationDomain serializationDomain, Type classType, BsonClassMap? baseClassMap)
             : this(serializationDomain, classType)
         {
             _baseClassMap = baseClassMap;
@@ -111,7 +114,7 @@ namespace MongoDB.Bson.Serialization
         /// <summary>
         /// Gets the base class map.
         /// </summary>
-        public BsonClassMap BaseClassMap
+        public BsonClassMap? BaseClassMap
         {
             get { return _baseClassMap; }
         }
@@ -167,7 +170,7 @@ namespace MongoDB.Bson.Serialization
         /// <summary>
         /// Gets the member map of the member used to hold extra elements.
         /// </summary>
-        public BsonMemberMap ExtraElementsMemberMap
+        public BsonMemberMap? ExtraElementsMemberMap
         {
             get { return _extraElementsMemberMap; }
         }
@@ -191,7 +194,7 @@ namespace MongoDB.Bson.Serialization
         /// <summary>
         /// Gets the Id member map (null if none).
         /// </summary>
-        public BsonMemberMap IdMemberMap
+        public BsonMemberMap? IdMemberMap
         {
             get { return _idMemberMap; }
         }
@@ -383,7 +386,7 @@ namespace MongoDB.Bson.Serialization
         /// Creates an instance of the class.
         /// </summary>
         /// <returns>An object.</returns>
-        public object CreateInstance()
+        public object? CreateInstance()
         {
             if (!_frozen) { ThrowNotFrozenException(); }
             var creator = GetCreator();
@@ -391,7 +394,7 @@ namespace MongoDB.Bson.Serialization
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -421,9 +424,14 @@ namespace MongoDB.Bson.Serialization
 
         internal class FreezeContext
         {
+            public FreezeContext(IBsonSerializationDomain serializationDomain)
+            {
+                SerializationDomain = serializationDomain;
+            }
+
             public int FreezeNestingLevel { get; set; } = 0;
             public Queue<Type> KnownTypesQueue { get; set; } = new();
-            public IBsonSerializationDomain SerializationDomain { get; set; }
+            public IBsonSerializationDomain SerializationDomain { get; }
         }
 
         /// <summary>
@@ -434,13 +442,13 @@ namespace MongoDB.Bson.Serialization
 
         internal BsonClassMap Freeze(IBsonSerializationDomain serializationDomain)
         {
-            var freezeContext = new FreezeContext { SerializationDomain = serializationDomain };
+            var freezeContext = new FreezeContext(serializationDomain);
             return Freeze(freezeContext);
         }
 
         private BsonClassMap Freeze(FreezeContext context)
         {
-            var configLock = context.SerializationDomain!.ConfigLock;
+            var configLock = context.SerializationDomain.ConfigLock;
             configLock.EnterReadLock();
             try
             {
@@ -522,7 +530,7 @@ namespace MongoDB.Bson.Serialization
                                 var conflictingMemberMap = _allMemberMaps[conflictingMemberIndex];
                                 var fieldOrProperty = (memberMap.MemberInfo is FieldInfo) ? "field" : "property";
                                 var conflictingFieldOrProperty = (conflictingMemberMap.MemberInfo is FieldInfo) ? "field" : "property";
-                                var conflictingType = conflictingMemberMap.MemberInfo.DeclaringType;
+                                var conflictingType = conflictingMemberMap.MemberInfo.DeclaringType!; // invariant: every member map in _allMemberMaps was added by MapMember, which accepts only a member whose DeclaringType is its class map's (non-null) ClassType
 
                                 string message;
                                 if (conflictingType == _classType)
@@ -592,7 +600,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="memberName">The member name.</param>
         /// <returns>The member map (or null if the member was not found).</returns>
-        public BsonMemberMap GetMemberMap(string memberName)
+        public BsonMemberMap? GetMemberMap(string memberName)
         {
             if (memberName == null)
             {
@@ -608,7 +616,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="elementName">The name of the element.</param>
         /// <returns>The member map.</returns>
-        public BsonMemberMap GetMemberMapForElement(string elementName)
+        public BsonMemberMap? GetMemberMapForElement(string elementName)
         {
             if (elementName == null)
             {
@@ -912,6 +920,7 @@ namespace MongoDB.Bson.Serialization
         /// <summary>
         /// Resets the class map back to its initial state.
         /// </summary>
+        [MemberNotNull(nameof(_discriminator))]
         public void Reset()
         {
             if (_frozen) { ThrowFrozenException(); }
@@ -934,7 +943,7 @@ namespace MongoDB.Bson.Serialization
         /// </summary>
         /// <param name="creator">The creator.</param>
         /// <returns>The class map (so method calls can be chained).</returns>
-        public BsonClassMap SetCreator(Func<object> creator)
+        public BsonClassMap SetCreator(Func<object?>? creator)
         {
             _creator = creator;
             return this;
@@ -1022,7 +1031,7 @@ namespace MongoDB.Bson.Serialization
         /// Sets the Id member.
         /// </summary>
         /// <param name="memberMap">The Id member (null if none).</param>
-        public void SetIdMember(BsonMemberMap memberMap)
+        public void SetIdMember(BsonMemberMap? memberMap)
         {
             if (memberMap != null)
             {
@@ -1196,7 +1205,7 @@ namespace MongoDB.Bson.Serialization
                 _discriminatorConvention = discriminatorConvention;
             }
 
-            return discriminatorConvention;
+            return discriminatorConvention!; // invariant: none (deliberate, unchanged): the lookup returns null only when a null convention was registered for the type (outside the contract: RegisterDiscriminatorConvention takes a non-null convention); that null skips the conflict check and is returned as before
 
             void EnsureNoMemberMapConflicts(string elementName)
             {
@@ -1276,7 +1285,7 @@ namespace MongoDB.Bson.Serialization
                 var message = string.Format(
                     "The memberInfo argument must be for class {0}, but was for class {1}.",
                     _classType.Name,
-                    memberInfo.DeclaringType.Name);
+                    memberInfo.DeclaringType!.Name); // invariant: none (deliberate, unchanged): a global field or method (no declaring type) still throws NullReferenceException here, as before
                 throw new ArgumentOutOfRangeException("memberInfo", message);
             }
         }
@@ -1293,7 +1302,7 @@ namespace MongoDB.Bson.Serialization
             }
         }
 
-        private Func<object> GetCreator()
+        private Func<object?> GetCreator()
         {
             if (_creator == null)
             {
@@ -1321,7 +1330,7 @@ namespace MongoDB.Bson.Serialization
             return _creator;
         }
 
-        private Func<object, bool> GetShouldSerializeMethod(MemberInfo memberInfo)
+        private Func<object, bool>? GetShouldSerializeMethod(MemberInfo memberInfo)
         {
             var shouldSerializeMethodName = "ShouldSerialize" + memberInfo.Name;
             var shouldSerializeMethodInfo = _classType.GetTypeInfo().GetMethod(shouldSerializeMethodName, new Type[] { });
@@ -1340,12 +1349,14 @@ namespace MongoDB.Bson.Serialization
             }
         }
 
+        [DoesNotReturn]
         private void ThrowFrozenException()
         {
             var message = string.Format("Class map for {0} has been frozen and no further changes are allowed.", _classType.FullName);
             throw new InvalidOperationException(message);
         }
 
+        [DoesNotReturn]
         private void ThrowNotFrozenException()
         {
             var message = string.Format("Class map for {0} has been not been frozen yet.", _classType.FullName);
@@ -1391,12 +1402,12 @@ namespace MongoDB.Bson.Serialization
         /// Initializes a new instance of the BsonClassMap class.
         /// </summary>
         /// <param name="baseClassMap">The base class map.</param>
-        public BsonClassMap(BsonClassMap baseClassMap)
+        public BsonClassMap(BsonClassMap? baseClassMap)
             : this(BsonSerializationDomain.Default, baseClassMap)
         {
         }
 
-        internal BsonClassMap(IBsonSerializationDomain serializationDomain, BsonClassMap baseClassMap)
+        internal BsonClassMap(IBsonSerializationDomain serializationDomain, BsonClassMap? baseClassMap)
             : base(serializationDomain, typeof(TClass), baseClassMap)
         {
         }
@@ -1405,9 +1416,9 @@ namespace MongoDB.Bson.Serialization
         /// Creates an instance.
         /// </summary>
         /// <returns>An instance.</returns>
-        public new TClass CreateInstance()
+        public new TClass? CreateInstance()
         {
-            return (TClass)base.CreateInstance();
+            return (TClass?)base.CreateInstance();
         }
 
         /// <summary>
@@ -1416,7 +1427,7 @@ namespace MongoDB.Bson.Serialization
         /// <typeparam name="TMember">The member type.</typeparam>
         /// <param name="memberLambda">A lambda expression specifying the member.</param>
         /// <returns>The member map.</returns>
-        public BsonMemberMap GetMemberMap<TMember>(Expression<Func<TClass, TMember>> memberLambda)
+        public BsonMemberMap? GetMemberMap<TMember>(Expression<Func<TClass, TMember>> memberLambda)
         {
             var memberName = GetMemberNameFromLambda(memberLambda);
             return GetMemberMap(memberName);
@@ -1608,7 +1619,7 @@ namespace MongoDB.Bson.Serialization
             var memberInfo = memberExpression.Member;
             if (memberInfo is PropertyInfo)
             {
-                if (memberInfo.DeclaringType.GetTypeInfo().IsInterface)
+                if (memberInfo.DeclaringType!.GetTypeInfo().IsInterface) // invariant: memberInfo is a PropertyInfo, and properties are always declared on a type (only global fields and methods have no declaring type)
                 {
                     memberInfo = FindPropertyImplementation((PropertyInfo)memberInfo, typeof(TClass));
                 }
@@ -1627,7 +1638,7 @@ namespace MongoDB.Bson.Serialization
 
         private static PropertyInfo FindPropertyImplementation(PropertyInfo interfacePropertyInfo, Type actualType)
         {
-            var interfaceType = interfacePropertyInfo.DeclaringType;
+            var interfaceType = interfacePropertyInfo.DeclaringType!; // invariant: properties are always declared on a type (only global fields and methods have no declaring type), here the interface that declares the property
 
             // An interface map must be used because because there is no
             // other officially documented way to derive the explicitly

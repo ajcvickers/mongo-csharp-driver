@@ -233,7 +233,7 @@ namespace MongoDB.Bson.Serialization
 
                     if (extraElementsMemberMapIndex >= 0)
                     {
-                        var extraElementsMemberMap = _classMap.ExtraElementsMemberMap;
+                        var extraElementsMemberMap = _classMap.ExtraElementsMemberMap!; // invariant: extraElementsMemberMapIndex >= 0, and the frozen class map sets that index only to the position in AllMemberMaps of its (then non-null) ExtraElementsMemberMap; neither changes once frozen
                         if (document != null)
                         {
                             DeserializeExtraElementMember(context, document, elementName, extraElementsMemberMap);
@@ -447,7 +447,8 @@ namespace MongoDB.Bson.Serialization
         private TClass CreateInstanceUsingCreator(Dictionary<string, object?> values)
         {
             var creatorMap = ChooseBestCreator(values);
-            object document = creatorMap.CreateInstance(values); // removes values consumed
+            // removes values consumed
+            object document = creatorMap.CreateInstance(values)!; // invariant: none (deliberate, unchanged): a constructor never returns null, but a null from a factory method or creator delegate is passed on as before (to the setters of left-over values and to the final cast)
             var supportsInitialization = document as ISupportInitialize;
             if (supportsInitialization != null)
             {
@@ -488,7 +489,7 @@ namespace MongoDB.Bson.Serialization
         {
             if (extraElementsMemberMap.MemberType == typeof(BsonDocument))
             {
-                var extraElements = (BsonDocument)extraElementsMemberMap.Getter(obj);
+                var extraElements = (BsonDocument?)extraElementsMemberMap.Getter(obj);
                 if (extraElements == null)
                 {
                     extraElements = new BsonDocument();
@@ -500,7 +501,7 @@ namespace MongoDB.Bson.Serialization
             }
             else
             {
-                var extraElements = (IDictionary<string, object?>)extraElementsMemberMap.Getter(obj);
+                var extraElements = (IDictionary<string, object?>?)extraElementsMemberMap.Getter(obj);
                 if (extraElements == null)
                 {
                     if (extraElementsMemberMap.MemberType == typeof(IDictionary<string, object>))

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -26,8 +28,8 @@ namespace MongoDB.Bson.Serialization
     /// </summary>
     public class CreatorMapDelegateCompiler : ExpressionVisitor
     {
-        private ParameterExpression _prototypeParameter;
-        private Dictionary<MemberInfo, ParameterExpression> _parameters;
+        private ParameterExpression? _prototypeParameter; // null until CompileCreatorDelegate is called
+        private Dictionary<MemberInfo, ParameterExpression>? _parameters; // null until CompileCreatorDelegate is called
 
         /// <summary>
         /// Creates and compiles a delegate that calls a constructor.
@@ -94,8 +96,8 @@ namespace MongoDB.Bson.Serialization
             {
                 var memberInfo = node.Member;
 
-                ParameterExpression parameter;
-                if (!_parameters.TryGetValue(memberInfo, out parameter))
+                ParameterExpression? parameter;
+                if (!_parameters!.TryGetValue(memberInfo, out parameter)) // invariant: none (deliberate, unchanged): CompileCreatorDelegate sets _parameters together with _prototypeParameter before visiting, so every visit it starts finds it non-null; a subclass that visits a static member (null Expression) before ever calling CompileCreatorDelegate still throws NullReferenceException here, as before
                 {
                     var parameterName = string.Format("_p{0}_", _parameters.Count + 1); // avoid naming conflicts with body
                     parameter = Expression.Parameter(node.Type, parameterName);
