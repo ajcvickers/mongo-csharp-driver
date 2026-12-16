@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -65,13 +67,13 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as Tag);
         }
 
         /// <inheritdoc/>
-        public bool Equals(Tag other)
+        public bool Equals(Tag? other)
         {
             if (other == null)
             {

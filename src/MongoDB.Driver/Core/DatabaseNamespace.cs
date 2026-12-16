@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Driver.Core.Misc;
 
 namespace MongoDB.Driver
@@ -41,9 +44,9 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="name">The database name.</param>
         /// <returns>True if the database name is valid.</returns>
-        public static bool IsValid(string name)
+        public static bool IsValid([NotNullWhen(true)] string? name)
         {
-            if (string.IsNullOrWhiteSpace(name))
+            if (name is null || string.IsNullOrWhiteSpace(name))
             {
                 return false;
             }
@@ -81,7 +84,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public bool Equals(DatabaseNamespace other)
+        public bool Equals(DatabaseNamespace? other)
         {
             if (other == null)
             {
@@ -92,7 +95,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as DatabaseNamespace);
         }

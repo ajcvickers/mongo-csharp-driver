@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 
@@ -56,13 +58,13 @@ namespace MongoDB.Driver
         public bool IsEnabled => _isEnabled;
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as ReadPreferenceHedge);
         }
 
         /// <inheritdoc/>
-        public bool Equals(ReadPreferenceHedge other)
+        public bool Equals(ReadPreferenceHedge? other)
         {
             return other != null && _isEnabled == other._isEnabled;
         }

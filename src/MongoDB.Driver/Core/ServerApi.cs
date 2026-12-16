@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Text;
 using MongoDB.Driver.Core.Misc;
@@ -48,7 +50,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The left hand side.</param>
         /// <param name="rhs">The right hand side</param>
         /// <returns>True if the two values are not equal.</returns>
-        public static bool operator !=(ServerApi lhs, ServerApi rhs)
+        public static bool operator !=(ServerApi? lhs, ServerApi? rhs)
         {
             return !(lhs == rhs);
         }
@@ -59,7 +61,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The left hand side.</param>
         /// <param name="rhs">The right hand side</param>
         /// <returns>True if the two values are equal.</returns>
-        public static bool operator ==(ServerApi lhs, ServerApi rhs)
+        public static bool operator ==(ServerApi? lhs, ServerApi? rhs)
         {
             return object.Equals(lhs, rhs);
         }
@@ -80,7 +82,7 @@ namespace MongoDB.Driver
         public ServerApiVersion Version => _version;
 
         /// <inheritdoc/>
-        public bool Equals(ServerApi other)
+        public bool Equals(ServerApi? other)
         {
             if (other == null)
             {
@@ -94,7 +96,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as ServerApi);
         }

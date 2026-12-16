@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Shared;
 
@@ -51,7 +54,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="collectionName">The name of the collection.</param>
         /// <returns>Whether the specified collection name is valid.</returns>
-        public static bool IsValid(string collectionName) =>
+        public static bool IsValid([NotNullWhen(true)] string? collectionName) =>
             !string.IsNullOrWhiteSpace(collectionName) && !StringUtilities.ContainsNul(collectionName);
 
         private readonly string _collectionName;
@@ -114,7 +117,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public bool Equals(CollectionNamespace other)
+        public bool Equals(CollectionNamespace? other)
         {
             if (other == null)
             {
@@ -126,7 +129,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as CollectionNamespace);
         }

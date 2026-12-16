@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Core.Misc;
 
@@ -24,10 +26,10 @@ namespace MongoDB.Driver
     public class TransactionOptions
     {
         private readonly TimeSpan? _maxCommitTime;
-        private readonly ReadConcern _readConcern;
-        private readonly ReadPreference _readPreference;
+        private readonly ReadConcern? _readConcern;
+        private readonly ReadPreference? _readPreference;
         private readonly TimeSpan? _timeout;
-        private readonly WriteConcern _writeConcern;
+        private readonly WriteConcern? _writeConcern;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TransactionOptions" /> class.
@@ -37,9 +39,9 @@ namespace MongoDB.Driver
         /// <param name="writeConcern">The write concern.</param>
         /// <param name="maxCommitTime">The max commit time.</param>
         public TransactionOptions(
-            Optional<ReadConcern> readConcern = default(Optional<ReadConcern>),
-            Optional<ReadPreference> readPreference = default(Optional<ReadPreference>),
-            Optional<WriteConcern> writeConcern = default(Optional<WriteConcern>),
+            Optional<ReadConcern?> readConcern = default(Optional<ReadConcern?>),
+            Optional<ReadPreference?> readPreference = default(Optional<ReadPreference?>),
+            Optional<WriteConcern?> writeConcern = default(Optional<WriteConcern?>),
             Optional<TimeSpan?> maxCommitTime = default(Optional<TimeSpan?>))
             : this(null, readConcern, readPreference, writeConcern, maxCommitTime)
         {
@@ -56,9 +58,9 @@ namespace MongoDB.Driver
         // TODO: CSOT: Make it public when CSOT will be ready for GA
         internal TransactionOptions(
             TimeSpan? timeout,
-            Optional<ReadConcern> readConcern = default(Optional<ReadConcern>),
-            Optional<ReadPreference> readPreference = default(Optional<ReadPreference>),
-            Optional<WriteConcern> writeConcern = default(Optional<WriteConcern>),
+            Optional<ReadConcern?> readConcern = default(Optional<ReadConcern?>),
+            Optional<ReadPreference?> readPreference = default(Optional<ReadPreference?>),
+            Optional<WriteConcern?> writeConcern = default(Optional<WriteConcern?>),
             Optional<TimeSpan?> maxCommitTime = default(Optional<TimeSpan?>))
         {
             _timeout = Ensure.IsNullOrValidTimeout(timeout, nameof(timeout));
@@ -82,7 +84,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The read concern.
         /// </value>
-        public ReadConcern ReadConcern => _readConcern;
+        public ReadConcern? ReadConcern => _readConcern;
 
         /// <summary>
         /// Gets the read preference.
@@ -90,7 +92,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The read preference.
         /// </value>
-        public ReadPreference ReadPreference => _readPreference;
+        public ReadPreference? ReadPreference => _readPreference;
 
         /// <summary>
         /// Gets the per operation timeout.
@@ -104,7 +106,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The write concern.
         /// </value>
-        public WriteConcern WriteConcern => _writeConcern;
+        public WriteConcern? WriteConcern => _writeConcern;
 
         /// <summary>
         /// Returns a new TransactionOptions with some values changed.
@@ -117,9 +119,9 @@ namespace MongoDB.Driver
         /// The new TransactionOptions.
         /// </returns>
         public TransactionOptions With(
-            Optional<ReadConcern> readConcern = default(Optional<ReadConcern>),
-            Optional<ReadPreference> readPreference = default(Optional<ReadPreference>),
-            Optional<WriteConcern> writeConcern = default(Optional<WriteConcern>),
+            Optional<ReadConcern?> readConcern = default(Optional<ReadConcern?>),
+            Optional<ReadPreference?> readPreference = default(Optional<ReadPreference?>),
+            Optional<WriteConcern?> writeConcern = default(Optional<WriteConcern?>),
             Optional<TimeSpan?> maxCommitTime = default(Optional<TimeSpan?>))
         {
             return new TransactionOptions(
