@@ -22,12 +22,16 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
+using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Servers;
+using Moq;
 using Xunit;
 
 namespace MongoDB.Driver.Core.Tests
@@ -1059,6 +1063,324 @@ namespace MongoDB.Driver.Core.Tests
             var subject = new MongoIncompatibleDriverException(new ClusterDescription(clusterId, false, null, ClusterType.Standalone, [server]));
             subject.Message.Should().StartWith("Server at localhost:27017 reports wire version 0");
             subject.InnerException.Should().BeNull();
+        }
+
+        // ---- Cursors and helpers ----
+
+        // The compiler's nullable flag for one position of a member's type (0 oblivious, 1 not annotated, 2 annotated
+        // with '?'), falling back to NullableContextAttribute on the member and its declaring types when the per-position
+        // NullableAttribute was compressed away. Needed for unconstrained generic positions, where NullabilityInfoContext
+        // reports Nullable whether or not '?' was written.
+        private static byte NullableFlag(IEnumerable<CustomAttributeData> attributes, MemberInfo member, int position)
+        {
+            var attribute = attributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableAttribute");
+            if (attribute != null)
+            {
+                var argument = attribute.ConstructorArguments[0];
+                return argument.Value is byte b
+                    ? b
+                    : (byte)((IReadOnlyCollection<CustomAttributeTypedArgument>)argument.Value).ElementAt(position).Value;
+            }
+
+            for (var current = member; current != null; current = current.DeclaringType)
+            {
+                var context = current.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableContextAttribute");
+                if (context != null)
+                {
+                    return (byte)context.ConstructorArguments[0].Value;
+                }
+            }
+
+            return 0;
+        }
+
+        private static byte NullableFlag(ParameterInfo parameter, int position) =>
+            NullableFlag(parameter.CustomAttributes, parameter.Member, position);
+
+        private static byte NullableFlag(PropertyInfo property, int position) =>
+            NullableFlag(property.CustomAttributes, property, position);
+
+        private static readonly string[] __orDefaultCursorMethodNames = ["FirstOrDefault", "FirstOrDefaultAsync", "SingleOrDefault", "SingleOrDefaultAsync"];
+        private static readonly string[] __documentCursorMethodNames = ["First", "FirstAsync", "Single", "SingleAsync"];
+
+        // every parameter (the 'this' cursor/source and the processors) is non-null; only the *OrDefault results are TDocument?
+        private static void AssertCursorExtensions(Type extensionsType)
+        {
+            var methods = extensionsType.GetMethods(BindingFlags.Public | BindingFlags.Static);
+            methods.Should().NotBeEmpty();
+            foreach (var method in methods)
+            {
+                foreach (var parameter in method.GetParameters().Where(p => p.ParameterType != typeof(CancellationToken)))
+                {
+                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{extensionsType.Name}.{method.Name}({parameter.Name})");
+                }
+
+                var isAsync = typeof(Task).IsAssignableFrom(method.ReturnType);
+                if (!method.ReturnType.IsGenericParameter)
+                {
+                    Return(method).ReadState.Should().Be(NullabilityState.NotNull, $"{extensionsType.Name}.{method.Name}");
+                }
+
+                if (__orDefaultCursorMethodNames.Contains(method.Name))
+                {
+                    NullableFlag(method.ReturnParameter, isAsync ? 1 : 0).Should().Be(2, $"{extensionsType.Name}.{method.Name} returns TDocument? (default when empty)");
+                }
+                else if (__documentCursorMethodNames.Contains(method.Name))
+                {
+                    NullableFlag(method.ReturnParameter, isAsync ? 1 : 0).Should().Be(1, $"{extensionsType.Name}.{method.Name} returns TDocument");
+                }
+            }
+        }
+
+        private sealed class ListCursorSource<T> : IAsyncCursorSource<T>
+        {
+            private readonly IReadOnlyList<T> _items;
+
+            public ListCursorSource(IReadOnlyList<T> items) => _items = items;
+
+            public IAsyncCursor<T> ToCursor(CancellationToken cancellationToken = default) => new SingleBatchAsyncCursor<T>(_items);
+
+            public Task<IAsyncCursor<T>> ToCursorAsync(CancellationToken cancellationToken = default) => Task.FromResult<IAsyncCursor<T>>(new SingleBatchAsyncCursor<T>(_items));
+        }
+
+        [Fact]
+        public void IAsyncCursor_members_should_be_non_null_and_TDocument_should_carry_its_own_nullability()
+        {
+            var type = typeof(IAsyncCursor<>);
+            var current = type.GetProperty("Current");
+            __context.Create(current).ReadState.Should().Be(NullabilityState.NotNull);
+            NullableFlag(current, 1).Should().Be(1, "Current's elements are TDocument, not TDocument?");
+            Return(type.GetMethod("MoveNextAsync")).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // a change stream may have no resume token yet; the post-batch resume token is absent on most batches
+            Return(typeof(IChangeStreamCursor<>).GetMethod("GetResumeToken")).ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(ICursorBatchInfo), "PostBatchResumeToken").ReadState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: Current is meaningful after MoveNext returned true (the managed cursors throw before that)
+            IAsyncCursor<string> subject = new SingleBatchAsyncCursor<string>(["a", null]);
+            Assert.Throws<InvalidOperationException>(() => subject.Current);
+            subject.MoveNext().Should().BeTrue();
+            subject.Current.Should().Equal("a", null);
+            subject.MoveNext().Should().BeFalse();
+        }
+
+        [Fact]
+        public void IAsyncCursorSource_should_return_non_null_cursors()
+        {
+            var type = typeof(IAsyncCursorSource<>);
+            Return(type.GetMethod("ToCursor")).ReadState.Should().Be(NullabilityState.NotNull);
+            var toCursorAsync = Return(type.GetMethod("ToCursorAsync"));
+            toCursorAsync.ReadState.Should().Be(NullabilityState.NotNull);
+            toCursorAsync.GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public async Task IAsyncCursorExtensions_should_take_a_non_null_cursor_and_return_nullable_only_for_OrDefault()
+        {
+            AssertCursorExtensions(typeof(IAsyncCursorExtensions));
+
+            // behavior (in-memory cursors, no server)
+            static IAsyncCursor<string> Cursor(params string[] items) => new SingleBatchAsyncCursor<string>(items);
+            Cursor().FirstOrDefault().Should().BeNull();
+            (await Cursor().FirstOrDefaultAsync()).Should().BeNull();
+            Cursor().SingleOrDefault().Should().BeNull();
+            (await Cursor().SingleOrDefaultAsync()).Should().BeNull();
+            Cursor("a", "b").FirstOrDefault().Should().Be("a");
+            Cursor("a").SingleOrDefault().Should().Be("a");
+            Cursor("a").First().Should().Be("a");
+            Assert.Throws<InvalidOperationException>(() => Cursor().First());
+            Cursor().Any().Should().BeFalse();
+            Cursor().ToList().Should().BeEmpty();
+            (await Cursor("a", null).ToListAsync()).Should().Equal("a", null);
+
+            IAsyncCursor<string> nullCursor = null;
+            Assert.Throws<ArgumentNullException>(() => nullCursor.FirstOrDefault()).ParamName.Should().Be("cursor");
+            (await Assert.ThrowsAsync<ArgumentNullException>(() => nullCursor.FirstOrDefaultAsync())).ParamName.Should().Be("cursor");
+            Assert.Throws<ArgumentNullException>(() => nullCursor.ToList()).ParamName.Should().Be("source");
+            (await Assert.ThrowsAsync<ArgumentNullException>(() => nullCursor.ToListAsync())).ParamName.Should().Be("source");
+            Assert.Throws<ArgumentNullException>(() => nullCursor.ToEnumerable()).ParamName.Should().Be("cursor");
+            (await Assert.ThrowsAsync<ArgumentNullException>(() => nullCursor.ForEachAsync(_ => { }))).ParamName.Should().Be("source");
+
+            // a null processor throws after the cursor (whose ownership was taken) has been disposed
+            var cursor = Cursor("a");
+            (await Assert.ThrowsAsync<ArgumentNullException>(() => cursor.ForEachAsync((Action<string>)null))).ParamName.Should().Be("processor");
+            Assert.Throws<ObjectDisposedException>(() => cursor.MoveNext());
+        }
+
+        [Fact]
+        public async Task IAsyncCursorSourceExtensions_should_take_a_non_null_source_and_return_nullable_only_for_OrDefault()
+        {
+            AssertCursorExtensions(typeof(IAsyncCursorSourceExtensions));
+
+            // behavior (in-memory cursor source, no server)
+            static IAsyncCursorSource<string> Source(params string[] items) => new ListCursorSource<string>(items);
+            Source().FirstOrDefault().Should().BeNull();
+            (await Source().FirstOrDefaultAsync()).Should().BeNull();
+            Source().SingleOrDefault().Should().BeNull();
+            (await Source().SingleOrDefaultAsync()).Should().BeNull();
+            Source("a").FirstOrDefault().Should().Be("a");
+            (await Source("a").AnyAsync()).Should().BeTrue();
+            Source().ToList().Should().BeEmpty();
+            (await Source("a", "b").ToListAsync()).Should().Equal("a", "b");
+
+            IAsyncCursorSource<string> nullSource = null;
+            Assert.Throws<ArgumentNullException>(() => nullSource.FirstOrDefault()).ParamName.Should().Be("source");
+            (await Assert.ThrowsAsync<ArgumentNullException>(() => nullSource.SingleOrDefaultAsync())).ParamName.Should().Be("source");
+            Assert.Throws<ArgumentNullException>(() => nullSource.ToEnumerable()).ParamName.Should().Be("source");
+            (await Assert.ThrowsAsync<ArgumentNullException>(() => Source("a").ForEachAsync((Func<string, Task>)null))).ParamName.Should().Be("processor");
+        }
+
+        [Fact]
+        public async Task BatchTransformingAsyncCursor_should_take_non_null_arguments_and_require_MoveNext_before_Current()
+        {
+            var type = typeof(BatchTransformingAsyncCursor<,>);
+            AssertParams(type.GetConstructors().Single(), NullabilityState.NotNull, NullabilityState.NotNull);
+            Property(type, "Current").ReadState.Should().Be(NullabilityState.NotNull);
+            __context.Create(type.GetField("_current", BindingFlags.NonPublic | BindingFlags.Instance)).ReadState.Should().Be(NullabilityState.Nullable);
+
+            // behavior
+            Func<IEnumerable<int>, IEnumerable<string>> transformer = batch => batch.Where(x => x != 2).Select(x => x.ToString());
+            Assert.Throws<ArgumentNullException>(() => new BatchTransformingAsyncCursor<int, string>(null, transformer)).ParamName.Should().Be("wrapped");
+            Assert.Throws<ArgumentNullException>(() => new BatchTransformingAsyncCursor<int, string>(new SingleBatchAsyncCursor<int>([1]), null)).ParamName.Should().Be("transformer");
+
+            IAsyncCursor<string> subject = new BatchTransformingAsyncCursor<int, string>(new SingleBatchAsyncCursor<int>([1, 2, 3]), transformer);
+            Assert.Throws<InvalidOperationException>(() => subject.Current);
+            subject.MoveNext().Should().BeTrue();
+            subject.Current.Should().Equal("1", "3");
+            subject.MoveNext().Should().BeFalse();
+            subject.Current.Should().Equal("1", "3"); // the last batch is kept after the end
+            subject.Dispose();
+            subject.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => subject.Current);
+
+            // a batch that transforms to nothing is skipped, but Current then holds that empty batch
+            IAsyncCursor<string> empty = new BatchTransformingAsyncCursor<int, string>(new SingleBatchAsyncCursor<int>([2]), transformer);
+            (await empty.MoveNextAsync()).Should().BeFalse();
+            empty.Current.Should().BeEmpty();
+            await empty.DisposeAsync();
+            await empty.DisposeAsync();
+            Assert.Throws<ObjectDisposedException>(() => empty.Current);
+        }
+
+        [Fact]
+        public async Task DeferredAsyncCursor_should_take_non_null_delegates_and_keep_a_nullable_inner_cursor()
+        {
+            var type = typeof(DeferredAsyncCursor<>);
+            AssertParams(type.GetConstructors().Single(), NullabilityState.NotNull, NullabilityState.NotNull, NullabilityState.NotNull);
+            Property(type, "Current").ReadState.Should().Be(NullabilityState.NotNull);
+            __context.Create(type.GetField("_cursor", BindingFlags.NonPublic | BindingFlags.Instance)).ReadState.Should().Be(NullabilityState.Nullable);
+
+            // behavior
+            var inner = new SingleBatchAsyncCursor<string>(["a"]);
+            Func<CancellationToken, IAsyncCursor<string>> execute = _ => inner;
+            Func<CancellationToken, Task<IAsyncCursor<string>>> executeAsync = _ => Task.FromResult<IAsyncCursor<string>>(inner);
+            Assert.Throws<ArgumentNullException>(() => new DeferredAsyncCursor<string>(null, execute, executeAsync)).ParamName.Should().Be("disposeAction");
+            Assert.Throws<ArgumentNullException>(() => new DeferredAsyncCursor<string>(() => { }, null, executeAsync)).ParamName.Should().Be("execute");
+            Assert.Throws<ArgumentNullException>(() => new DeferredAsyncCursor<string>(() => { }, execute, null)).ParamName.Should().Be("executeAsync");
+
+            var disposeCount = 0;
+            var subject = new DeferredAsyncCursor<string>(() => disposeCount++, execute, executeAsync);
+            Assert.Throws<InvalidOperationException>(() => subject.Current); // not started: no inner cursor yet
+            subject.MoveNext(CancellationToken.None).Should().BeTrue();
+            subject.Current.Should().Equal("a");
+            subject.Dispose();
+            subject.Dispose();
+            disposeCount.Should().Be(1);
+            Assert.Throws<ObjectDisposedException>(() => inner.MoveNext(CancellationToken.None)); // the inner cursor was disposed
+            Assert.Throws<ObjectDisposedException>(() => subject.Current);
+
+            // disposing before the first MoveNext (no inner cursor) runs only the dispose action
+            var neverStarted = new DeferredAsyncCursor<string>(
+                () => disposeCount++,
+                _ => throw new InvalidOperationException("not executed"),
+                _ => throw new InvalidOperationException("not executed"));
+            await neverStarted.DisposeAsync();
+            await neverStarted.DisposeAsync();
+            disposeCount.Should().Be(2);
+
+            var asyncInner = new SingleBatchAsyncCursor<string>(["b"]);
+            var asyncSubject = new DeferredAsyncCursor<string>(() => { }, _ => asyncInner, _ => Task.FromResult<IAsyncCursor<string>>(asyncInner));
+            (await asyncSubject.MoveNextAsync(CancellationToken.None)).Should().BeTrue();
+            asyncSubject.Current.Should().Equal("b");
+            await asyncSubject.DisposeAsync();
+            Assert.Throws<ObjectDisposedException>(() => asyncInner.MoveNext(CancellationToken.None));
+            Assert.Throws<ObjectDisposedException>(() => asyncSubject.Current);
+        }
+
+        [Fact]
+        public void SingleBatchAsyncCursor_should_take_a_non_null_batch()
+        {
+            var type = typeof(SingleBatchAsyncCursor<>);
+            AssertParams(type.GetConstructors().Single(), NullabilityState.NotNull);
+            Property(type, "Current").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior
+            Assert.Throws<ArgumentNullException>(() => new SingleBatchAsyncCursor<string>(null)).ParamName.Should().Be("current");
+            var subject = new SingleBatchAsyncCursor<string>([]);
+            subject.Dispose();
+            subject.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => subject.Current);
+        }
+
+        [Fact]
+        public void IMongoQueryableForwarder_OrDefault_results_should_be_nullable()
+        {
+            var type = typeof(IMongoQueryableForwarder<>);
+            Return(type.GetMethod("AnyAsync")).ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var (name, expected) in new[] { ("FirstAsync", 1), ("SingleAsync", 1), ("FirstOrDefaultAsync", 2), ("SingleOrDefaultAsync", 2) })
+            {
+                var returnParameter = type.GetMethod(name).ReturnParameter;
+                NullableFlag(returnParameter, 0).Should().Be(1, $"{name} returns a non-null Task");
+                NullableFlag(returnParameter, 1).Should().Be((byte)expected, $"{name} result");
+            }
+        }
+
+        [Fact]
+        public void ChannelPinningHelper_and_TransactionHelper_should_tell_the_truth_about_null()
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+            var pinningMethods = typeof(ChannelPinningHelper).GetMethods(flags);
+            foreach (var method in pinningMethods.Where(m => m.Name.StartsWith("Create") || m.Name == "PinChannellIfRequired"))
+            {
+                foreach (var parameter in method.GetParameters().Where(p => !p.ParameterType.IsValueType))
+                {
+                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{method.Name}({parameter.Name})");
+                }
+
+                if (method.ReturnType != typeof(void))
+                {
+                    Return(method).ReadState.Should().Be(NullabilityState.NotNull, method.Name);
+                }
+            }
+
+            // the private predicates use null-conditional access: null is accepted and yields false
+            var predicates = pinningMethods.Where(m => m.Name is "IsInLoadBalancedMode" or "IsChannelPinned").ToList();
+            predicates.Should().HaveCount(4);
+            foreach (var predicate in predicates)
+            {
+                Param(predicate, 0).WriteState.Should().Be(NullabilityState.Nullable, $"{predicate.Name}({predicate.GetParameters()[0].ParameterType.Name})");
+                ((bool)predicate.Invoke(null, [null])).Should().BeFalse();
+            }
+
+            var unpinOnCommandException = typeof(TransactionHelper).GetMethod("UnpinServerIfNeededOnCommandException", flags);
+            var unpinOnRetryableCommitException = typeof(TransactionHelper).GetMethod("UnpinServerIfNeededOnRetryableCommitException", flags);
+            AssertParams(unpinOnCommandException, NullabilityState.NotNull, NullabilityState.Nullable);
+            AssertParams(unpinOnRetryableCommitException, NullabilityState.NotNull, NullabilityState.Nullable);
+
+            // behavior: a null exception (the 'is MongoException' test fails) never unpins
+            var server = new Mock<IServer>().Object;
+            var transaction = new CoreTransaction(1, new TransactionOptions()) { PinnedServer = server };
+            var session = new Mock<ICoreSession>();
+            session.SetupGet(s => s.IsInTransaction).Returns(true);
+            session.SetupGet(s => s.CurrentTransaction).Returns(transaction);
+            TransactionHelper.UnpinServerIfNeededOnCommandException(session.Object, null);
+            TransactionHelper.UnpinServerIfNeededOnRetryableCommitException(transaction, null);
+            transaction.PinnedServer.Should().BeSameAs(server);
+
+            var labelled = new MongoClientException("m");
+            labelled.AddErrorLabel("UnknownTransactionCommitResult");
+            TransactionHelper.UnpinServerIfNeededOnRetryableCommitException(transaction, labelled);
+            transaction.PinnedServer.Should().BeNull();
         }
     }
 }

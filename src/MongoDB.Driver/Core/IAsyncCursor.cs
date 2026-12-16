@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -65,7 +67,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// The resume token.
         /// </returns>
-        BsonDocument GetResumeToken();
+        BsonDocument? GetResumeToken();
     }
 
     internal interface ICursorBatchInfo
@@ -76,7 +78,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The post batch resume token.
         /// </value>
-        BsonDocument PostBatchResumeToken { get; }
+        BsonDocument? PostBatchResumeToken { get; }
 
         /// <summary>
         /// Gets a value indicating whether the first batch was empty or not.
@@ -171,7 +173,7 @@ namespace MongoDB.Driver
         /// <param name="cursor">The cursor.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The first document of the cursor, or a default value if the cursor contains no documents.</returns>
-        public static TDocument FirstOrDefault<TDocument>(this IAsyncCursor<TDocument> cursor, CancellationToken cancellationToken = default(CancellationToken))
+        public static TDocument? FirstOrDefault<TDocument>(this IAsyncCursor<TDocument> cursor, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(cursor, nameof(cursor));
 
@@ -189,7 +191,7 @@ namespace MongoDB.Driver
         /// <param name="cursor">The cursor.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A task whose result is the first document of the cursor, or a default value if the cursor contains no documents.</returns>
-        public static async Task<TDocument> FirstOrDefaultAsync<TDocument>(this IAsyncCursor<TDocument> cursor, CancellationToken cancellationToken = default(CancellationToken))
+        public static async Task<TDocument?> FirstOrDefaultAsync<TDocument>(this IAsyncCursor<TDocument> cursor, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(cursor, nameof(cursor));
 
@@ -210,7 +212,7 @@ namespace MongoDB.Driver
         /// <returns>A Task that completes when all the documents have been processed.</returns>
         public static Task ForEachAsync<TDocument>(this IAsyncCursor<TDocument> source, Func<TDocument, Task> processor, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return ForEachAsync(source, processor == null ? null : (doc, _) => processor(doc), cancellationToken);
+            return ForEachAsync(source, (processor == null ? null : (doc, _) => processor(doc))!, cancellationToken); // invariant: none (deliberate, unchanged): a null processor is forwarded as null so the overload below disposes the cursor and throws ArgumentNullException
         }
 
         /// <summary>
@@ -259,7 +261,7 @@ namespace MongoDB.Driver
         /// <returns>A Task that completes when all the documents have been processed.</returns>
         public static Task ForEachAsync<TDocument>(this IAsyncCursor<TDocument> source, Action<TDocument> processor, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return ForEachAsync(source, processor == null ? null : (doc, _) => processor(doc), cancellationToken);
+            return ForEachAsync(source, (processor == null ? null : (doc, _) => processor(doc))!, cancellationToken); // invariant: none (deliberate, unchanged): a null processor is forwarded as null so the overload below disposes the cursor and throws ArgumentNullException
         }
 
         /// <summary>
@@ -341,7 +343,7 @@ namespace MongoDB.Driver
         /// <param name="cursor">The cursor.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The only document of a cursor, or a default value if the cursor contains no documents.</returns>
-        public static TDocument SingleOrDefault<TDocument>(this IAsyncCursor<TDocument> cursor, CancellationToken cancellationToken = default(CancellationToken))
+        public static TDocument? SingleOrDefault<TDocument>(this IAsyncCursor<TDocument> cursor, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(cursor, nameof(cursor));
 
@@ -360,7 +362,7 @@ namespace MongoDB.Driver
         /// <param name="cursor">The cursor.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is the only document of a cursor, or a default value if the cursor contains no documents.</returns>
-        public static async Task<TDocument> SingleOrDefaultAsync<TDocument>(this IAsyncCursor<TDocument> cursor, CancellationToken cancellationToken = default(CancellationToken))
+        public static async Task<TDocument?> SingleOrDefaultAsync<TDocument>(this IAsyncCursor<TDocument> cursor, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(cursor, nameof(cursor));
 

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -22,8 +24,8 @@ namespace MongoDB.Driver
     {
         Task<bool> AnyAsync(CancellationToken cancellationToken);
         Task<T> FirstAsync(CancellationToken cancellationToken);
-        Task<T> FirstOrDefaultAsync(CancellationToken cancellationToken);
+        Task<T?> FirstOrDefaultAsync(CancellationToken cancellationToken);
         Task<T> SingleAsync(CancellationToken cancellationToken);
-        Task<T> SingleOrDefaultAsync(CancellationToken cancellationToken);
+        Task<T?> SingleOrDefaultAsync(CancellationToken cancellationToken);
     }
 }

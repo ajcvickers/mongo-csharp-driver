@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -29,7 +31,7 @@ namespace MongoDB.Driver
     {
         private readonly Func<CancellationToken, IAsyncCursor<TDocument>> _execute;
         private readonly Func<CancellationToken, Task<IAsyncCursor<TDocument>>> _executeAsync;
-        private IAsyncCursor<TDocument> _cursor;
+        private IAsyncCursor<TDocument>? _cursor;
         private readonly Action _disposeAction;
         private bool _disposed;
 

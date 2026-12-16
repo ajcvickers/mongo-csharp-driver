@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Core.Bindings;
 
@@ -20,7 +22,7 @@ namespace MongoDB.Driver.Core
 {
     internal static class TransactionHelper
     {
-        internal static void UnpinServerIfNeededOnCommandException(ICoreSession session, Exception exception)
+        internal static void UnpinServerIfNeededOnCommandException(ICoreSession session, Exception? exception)
         {
             if (session.IsInTransaction && ShouldUnpinServerOnCommandException(exception))
             {
@@ -28,7 +30,7 @@ namespace MongoDB.Driver.Core
             }
         }
 
-        internal static void UnpinServerIfNeededOnRetryableCommitException(CoreTransaction transaction, Exception exception)
+        internal static void UnpinServerIfNeededOnRetryableCommitException(CoreTransaction transaction, Exception? exception)
         {
             if (ShouldUnpinServerOnRetryableCommitException(exception))
             {
@@ -36,7 +38,7 @@ namespace MongoDB.Driver.Core
             }
         }
 
-        private static bool ShouldUnpinServerOnCommandException(Exception exception)
+        private static bool ShouldUnpinServerOnCommandException(Exception? exception)
         {
             return
                 exception is MongoException mongoException &&
@@ -44,7 +46,7 @@ namespace MongoDB.Driver.Core
                  mongoException.HasErrorLabel("UnknownTransactionCommitResult"));
         }
 
-        private static bool ShouldUnpinServerOnRetryableCommitException(Exception exception)
+        private static bool ShouldUnpinServerOnRetryableCommitException(Exception? exception)
         {
             return
                 exception is MongoException mongoException &&

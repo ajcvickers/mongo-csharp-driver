@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -33,7 +35,7 @@ namespace MongoDB.Driver
         private bool _disposed;
         private readonly Func<IEnumerable<TFromDocument>, IEnumerable<TToDocument>> _transformer;
         private readonly IAsyncCursor<TFromDocument> _wrapped;
-        private List<TToDocument> _current;
+        private List<TToDocument>? _current;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="BatchTransformingAsyncCursor{TFromDocument, TToDocument}"/> class.
