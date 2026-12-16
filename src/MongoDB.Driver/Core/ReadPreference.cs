@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -100,9 +102,9 @@ namespace MongoDB.Driver
         {
             ReadPreferenceMode mode = ReadPreferenceMode.Primary;
             TimeSpan? maxStaleness = null;
-            List<TagSet> tagSets = null;
+            List<TagSet>? tagSets = null;
 #pragma warning disable CS0618 // Type or member is obsolete
-            ReadPreferenceHedge hedge = null;
+            ReadPreferenceHedge? hedge = null;
 #pragma warning restore CS0618 // Type or member is obsolete
 
             foreach (var element in document)
@@ -158,7 +160,7 @@ namespace MongoDB.Driver
         #endregion
 
 #pragma warning disable CS0618 // Type or member is obsolete
-        private readonly ReadPreferenceHedge _hedge;
+        private readonly ReadPreferenceHedge? _hedge;
 #pragma warning restore CS0618 // Type or member is obsolete
         private readonly TimeSpan? _maxStaleness;
         private readonly ReadPreferenceMode _mode;
@@ -173,10 +175,10 @@ namespace MongoDB.Driver
         /// <param name="hedge">The hedge.</param>
         public ReadPreference(
             ReadPreferenceMode mode,
-            IEnumerable<TagSet> tagSets = null,
+            IEnumerable<TagSet>? tagSets = null,
             TimeSpan? maxStaleness = null,
 #pragma warning disable CS0618 // Type or member is obsolete
-            ReadPreferenceHedge hedge = null)
+            ReadPreferenceHedge? hedge = null)
 #pragma warning restore CS0618 // Type or member is obsolete
         {
             var tagSetsArray = tagSets == null ? __emptyTagSetsArray : tagSets.ToArray();
@@ -210,7 +212,7 @@ namespace MongoDB.Driver
         /// Gets the hedge.
         /// </summary>
         [Obsolete("Hedged reads are deprecated starting in server version 8.0.")]
-        public ReadPreferenceHedge Hedge => _hedge;
+        public ReadPreferenceHedge? Hedge => _hedge;
 
         /// <summary>
         /// Gets the maximum staleness.
@@ -246,7 +248,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public bool Equals(ReadPreference other)
+        public bool Equals(ReadPreference? other)
         {
             if (other == null)
             {
@@ -261,7 +263,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as ReadPreference);
         }
@@ -309,7 +311,7 @@ namespace MongoDB.Driver
         /// <param name="hedge">The hedge.</param>
         /// <returns>A new instance of ReadPreference.</returns>
         [Obsolete("Hedged reads are deprecated starting in server version 8.0.")]
-        public ReadPreference With(ReadPreferenceHedge hedge)
+        public ReadPreference With(ReadPreferenceHedge? hedge)
         {
             return new ReadPreference(_mode, _tagSets, _maxStaleness, hedge);
         }
@@ -329,7 +331,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="tagSets">The tag sets.</param>
         /// <returns>A new instance of ReadPreference.</returns>
-        public ReadPreference With(IEnumerable<TagSet> tagSets)
+        public ReadPreference With(IEnumerable<TagSet>? tagSets)
         {
             return new ReadPreference(_mode, tagSets, _maxStaleness, _hedge);
         }

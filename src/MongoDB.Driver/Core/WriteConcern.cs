@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Shared;
@@ -109,25 +112,25 @@ namespace MongoDB.Driver
         {
             var writeConcern = WriteConcern.Acknowledged;
 
-            BsonValue w;
+            BsonValue? w;
             if (document.TryGetValue("w", out w))
             {
-                writeConcern = writeConcern.With(w: WriteConcern.WValue.Parse(w.ToString()));
+                writeConcern = writeConcern.With(w: WriteConcern.WValue.Parse(w.ToString()!)); // invariant: none (deliberate, unchanged): BsonValue does not override object.ToString (string?); the Bson subclasses return non-null, and a null from a third-party subclass still throws ArgumentNullException in Parse as before
             }
 
-            BsonValue wTimeout;
+            BsonValue? wTimeout;
             if (document.TryGetValue("wtimeout", out wTimeout))
             {
                 writeConcern = writeConcern.With(wTimeout: TimeSpan.FromMilliseconds(wTimeout.ToDouble()));
             }
 
-            BsonValue fsync;
+            BsonValue? fsync;
             if (document.TryGetValue("fsync", out fsync))
             {
                 writeConcern = writeConcern.With(fsync: fsync.ToBoolean());
             }
 
-            BsonValue j;
+            BsonValue? j;
             if (document.TryGetValue("j", out j))
             {
                 writeConcern = writeConcern.With(journal: j.ToBoolean());
@@ -139,7 +142,7 @@ namespace MongoDB.Driver
 
         private readonly bool? _fsync;
         private readonly bool? _journal;
-        private readonly WValue _w;
+        private readonly WValue? _w;
         private readonly TimeSpan? _wTimeout;
 
         /// <summary>
@@ -182,7 +185,7 @@ namespace MongoDB.Driver
         /// <param name="fsync">The fsync value .</param>
         /// <param name="journal">The journal value.</param>
         public WriteConcern(
-            Optional<WValue> w = default(Optional<WValue>),
+            Optional<WValue?> w = default(Optional<WValue?>),
             Optional<TimeSpan?> wTimeout = default(Optional<TimeSpan?>),
             Optional<bool?> fsync = default(Optional<bool?>),
             Optional<bool?> journal = default(Optional<bool?>))
@@ -192,7 +195,7 @@ namespace MongoDB.Driver
             _fsync = fsync.WithDefault(null);
             _journal = journal.WithDefault(null);
 
-            if (_w != null && w.Value.Equals(0) && _journal.HasValue && journal.Value.Equals(true))
+            if (_w != null && w.Value!.Equals(0) && _journal.HasValue && journal.Value.Equals(true)) // invariant: _w is w.WithDefault(null), so _w != null means w.HasValue and w.Value is _w
             {
                 throw new MongoConfigurationException("This write concern is not valid.");
             }
@@ -262,7 +265,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The w value.
         /// </value>
-        public WValue W
+        public WValue? W
         {
             get { return _w; }
         }
@@ -279,13 +282,13 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as WriteConcern);
         }
 
         /// <inheritdoc/>
-        public bool Equals(WriteConcern other)
+        public bool Equals(WriteConcern? other)
         {
             if (other == null)
             {
@@ -319,10 +322,10 @@ namespace MongoDB.Driver
         {
             return new BsonDocument
             {
-                { "w", () => _w.ToBsonValue(), _w != null }, // optional
-                { "wtimeout", () => _wTimeout.Value.TotalMilliseconds, _wTimeout.HasValue }, // optional
-                { "fsync", () => _fsync.Value, _fsync.HasValue }, // optional
-                { "j", () => _journal.Value, _journal.HasValue } // optional
+                { "w", () => _w!.ToBsonValue(), _w != null }, // optional; invariant: Add invokes the factory only when its condition (_w != null) is true
+                { "wtimeout", () => _wTimeout!.Value.TotalMilliseconds, _wTimeout.HasValue }, // optional; invariant: Add invokes the factory only when its condition (_wTimeout.HasValue) is true
+                { "fsync", () => _fsync!.Value, _fsync.HasValue }, // optional; invariant: Add invokes the factory only when its condition (_fsync.HasValue) is true
+                { "j", () => _journal!.Value, _journal.HasValue } // optional; invariant: Add invokes the factory only when its condition (_journal.HasValue) is true
             };
         }
 
@@ -407,7 +410,7 @@ namespace MongoDB.Driver
         /// <param name="journal">The journal value.</param>
         /// <returns>A WriteConcern.</returns>
         public WriteConcern With(
-            Optional<WValue> w = default(Optional<WValue>),
+            Optional<WValue?> w = default(Optional<WValue?>),
             Optional<TimeSpan?> wTimeout = default(Optional<TimeSpan?>),
             Optional<bool?> fsync = default(Optional<bool?>),
             Optional<bool?> journal = default(Optional<bool?>))
@@ -472,7 +475,8 @@ namespace MongoDB.Driver
             /// <returns>
             /// The result of the conversion.
             /// </returns>
-            public static implicit operator WValue(int? value)
+            [return: NotNullIfNotNull(nameof(value))]
+            public static implicit operator WValue?(int? value)
             {
                 return value.HasValue ? new WCount(value.Value) : null;
             }
@@ -484,7 +488,8 @@ namespace MongoDB.Driver
             /// <returns>
             /// The result of the conversion.
             /// </returns>
-            public static implicit operator WValue(string value)
+            [return: NotNullIfNotNull(nameof(value))]
+            public static implicit operator WValue?(string? value)
             {
                 return (value == null) ? null : new WMode(value);
             }
@@ -495,9 +500,9 @@ namespace MongoDB.Driver
             }
 
             /// <inheritdoc/>
-            public bool Equals(WValue other)
+            public bool Equals(WValue? other)
             {
-                return Equals((object)other);
+                return Equals((object?)other);
             }
 
             /// <summary>
@@ -535,13 +540,13 @@ namespace MongoDB.Driver
             }
 
             /// <inheritdoc/>
-            public override bool Equals(object obj)
+            public override bool Equals(object? obj)
             {
                 return Equals(obj as WCount);
             }
 
             /// <inheritdoc/>
-            public bool Equals(WCount other)
+            public bool Equals(WCount? other)
             {
                 if (other == null)
                 {
@@ -612,13 +617,13 @@ namespace MongoDB.Driver
             }
 
             /// <inheritdoc/>
-            public override bool Equals(object obj)
+            public override bool Equals(object? obj)
             {
                 return Equals(obj as WMode);
             }
 
             /// <inheritdoc/>
-            public bool Equals(WMode other)
+            public bool Equals(WMode? other)
             {
                 if (other == null)
                 {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -71,7 +73,7 @@ namespace MongoDB.Driver
         {
             var readConcern = ReadConcern.Default;
 
-            BsonValue levelValue;
+            BsonValue? levelValue;
             if (document.TryGetValue("level", out levelValue))
             {
                 var level = (ReadConcernLevel)Enum.Parse(typeof(ReadConcernLevel), (string)levelValue, true);
@@ -126,13 +128,13 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as ReadConcern);
         }
 
         /// <inheritdoc/>
-        public bool Equals(ReadConcern other)
+        public bool Equals(ReadConcern? other)
         {
             if (other == null)
             {
@@ -158,7 +160,7 @@ namespace MongoDB.Driver
         /// </returns>
         public BsonDocument ToBsonDocument()
         {
-            string level = null;
+            string? level = null;
             if (_level.HasValue)
             {
                 switch (_level.Value)
@@ -183,7 +185,7 @@ namespace MongoDB.Driver
 
             return new BsonDocument
             {
-                { "level", () => level, level != null }
+                { "level", () => level!, level != null } // invariant: Add invokes the factory only when its condition (level != null) is true
             };
         }
 

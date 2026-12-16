@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -42,7 +44,7 @@ namespace MongoDB.Driver
         {
             get
             {
-                BsonValue value;
+                BsonValue? value;
                 return _response.TryGetValue("n", out value) ? value.ToInt64() : 0;
             }
         }
@@ -58,7 +60,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the last error message (null if none).
         /// </summary>
-        public string LastErrorMessage
+        public string? LastErrorMessage
         {
             get
             {
@@ -70,7 +72,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the _id of an upsert that resulted in an insert.
         /// </summary>
-        public BsonValue Upserted
+        public BsonValue? Upserted
         {
             get
             {

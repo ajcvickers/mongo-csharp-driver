@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -123,7 +125,7 @@ namespace MongoDB.Driver
             bool? backwards = null;
             CollationCaseFirst? caseFirst = null;
             bool? caseLevel = null;
-            string locale = null;
+            string? locale = null;
             CollationMaxVariable? maxVariable = null;
             bool? normalization = null;
             bool? numericOrdering = null;
@@ -377,7 +379,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// true if the current object is equal to the <paramref name="other" /> parameter; otherwise, false.
         /// </returns>
-        public bool Equals(Collation other)
+        public bool Equals(Collation? other)
         {
             if (object.ReferenceEquals(other, null) || other.GetType() != typeof(Collation))
             {
@@ -397,7 +399,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as Collation);
         }
@@ -424,14 +426,14 @@ namespace MongoDB.Driver
             return new BsonDocument
             {
                 { "locale", _locale },
-                { "caseLevel", () => _caseLevel.Value, _caseLevel.HasValue },
-                { "caseFirst", () => ToString(_caseFirst.Value), _caseFirst.HasValue },
-                { "strength", () => ToInt32(_strength.Value), _strength.HasValue },
-                { "numericOrdering", () => _numericOrdering.Value, _numericOrdering.HasValue },
-                { "alternate", () => ToString(_alternate.Value), _alternate.HasValue },
-                { "maxVariable", () => ToString(_maxVariable.Value), _maxVariable.HasValue },
-                { "normalization", () => _normalization.Value, _normalization.HasValue },
-                { "backwards", () => _backwards.Value, _backwards.HasValue }
+                { "caseLevel", () => _caseLevel!.Value, _caseLevel.HasValue }, // invariant: Add invokes the factory only when its condition (_caseLevel.HasValue) is true
+                { "caseFirst", () => ToString(_caseFirst!.Value), _caseFirst.HasValue }, // invariant: Add invokes the factory only when its condition (_caseFirst.HasValue) is true
+                { "strength", () => ToInt32(_strength!.Value), _strength.HasValue }, // invariant: Add invokes the factory only when its condition (_strength.HasValue) is true
+                { "numericOrdering", () => _numericOrdering!.Value, _numericOrdering.HasValue }, // invariant: Add invokes the factory only when its condition (_numericOrdering.HasValue) is true
+                { "alternate", () => ToString(_alternate!.Value), _alternate.HasValue }, // invariant: Add invokes the factory only when its condition (_alternate.HasValue) is true
+                { "maxVariable", () => ToString(_maxVariable!.Value), _maxVariable.HasValue }, // invariant: Add invokes the factory only when its condition (_maxVariable.HasValue) is true
+                { "normalization", () => _normalization!.Value, _normalization.HasValue }, // invariant: Add invokes the factory only when its condition (_normalization.HasValue) is true
+                { "backwards", () => _backwards!.Value, _backwards.HasValue } // invariant: Add invokes the factory only when its condition (_backwards.HasValue) is true
             };
         }
 
