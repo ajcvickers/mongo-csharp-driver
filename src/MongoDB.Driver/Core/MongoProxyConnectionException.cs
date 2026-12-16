@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Driver.Core;
@@ -27,7 +29,7 @@ public class MongoProxyConnectionException : MongoException
     /// </summary>
     /// <param name="message">The error message.</param>
     /// <param name="exception">The inner exception.</param>
-    public MongoProxyConnectionException(string message, Exception exception)
+    public MongoProxyConnectionException(string? message, Exception? exception)
         : base(message, exception)
     {
     }

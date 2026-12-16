@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Net;
 using MongoDB.Driver.Core.Misc;
 
@@ -39,7 +41,7 @@ namespace MongoDB.Driver
         /// Initializes a new instance of the <see cref="MongoConnectionPoolPausedException"/> class.
         /// </summary>
         /// <param name="message">The error message.</param>
-        public MongoConnectionPoolPausedException(string message)
+        public MongoConnectionPoolPausedException(string? message)
             : base(message, null)
         {
         }

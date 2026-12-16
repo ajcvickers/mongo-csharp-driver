@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
@@ -38,7 +40,7 @@ namespace MongoDB.Driver
             }
         }
 
-        private static bool TryMapWriteConcernResultToException(ConnectionId connectionId, WriteConcernResult writeConcernResult, out Exception mappedException)
+        private static bool TryMapWriteConcernResultToException(ConnectionId connectionId, WriteConcernResult writeConcernResult, out Exception? mappedException)
         {
             var responseDocument = writeConcernResult?.Response;
             if (responseDocument != null && responseDocument.TryGetValue("writeConcernError", out var writeConcernError))
@@ -58,7 +60,7 @@ namespace MongoDB.Driver
         }
         #endregion
 
-        private readonly Exception _writeConcernResultException;
+        private readonly Exception? _writeConcernResultException;
         private readonly WriteConcernResult _writeConcernResult;
 
         /// <summary>
@@ -67,7 +69,7 @@ namespace MongoDB.Driver
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="message">The error message.</param>
         /// <param name="writeConcernResult">The command result.</param>
-        public MongoWriteConcernException(ConnectionId connectionId, string message, WriteConcernResult writeConcernResult)
+        public MongoWriteConcernException(ConnectionId connectionId, string? message, WriteConcernResult writeConcernResult)
             : base(connectionId, message, null, writeConcernResult.Response)
         {
             _writeConcernResult = Ensure.IsNotNull(writeConcernResult, nameof(writeConcernResult));
@@ -78,7 +80,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the mapped write concern result exception.
         /// </summary>
-        public Exception MappedWriteConcernResultException
+        public Exception? MappedWriteConcernResultException
         {
             get { return _writeConcernResultException; }
         }

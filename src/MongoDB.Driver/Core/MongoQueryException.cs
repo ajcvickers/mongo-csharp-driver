@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Connections;
 
@@ -23,8 +25,8 @@ namespace MongoDB.Driver
     /// </summary>
     public class MongoQueryException : MongoServerException
     {
-        private readonly BsonDocument _query;
-        private readonly BsonDocument _queryResult;
+        private readonly BsonDocument? _query;
+        private readonly BsonDocument? _queryResult;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MongoQueryException"/> class.
@@ -33,7 +35,7 @@ namespace MongoDB.Driver
         /// <param name="message">The message.</param>
         /// <param name="query">The query.</param>
         /// <param name="queryResult">The query result.</param>
-        public MongoQueryException(ConnectionId connectionId, string message, BsonDocument query, BsonDocument queryResult)
+        public MongoQueryException(ConnectionId connectionId, string? message, BsonDocument? query, BsonDocument? queryResult)
             : base(connectionId, message, null)
         {
             _query = query;
@@ -46,7 +48,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The query.
         /// </value>
-        public BsonDocument Query
+        public BsonDocument? Query
         {
             get { return _query; }
         }
@@ -57,7 +59,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The query result.
         /// </value>
-        public BsonDocument QueryResult
+        public BsonDocument? QueryResult
         {
             get { return _queryResult; }
         }

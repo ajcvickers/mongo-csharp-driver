@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Connections;
@@ -24,8 +26,8 @@ namespace MongoDB.Driver
     /// </summary>
     public class MongoCommandException : MongoServerException
     {
-        private readonly BsonDocument _command;
-        private readonly BsonDocument _result;
+        private readonly BsonDocument? _command;
+        private readonly BsonDocument? _result;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MongoCommandException"/> class.
@@ -33,7 +35,7 @@ namespace MongoDB.Driver
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="message">The message.</param>
         /// <param name="command">The command.</param>
-        public MongoCommandException(ConnectionId connectionId, string message, BsonDocument command)
+        public MongoCommandException(ConnectionId connectionId, string? message, BsonDocument? command)
             : this(connectionId, message, command, null)
         {
         }
@@ -45,7 +47,7 @@ namespace MongoDB.Driver
         /// <param name="message">The message.</param>
         /// <param name="command">The command.</param>
         /// <param name="result">The command result.</param>
-        public MongoCommandException(ConnectionId connectionId, string message, BsonDocument command, BsonDocument result)
+        public MongoCommandException(ConnectionId connectionId, string? message, BsonDocument? command, BsonDocument? result)
             : this(connectionId, message, command, result, innerException: null)
         {
         }
@@ -59,7 +61,7 @@ namespace MongoDB.Driver
         /// <param name="result">The command result.</param>
         /// <param name="innerException">The inner exception.</param>
         ///
-        public MongoCommandException(ConnectionId connectionId, string message, BsonDocument command, BsonDocument result, Exception innerException)
+        public MongoCommandException(ConnectionId connectionId, string? message, BsonDocument? command, BsonDocument? result, Exception? innerException)
             : base(connectionId, message, innerException)
         {
             _command = command; // can be null
@@ -76,7 +78,7 @@ namespace MongoDB.Driver
         /// </value>
         public int Code
         {
-            get { return _result.GetValue("code", -1).ToInt32(); }
+            get { return _result!.GetValue("code", -1).ToInt32(); } // invariant: none (deliberate, unchanged): a null result still throws NullReferenceException
         }
 
         /// <summary>
@@ -85,9 +87,9 @@ namespace MongoDB.Driver
         /// <value>
         /// The name of the error code.
         /// </value>
-        public string CodeName
+        public string? CodeName
         {
-            get { return _result.GetValue("codeName", null)?.AsString; }
+            get { return _result!.GetValue("codeName", null)?.AsString; } // invariant: none (deliberate, unchanged): a null result still throws NullReferenceException
         }
 
         /// <summary>
@@ -96,7 +98,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The command.
         /// </value>
-        public BsonDocument Command
+        public BsonDocument? Command
         {
             get { return _command; }
         }
@@ -109,7 +111,7 @@ namespace MongoDB.Driver
         /// </value>
         public string ErrorMessage
         {
-            get { return _result.GetValue("errmsg", "Unknown error.").AsString; }
+            get { return _result!.GetValue("errmsg", "Unknown error.").AsString; } // invariant: none (deliberate, unchanged): a null result still throws NullReferenceException
         }
 
         /// <summary>
@@ -118,7 +120,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The command result.
         /// </value>
-        public BsonDocument Result
+        public BsonDocument? Result
         {
             get { return _result; }
         }

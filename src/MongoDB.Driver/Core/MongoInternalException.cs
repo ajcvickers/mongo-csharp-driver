@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Driver
@@ -26,7 +28,7 @@ namespace MongoDB.Driver
         /// Initializes a new instance of the <see cref="MongoInternalException"/> class.
         /// </summary>
         /// <param name="message">The error message.</param>
-        public MongoInternalException(string message)
+        public MongoInternalException(string? message)
             : base(message)
         {
         }
@@ -36,7 +38,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="message">The error message.</param>
         /// <param name="innerException">The inner exception.</param>
-        public MongoInternalException(string message, Exception innerException)
+        public MongoInternalException(string? message, Exception? innerException)
             : base(message, innerException)
         {
         }

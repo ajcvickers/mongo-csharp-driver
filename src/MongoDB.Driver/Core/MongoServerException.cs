@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Connections;
@@ -31,12 +33,12 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="exception">The exception.</param>
         /// <param name="result">The result document.</param>
-        protected static void AddErrorLabelsFromCommandResult(MongoServerException exception, BsonDocument result)
+        protected static void AddErrorLabelsFromCommandResult(MongoServerException exception, BsonDocument? result)
         {
             // note: make a best effort to extract the error labels from the result, but never throw an exception
             if (result != null)
             {
-                BsonValue errorLabels;
+                BsonValue? errorLabels;
                 if (result.TryGetValue("errorLabels", out errorLabels) && errorLabels.IsBsonArray)
                 {
                     foreach (var errorLabel in errorLabels.AsBsonArray)
@@ -58,7 +60,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="message">The error message.</param>
-        public MongoServerException(ConnectionId connectionId, string message)
+        public MongoServerException(ConnectionId connectionId, string? message)
             : this(connectionId, message, null)
         {
         }
@@ -69,7 +71,7 @@ namespace MongoDB.Driver
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="message">The error message.</param>
         /// <param name="innerException">The inner exception.</param>
-        public MongoServerException(ConnectionId connectionId, string message, Exception innerException)
+        public MongoServerException(ConnectionId connectionId, string? message, Exception? innerException)
             : base(message, innerException)
         {
             _connectionId = Ensure.IsNotNull(connectionId, nameof(connectionId));

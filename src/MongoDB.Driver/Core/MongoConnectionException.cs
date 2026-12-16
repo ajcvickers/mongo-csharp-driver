@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Net.Sockets;
 using MongoDB.Bson;
@@ -35,7 +37,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="message">The error message.</param>
-        public MongoConnectionException(ConnectionId connectionId, string message)
+        public MongoConnectionException(ConnectionId connectionId, string? message)
             : this(connectionId, message, null)
         {
         }
@@ -46,7 +48,7 @@ namespace MongoDB.Driver
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="message">The error message.</param>
         /// <param name="innerException">The inner exception.</param>
-        public MongoConnectionException(ConnectionId connectionId, string message, Exception innerException)
+        public MongoConnectionException(ConnectionId connectionId, string? message, Exception? innerException)
             : base(message, innerException)
         {
             _connectionId = Ensure.IsNotNull(connectionId, nameof(connectionId));

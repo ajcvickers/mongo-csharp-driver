@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Connections;
@@ -24,14 +26,14 @@ namespace MongoDB.Driver
     /// </summary>
     public class MongoExecutionTimeoutException : MongoServerException
     {
-        private readonly BsonDocument _result;
+        private readonly BsonDocument? _result;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MongoExecutionTimeoutException"/> class.
         /// </summary>
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="message">The error message.</param>
-        public MongoExecutionTimeoutException(ConnectionId connectionId, string message)
+        public MongoExecutionTimeoutException(ConnectionId connectionId, string? message)
             : base(connectionId, message)
         {
         }
@@ -42,7 +44,7 @@ namespace MongoDB.Driver
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="message">The error message.</param>
         /// <param name="innerException">The inner exception.</param>
-        public MongoExecutionTimeoutException(ConnectionId connectionId, string message, Exception innerException)
+        public MongoExecutionTimeoutException(ConnectionId connectionId, string? message, Exception? innerException)
             : base(connectionId, message, innerException)
         {
         }
@@ -53,7 +55,7 @@ namespace MongoDB.Driver
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="message">The error message.</param>
         /// <param name="result">The command result.</param>
-        public MongoExecutionTimeoutException(ConnectionId connectionId, string message, BsonDocument result)
+        public MongoExecutionTimeoutException(ConnectionId connectionId, string? message, BsonDocument? result)
             : this(connectionId, message, null, result)
         {
         }
@@ -65,7 +67,7 @@ namespace MongoDB.Driver
         /// <param name="message">The error message.</param>
         /// <param name="innerException">The inner exception.</param>
         /// <param name="result">The command result.</param>
-        public MongoExecutionTimeoutException(ConnectionId connectionId, string message, Exception innerException, BsonDocument result)
+        public MongoExecutionTimeoutException(ConnectionId connectionId, string? message, Exception? innerException, BsonDocument? result)
             : base(connectionId, message, innerException)
         {
             _result = result;
@@ -89,6 +91,6 @@ namespace MongoDB.Driver
         /// <value>
         /// The name of the error code.
         /// </value>
-        public string CodeName => _result?.GetValue("codeName", null)?.AsString;
+        public string? CodeName => _result?.GetValue("codeName", null)?.AsString;
     }
 }

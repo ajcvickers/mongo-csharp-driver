@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
@@ -43,7 +45,7 @@ namespace MongoDB.Driver
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="cursorId">The cursor identifier.</param>
         /// <param name="query">The query.</param>
-        public MongoCursorNotFoundException(ConnectionId connectionId, long cursorId, BsonDocument query)
+        public MongoCursorNotFoundException(ConnectionId connectionId, long cursorId, BsonDocument? query)
             : base(connectionId, FormatMessage(connectionId, cursorId), query, null)
         {
             _cursorId = cursorId;

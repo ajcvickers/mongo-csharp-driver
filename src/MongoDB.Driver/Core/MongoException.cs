@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Driver.Core.Misc;
@@ -30,7 +32,7 @@ namespace MongoDB.Driver
         /// Initializes a new instance of the <see cref="MongoException"/> class.
         /// </summary>
         /// <param name="message">The error message.</param>
-        public MongoException(string message)
+        public MongoException(string? message)
             : base(message)
         {
         }
@@ -40,7 +42,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="message">The error message.</param>
         /// <param name="innerException">The inner exception.</param>
-        public MongoException(string message, Exception innerException)
+        public MongoException(string? message, Exception? innerException)
             : base(message, innerException)
         {
         }
@@ -73,18 +75,18 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the exception has some error label; otherwise, <c>false</c>.
         /// </returns>
-        public bool HasErrorLabel(string errorLabel)
+        public bool HasErrorLabel(string? errorLabel)
         {
-            return _errorLabels.Contains(errorLabel);
+            return _errorLabels.Contains(errorLabel!); // invariant: List<T>.Contains accepts null and returns false
         }
 
         /// <summary>
         /// Removes the error label.
         /// </summary>
         /// <param name="errorLabel">The error label.</param>
-        public void RemoveErrorLabel(string errorLabel)
+        public void RemoveErrorLabel(string? errorLabel)
         {
-            _errorLabels.Remove(errorLabel);
+            _errorLabels.Remove(errorLabel!); // invariant: List<T>.Remove accepts null and returns false without removing anything
         }
     }
 }

@@ -20,9 +20,14 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Net;
 using System.Reflection;
 using FluentAssertions;
 using MongoDB.Bson;
+using MongoDB.Driver.Core.Clusters;
+using MongoDB.Driver.Core.Connections;
+using MongoDB.Driver.Core.Misc;
+using MongoDB.Driver.Core.Servers;
 using Xunit;
 
 namespace MongoDB.Driver.Core.Tests
@@ -745,6 +750,315 @@ namespace MongoDB.Driver.Core.Tests
             Collation.FromBsonDocument(new BsonDocument("locale", "en")).Should().Be(new Collation("en"));
             var document = new BsonDocument { { "locale", "fr" }, { "caseLevel", true }, { "strength", 2 }, { "backwards", false } };
             Collation.FromBsonDocument(document).ToBsonDocument().Should().Be(document);
+        }
+
+        // ---- Exceptions ----
+
+        private static readonly Type[] __exceptionTypes =
+        [
+            typeof(MongoAuthenticationException), typeof(MongoClientException), typeof(MongoCommandException),
+            typeof(MongoConfigurationException), typeof(MongoConnectionClosedException), typeof(MongoConnectionException),
+            typeof(MongoConnectionPoolPausedException), typeof(MongoCursorNotFoundException), typeof(MongoDuplicateKeyException),
+            typeof(MongoException), typeof(MongoExecutionTimeoutException), typeof(MongoIncompatibleDriverException),
+            typeof(MongoInternalException), typeof(MongoNodeIsRecoveringException), typeof(MongoNotPrimaryException),
+            typeof(MongoProxyConnectionException), typeof(MongoQueryException), typeof(MongoServerException),
+            typeof(MongoWriteConcernException)
+        ];
+
+        private static ConnectionId CreateConnectionId() =>
+            new ConnectionId(new ServerId(new ClusterId(1), new DnsEndPoint("localhost", 27017)), 2).WithServerValue(3);
+
+        private static void AssertParams(MethodBase method, params NullabilityState[] expected)
+        {
+            for (var i = 0; i < expected.Length; i++)
+            {
+                Param(method, i).WriteState.Should().Be(expected[i], $"{method.DeclaringType.Name}({string.Join(", ", method.GetParameters().Select(p => p.ParameterType.Name))}) parameter {i}");
+            }
+        }
+
+        [Fact]
+        public void Driver_exceptions_should_have_no_serialization_constructor_or_GetObjectData_override()
+        {
+            // the 19 Core exceptions carry no ISerializable constructor, no GetObjectData override and no
+            // [Serializable] attribute on any TFM, so there is no SerializationInfo parameter to annotate
+            foreach (var type in __exceptionTypes)
+            {
+                type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                    .Should().NotContain(c => c.GetParameters().Any(p => p.ParameterType == typeof(System.Runtime.Serialization.SerializationInfo)), type.Name);
+                type.GetMethod("GetObjectData", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Should().BeNull(type.Name);
+                type.IsDefined(typeof(SerializableAttribute), inherit: false).Should().BeFalse(type.Name);
+            }
+        }
+
+        [Fact]
+        public void Message_only_exception_constructors_should_accept_null_message_and_inner_exception()
+        {
+            foreach (var type in new[] { typeof(MongoException), typeof(MongoClientException), typeof(MongoConfigurationException), typeof(MongoInternalException) })
+            {
+                AssertParams(Constructor(type, typeof(string)), NullabilityState.Nullable);
+                AssertParams(Constructor(type, typeof(string), typeof(Exception)), NullabilityState.Nullable, NullabilityState.Nullable);
+            }
+            AssertParams(Constructor(typeof(MongoConnectionPoolPausedException), typeof(string)), NullabilityState.Nullable);
+            AssertParams(Constructor(typeof(MongoProxyConnectionException), typeof(string), typeof(Exception)), NullabilityState.Nullable, NullabilityState.Nullable);
+
+            // behavior: System.Exception substitutes a default message for null and accepts a null inner exception
+            Exception[] subjects =
+            [
+                new MongoException(null), new MongoException(null, null),
+                new MongoClientException(null), new MongoClientException(null, null),
+                new MongoConfigurationException(null), new MongoConfigurationException(null, null),
+                new MongoInternalException(null), new MongoInternalException(null, null),
+                new MongoConnectionPoolPausedException(null), new MongoProxyConnectionException(null, null)
+            ];
+            foreach (var subject in subjects)
+            {
+                subject.Message.Should().NotBeNull();
+                subject.InnerException.Should().BeNull();
+            }
+            var inner = new InvalidOperationException();
+            new MongoException("m", inner).InnerException.Should().BeSameAs(inner);
+        }
+
+        [Fact]
+        public void MongoException_error_labels_should_be_non_null_and_lookups_should_accept_null()
+        {
+            var type = typeof(MongoException);
+            Property(type, nameof(MongoException.ErrorLabels)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(MongoException.ErrorLabels)).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParams(Method(type, nameof(MongoException.AddErrorLabel), typeof(string)), NullabilityState.NotNull);
+            AssertParams(Method(type, nameof(MongoException.HasErrorLabel), typeof(string)), NullabilityState.Nullable);
+            AssertParams(Method(type, nameof(MongoException.RemoveErrorLabel), typeof(string)), NullabilityState.Nullable);
+
+            // behavior: AddErrorLabel guards null and ignores duplicates; HasErrorLabel/RemoveErrorLabel tolerate null
+            var subject = new MongoException("m");
+            subject.ErrorLabels.Should().BeEmpty();
+            Assert.Throws<ArgumentNullException>(() => subject.AddErrorLabel(null)).ParamName.Should().Be("errorLabel");
+            subject.HasErrorLabel(null).Should().BeFalse();
+            subject.RemoveErrorLabel(null);
+            subject.AddErrorLabel("a");
+            subject.AddErrorLabel("a");
+            subject.ErrorLabels.Should().Equal("a");
+            subject.HasErrorLabel("a").Should().BeTrue();
+            subject.HasErrorLabel(null).Should().BeFalse();
+            subject.RemoveErrorLabel(null);
+            subject.ErrorLabels.Should().Equal("a");
+            subject.RemoveErrorLabel("a");
+            subject.HasErrorLabel("a").Should().BeFalse();
+            subject.ErrorLabels.Should().BeEmpty();
+        }
+
+        [Fact]
+        public void Connection_id_exception_constructors_should_take_a_non_null_connection_id_and_accept_null_message_and_inner_exception()
+        {
+            foreach (var type in new[] { typeof(MongoServerException), typeof(MongoConnectionException), typeof(MongoAuthenticationException), typeof(MongoExecutionTimeoutException) })
+            {
+                AssertParams(Constructor(type, typeof(ConnectionId), typeof(string)), NullabilityState.NotNull, NullabilityState.Nullable);
+                AssertParams(Constructor(type, typeof(ConnectionId), typeof(string), typeof(Exception)), NullabilityState.NotNull, NullabilityState.Nullable, NullabilityState.Nullable);
+            }
+            AssertParams(Constructor(typeof(MongoConnectionClosedException), typeof(ConnectionId)), NullabilityState.NotNull);
+            foreach (var type in new[] { typeof(MongoServerException), typeof(MongoConnectionException) })
+            {
+                Property(type, "ConnectionId").ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+            var addErrorLabels = typeof(MongoServerException).GetMethod("AddErrorLabelsFromCommandResult", BindingFlags.NonPublic | BindingFlags.Static);
+            addErrorLabels.Should().NotBeNull();
+            AssertParams(addErrorLabels, NullabilityState.NotNull, NullabilityState.Nullable);
+
+            // behavior: the connection id is guarded; message and inner exception may be null
+            var connectionId = CreateConnectionId();
+            Assert.Throws<ArgumentNullException>(() => new MongoServerException(null, "m")).ParamName.Should().Be("connectionId");
+            Assert.Throws<ArgumentNullException>(() => new MongoConnectionException(null, "m")).ParamName.Should().Be("connectionId");
+            Assert.Throws<ArgumentNullException>(() => new MongoAuthenticationException(null, "m")).ParamName.Should().Be("connectionId");
+            Assert.Throws<ArgumentNullException>(() => new MongoConnectionClosedException(null)).ParamName.Should().Be("connectionId");
+            Assert.Throws<ArgumentNullException>(() => new MongoExecutionTimeoutException(null, "m")).ParamName.Should().Be("connectionId");
+            MongoException[] subjects =
+            [
+                new MongoServerException(connectionId, null), new MongoServerException(connectionId, null, null),
+                new MongoConnectionException(connectionId, null), new MongoConnectionException(connectionId, null, null),
+                new MongoAuthenticationException(connectionId, null), new MongoAuthenticationException(connectionId, null, null),
+                new MongoExecutionTimeoutException(connectionId, null), new MongoExecutionTimeoutException(connectionId, null, (Exception)null),
+                new MongoConnectionClosedException(connectionId)
+            ];
+            foreach (var subject in subjects)
+            {
+                subject.Message.Should().NotBeNull();
+                subject.InnerException.Should().BeNull();
+                subject.ErrorLabels.Should().BeEmpty();
+            }
+            new MongoServerException(connectionId, "m").ConnectionId.Should().BeSameAs(connectionId);
+            new MongoConnectionException(connectionId, "m").ConnectionId.Should().BeSameAs(connectionId);
+            new MongoConnectionException(connectionId, "m").ContainsTimeoutException.Should().BeFalse();
+            new MongoConnectionException(connectionId, "m", new TimeoutException()).ContainsTimeoutException.Should().BeTrue();
+        }
+
+        [Fact]
+        public void MongoCommandException_command_and_result_should_be_nullable()
+        {
+            var type = typeof(MongoCommandException);
+            AssertParams(Constructor(type, typeof(ConnectionId), typeof(string), typeof(BsonDocument)),
+                NullabilityState.NotNull, NullabilityState.Nullable, NullabilityState.Nullable);
+            AssertParams(Constructor(type, typeof(ConnectionId), typeof(string), typeof(BsonDocument), typeof(BsonDocument)),
+                NullabilityState.NotNull, NullabilityState.Nullable, NullabilityState.Nullable, NullabilityState.Nullable);
+            AssertParams(Constructor(type, typeof(ConnectionId), typeof(string), typeof(BsonDocument), typeof(BsonDocument), typeof(Exception)),
+                NullabilityState.NotNull, NullabilityState.Nullable, NullabilityState.Nullable, NullabilityState.Nullable, NullabilityState.Nullable);
+            Property(type, nameof(MongoCommandException.Command)).ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, nameof(MongoCommandException.Result)).ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, nameof(MongoCommandException.CodeName)).ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, nameof(MongoCommandException.ErrorMessage)).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: command and result may be null; the result-derived properties then throw
+            // NullReferenceException (unchanged)
+            var connectionId = CreateConnectionId();
+            Assert.Throws<ArgumentNullException>(() => new MongoCommandException(null, "m", null)).ParamName.Should().Be("connectionId");
+            var empty = new MongoCommandException(connectionId, null, null, null, null);
+            empty.Command.Should().BeNull();
+            empty.Result.Should().BeNull();
+            empty.ErrorLabels.Should().BeEmpty();
+            empty.Message.Should().NotBeNull();
+            Assert.Throws<NullReferenceException>(() => empty.Code);
+            Assert.Throws<NullReferenceException>(() => empty.CodeName);
+            Assert.Throws<NullReferenceException>(() => empty.ErrorMessage);
+            new MongoCommandException(connectionId, "m", null).Result.Should().BeNull();
+            new MongoCommandException(connectionId, "m", null, null).Result.Should().BeNull();
+
+            var command = new BsonDocument("ping", 1);
+            var subject = new MongoCommandException(connectionId, "m", command, new BsonDocument { { "code", 1 }, { "errorLabels", new BsonArray { "L" } } });
+            subject.Command.Should().BeSameAs(command);
+            subject.Code.Should().Be(1);
+            subject.CodeName.Should().BeNull();
+            subject.ErrorMessage.Should().Be("Unknown error.");
+            subject.HasErrorLabel("L").Should().BeTrue();
+            var full = new MongoCommandException(connectionId, "m", command, new BsonDocument { { "code", 2 }, { "codeName", "N" }, { "errmsg", "E" } });
+            full.CodeName.Should().Be("N");
+            full.ErrorMessage.Should().Be("E");
+        }
+
+        [Fact]
+        public void MongoNotPrimaryException_and_MongoNodeIsRecoveringException_should_tell_the_truth_about_null()
+        {
+            AssertParams(Constructor(typeof(MongoNotPrimaryException), typeof(ConnectionId), typeof(BsonDocument), typeof(BsonDocument)),
+                NullabilityState.NotNull, NullabilityState.Nullable, NullabilityState.Nullable);
+            AssertParams(Constructor(typeof(MongoNodeIsRecoveringException), typeof(ConnectionId), typeof(BsonDocument), typeof(BsonDocument)),
+                NullabilityState.NotNull, NullabilityState.Nullable, NullabilityState.NotNull);
+
+            // behavior: a null command is accepted by both (ExceptionMapper passes one); a null result is accepted by
+            // MongoNotPrimaryException but MongoNodeIsRecoveringException dereferences it to build the message
+            // (NullReferenceException, unchanged)
+            var connectionId = CreateConnectionId();
+            var notPrimary = new MongoNotPrimaryException(connectionId, null, null);
+            notPrimary.Command.Should().BeNull();
+            notPrimary.Result.Should().BeNull();
+            Assert.Throws<NullReferenceException>(() => new MongoNodeIsRecoveringException(connectionId, null, null));
+            var recovering = new MongoNodeIsRecoveringException(connectionId, null, new BsonDocument("code", 91));
+            recovering.Command.Should().BeNull();
+            recovering.IsShutdownError.Should().BeTrue();
+            recovering.Message.Should().Be("Server returned node is recovering error (code = 91).");
+        }
+
+        [Fact]
+        public void MongoExecutionTimeoutException_result_should_be_nullable()
+        {
+            var type = typeof(MongoExecutionTimeoutException);
+            AssertParams(Constructor(type, typeof(ConnectionId), typeof(string), typeof(BsonDocument)),
+                NullabilityState.NotNull, NullabilityState.Nullable, NullabilityState.Nullable);
+            AssertParams(Constructor(type, typeof(ConnectionId), typeof(string), typeof(Exception), typeof(BsonDocument)),
+                NullabilityState.NotNull, NullabilityState.Nullable, NullabilityState.Nullable, NullabilityState.Nullable);
+            Property(type, nameof(MongoExecutionTimeoutException.CodeName)).ReadState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: without a result Code is -1 and CodeName is null
+            var connectionId = CreateConnectionId();
+            var empty = new MongoExecutionTimeoutException(connectionId, "m", (BsonDocument)null);
+            empty.Code.Should().Be(-1);
+            empty.CodeName.Should().BeNull();
+            new MongoExecutionTimeoutException(connectionId, "m", null, null).CodeName.Should().BeNull();
+            var subject = new MongoExecutionTimeoutException(connectionId, "m", new BsonDocument { { "code", 50 }, { "codeName", "MaxTimeMSExpired" }, { "errorLabels", new BsonArray { "L" } } });
+            subject.Code.Should().Be(50);
+            subject.CodeName.Should().Be("MaxTimeMSExpired");
+            subject.HasErrorLabel("L").Should().BeTrue();
+        }
+
+        [Fact]
+        public void MongoQueryException_and_MongoCursorNotFoundException_query_documents_should_be_nullable()
+        {
+            AssertParams(Constructor(typeof(MongoQueryException), typeof(ConnectionId), typeof(string), typeof(BsonDocument), typeof(BsonDocument)),
+                NullabilityState.NotNull, NullabilityState.Nullable, NullabilityState.Nullable, NullabilityState.Nullable);
+            Property(typeof(MongoQueryException), nameof(MongoQueryException.Query)).ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(MongoQueryException), nameof(MongoQueryException.QueryResult)).ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParams(Constructor(typeof(MongoCursorNotFoundException), typeof(ConnectionId), typeof(long), typeof(BsonDocument)),
+                NullabilityState.NotNull, NullabilityState.NotNull, NullabilityState.Nullable);
+
+            // behavior: the documents are stored as given; MongoCursorNotFoundException passes a null query result and
+            // dereferences the connection id to build its message before the base guard (NullReferenceException, unchanged)
+            var connectionId = CreateConnectionId();
+            Assert.Throws<ArgumentNullException>(() => new MongoQueryException(null, "m", null, null)).ParamName.Should().Be("connectionId");
+            var query = new MongoQueryException(connectionId, null, null, null);
+            query.Query.Should().BeNull();
+            query.QueryResult.Should().BeNull();
+            query.Message.Should().NotBeNull();
+            Assert.Throws<NullReferenceException>(() => new MongoCursorNotFoundException(null, 1, null));
+            var notFound = new MongoCursorNotFoundException(connectionId, 5, null);
+            notFound.Query.Should().BeNull();
+            notFound.QueryResult.Should().BeNull();
+            notFound.CursorId.Should().Be(5);
+            notFound.Message.Should().Contain("Cursor 5 not found");
+            var document = new BsonDocument("getMore", 5L);
+            new MongoCursorNotFoundException(connectionId, 5, document).Query.Should().BeSameAs(document);
+        }
+
+        [Fact]
+        public void MongoWriteConcernException_should_take_a_non_null_result_and_expose_a_nullable_mapped_exception()
+        {
+            var type = typeof(MongoWriteConcernException);
+            AssertParams(Constructor(type, typeof(ConnectionId), typeof(string), typeof(WriteConcernResult)),
+                NullabilityState.NotNull, NullabilityState.Nullable, NullabilityState.NotNull);
+            AssertParams(Constructor(typeof(MongoDuplicateKeyException), typeof(ConnectionId), typeof(string), typeof(WriteConcernResult)),
+                NullabilityState.NotNull, NullabilityState.Nullable, NullabilityState.NotNull);
+            Property(type, nameof(MongoWriteConcernException.WriteConcernResult)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(MongoWriteConcernException.MappedWriteConcernResultException)).ReadState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: a null result is dereferenced before the guard (NullReferenceException, unchanged); the mapped
+            // exception is null unless the response carries a writeConcernError document that maps to an exception
+            var connectionId = CreateConnectionId();
+            Assert.Throws<NullReferenceException>(() => new MongoWriteConcernException(connectionId, "m", null));
+            Assert.Throws<NullReferenceException>(() => new MongoDuplicateKeyException(connectionId, "m", null));
+            var ok = new WriteConcernResult(new BsonDocument("ok", 1));
+            var plain = new MongoWriteConcernException(connectionId, null, ok);
+            plain.WriteConcernResult.Should().BeSameAs(ok);
+            plain.Result.Should().BeSameAs(ok.Response);
+            plain.MappedWriteConcernResultException.Should().BeNull();
+            plain.IsWriteConcernErrorOnly().Should().BeFalse();
+            new MongoDuplicateKeyException(connectionId, null, ok).MappedWriteConcernResultException.Should().BeNull();
+            var unmapped = new BsonDocument
+            {
+                { "ok", 1 },
+                { "writeConcernError", new BsonDocument { { "code", 64 }, { "errmsg", "waiting for replication timed out" }, { "errorLabels", new BsonArray { "L" } } } }
+            };
+            var unmappedSubject = new MongoWriteConcernException(connectionId, "m", new WriteConcernResult(unmapped));
+            unmappedSubject.MappedWriteConcernResultException.Should().BeNull();
+            unmappedSubject.IsWriteConcernErrorOnly().Should().BeTrue();
+            unmappedSubject.HasErrorLabel("L").Should().BeTrue();
+            var mapped = new BsonDocument
+            {
+                { "ok", 1 },
+                { "writeConcernError", new BsonDocument { { "code", 50 }, { "errmsg", "operation exceeded time limit" } } }
+            };
+            new MongoWriteConcernException(connectionId, "m", new WriteConcernResult(mapped))
+                .MappedWriteConcernResultException.Should().BeOfType<MongoExecutionTimeoutException>();
+        }
+
+        [Fact]
+        public void MongoIncompatibleDriverException_should_take_a_non_null_cluster_description()
+        {
+            AssertParams(Constructor(typeof(MongoIncompatibleDriverException), typeof(ClusterDescription)), NullabilityState.NotNull);
+
+            // behavior: the message is built from the description (NullReferenceException for null, unchanged)
+            Assert.Throws<NullReferenceException>(() => new MongoIncompatibleDriverException(null));
+            var clusterId = new ClusterId(1);
+            var endPoint = new DnsEndPoint("localhost", 27017);
+            var server = new ServerDescription(new ServerId(clusterId, endPoint), endPoint, wireVersionRange: new Range<int>(0, 0), type: ServerType.Standalone);
+            var subject = new MongoIncompatibleDriverException(new ClusterDescription(clusterId, false, null, ClusterType.Standalone, [server]));
+            subject.Message.Should().StartWith("Server at localhost:27017 reports wire version 0");
+            subject.InnerException.Should().BeNull();
         }
     }
 }

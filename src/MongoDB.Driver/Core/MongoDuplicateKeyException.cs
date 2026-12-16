@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Driver.Core.Connections;
 
 namespace MongoDB.Driver
@@ -28,7 +30,7 @@ namespace MongoDB.Driver
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="message">The error message.</param>
         /// <param name="commandResult">The command result.</param>
-        public MongoDuplicateKeyException(ConnectionId connectionId, string message, WriteConcernResult commandResult)
+        public MongoDuplicateKeyException(ConnectionId connectionId, string? message, WriteConcernResult commandResult)
             : base(connectionId, message, commandResult)
         {
         }

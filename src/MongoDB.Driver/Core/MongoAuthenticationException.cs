@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Core.Connections;
 
@@ -28,7 +30,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="message">The error message.</param>
-        public MongoAuthenticationException(ConnectionId connectionId, string message)
+        public MongoAuthenticationException(ConnectionId connectionId, string? message)
             : base(connectionId, message)
         {
         }
@@ -39,7 +41,7 @@ namespace MongoDB.Driver
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="message">The error message.</param>
         /// <param name="innerException">The inner exception.</param>
-        public MongoAuthenticationException(ConnectionId connectionId, string message, Exception innerException)
+        public MongoAuthenticationException(ConnectionId connectionId, string? message, Exception? innerException)
             : base(connectionId, message, innerException)
         {
         }

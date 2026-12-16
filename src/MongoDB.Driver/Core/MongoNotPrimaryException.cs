@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Connections;
 
@@ -29,7 +31,7 @@ namespace MongoDB.Driver
         /// <param name="connectionId">The connection identifier.</param>
         /// <param name="command">The command.</param>
         /// <param name="result">The result.</param>
-        public MongoNotPrimaryException(ConnectionId connectionId, BsonDocument command, BsonDocument result)
+        public MongoNotPrimaryException(ConnectionId connectionId, BsonDocument? command, BsonDocument? result)
             : base(connectionId, "Server returned not primary error.", command, result)
         {
         }
