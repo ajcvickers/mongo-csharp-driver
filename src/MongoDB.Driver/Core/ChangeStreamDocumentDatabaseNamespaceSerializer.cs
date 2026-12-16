@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -20,7 +23,7 @@ using MongoDB.Bson.Serialization.Serializers;
 
 namespace MongoDB.Driver
 {
-    internal class ChangeStreamDocumentDatabaseNamespaceSerializer : SealedClassSerializerBase<DatabaseNamespace>, IBsonDocumentSerializer
+    internal class ChangeStreamDocumentDatabaseNamespaceSerializer : SealedClassSerializerBase<DatabaseNamespace?>, IBsonDocumentSerializer
     {
         #region static
         private static readonly ChangeStreamDocumentDatabaseNamespaceSerializer __instance = new ChangeStreamDocumentDatabaseNamespaceSerializer();
@@ -28,10 +31,10 @@ namespace MongoDB.Driver
         public static ChangeStreamDocumentDatabaseNamespaceSerializer Instance => __instance;
         #endregion
 
-        public override DatabaseNamespace Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
+        public override DatabaseNamespace? Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             var reader = context.Reader;
-            string databaseName = null;
+            string? databaseName = null;
 
             reader.ReadStartDocument();
 
@@ -52,7 +55,7 @@ namespace MongoDB.Driver
             }
             reader.ReadEndDocument();
 
-            if (!string.IsNullOrWhiteSpace(databaseName))
+            if (databaseName is not null && !string.IsNullOrWhiteSpace(databaseName))
             {
                 return new DatabaseNamespace(databaseName);
             }
@@ -60,7 +63,7 @@ namespace MongoDB.Driver
             return null;
         }
 
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             if (memberName == "DatabaseName")
             {

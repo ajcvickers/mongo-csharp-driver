@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
@@ -24,11 +26,11 @@ namespace MongoDB.Driver
     /// <summary>
     /// A serialize for ChangeStreamUpdateDescription values.
     /// </summary>
-    public class ChangeStreamUpdateDescriptionSerializer : SealedClassSerializerBase<ChangeStreamUpdateDescription>
+    public class ChangeStreamUpdateDescriptionSerializer : SealedClassSerializerBase<ChangeStreamUpdateDescription?>
     {
         #region static
         private static readonly ChangeStreamUpdateDescriptionSerializer __instance = new ChangeStreamUpdateDescriptionSerializer();
-        private static readonly IBsonSerializer<string[]> __stringArraySerializer = new ArraySerializer<string>();
+        private static readonly IBsonSerializer<string[]?> __stringArraySerializer = new ArraySerializer<string>();
 
         /// <summary>
         /// Gets a ChangeStreamUpdateDescriptionSerializer.
@@ -44,10 +46,10 @@ namespace MongoDB.Driver
         {
             var reader = context.Reader;
 
-            BsonDocument disambiguatedPaths = null;
-            BsonDocument updatedFields = null;
-            string[] removedFields = null;
-            BsonArray truncatedArrays = null;
+            BsonDocument? disambiguatedPaths = null;
+            BsonDocument? updatedFields = null;
+            string[]? removedFields = null;
+            BsonArray? truncatedArrays = null;
 
             reader.ReadStartDocument();
             while (reader.ReadBsonType() != 0)
@@ -77,7 +79,7 @@ namespace MongoDB.Driver
             }
             reader.ReadEndDocument();
 
-            return new ChangeStreamUpdateDescription(updatedFields, removedFields, truncatedArrays, disambiguatedPaths);
+            return new ChangeStreamUpdateDescription(updatedFields!, removedFields!, truncatedArrays, disambiguatedPaths); // invariant: none (deliberate, unchanged): a document missing updatedFields or removedFields (or with removedFields : null) leaves that local null, and the constructor's guard throws ArgumentNullException as before
         }
 
         /// <inheritdoc />

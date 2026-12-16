@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -51,7 +53,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The cluster time.
         /// </value>
-        public BsonTimestamp ClusterTime => GetValue<BsonTimestamp>(nameof(ClusterTime), null);
+        public BsonTimestamp? ClusterTime => GetValue<BsonTimestamp?>(nameof(ClusterTime), null);
 
         /// <summary>
         /// Gets the namespace of the collection.
@@ -59,7 +61,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The namespace of the collection.
         /// </value>
-        public CollectionNamespace CollectionNamespace => GetValue<CollectionNamespace>(nameof(CollectionNamespace), null);
+        public CollectionNamespace? CollectionNamespace => GetValue<CollectionNamespace?>(nameof(CollectionNamespace), null);
 
         /// <summary>
         /// Gets ui field from the oplog entry corresponding to the change event.
@@ -89,7 +91,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The database namespace.
         /// </value>
-        public DatabaseNamespace DatabaseNamespace => GetValue<DatabaseNamespace>(nameof(DatabaseNamespace), null);
+        public DatabaseNamespace? DatabaseNamespace => GetValue<DatabaseNamespace?>(nameof(DatabaseNamespace), null);
 
         /// <summary>
         /// Gets the document key.
@@ -97,7 +99,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The document key.
         /// </value>
-        public BsonDocument DocumentKey => GetValue<BsonDocument>(nameof(DocumentKey), null);
+        public BsonDocument? DocumentKey => GetValue<BsonDocument?>(nameof(DocumentKey), null);
 
         /// <summary>
         /// Gets the full document.
@@ -105,7 +107,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The full document.
         /// </value>
-        public TDocument FullDocument
+        public TDocument? FullDocument
         {
             get
             {
@@ -121,7 +123,7 @@ namespace MongoDB.Driver
                 }
                 else
                 {
-                    return GetValue<TDocument>(nameof(FullDocument), default(TDocument));
+                    return GetValue<TDocument?>(nameof(FullDocument), default(TDocument));
                 }
             }
         }
@@ -132,7 +134,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The full document before change.
         /// </value>
-        public TDocument FullDocumentBeforeChange
+        public TDocument? FullDocumentBeforeChange
         {
             get
             {
@@ -148,7 +150,7 @@ namespace MongoDB.Driver
                 }
                 else
                 {
-                    return GetValue<TDocument>(nameof(FullDocumentBeforeChange), default(TDocument));
+                    return GetValue<TDocument?>(nameof(FullDocumentBeforeChange), default(TDocument));
                 }
             }
         }
@@ -179,7 +181,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The description of the operation.
         /// </value>
-        public BsonDocument OperationDescription => GetValue<BsonDocument>(nameof(OperationDescription), null);
+        public BsonDocument? OperationDescription => GetValue<BsonDocument?>(nameof(OperationDescription), null);
 
         /// <summary>
         /// Gets the type of the operation.
@@ -195,7 +197,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The new namespace of the ns collection.
         /// </value>
-        public CollectionNamespace RenameTo => GetValue<CollectionNamespace>(nameof(RenameTo), null);
+        public CollectionNamespace? RenameTo => GetValue<CollectionNamespace?>(nameof(RenameTo), null);
 
         /// <summary>
         /// Gets the resume token.
@@ -203,12 +205,12 @@ namespace MongoDB.Driver
         /// <value>
         /// The resume token.
         /// </value>
-        public BsonDocument ResumeToken => GetValue<BsonDocument>(nameof(ResumeToken), null);
+        public BsonDocument? ResumeToken => GetValue<BsonDocument?>(nameof(ResumeToken), null);
 
         /// <summary>
         /// Gets the split event.
         /// </summary>
-        public ChangeStreamSplitEvent SplitEvent => GetValue<ChangeStreamSplitEvent>(nameof(SplitEvent), null);
+        public ChangeStreamSplitEvent? SplitEvent => GetValue<ChangeStreamSplitEvent?>(nameof(SplitEvent), null);
 
         /// <summary>
         /// Gets the update description.
@@ -216,7 +218,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The update description.
         /// </value>
-        public ChangeStreamUpdateDescription UpdateDescription => GetValue<ChangeStreamUpdateDescription>(nameof(UpdateDescription), null);
+        public ChangeStreamUpdateDescription? UpdateDescription => GetValue<ChangeStreamUpdateDescription?>(nameof(UpdateDescription), null);
 
         /// <summary>
         /// Gets the wall time of the change stream event.

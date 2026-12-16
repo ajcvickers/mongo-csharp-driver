@@ -19,6 +19,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
@@ -26,6 +27,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
+using MongoDB.Bson.IO;
+using MongoDB.Bson.Serialization;
+using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Connections;
@@ -1381,6 +1385,267 @@ namespace MongoDB.Driver.Core.Tests
             labelled.AddErrorLabel("UnknownTransactionCommitResult");
             TransactionHelper.UnpinServerIfNeededOnRetryableCommitException(transaction, labelled);
             transaction.PinnedServer.Should().BeNull();
+        }
+
+        // ---- Change streams ----
+
+        private static T DeserializeJson<T>(IBsonSerializer<T> serializer, string json)
+        {
+            using var reader = new JsonReader(json);
+            var context = BsonDeserializationContext.CreateRoot(reader);
+            return serializer.Deserialize(context);
+        }
+
+        private static string SerializeToJson<T>(IBsonSerializer<T> serializer, T value)
+        {
+            using var textWriter = new StringWriter();
+            using var writer = new JsonWriter(textWriter);
+            var context = BsonSerializationContext.CreateRoot(writer);
+            serializer.Serialize(context, value);
+            return textWriter.ToString();
+        }
+
+        // a type's own NullableAttribute describes its base type: position 0 is the base type, 1.. its type arguments
+        private static byte BaseTypeFlag(Type type, int position) =>
+            NullableFlag(type.CustomAttributes, type, position);
+
+        private static ChangeStreamDocument<BsonDocument> DeserializeChange(string json) =>
+            DeserializeJson(new ChangeStreamDocumentSerializer<BsonDocument>(BsonDocumentSerializer.Instance), json);
+
+        private static readonly string[] __changeStreamDocumentNullableMembers =
+        [
+            "ClusterTime", "CollectionNamespace", "DatabaseNamespace", "DocumentKey", "OperationDescription", "RenameTo", "ResumeToken", "SplitEvent", "UpdateDescription"
+        ];
+
+        [Fact]
+        public void ChangeStreamDocument_members_that_can_be_absent_should_be_nullable()
+        {
+            var type = typeof(ChangeStreamDocument<>);
+            foreach (var name in __changeStreamDocumentNullableMembers)
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+
+            Property(type, "BackingDocument").ReadState.Should().Be(NullabilityState.NotNull);
+            // default(TDocument) when the element is absent or BSON null
+            NullableFlag(type.GetProperty("FullDocument"), 0).Should().Be(2, "FullDocument is TDocument?");
+            NullableFlag(type.GetProperty("FullDocumentBeforeChange"), 0).Should().Be(2, "FullDocumentBeforeChange is TDocument?");
+            AssertParams(type.GetConstructors().Single(), NullabilityState.NotNull, NullabilityState.NotNull);
+
+            // behavior: the guards reject null
+            Assert.Throws<ArgumentNullException>(() => new ChangeStreamDocument<BsonDocument>(null, BsonDocumentSerializer.Instance)).ParamName.Should().Be("backingDocument");
+            Assert.Throws<ArgumentNullException>(() => new ChangeStreamDocument<BsonDocument>(new BsonDocument(), null)).ParamName.Should().Be("documentSerializer");
+
+            // behavior: an empty document has none of the members
+            var empty = DeserializeChange("{ }");
+            foreach (var name in __changeStreamDocumentNullableMembers.Concat(["FullDocument", "FullDocumentBeforeChange", "CollectionUuid", "WallTime"]))
+            {
+                typeof(ChangeStreamDocument<BsonDocument>).GetProperty(name).GetValue(empty).Should().BeNull(name);
+            }
+
+            empty.OperationType.Should().Be((ChangeStreamOperationType)(-1));
+            empty.BackingDocument.Should().Be(new BsonDocument());
+        }
+
+        [Fact]
+        public void ChangeStreamDocument_members_should_be_null_exactly_when_the_event_omits_them()
+        {
+            // insert (with lsid/txnNumber, which are not exposed as members)
+            var insert = DeserializeChange("{ _id : { _data : '1' }, operationType : 'insert', clusterTime : Timestamp(1, 2), wallTime : ISODate('2026-01-01T00:00:00Z'), ns : { db : 'db', coll : 'c' }, documentKey : { _id : 1 }, fullDocument : { _id : 1, x : 1 }, lsid : { id : 1 }, txnNumber : NumberLong(5) }");
+            insert.OperationType.Should().Be(ChangeStreamOperationType.Insert);
+            insert.ResumeToken.Should().Be(new BsonDocument("_data", "1"));
+            insert.ClusterTime.Should().Be(new BsonTimestamp(1, 2));
+            insert.WallTime.Should().HaveValue();
+            insert.CollectionNamespace.FullName.Should().Be("db.c");
+            insert.DatabaseNamespace.DatabaseName.Should().Be("db");
+            insert.DocumentKey.Should().Be(new BsonDocument("_id", 1));
+            insert.FullDocument.Should().Be(BsonDocument.Parse("{ _id : 1, x : 1 }"));
+            insert.FullDocumentBeforeChange.Should().BeNull();
+            insert.UpdateDescription.Should().BeNull();
+            insert.RenameTo.Should().BeNull();
+            insert.OperationDescription.Should().BeNull();
+            insert.SplitEvent.Should().BeNull();
+            insert.CollectionUuid.Should().NotHaveValue();
+            insert.BackingDocument["txnNumber"].Should().Be(new BsonInt64(5));
+
+            // update without fullDocument
+            var update = DeserializeChange("{ _id : { _data : '2' }, operationType : 'update', ns : { db : 'db', coll : 'c' }, documentKey : { _id : 1 }, updateDescription : { updatedFields : { x : 2 }, removedFields : [] } }");
+            update.UpdateDescription.UpdatedFields.Should().Be(new BsonDocument("x", 2));
+            update.UpdateDescription.RemovedFields.Should().BeEmpty();
+            update.UpdateDescription.TruncatedArrays.Should().BeNull();
+            update.UpdateDescription.DisambiguatedPaths.Should().BeNull();
+            update.FullDocument.Should().BeNull();
+            update.FullDocumentBeforeChange.Should().BeNull();
+            update.ClusterTime.Should().BeNull();
+
+            // update with updateLookup on a deleted document (fullDocument : null) and a pre-image
+            var lookup = DeserializeChange("{ _id : { _data : '3' }, operationType : 'update', ns : { db : 'db', coll : 'c' }, documentKey : { _id : 1 }, updateDescription : { updatedFields : { }, removedFields : ['y'], truncatedArrays : [], disambiguatedPaths : { } }, fullDocument : null, fullDocumentBeforeChange : { _id : 1, y : 1 } }");
+            lookup.FullDocument.Should().BeNull();
+            lookup.FullDocumentBeforeChange.Should().Be(BsonDocument.Parse("{ _id : 1, y : 1 }"));
+            lookup.UpdateDescription.TruncatedArrays.Should().NotBeNull();
+            lookup.UpdateDescription.DisambiguatedPaths.Should().NotBeNull();
+
+            // replace
+            DeserializeChange("{ _id : { _data : '4' }, operationType : 'replace', ns : { db : 'db', coll : 'c' }, documentKey : { _id : 1 }, fullDocument : { _id : 1 } }")
+                .FullDocument.Should().Be(new BsonDocument("_id", 1));
+
+            // delete
+            var delete = DeserializeChange("{ _id : { _data : '5' }, operationType : 'delete', ns : { db : 'db', coll : 'c' }, documentKey : { _id : 1 } }");
+            delete.DocumentKey.Should().NotBeNull();
+            delete.FullDocument.Should().BeNull();
+            delete.UpdateDescription.Should().BeNull();
+
+            // rename (showExpandedEvents)
+            var rename = DeserializeChange("{ _id : { _data : '6' }, operationType : 'rename', ns : { db : 'db', coll : 'c' }, to : { db : 'db', coll : 'd' }, operationDescription : { to : { db : 'db', coll : 'd' } } }");
+            rename.RenameTo.FullName.Should().Be("db.d");
+            rename.OperationDescription.Should().NotBeNull();
+            rename.DocumentKey.Should().BeNull();
+            rename.FullDocument.Should().BeNull();
+
+            // drop and dropDatabase: no documentKey; dropDatabase has no collection
+            DeserializeChange("{ _id : { _data : '7' }, operationType : 'drop', ns : { db : 'db', coll : 'c' } }").DocumentKey.Should().BeNull();
+            var dropDatabase = DeserializeChange("{ _id : { _data : '8' }, operationType : 'dropDatabase', ns : { db : 'db' } }");
+            dropDatabase.CollectionNamespace.Should().BeNull();
+            dropDatabase.DatabaseNamespace.DatabaseName.Should().Be("db");
+
+            // invalidate: no namespace at all
+            var invalidate = DeserializeChange("{ _id : { _data : '9' }, operationType : 'invalidate', clusterTime : Timestamp(1, 3) }");
+            invalidate.CollectionNamespace.Should().BeNull();
+            invalidate.DatabaseNamespace.Should().BeNull();
+            invalidate.DocumentKey.Should().BeNull();
+            invalidate.UpdateDescription.Should().BeNull();
+            invalidate.RenameTo.Should().BeNull();
+            invalidate.FullDocument.Should().BeNull();
+
+            // a split event fragment
+            var split = DeserializeChange("{ _id : { _data : '10' }, operationType : 'insert', ns : { db : 'db', coll : 'c' }, splitEvent : { fragment : 1, of : 2 } }");
+            split.SplitEvent.Fragment.Should().Be(1);
+            split.SplitEvent.Of.Should().Be(2);
+            split.FullDocument.Should().BeNull();
+
+            // a TDocument other than BsonDocument reads FullDocument through the member serializer: default when absent or BSON null
+            var stringSerializer = new ChangeStreamDocumentSerializer<string>(StringSerializer.Instance);
+            DeserializeJson(stringSerializer, "{ fullDocument : 'a' }").FullDocument.Should().Be("a");
+            DeserializeJson(stringSerializer, "{ fullDocument : null }").FullDocument.Should().BeNull();
+            DeserializeJson(stringSerializer, "{ }").FullDocumentBeforeChange.Should().BeNull();
+        }
+
+        [Fact]
+        public void ChangeStreamUpdateDescription_should_require_updated_and_removed_fields_and_accept_null_optional_members()
+        {
+            var type = typeof(ChangeStreamUpdateDescription);
+            AssertParams(Constructor(type, typeof(BsonDocument), typeof(string[])), NullabilityState.NotNull, NullabilityState.NotNull);
+            AssertParams(Constructor(type, typeof(BsonDocument), typeof(string[]), typeof(BsonArray)), NullabilityState.NotNull, NullabilityState.NotNull, NullabilityState.Nullable);
+            AssertParams(Constructor(type, typeof(BsonDocument), typeof(string[]), typeof(BsonArray), typeof(BsonDocument)), NullabilityState.NotNull, NullabilityState.NotNull, NullabilityState.Nullable, NullabilityState.Nullable);
+            Property(type, nameof(ChangeStreamUpdateDescription.UpdatedFields)).ReadState.Should().Be(NullabilityState.NotNull);
+            var removedFields = Property(type, nameof(ChangeStreamUpdateDescription.RemovedFields));
+            removedFields.ReadState.Should().Be(NullabilityState.NotNull);
+            removedFields.ElementType.ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(ChangeStreamUpdateDescription.TruncatedArrays)).ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, nameof(ChangeStreamUpdateDescription.DisambiguatedPaths)).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: the guards reject null updated/removed fields; the optional members accept null
+            Assert.Throws<ArgumentNullException>(() => new ChangeStreamUpdateDescription(null, [])).ParamName.Should().Be("updatedFields");
+            Assert.Throws<ArgumentNullException>(() => new ChangeStreamUpdateDescription(new BsonDocument(), null)).ParamName.Should().Be("removedFields");
+            var subject = new ChangeStreamUpdateDescription(new BsonDocument("x", 1), ["y"], null, null);
+            subject.TruncatedArrays.Should().BeNull();
+            subject.DisambiguatedPaths.Should().BeNull();
+            subject.Equals(null).Should().BeFalse();
+            var other = new ChangeStreamUpdateDescription(new BsonDocument("x", 1), ["y"]);
+            subject.Equals(other).Should().BeTrue();
+            subject.GetHashCode().Should().Be(other.GetHashCode());
+        }
+
+        [Fact]
+        public void ChangeStreamSplitEvent_should_keep_its_value_members()
+        {
+            var subject = new ChangeStreamSplitEvent(1, 2);
+            subject.Fragment.Should().Be(1);
+            subject.Of.Should().Be(2);
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ChangeStreamSplitEvent(0, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ChangeStreamSplitEvent(1, 0));
+        }
+
+        [Fact]
+        public void ChangeStream_serializers_should_declare_nullable_values_where_BSON_null_maps_to_null()
+        {
+            BaseTypeFlag(typeof(ChangeStreamDocumentSerializer<>), 1).Should().Be(2, "ChangeStreamDocument<TDocument>?");
+            BaseTypeFlag(typeof(ChangeStreamDocumentSerializer<>), 2).Should().Be(1, "TDocument carries its own nullability");
+            foreach (var type in new[] { typeof(ChangeStreamDocumentCollectionNamespaceSerializer), typeof(ChangeStreamDocumentDatabaseNamespaceSerializer), typeof(ChangeStreamSplitEventSerializer), typeof(ChangeStreamUpdateDescriptionSerializer) })
+            {
+                BaseTypeFlag(type, 1).Should().Be(2, type.Name);
+                Property(type, "Instance").ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+
+            Property(typeof(ChangeStreamOperationTypeSerializer), "Instance").ReadState.Should().Be(NullabilityState.NotNull);
+            __context.Create(typeof(ChangeStreamNamespaceTypeSerializer).GetField("Instance")).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var documentSerializerType = typeof(ChangeStreamDocumentSerializer<BsonDocument>);
+            Param(Constructor(documentSerializerType, typeof(IBsonSerializer<BsonDocument>)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(documentSerializerType, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(Method(documentSerializerType, "Deserialize", typeof(BsonDeserializationContext), typeof(BsonDeserializationArgs))).ReadState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: BSON null <-> null for every class serializer (inherited from the bases)
+            var documentSerializer = new ChangeStreamDocumentSerializer<BsonDocument>(BsonDocumentSerializer.Instance);
+            Assert.Throws<ArgumentNullException>(() => new ChangeStreamDocumentSerializer<BsonDocument>(null)).ParamName.Should().Be("documentSerializer");
+            documentSerializer.Equals(null).Should().BeFalse();
+            DeserializeJson(documentSerializer, "null").Should().BeNull();
+            SerializeToJson(documentSerializer, null).Should().Be("null");
+            SerializeToJson(documentSerializer, DeserializeChange("{ operationType : 'drop' }")).Should().Be("{ \"operationType\" : \"drop\" }");
+
+            DeserializeJson(ChangeStreamUpdateDescriptionSerializer.Instance, "null").Should().BeNull();
+            SerializeToJson(ChangeStreamUpdateDescriptionSerializer.Instance, null).Should().Be("null");
+            SerializeToJson(ChangeStreamUpdateDescriptionSerializer.Instance, new ChangeStreamUpdateDescription(new BsonDocument(), [])).Should().Be("{ \"updatedFields\" : { }, \"removedFields\" : [] }");
+            // a document missing updatedFields/removedFields reaches the constructor's guard
+            Assert.Throws<ArgumentNullException>(() => DeserializeJson(ChangeStreamUpdateDescriptionSerializer.Instance, "{ removedFields : [] }")).ParamName.Should().Be("updatedFields");
+            Assert.Throws<ArgumentNullException>(() => DeserializeJson(ChangeStreamUpdateDescriptionSerializer.Instance, "{ updatedFields : { } }")).ParamName.Should().Be("removedFields");
+            Assert.Throws<ArgumentNullException>(() => DeserializeJson(ChangeStreamUpdateDescriptionSerializer.Instance, "{ updatedFields : { }, removedFields : null }")).ParamName.Should().Be("removedFields");
+
+            DeserializeJson(ChangeStreamSplitEventSerializer.Instance, "null").Should().BeNull();
+            SerializeToJson(ChangeStreamSplitEventSerializer.Instance, null).Should().Be("null");
+            SerializeToJson(ChangeStreamSplitEventSerializer.Instance, new ChangeStreamSplitEvent(1, 2)).Should().Be("{ \"fragment\" : 1, \"of\" : 2 }");
+
+            DeserializeJson(ChangeStreamOperationTypeSerializer.Instance, "\"rename\"").Should().Be(ChangeStreamOperationType.Rename);
+            DeserializeJson(ChangeStreamOperationTypeSerializer.Instance, "\"unknown\"").Should().Be((ChangeStreamOperationType)(-1));
+            SerializeToJson(ChangeStreamOperationTypeSerializer.Instance, ChangeStreamOperationType.Rename).Should().Be("\"rename\"");
+        }
+
+        [Fact]
+        public void ChangeStream_namespace_serializers_should_return_null_for_an_incomplete_namespace()
+        {
+            foreach (var type in new[] { typeof(ChangeStreamDocumentCollectionNamespaceSerializer), typeof(ChangeStreamDocumentDatabaseNamespaceSerializer) })
+            {
+                var tryGet = Method(type, "TryGetMemberSerializationInfo", typeof(string), typeof(BsonSerializationInfo).MakeByRefType());
+                AssertParams(tryGet, NullabilityState.NotNull, NullabilityState.Nullable);
+                Attribute<NotNullWhenAttribute>(tryGet.GetParameters()[1]).ReturnValue.Should().BeTrue();
+                Return(Method(type, "Deserialize", typeof(BsonDeserializationContext), typeof(BsonDeserializationArgs))).ReadState.Should().Be(NullabilityState.Nullable, type.Name);
+            }
+
+            // behavior
+            var collectionSerializer = ChangeStreamDocumentCollectionNamespaceSerializer.Instance;
+            DeserializeJson(collectionSerializer, "{ db : 'db', coll : 'c', extra : 1 }").FullName.Should().Be("db.c");
+            DeserializeJson(collectionSerializer, "{ db : 'db' }").Should().BeNull();
+            DeserializeJson(collectionSerializer, "{ db : 'db', coll : '' }").Should().BeNull();
+            SerializeToJson(collectionSerializer, null).Should().Be("null");
+            SerializeToJson(collectionSerializer, new CollectionNamespace("db", "c")).Should().Be("{ \"db\" : \"db\", \"coll\" : \"c\" }");
+            collectionSerializer.TryGetMemberSerializationInfo("CollectionName", out var info).Should().BeTrue();
+            info.ElementName.Should().Be("coll");
+            info.Serializer.Should().BeSameAs(StringSerializer.Instance);
+            collectionSerializer.TryGetMemberSerializationInfo("Other", out info).Should().BeFalse();
+            info.Should().BeNull();
+
+            var databaseSerializer = ChangeStreamDocumentDatabaseNamespaceSerializer.Instance;
+            DeserializeJson(databaseSerializer, "{ db : 'db', coll : 'c' }").DatabaseName.Should().Be("db");
+            DeserializeJson(databaseSerializer, "{ coll : 'c' }").Should().BeNull();
+            DeserializeJson(databaseSerializer, "{ db : ' ' }").Should().BeNull();
+            SerializeToJson(databaseSerializer, null).Should().Be("null");
+            SerializeToJson(databaseSerializer, new DatabaseNamespace("db")).Should().Be("{ \"db\" : \"db\" }");
+            databaseSerializer.TryGetMemberSerializationInfo("DatabaseName", out info).Should().BeTrue();
+            info.ElementName.Should().Be("db");
+            info.Serializer.Should().BeSameAs(StringSerializer.Instance);
+            databaseSerializer.TryGetMemberSerializationInfo("Other", out info).Should().BeFalse();
+            info.Should().BeNull();
         }
     }
 }

@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -20,7 +23,7 @@ using MongoDB.Bson.Serialization.Serializers;
 
 namespace MongoDB.Driver
 {
-    internal class ChangeStreamDocumentCollectionNamespaceSerializer : SealedClassSerializerBase<CollectionNamespace>, IBsonDocumentSerializer
+    internal class ChangeStreamDocumentCollectionNamespaceSerializer : SealedClassSerializerBase<CollectionNamespace?>, IBsonDocumentSerializer
     {
         #region static
         private static readonly ChangeStreamDocumentCollectionNamespaceSerializer __instance = new ChangeStreamDocumentCollectionNamespaceSerializer();
@@ -28,11 +31,11 @@ namespace MongoDB.Driver
         public static ChangeStreamDocumentCollectionNamespaceSerializer Instance => __instance;
         #endregion
 
-        public override CollectionNamespace Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
+        public override CollectionNamespace? Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             var reader = context.Reader;
-            string collectionName = null;
-            string databaseName = null;
+            string? collectionName = null;
+            string? databaseName = null;
 
             reader.ReadStartDocument();
 
@@ -57,7 +60,7 @@ namespace MongoDB.Driver
             }
             reader.ReadEndDocument();
 
-            if (!string.IsNullOrWhiteSpace(databaseName) && !string.IsNullOrWhiteSpace(collectionName))
+            if (databaseName is not null && !string.IsNullOrWhiteSpace(databaseName) && collectionName is not null && !string.IsNullOrWhiteSpace(collectionName))
             {
                 var databaseNamespace = new DatabaseNamespace(databaseName);
                 return new CollectionNamespace(databaseNamespace, collectionName);
@@ -66,7 +69,7 @@ namespace MongoDB.Driver
             return null;
         }
 
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             if (memberName == "CollectionName")
             {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using MongoDB.Bson;
@@ -26,9 +28,9 @@ namespace MongoDB.Driver
     /// </summary>
     public sealed class ChangeStreamUpdateDescription
     {
-        private readonly BsonDocument _disambiguatedPaths;
+        private readonly BsonDocument? _disambiguatedPaths;
         private readonly string[] _removedFields;
-        private readonly BsonArray _truncatedArrays;
+        private readonly BsonArray? _truncatedArrays;
         private readonly BsonDocument _updatedFields;
 
         /// <summary>
@@ -52,7 +54,7 @@ namespace MongoDB.Driver
         public ChangeStreamUpdateDescription(
             BsonDocument updatedFields,
             string[] removedFields,
-            BsonArray truncatedArrays)
+            BsonArray? truncatedArrays)
             : this(updatedFields, removedFields, truncatedArrays, null)
         {
         }
@@ -67,8 +69,8 @@ namespace MongoDB.Driver
         public ChangeStreamUpdateDescription(
             BsonDocument updatedFields,
             string[] removedFields,
-            BsonArray truncatedArrays,
-            BsonDocument disambiguatedPaths)
+            BsonArray? truncatedArrays,
+            BsonDocument? disambiguatedPaths)
         {
             _updatedFields = Ensure.IsNotNull(updatedFields, nameof(updatedFields));
             _removedFields = Ensure.IsNotNull(removedFields, nameof(removedFields));
@@ -105,7 +107,7 @@ namespace MongoDB.Driver
         /// Added in MongoDB version 6.1.0.
         /// </para>
         /// </remarks>
-        public BsonDocument DisambiguatedPaths => _disambiguatedPaths;
+        public BsonDocument? DisambiguatedPaths => _disambiguatedPaths;
 
         /// <summary>
         /// Gets the removed fields.
@@ -121,7 +123,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The truncated arrays.
         /// </value>
-        public BsonArray TruncatedArrays => _truncatedArrays;
+        public BsonArray? TruncatedArrays => _truncatedArrays;
 
         /// <summary>
         /// Gets the updated fields.
@@ -132,7 +134,7 @@ namespace MongoDB.Driver
         public BsonDocument UpdatedFields => _updatedFields;
 
         /// <inheritdoc />
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (obj == null || obj.GetType() != typeof(ChangeStreamUpdateDescription))
             {

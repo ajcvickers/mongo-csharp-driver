@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -25,7 +27,7 @@ namespace MongoDB.Driver
     /// A serializer for ChangeStreamDocument instances.
     /// </summary>
     /// <typeparam name="TDocument">The type of the document.</typeparam>
-    public class ChangeStreamDocumentSerializer<TDocument> : BsonDocumentBackedClassSerializer<ChangeStreamDocument<TDocument>>
+    public class ChangeStreamDocumentSerializer<TDocument> : BsonDocumentBackedClassSerializer<ChangeStreamDocument<TDocument>?>
     {
         private readonly IBsonSerializer<TDocument> _documentSerializer;
 
@@ -56,14 +58,14 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public override ChangeStreamDocument<TDocument> Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
+        public override ChangeStreamDocument<TDocument>? Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             context = context.With(b => b.AllowDuplicateElementNames = true);
             return base.Deserialize(context, args);
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
