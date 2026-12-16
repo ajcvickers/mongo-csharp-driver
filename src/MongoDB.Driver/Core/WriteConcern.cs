@@ -115,7 +115,7 @@ namespace MongoDB.Driver
             BsonValue? w;
             if (document.TryGetValue("w", out w))
             {
-                writeConcern = writeConcern.With(w: WriteConcern.WValue.Parse(w.ToString()!)); // invariant: none (deliberate, unchanged): BsonValue does not override object.ToString (string?); the Bson subclasses return non-null, and a null from a third-party subclass still throws ArgumentNullException in Parse as before
+                writeConcern = writeConcern.With(w: WriteConcern.WValue.Parse(w.ToString()!)); // invariant: none (deliberate, unchanged): BsonValue does not override object.ToString (string?); the Bson subclasses return non-null, and a null from a third-party subclass still throws ArgumentNullException as before (from Ensure.IsNotNullOrEmpty in the WMode constructor that Parse calls)
             }
 
             BsonValue? wTimeout;

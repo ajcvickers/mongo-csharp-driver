@@ -1319,7 +1319,9 @@ namespace MongoDB.Driver.Core.Tests
         {
             const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
             var pinningMethods = typeof(ChannelPinningHelper).GetMethods(flags);
-            foreach (var method in pinningMethods.Where(m => m.Name.StartsWith("Create") || m.Name == "PinChannellIfRequired"))
+            var matchedPinningMethods = pinningMethods.Where(m => m.Name.StartsWith("Create") || m.Name == "PinChannellIfRequired").ToList();
+            matchedPinningMethods.Should().HaveCount(4, "a rename must not make the loop below vacuous");
+            foreach (var method in matchedPinningMethods)
             {
                 foreach (var parameter in method.GetParameters().Where(p => !p.ParameterType.IsValueType))
                 {
