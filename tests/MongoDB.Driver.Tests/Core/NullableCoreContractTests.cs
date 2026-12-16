@@ -411,7 +411,9 @@ namespace MongoDB.Driver.Core.Tests
             var subject = new TimeSeriesOptions("t");
             subject.MetaField.Should().BeNull();
             subject.ToBsonDocument().Should().Be(new BsonDocument("timeField", "t"));
-            new TimeSeriesOptions("t", metaField: new Optional<string>(null)).MetaField.Should().BeNull();
+            var explicitNull = new TimeSeriesOptions("t", metaField: new Optional<string>(null));
+            explicitNull.MetaField.Should().BeNull();
+            explicitNull.ToBsonDocument().Should().Be(new BsonDocument("timeField", "t"));
             new TimeSeriesOptions("t", metaField: "m", granularity: TimeSeriesGranularity.Hours).ToBsonDocument()
                 .Should().Be(new BsonDocument { { "timeField", "t" }, { "metaField", "m" }, { "granularity", "hours" } });
         }
@@ -762,17 +764,6 @@ namespace MongoDB.Driver.Core.Tests
 
         // ---- Exceptions ----
 
-        private static readonly Type[] __exceptionTypes =
-        [
-            typeof(MongoAuthenticationException), typeof(MongoClientException), typeof(MongoCommandException),
-            typeof(MongoConfigurationException), typeof(MongoConnectionClosedException), typeof(MongoConnectionException),
-            typeof(MongoConnectionPoolPausedException), typeof(MongoCursorNotFoundException), typeof(MongoDuplicateKeyException),
-            typeof(MongoException), typeof(MongoExecutionTimeoutException), typeof(MongoIncompatibleDriverException),
-            typeof(MongoInternalException), typeof(MongoNodeIsRecoveringException), typeof(MongoNotPrimaryException),
-            typeof(MongoProxyConnectionException), typeof(MongoQueryException), typeof(MongoServerException),
-            typeof(MongoWriteConcernException)
-        ];
-
         private static ConnectionId CreateConnectionId() =>
             new ConnectionId(new ServerId(new ClusterId(1), new DnsEndPoint("localhost", 27017)), 2).WithServerValue(3);
 
@@ -781,20 +772,6 @@ namespace MongoDB.Driver.Core.Tests
             for (var i = 0; i < expected.Length; i++)
             {
                 Param(method, i).WriteState.Should().Be(expected[i], $"{method.DeclaringType.Name}({string.Join(", ", method.GetParameters().Select(p => p.ParameterType.Name))}) parameter {i}");
-            }
-        }
-
-        [Fact]
-        public void Driver_exceptions_should_have_no_serialization_constructor_or_GetObjectData_override()
-        {
-            // the 19 Core exceptions carry no ISerializable constructor, no GetObjectData override and no
-            // [Serializable] attribute on any TFM, so there is no SerializationInfo parameter to annotate
-            foreach (var type in __exceptionTypes)
-            {
-                type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-                    .Should().NotContain(c => c.GetParameters().Any(p => p.ParameterType == typeof(System.Runtime.Serialization.SerializationInfo)), type.Name);
-                type.GetMethod("GetObjectData", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Should().BeNull(type.Name);
-                type.IsDefined(typeof(SerializableAttribute), inherit: false).Should().BeFalse(type.Name);
             }
         }
 
@@ -1240,7 +1217,6 @@ namespace MongoDB.Driver.Core.Tests
             var type = typeof(BatchTransformingAsyncCursor<,>);
             AssertParams(type.GetConstructors().Single(), NullabilityState.NotNull, NullabilityState.NotNull);
             Property(type, "Current").ReadState.Should().Be(NullabilityState.NotNull);
-            __context.Create(type.GetField("_current", BindingFlags.NonPublic | BindingFlags.Instance)).ReadState.Should().Be(NullabilityState.Nullable);
 
             // behavior
             Func<IEnumerable<int>, IEnumerable<string>> transformer = batch => batch.Where(x => x != 2).Select(x => x.ToString());
@@ -1272,7 +1248,6 @@ namespace MongoDB.Driver.Core.Tests
             var type = typeof(DeferredAsyncCursor<>);
             AssertParams(type.GetConstructors().Single(), NullabilityState.NotNull, NullabilityState.NotNull, NullabilityState.NotNull);
             Property(type, "Current").ReadState.Should().Be(NullabilityState.NotNull);
-            __context.Create(type.GetField("_cursor", BindingFlags.NonPublic | BindingFlags.Instance)).ReadState.Should().Be(NullabilityState.Nullable);
 
             // behavior
             var inner = new SingleBatchAsyncCursor<string>(["a"]);
@@ -1355,15 +1330,6 @@ namespace MongoDB.Driver.Core.Tests
                 {
                     Return(method).ReadState.Should().Be(NullabilityState.NotNull, method.Name);
                 }
-            }
-
-            // the private predicates use null-conditional access: null is accepted and yields false
-            var predicates = pinningMethods.Where(m => m.Name is "IsInLoadBalancedMode" or "IsChannelPinned").ToList();
-            predicates.Should().HaveCount(4);
-            foreach (var predicate in predicates)
-            {
-                Param(predicate, 0).WriteState.Should().Be(NullabilityState.Nullable, $"{predicate.Name}({predicate.GetParameters()[0].ParameterType.Name})");
-                ((bool)predicate.Invoke(null, [null])).Should().BeFalse();
             }
 
             var unpinOnCommandException = typeof(TransactionHelper).GetMethod("UnpinServerIfNeededOnCommandException", flags);

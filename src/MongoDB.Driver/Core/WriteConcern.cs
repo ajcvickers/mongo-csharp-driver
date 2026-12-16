@@ -195,7 +195,7 @@ namespace MongoDB.Driver
             _fsync = fsync.WithDefault(null);
             _journal = journal.WithDefault(null);
 
-            if (_w != null && w.Value!.Equals(0) && _journal.HasValue && journal.Value.Equals(true)) // invariant: _w is w.WithDefault(null), so _w != null means w.HasValue and w.Value is _w
+            if (_w != null && _w.Equals(0) && _journal.HasValue && journal.Value.Equals(true))
             {
                 throw new MongoConfigurationException("This write concern is not valid.");
             }
