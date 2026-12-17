@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -27,7 +30,7 @@ namespace MongoDB.Driver.Core.Misc
     /// </summary>
     public static class EndPointHelper
     {
-        private static readonly IEqualityComparer<EndPoint> __endPointEqualityComparer = new EndPointEqualityComparerImpl();
+        private static readonly EndPointEqualityComparerImpl __endPointEqualityComparer = new EndPointEqualityComparerImpl();
 
         /// <summary>
         /// Gets an end point equality comparer.
@@ -57,7 +60,7 @@ namespace MongoDB.Driver.Core.Misc
         /// <param name="a">The first end point.</param>
         /// <param name="b">The second end point.</param>
         /// <returns>True if both end points are equal, or if both are null.</returns>
-        public static bool Equals(EndPoint a, EndPoint b)
+        public static bool Equals(EndPoint? a, EndPoint? b)
         {
             return __endPointEqualityComparer.Equals(a, b);
         }
@@ -67,7 +70,8 @@ namespace MongoDB.Driver.Core.Misc
         /// </summary>
         /// <param name="info">The object data.</param>
         /// <returns>An end point.</returns>
-        public static EndPoint FromObjectData(List<object> info)
+        [return: NotNullIfNotNull(nameof(info))]
+        public static EndPoint? FromObjectData(List<object>? info)
         {
             if (info == null)
             {
@@ -88,7 +92,7 @@ namespace MongoDB.Driver.Core.Misc
         /// </summary>
         /// <param name="value">The end point.</param>
         /// <returns>The object data.</returns>
-        public static List<object> GetObjectData(EndPoint value)
+        public static List<object>? GetObjectData(EndPoint? value)
         {
             var dnsEndPoint = value as DnsEndPoint;
             if (dnsEndPoint != null)
@@ -122,7 +126,7 @@ namespace MongoDB.Driver.Core.Misc
         /// <param name="a">The first sequence of end points.</param>
         /// <param name="b">The second sequence of end points.</param>
         /// <returns>True if both sequences contain the same end points in the same order, or if both sequences are null.</returns>
-        public static bool SequenceEquals(IEnumerable<EndPoint> a, IEnumerable<EndPoint> b)
+        public static bool SequenceEquals(IEnumerable<EndPoint>? a, IEnumerable<EndPoint>? b)
         {
             if (a == null && b == null)
             {
@@ -152,7 +156,7 @@ namespace MongoDB.Driver.Core.Misc
             return endPoint;
         }
 
-        internal static (string Host, int Port) GetHostAndPort(this EndPoint endPoint) =>
+        internal static (string? Host, int Port) GetHostAndPort(this EndPoint endPoint) =>
             endPoint switch
             {
                 DnsEndPoint dnsEndPoint => (dnsEndPoint.Host, dnsEndPoint.Port),
@@ -175,7 +179,7 @@ namespace MongoDB.Driver.Core.Misc
                 return string.Format("{0}:{1}", dnsEndPoint.Host, dnsEndPoint.Port);
             }
 
-            return endPoint.ToString();
+            return endPoint.ToString()!; // invariant: none (deliberate, unchanged): EndPoint does not override object.ToString (string?); DnsEndPoint is handled above and IPEndPoint returns non-null, and whatever a third-party EndPoint subclass returns is returned as before
         }
 
         /// <summary>
@@ -184,12 +188,12 @@ namespace MongoDB.Driver.Core.Misc
         /// <param name="value">The value to parse.</param>
         /// <param name="result">The result.</param>
         /// <returns>True if the string representation was parsed successfully.</returns>
-        public static bool TryParse(string value, out EndPoint result)
+        public static bool TryParse([NotNullWhen(true)] string? value, [NotNullWhen(true)] out EndPoint? result)
         {
             return TryParse(value, 27017, out result);
         }
 
-        internal static bool TryParse(string value, int defaultPort, out EndPoint result)
+        internal static bool TryParse([NotNullWhen(true)] string? value, int defaultPort, [NotNullWhen(true)] out EndPoint? result)
         {
             result = null;
 
@@ -212,7 +216,7 @@ namespace MongoDB.Driver.Core.Misc
                         return false;
                     }
 
-                    IPAddress address;
+                    IPAddress? address;
                     if (IPAddress.TryParse(addressString, out address))
                     {
                         result = new IPEndPoint(address, port);
@@ -238,7 +242,7 @@ namespace MongoDB.Driver.Core.Misc
                         return false;
                     }
 
-                    IPAddress address;
+                    IPAddress? address;
                     if (IPAddress.TryParse(host, out address))
                     {
                         result = new IPEndPoint(address, port);
@@ -267,7 +271,7 @@ namespace MongoDB.Driver.Core.Misc
 
         private class EndPointEqualityComparerImpl : IEqualityComparer<EndPoint>
         {
-            public bool Equals(EndPoint x, EndPoint y)
+            public bool Equals(EndPoint? x, EndPoint? y)
             {
                 if (x == null && y == null)
                 {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Shared;
 
@@ -66,7 +68,7 @@ namespace MongoDB.Driver.Core.Misc
         }
 
         /// <inheritdoc/>
-        public bool Equals(Range<T> other)
+        public bool Equals(Range<T>? other)
         {
             if (other == null)
             {
@@ -78,7 +80,7 @@ namespace MongoDB.Driver.Core.Misc
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as Range<T>);
         }

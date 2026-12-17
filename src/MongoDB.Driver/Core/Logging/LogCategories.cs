@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Driver.Core.Logging
 {
     internal static class LogCategories

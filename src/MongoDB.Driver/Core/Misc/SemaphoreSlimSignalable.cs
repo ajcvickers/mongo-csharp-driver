@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -31,23 +34,25 @@ namespace MongoDB.Driver.Core.Misc
 
         private readonly struct CancellationContext : IDisposable
         {
+            [MemberNotNullWhen(false, nameof(LinkedCancellationTokenSource))]
+            [MemberNotNullWhen(false, nameof(SignalCancellationTokenSource))]
             public bool IsSignaled { get; }
-            public CancellationTokenSource LinkedCancellationTokenSource { get; }
-            public CancellationTokenSource SignalCancellationTokenSource { get; }
+            public CancellationTokenSource? LinkedCancellationTokenSource { get; }
+            public CancellationTokenSource? SignalCancellationTokenSource { get; }
 
             public static CancellationContext Signaled { get; } = new CancellationContext(true, default, default);
 
             public CancellationContext(
                 bool isSignaled,
-                CancellationTokenSource linkedCancellationTokenSource,
-                CancellationTokenSource signaledCancellationTokenSource)
+                CancellationTokenSource? linkedCancellationTokenSource,
+                CancellationTokenSource? signaledCancellationTokenSource)
             {
                 IsSignaled = isSignaled;
                 LinkedCancellationTokenSource = linkedCancellationTokenSource;
                 SignalCancellationTokenSource = signaledCancellationTokenSource;
             }
 
-            public CancellationToken CancellationToken => LinkedCancellationTokenSource.Token;
+            public CancellationToken CancellationToken => LinkedCancellationTokenSource!.Token; // invariant: only read after IsSignaled returned false, and the only non-signaled context (GetCancellationTokenContext) is created with a non-null linked source
             public void Dispose() => LinkedCancellationTokenSource?.Dispose();
         }
 

@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -41,7 +44,7 @@ namespace MongoDB.Driver.Core.Misc
             }
         }
 
-        private static bool TryParseInternalPreRelease(string preReleaseIn, out string preReleaseOut, out int? commitsAfterRelease, out string commitHash)
+        private static bool TryParseInternalPreRelease(string? preReleaseIn, out string? preReleaseOut, out int? commitsAfterRelease, out string? commitHash)
         {
             if (preReleaseIn != null)
             {
@@ -64,14 +67,14 @@ namespace MongoDB.Driver.Core.Misc
         }
         #endregion
 
-        private readonly string _commitHash;
+        private readonly string? _commitHash;
         private readonly int? _commitsAfterRelease;
         private readonly int _major;
         private readonly int _minor;
         private readonly int _patch;
-        private readonly string _preRelease;
+        private readonly string? _preRelease;
         private readonly int? _preReleaseNumericSuffix;
-        private readonly string _preReleasePrefix;
+        private readonly string? _preReleasePrefix;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SemanticVersion"/> class.
@@ -91,7 +94,7 @@ namespace MongoDB.Driver.Core.Misc
         /// <param name="minor">The minor version.</param>
         /// <param name="patch">The patch version.</param>
         /// <param name="preRelease">The pre release version.</param>
-        public SemanticVersion(int major, int minor, int patch, string preRelease)
+        public SemanticVersion(int major, int minor, int patch, string? preRelease)
         {
             _major = Ensure.IsGreaterThanOrEqualToZero(major, nameof(major));
             _minor = Ensure.IsGreaterThanOrEqualToZero(minor, nameof(minor));
@@ -119,7 +122,7 @@ namespace MongoDB.Driver.Core.Misc
         /// <summary>
         /// Gets the internal build commit hash.
         /// </summary>
-        public string CommitHash
+        public string? CommitHash
         {
             get { return _commitHash; }
         }
@@ -171,13 +174,13 @@ namespace MongoDB.Driver.Core.Misc
         /// <value>
         /// The pre release version.
         /// </value>
-        public string PreRelease
+        public string? PreRelease
         {
             get { return _preRelease; }
         }
 
         /// <inheritdoc/>
-        public int CompareTo(SemanticVersion other)
+        public int CompareTo(SemanticVersion? other)
         {
             if (object.ReferenceEquals(other, null))
             {
@@ -232,7 +235,7 @@ namespace MongoDB.Driver.Core.Misc
                     return -1;
                 }
 
-                result = _preReleasePrefix.CompareTo(other._preReleasePrefix);
+                result = _preReleasePrefix!.CompareTo(other._preReleasePrefix); // invariant: both _preRelease values are non-null here, and the constructor assigns a non-null _preReleasePrefix whenever _preRelease is non-null
                 if (result != 0)
                 {
                     return result;
@@ -274,13 +277,13 @@ namespace MongoDB.Driver.Core.Misc
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as SemanticVersion);
         }
 
         /// <inheritdoc/>
-        public bool Equals(SemanticVersion other)
+        public bool Equals(SemanticVersion? other)
         {
             return CompareTo(other) == 0;
         }
@@ -328,12 +331,12 @@ namespace MongoDB.Driver.Core.Misc
         /// <param name="value">The string value to parse.</param>
         /// <param name="result">The result.</param>
         /// <returns>True if the string representation was parsed successfully; otherwise false.</returns>
-        public static bool TryParse(string value, out SemanticVersion result)
+        public static bool TryParse([NotNullWhen(true)] string? value, [NotNullWhen(true)] out SemanticVersion? result)
         {
             if (!string.IsNullOrEmpty(value))
             {
                 var pattern = @"(?<major>\d+)\.(?<minor>\d+)(\.(?<patch>\d+)(-(?<preRelease>.*))?)?";
-                var match = Regex.Match((string)value, pattern);
+                var match = Regex.Match(value, pattern);
                 if (match.Success)
                 {
                     var major = int.Parse(match.Groups["major"].Value);
@@ -358,7 +361,7 @@ namespace MongoDB.Driver.Core.Misc
         /// <returns>
         /// True if the value of a is the same as the value of b; otherwise false.
         /// </returns>
-        public static bool operator ==(SemanticVersion a, SemanticVersion b)
+        public static bool operator ==(SemanticVersion? a, SemanticVersion? b)
         {
             if (object.ReferenceEquals(a, null))
             {
@@ -376,7 +379,7 @@ namespace MongoDB.Driver.Core.Misc
         /// <returns>
         /// True if the value of a is different from the value of b; otherwise false.
         /// </returns>
-        public static bool operator !=(SemanticVersion a, SemanticVersion b)
+        public static bool operator !=(SemanticVersion? a, SemanticVersion? b)
         {
             return !(a == b);
         }
@@ -389,7 +392,7 @@ namespace MongoDB.Driver.Core.Misc
         /// <returns>
         /// True if the value of a is greater than b; otherwise false.
         /// </returns>
-        public static bool operator >(SemanticVersion a, SemanticVersion b)
+        public static bool operator >(SemanticVersion? a, SemanticVersion? b)
         {
             if (object.ReferenceEquals(a, null))
             {
@@ -407,7 +410,7 @@ namespace MongoDB.Driver.Core.Misc
         /// <returns>
         /// True if the value of a is greater than or equal to b; otherwise false.
         /// </returns>
-        public static bool operator >=(SemanticVersion a, SemanticVersion b)
+        public static bool operator >=(SemanticVersion? a, SemanticVersion? b)
         {
             return !(a < b);
         }
@@ -420,7 +423,7 @@ namespace MongoDB.Driver.Core.Misc
         /// <returns>
         /// True if the value of a is less than b; otherwise false.
         /// </returns>
-        public static bool operator <(SemanticVersion a, SemanticVersion b)
+        public static bool operator <(SemanticVersion? a, SemanticVersion? b)
         {
             return b > a;
         }
@@ -433,7 +436,7 @@ namespace MongoDB.Driver.Core.Misc
         /// <returns>
         /// True if the value of a is less than or equal to b; otherwise false.
         /// </returns>
-        public static bool operator <=(SemanticVersion a, SemanticVersion b)
+        public static bool operator <=(SemanticVersion? a, SemanticVersion? b)
         {
             return !(b < a);
         }

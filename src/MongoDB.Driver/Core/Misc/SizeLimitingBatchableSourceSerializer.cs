@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -55,7 +57,7 @@ namespace MongoDB.Driver.Core.Misc
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -111,7 +113,7 @@ namespace MongoDB.Driver.Core.Misc
                         {
                             if (value.CanBeSplit)
                             {
-                                binaryWriter.BaseStream.Position = itemPosition.Value; // remove the last item
+                                binaryWriter!.BaseStream.Position = itemPosition!.Value; // remove the last item; invariant: batchSize is non-null (the lifted > is false for null) only when binaryWriter is non-null, and then itemPosition (binaryWriter?.Position) is non-null too
                                 binaryWriter.BaseStream.SetLength(itemPosition.Value);
                                 value.SetProcessedCount(i);
                                 return;

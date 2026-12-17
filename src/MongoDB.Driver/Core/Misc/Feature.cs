@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -392,7 +394,7 @@ public class Feature
     public Feature(string name,
         int firstSupportedWireVersion,
         int? supportRemovedWireVersion = null,
-        string notSupportedMessage = null)
+        string? notSupportedMessage = null)
     {
         Name = name;
         FirstSupportedWireVersion = Ensure.IsGreaterThanOrEqualToZero(firstSupportedWireVersion, nameof(firstSupportedWireVersion));
@@ -418,7 +420,7 @@ public class Feature
     /// <summary>
     /// Gets the error message to be used by the feature support checks.
     /// </summary>
-    public string NotSupportedMessage { get; }
+    public string? NotSupportedMessage { get; }
 
     /// <summary>
     /// Throws an exception if the feature is not supported in the server used by the client.
