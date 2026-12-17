@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -28,11 +30,11 @@ namespace MongoDB.Driver.Core.Configuration
     /// </summary>
     public class ConnectionSettings
     {
-        private readonly string _applicationName;
-        private readonly IAuthenticatorFactory _authenticatorFactory;
+        private readonly string? _applicationName;
+        private readonly IAuthenticatorFactory? _authenticatorFactory;
         private readonly IReadOnlyList<CompressorConfiguration> _compressors;
         private readonly Func<long> _connectionIdLocalValueProvider;
-        private readonly LibraryInfo _libraryInfo;
+        private readonly LibraryInfo? _libraryInfo;
         private readonly bool _loadBalanced;
         private readonly TimeSpan _maxIdleTime;
         private readonly TimeSpan _maxLifeTime;
@@ -48,11 +50,11 @@ namespace MongoDB.Driver.Core.Configuration
         /// <param name="applicationName">The application name.</param>
         public ConnectionSettings(
             Optional<IEnumerable<CompressorConfiguration>> compressors = default(Optional<IEnumerable<CompressorConfiguration>>),
-            Optional<LibraryInfo> libraryInfo = default,
+            Optional<LibraryInfo?> libraryInfo = default,
             Optional<bool> loadBalanced = default,
             Optional<TimeSpan> maxIdleTime = default(Optional<TimeSpan>),
             Optional<TimeSpan> maxLifeTime = default(Optional<TimeSpan>),
-            Optional<string> applicationName = default(Optional<string>))
+            Optional<string?> applicationName = default(Optional<string?>))
         {
             _compressors = Ensure.IsNotNull(compressors.WithDefault(Enumerable.Empty<CompressorConfiguration>()), nameof(compressors)).ToList();
             _connectionIdLocalValueProvider = LongIdGenerator<ConnectionId>.GetNextId;
@@ -64,14 +66,14 @@ namespace MongoDB.Driver.Core.Configuration
         }
 
         internal ConnectionSettings(
-            IAuthenticatorFactory authenticatorFactory,
+            IAuthenticatorFactory? authenticatorFactory,
             Optional<IEnumerable<CompressorConfiguration>> compressors = default,
             Optional<Func<long>> connectionIdLocalValueProvider = default,
-            Optional<LibraryInfo> libraryInfo = default,
+            Optional<LibraryInfo?> libraryInfo = default,
             Optional<bool> loadBalanced = default,
             Optional<TimeSpan> maxIdleTime = default,
             Optional<TimeSpan> maxLifeTime = default,
-            Optional<string> applicationName = default)
+            Optional<string?> applicationName = default)
         {
             _authenticatorFactory = authenticatorFactory;
             _compressors = Ensure.IsNotNull(compressors.WithDefault(Enumerable.Empty<CompressorConfiguration>()), nameof(compressors)).ToList();
@@ -89,7 +91,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <value>
         /// The name of the application.
         /// </value>
-        public string ApplicationName
+        public string? ApplicationName
         {
             get { return _applicationName; }
         }
@@ -100,7 +102,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <value>
         /// The authenticator factory.
         /// </value>
-        internal IAuthenticatorFactory AuthenticatorFactory
+        internal IAuthenticatorFactory? AuthenticatorFactory
         {
             get { return _authenticatorFactory; }
         }
@@ -127,7 +129,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Information about a library using the .NET driver.
         /// </summary>
-        public LibraryInfo LibraryInfo
+        public LibraryInfo? LibraryInfo
         {
             get { return _libraryInfo; }
         }
@@ -174,11 +176,11 @@ namespace MongoDB.Driver.Core.Configuration
         /// <returns>A new ConnectionSettings instance.</returns>
         public ConnectionSettings With(
             Optional<IEnumerable<CompressorConfiguration>> compressors = default(Optional<IEnumerable<CompressorConfiguration>>),
-            Optional<LibraryInfo> libraryInfo = default,
+            Optional<LibraryInfo?> libraryInfo = default,
             Optional<bool> loadBalanced = default,
             Optional<TimeSpan> maxIdleTime = default(Optional<TimeSpan>),
             Optional<TimeSpan> maxLifeTime = default(Optional<TimeSpan>),
-            Optional<string> applicationName = default(Optional<string>))
+            Optional<string?> applicationName = default(Optional<string?>))
         {
             return new ConnectionSettings(
                 authenticatorFactory: _authenticatorFactory,
@@ -191,14 +193,14 @@ namespace MongoDB.Driver.Core.Configuration
         }
 
         internal ConnectionSettings WithInternal(
-            Optional<IAuthenticatorFactory> authenticatorFactory = default,
+            Optional<IAuthenticatorFactory?> authenticatorFactory = default,
             Optional<IEnumerable<CompressorConfiguration>> compressors = default,
             Optional<Func<long>> connectionIdLocalValueProvider = default,
-            Optional<LibraryInfo> libraryInfo = default,
+            Optional<LibraryInfo?> libraryInfo = default,
             Optional<bool> loadBalanced = default,
             Optional<TimeSpan> maxIdleTime = default,
             Optional<TimeSpan> maxLifeTime = default,
-            Optional<string> applicationName = default)
+            Optional<string?> applicationName = default)
         {
             return new ConnectionSettings(
                 authenticatorFactory: authenticatorFactory.WithDefault(_authenticatorFactory),

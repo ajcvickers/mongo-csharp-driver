@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Shared;
 
@@ -32,21 +35,21 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the library version.
         /// </summary>
-        public string Version { get; }
+        public string? Version { get; }
 
         /// <summary>
         /// Gets the library platform. This is a free-form description of the runtime the library targets;
         /// it is appended to the platform information (for example, the .NET runtime description) reported in
         /// the connection handshake. It is not the operating system, which the handshake reports separately.
         /// </summary>
-        public string Platform { get; }
+        public string? Platform { get; }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="LibraryInfo"/> class.
         /// </summary>
         /// <param name="name">The library name.</param>
         /// <param name="version">The library version.</param>
-        public LibraryInfo(string name, string version = default)
+        public LibraryInfo(string name, string? version = default)
             : this(name, version, platform: null)
         {
         }
@@ -57,7 +60,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <param name="name">The library name.</param>
         /// <param name="version">The library version.</param>
         /// <param name="platform">The library platform.</param>
-        public LibraryInfo(string name, string version, string platform)
+        public LibraryInfo(string name, string? version, string? platform)
         {
             Name = EnsureNoSeparator(Ensure.IsNotNullOrEmpty(name, nameof(name)), nameof(name));
             Version = NormalizeOptionalValue(version, nameof(version));
@@ -72,7 +75,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <returns>
         ///   <c>true</c> if the left hand side is equal to the right hand side; otherwise, <c>false</c>.
         /// </returns>
-        public static bool operator ==(LibraryInfo lhs, LibraryInfo rhs)
+        public static bool operator ==(LibraryInfo? lhs, LibraryInfo? rhs)
         {
             return object.Equals(lhs, rhs); // handles lhs == null correctly
         }
@@ -85,7 +88,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <returns>
         ///   <c>true</c> if the left hand side is not equal to the right hand side; otherwise, <c>false</c>.
         /// </returns>
-        public static bool operator !=(LibraryInfo lhs, LibraryInfo rhs)
+        public static bool operator !=(LibraryInfo? lhs, LibraryInfo? rhs)
         {
             return !(lhs == rhs);
         }
@@ -97,7 +100,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <returns>
         ///   <c>true</c> if the specified <see cref="LibraryInfo" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public bool Equals(LibraryInfo rhs)
+        public bool Equals(LibraryInfo? rhs)
         {
             return
                 rhs != null &&
@@ -107,7 +110,7 @@ namespace MongoDB.Driver.Core.Configuration
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj) => Equals(obj as LibraryInfo);
+        public override bool Equals(object? obj) => Equals(obj as LibraryInfo);
 
         /// <inheritdoc/>
         public override int GetHashCode() =>
@@ -120,7 +123,8 @@ namespace MongoDB.Driver.Core.Configuration
         /// <inheritdoc/>
         public override string ToString() => Platform == null ? $"{Name}-{Version}" : $"{Name}-{Version}-{Platform}";
 
-        private static string EnsureNoSeparator(string value, string paramName)
+        [return: NotNullIfNotNull(nameof(value))]
+        private static string? EnsureNoSeparator(string? value, string paramName)
         {
             if (value != null && value.Contains("|"))
             {
@@ -131,7 +135,7 @@ namespace MongoDB.Driver.Core.Configuration
         }
 
         // empty or whitespace optional values are treated as unset and normalized to null
-        private static string NormalizeOptionalValue(string value, string paramName)
+        private static string? NormalizeOptionalValue(string? value, string paramName)
         {
             EnsureNoSeparator(value, paramName);
             return string.IsNullOrWhiteSpace(value) ? null : value;

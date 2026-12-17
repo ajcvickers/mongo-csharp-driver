@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson;
@@ -33,12 +35,12 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the crypt shared library path.
         /// </summary>
-        public string CryptSharedLibPath { get; }
+        public string? CryptSharedLibPath { get; }
 
         /// <summary>
         /// Gets the crypt shared library search path.
         /// </summary>
-        public string CryptSharedLibSearchPath { get; }
+        public string? CryptSharedLibSearchPath { get; }
 
         /// <summary>
         /// Gets the data encryption key cache expiration time.
@@ -48,7 +50,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the encrypted fields map.
         /// </summary>
-        public IReadOnlyDictionary<string, BsonDocument> EncryptedFieldsMap { get; }
+        public IReadOnlyDictionary<string, BsonDocument>? EncryptedFieldsMap { get; }
 
         /// <summary>
         /// Gets a value indicating whether crypt shared library is required.
@@ -58,12 +60,12 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the KMS providers.
         /// </summary>
-        public IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> KmsProviders { get; }
+        public IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? KmsProviders { get; }
 
         /// <summary>
         /// Gets the schema map.
         /// </summary>
-        public IReadOnlyDictionary<string, BsonDocument> SchemaMap { get; }
+        public IReadOnlyDictionary<string, BsonDocument>? SchemaMap { get; }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="CryptClientSettings"/> class.
@@ -77,12 +79,12 @@ namespace MongoDB.Driver.Core.Configuration
         /// <param name="schemaMap">The schema map.</param>
         public CryptClientSettings(
             bool? bypassQueryAnalysis,
-            string cryptSharedLibPath,
-            string cryptSharedLibSearchPath,
-            IReadOnlyDictionary<string, BsonDocument> encryptedFieldsMap,
+            string? cryptSharedLibPath,
+            string? cryptSharedLibSearchPath,
+            IReadOnlyDictionary<string, BsonDocument>? encryptedFieldsMap,
             bool? isCryptSharedLibRequired,
-            IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> kmsProviders,
-            IReadOnlyDictionary<string, BsonDocument> schemaMap)
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? kmsProviders,
+            IReadOnlyDictionary<string, BsonDocument>? schemaMap)
             : this(bypassQueryAnalysis, cryptSharedLibPath, cryptSharedLibSearchPath, encryptedFieldsMap,
                 isCryptSharedLibRequired, kmsProviders, schemaMap, keyExpiration: null)
         {
@@ -101,12 +103,12 @@ namespace MongoDB.Driver.Core.Configuration
         /// <param name="keyExpiration">The data encryption key cache expiration time.</param>
         public CryptClientSettings(
             bool? bypassQueryAnalysis,
-            string cryptSharedLibPath,
-            string cryptSharedLibSearchPath,
-            IReadOnlyDictionary<string, BsonDocument> encryptedFieldsMap,
+            string? cryptSharedLibPath,
+            string? cryptSharedLibSearchPath,
+            IReadOnlyDictionary<string, BsonDocument>? encryptedFieldsMap,
             bool? isCryptSharedLibRequired,
-            IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> kmsProviders,
-            IReadOnlyDictionary<string, BsonDocument> schemaMap,
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? kmsProviders,
+            IReadOnlyDictionary<string, BsonDocument>? schemaMap,
             TimeSpan? keyExpiration)
         {
             BypassQueryAnalysis = bypassQueryAnalysis;
@@ -126,7 +128,7 @@ namespace MongoDB.Driver.Core.Configuration
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (!(obj is CryptClientSettings rhs))
             {

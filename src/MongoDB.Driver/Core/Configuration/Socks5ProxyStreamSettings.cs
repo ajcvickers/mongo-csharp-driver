@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Driver.Core.Connections;
 
 namespace MongoDB.Driver.Core.Configuration;
@@ -22,13 +24,13 @@ namespace MongoDB.Driver.Core.Configuration;
 /// </summary>
 public sealed class Socks5ProxyStreamSettings
 {
-    private readonly Socks5ProxySettings _socks5ProxySettings;
+    private readonly Socks5ProxySettings? _socks5ProxySettings;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Socks5ProxyStreamSettings"/> class.
     /// </summary>
     /// <param name="socks5ProxySettings"> The settings for the SOCKS5 proxy.</param>
-    public Socks5ProxyStreamSettings(Optional<Socks5ProxySettings> socks5ProxySettings = default)
+    public Socks5ProxyStreamSettings(Optional<Socks5ProxySettings?> socks5ProxySettings = default)
     {
         _socks5ProxySettings = socks5ProxySettings.WithDefault(null);
     }
@@ -36,13 +38,13 @@ public sealed class Socks5ProxyStreamSettings
     /// <summary>
     /// Gets the settings for the SOCKS5 proxy.
     /// </summary>
-    public Socks5ProxySettings Socks5ProxySettings => _socks5ProxySettings;
+    public Socks5ProxySettings? Socks5ProxySettings => _socks5ProxySettings;
 
     /// <summary>
     /// Creates a new instance of <see cref="Socks5ProxyStreamSettings"/> with the specified SOCKS5 proxy settings.
     /// </summary>
     /// <param name="socks5ProxySettings"></param>
     /// <returns></returns>
-    public Socks5ProxyStreamSettings With(Socks5ProxySettings socks5ProxySettings)
+    public Socks5ProxyStreamSettings With(Socks5ProxySettings? socks5ProxySettings)
         => new(socks5ProxySettings);
 }

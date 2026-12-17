@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Net.Sockets;
 using System.Threading;
@@ -30,7 +32,7 @@ namespace MongoDB.Driver.Core.Configuration
         private readonly TimeSpan? _readTimeout;
         private readonly int _receiveBufferSize;
         private readonly int _sendBufferSize;
-        private readonly Action<Socket> _socketConfigurator;
+        private readonly Action<Socket>? _socketConfigurator;
         private readonly bool _useOperatingSystemBufferSizes;
         private readonly TimeSpan? _writeTimeout;
 
@@ -50,7 +52,7 @@ namespace MongoDB.Driver.Core.Configuration
             Optional<TimeSpan?> readTimeout = default(Optional<TimeSpan?>),
             Optional<int> receiveBufferSize = default(Optional<int>),
             Optional<int> sendBufferSize = default(Optional<int>),
-            Optional<Action<Socket>> socketConfigurator = default(Optional<Action<Socket>>),
+            Optional<Action<Socket>?> socketConfigurator = default(Optional<Action<Socket>?>),
             Optional<TimeSpan?> writeTimeout = default(Optional<TimeSpan?>))
             : this(addressFamily, connectTimeout, readTimeout, receiveBufferSize, sendBufferSize, socketConfigurator, writeTimeout, useOperatingSystemBufferSizes: false)
         {
@@ -62,7 +64,7 @@ namespace MongoDB.Driver.Core.Configuration
             Optional<TimeSpan?> readTimeout,
             Optional<int> receiveBufferSize,
             Optional<int> sendBufferSize,
-            Optional<Action<Socket>> socketConfigurator,
+            Optional<Action<Socket>?> socketConfigurator,
             Optional<TimeSpan?> writeTimeout,
             bool useOperatingSystemBufferSizes)
         {
@@ -149,7 +151,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <value>
         /// The socket configurator.
         /// </value>
-        public Action<Socket> SocketConfigurator
+        public Action<Socket>? SocketConfigurator
         {
             get { return _socketConfigurator; }
         }
@@ -195,7 +197,7 @@ namespace MongoDB.Driver.Core.Configuration
             Optional<TimeSpan?> readTimeout = default(Optional<TimeSpan?>),
             Optional<int> receiveBufferSize = default(Optional<int>),
             Optional<int> sendBufferSize = default(Optional<int>),
-            Optional<Action<Socket>> socketConfigurator = default(Optional<Action<Socket>>),
+            Optional<Action<Socket>?> socketConfigurator = default(Optional<Action<Socket>?>),
             Optional<TimeSpan?> writeTimeout = default(Optional<TimeSpan?>))
         {
             return new TcpStreamSettings(

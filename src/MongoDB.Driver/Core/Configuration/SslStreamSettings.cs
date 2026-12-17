@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Security;
@@ -29,9 +31,9 @@ namespace MongoDB.Driver.Core.Configuration
     {
         private readonly bool _checkCertificateRevocation;
         private readonly IEnumerable<X509Certificate> _clientCertificates;
-        private readonly LocalCertificateSelectionCallback _clientCertificateSelectionCallback;
+        private readonly LocalCertificateSelectionCallback? _clientCertificateSelectionCallback;
         private readonly SslProtocols _enabledSslProtocols;
-        private readonly RemoteCertificateValidationCallback _serverCertificateValidationCallback;
+        private readonly RemoteCertificateValidationCallback? _serverCertificateValidationCallback;
 
         // SslProtocols.Tls13 is not defined on net472, so the (framework-stable) numeric value is used instead.
         internal const SslProtocols SslProtocolsTls13 = (SslProtocols)12288;
@@ -47,9 +49,9 @@ namespace MongoDB.Driver.Core.Configuration
         public SslStreamSettings(
             Optional<bool> checkCertificateRevocation = default(Optional<bool>),
             Optional<IEnumerable<X509Certificate>> clientCertificates = default(Optional<IEnumerable<X509Certificate>>),
-            Optional<LocalCertificateSelectionCallback> clientCertificateSelectionCallback = default(Optional<LocalCertificateSelectionCallback>),
+            Optional<LocalCertificateSelectionCallback?> clientCertificateSelectionCallback = default(Optional<LocalCertificateSelectionCallback?>),
             Optional<SslProtocols> enabledProtocols = default(Optional<SslProtocols>),
-            Optional<RemoteCertificateValidationCallback> serverCertificateValidationCallback = default(Optional<RemoteCertificateValidationCallback>))
+            Optional<RemoteCertificateValidationCallback?> serverCertificateValidationCallback = default(Optional<RemoteCertificateValidationCallback?>))
         {
             _checkCertificateRevocation = checkCertificateRevocation.WithDefault(false);
             _clientCertificates = Ensure.IsNotNull(clientCertificates.WithDefault(Enumerable.Empty<X509Certificate>()), "clientCertificates").ToList();
@@ -86,7 +88,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <value>
         /// The client certificate selection callback.
         /// </value>
-        public LocalCertificateSelectionCallback ClientCertificateSelectionCallback
+        public LocalCertificateSelectionCallback? ClientCertificateSelectionCallback
         {
             get { return _clientCertificateSelectionCallback; }
         }
@@ -108,7 +110,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <value>
         /// The server certificate validation callback.
         /// </value>
-        public RemoteCertificateValidationCallback ServerCertificateValidationCallback
+        public RemoteCertificateValidationCallback? ServerCertificateValidationCallback
         {
             get { return _serverCertificateValidationCallback; }
         }
@@ -125,9 +127,9 @@ namespace MongoDB.Driver.Core.Configuration
         public SslStreamSettings With(
             Optional<bool> checkCertificateRevocation = default(Optional<bool>),
             Optional<IEnumerable<X509Certificate>> clientCertificates = default(Optional<IEnumerable<X509Certificate>>),
-            Optional<LocalCertificateSelectionCallback> clientCertificateSelectionCallback = default(Optional<LocalCertificateSelectionCallback>),
+            Optional<LocalCertificateSelectionCallback?> clientCertificateSelectionCallback = default(Optional<LocalCertificateSelectionCallback?>),
             Optional<SslProtocols> enabledProtocols = default(Optional<SslProtocols>),
-            Optional<RemoteCertificateValidationCallback> serverCertificateValidationCallback = default(Optional<RemoteCertificateValidationCallback>))
+            Optional<RemoteCertificateValidationCallback?> serverCertificateValidationCallback = default(Optional<RemoteCertificateValidationCallback?>))
         {
             return new SslStreamSettings(
                 checkCertificateRevocation: checkCertificateRevocation.WithDefault(_checkCertificateRevocation),

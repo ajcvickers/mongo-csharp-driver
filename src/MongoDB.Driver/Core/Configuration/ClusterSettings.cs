@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -32,20 +34,20 @@ namespace MongoDB.Driver.Core.Configuration
         private static readonly IReadOnlyList<EndPoint> __defaultEndPoints = new EndPoint[] { new DnsEndPoint("localhost", 27017) };
         #endregion
 
-        private readonly CryptClientSettings _cryptClientSettings;
+        private readonly CryptClientSettings? _cryptClientSettings;
         private readonly bool _directConnection;
         private readonly IReadOnlyList<EndPoint> _endPoints;
         private readonly bool _loadBalanced;
         private readonly TimeSpan _localThreshold;
-        private readonly string _replicaSetName;
+        private readonly string? _replicaSetName;
         private readonly ConnectionStringScheme _scheme;
-        private readonly ServerApi _serverApi;
+        private readonly ServerApi? _serverApi;
         private readonly TimeSpan _serverSelectionTimeout;
-        private readonly string _srvAllowedHostsSuffix;
+        private readonly string? _srvAllowedHostsSuffix;
         private readonly int _srvMaxHosts;
         private readonly string _srvServiceName;
-        private readonly IServerSelector _preServerSelector;
-        private readonly IServerSelector _postServerSelector;
+        private readonly IServerSelector? _preServerSelector;
+        private readonly IServerSelector? _postServerSelector;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ClusterSettings"/> class.
@@ -65,20 +67,20 @@ namespace MongoDB.Driver.Core.Configuration
         /// <param name="srvServiceName"> The SRV service name which modifies the srv URI to look like: <code>_{srvServiceName}._tcp.{hostname}.{domainname}</code> Defaults to "mongodb".</param>
         /// <param name="srvAllowedHostsSuffix">The hostname suffix that hosts returned by an SRV lookup are validated against, replacing the domain name that would otherwise be inferred from the SRV hostname. WARNING: Modifying the default SRV domain name validation can create vulnerabilities.</param>
         public ClusterSettings(
-            Optional<CryptClientSettings> cryptClientSettings = default,
+            Optional<CryptClientSettings?> cryptClientSettings = default,
             Optional<bool> directConnection = default,
             Optional<IEnumerable<EndPoint>> endPoints = default(Optional<IEnumerable<EndPoint>>),
             Optional<bool> loadBalanced = default,
             Optional<TimeSpan> localThreshold = default,
-            Optional<string> replicaSetName = default(Optional<string>),
-            Optional<ServerApi> serverApi = default(Optional<ServerApi>),
+            Optional<string?> replicaSetName = default(Optional<string?>),
+            Optional<ServerApi?> serverApi = default(Optional<ServerApi?>),
             Optional<TimeSpan> serverSelectionTimeout = default(Optional<TimeSpan>),
-            Optional<IServerSelector> preServerSelector = default(Optional<IServerSelector>),
-            Optional<IServerSelector> postServerSelector = default(Optional<IServerSelector>),
+            Optional<IServerSelector?> preServerSelector = default(Optional<IServerSelector?>),
+            Optional<IServerSelector?> postServerSelector = default(Optional<IServerSelector?>),
             Optional<ConnectionStringScheme> scheme = default(Optional<ConnectionStringScheme>),
             Optional<int> srvMaxHosts = default,
             Optional<string> srvServiceName = default(Optional<string>),
-            Optional<string> srvAllowedHostsSuffix = default(Optional<string>))
+            Optional<string?> srvAllowedHostsSuffix = default(Optional<string?>))
         {
             _cryptClientSettings = cryptClientSettings.WithDefault(null);
             _directConnection = directConnection.WithDefault(false);
@@ -99,7 +101,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the crypt client settings.
         /// </summary>
-        public CryptClientSettings CryptClientSettings
+        public CryptClientSettings? CryptClientSettings
         {
             get { return _cryptClientSettings; }
         }
@@ -151,7 +153,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <value>
         /// The name of the replica set.
         /// </value>
-        public string ReplicaSetName
+        public string? ReplicaSetName
         {
             get { return _replicaSetName; }
         }
@@ -173,7 +175,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <value>
         /// The server API.
         /// </value>
-        public ServerApi ServerApi
+        public ServerApi? ServerApi
         {
             get { return _serverApi; }
         }
@@ -199,7 +201,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// hosts a forged SRV response could direct the driver to.
         /// </para>
         /// </summary>
-        public string SrvAllowedHostsSuffix => _srvAllowedHostsSuffix;
+        public string? SrvAllowedHostsSuffix => _srvAllowedHostsSuffix;
 
         /// <summary>
         /// Limits the number of SRV records used to populate the seedlist
@@ -221,7 +223,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <value>
         /// The pre server selector.
         /// </value>
-        public IServerSelector PreServerSelector
+        public IServerSelector? PreServerSelector
         {
             get { return _preServerSelector; }
         }
@@ -232,7 +234,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <value>
         /// The post server selector.
         /// </value>
-        public IServerSelector PostServerSelector
+        public IServerSelector? PostServerSelector
         {
             get { return _postServerSelector; }
         }
@@ -256,20 +258,20 @@ namespace MongoDB.Driver.Core.Configuration
         /// <param name="srvAllowedHostsSuffix">The hostname suffix that hosts returned by an SRV lookup are validated against, replacing the domain name that would otherwise be inferred from the SRV hostname. WARNING: Modifying the default SRV domain name validation can create vulnerabilities.</param>
         /// <returns>A new ClusterSettings instance.</returns>
         public ClusterSettings With(
-            Optional<CryptClientSettings> cryptClientSettings = default,
+            Optional<CryptClientSettings?> cryptClientSettings = default,
             Optional<bool> directConnection = default,
             Optional<IEnumerable<EndPoint>> endPoints = default(Optional<IEnumerable<EndPoint>>),
             Optional<bool> loadBalanced = default,
             Optional<TimeSpan> localThreshold = default(Optional<TimeSpan>),
-            Optional<string> replicaSetName = default(Optional<string>),
-            Optional<ServerApi> serverApi = default(Optional<ServerApi>),
+            Optional<string?> replicaSetName = default(Optional<string?>),
+            Optional<ServerApi?> serverApi = default(Optional<ServerApi?>),
             Optional<TimeSpan> serverSelectionTimeout = default(Optional<TimeSpan>),
-            Optional<IServerSelector> preServerSelector = default(Optional<IServerSelector>),
-            Optional<IServerSelector> postServerSelector = default(Optional<IServerSelector>),
+            Optional<IServerSelector?> preServerSelector = default(Optional<IServerSelector?>),
+            Optional<IServerSelector?> postServerSelector = default(Optional<IServerSelector?>),
             Optional<ConnectionStringScheme> scheme = default(Optional<ConnectionStringScheme>),
             Optional<int> srvMaxHosts = default,
             Optional<string> srvServiceName = default(Optional<string>),
-            Optional<string> srvAllowedHostsSuffix = default(Optional<string>))
+            Optional<string?> srvAllowedHostsSuffix = default(Optional<string?>))
         {
             return new ClusterSettings(
                 cryptClientSettings: cryptClientSettings.WithDefault(_cryptClientSettings),

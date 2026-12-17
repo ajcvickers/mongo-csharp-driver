@@ -22,14 +22,25 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
 using System.Reflection;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
+using MongoDB.Driver.Authentication;
+using MongoDB.Driver.Compression;
+using MongoDB.Driver.Configuration;
+using MongoDB.Driver.Core.Clusters;
+using MongoDB.Driver.Core.Clusters.ServerSelectors;
+using MongoDB.Driver.Core.Configuration;
+using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
 using Xunit;
 
@@ -733,6 +744,425 @@ namespace MongoDB.Driver.Core.Tests
                 awaiter.WaitSignaled(TimeSpan.FromMilliseconds(1), CancellationToken.None).Should().BeTrue();
             }
             subject.Count.Should().Be(1);
+        }
+
+        // ---- Core/Configuration settings classes ----
+
+        private static ParameterInfo NamedParam(MethodBase method, string name)
+        {
+            var parameter = method.GetParameters().SingleOrDefault(p => p.Name == name);
+            parameter.Should().NotBeNull($"{method.DeclaringType.Name}.{method.Name} should have a parameter named {name}");
+            return parameter;
+        }
+
+        // the nullability of T in an Optional<T> parameter
+        private static NullabilityInfo OptionalArg(MethodBase method, string name) =>
+            __context.Create(NamedParam(method, name)).GenericTypeArguments[0];
+
+        private static ConstructorInfo PublicConstructor(Type type) =>
+            type.GetConstructors(BindingFlags.Public | BindingFlags.Instance).Single();
+
+        private static ConstructorInfo InternalConstructor(Type type, int parameterCount) =>
+            type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single(c => c.IsAssembly && c.GetParameters().Length == parameterCount);
+
+        // a With method taking the same parameter types as the given constructor
+        private static MethodInfo MatchingWith(Type type, ConstructorInfo ctor, string name = "With") =>
+            Method(type, name, ctor.GetParameters().Select(p => p.ParameterType).ToArray());
+
+        private static void AssertOptionalArgs(MethodBase method, NullabilityState expected, params string[] names)
+        {
+            foreach (var name in names)
+            {
+                OptionalArg(method, name).WriteState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} {name}");
+            }
+        }
+
+        private static void AssertProperties(Type type, NullabilityState expected, params string[] names)
+        {
+            foreach (var name in names)
+            {
+                Property(type, name).ReadState.Should().Be(expected, $"{type.Name}.{name}");
+            }
+        }
+
+        private static void AssertEqualityMembersAcceptNull(Type type)
+        {
+            Param(Method(type, "op_Equality", type, type), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "op_Equality", type, type), 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "op_Inequality", type, type), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, "op_Inequality", type, type), 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, nameof(Equals), type), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, nameof(Equals), typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void ClusterSettings_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(ClusterSettings);
+            var ctor = PublicConstructor(type);
+            var with = MatchingWith(type, ctor);
+            foreach (var method in new MethodBase[] { ctor, with })
+            {
+                AssertOptionalArgs(method, NullabilityState.Nullable, "cryptClientSettings", "replicaSetName", "serverApi", "preServerSelector", "postServerSelector", "srvAllowedHostsSuffix");
+                AssertOptionalArgs(method, NullabilityState.NotNull, "endPoints", "srvServiceName");
+                OptionalArg(method, "endPoints").GenericTypeArguments[0].WriteState.Should().Be(NullabilityState.NotNull);
+            }
+            Return(with).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertProperties(type, NullabilityState.Nullable, "CryptClientSettings", "ReplicaSetName", "ServerApi", "PreServerSelector", "PostServerSelector", "SrvAllowedHostsSuffix");
+            AssertProperties(type, NullabilityState.NotNull, "EndPoints", "SrvServiceName");
+            Property(type, "EndPoints").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void ClusterSettings_behavior_should_match_the_annotations()
+        {
+            var subject = new ClusterSettings();
+            subject.CryptClientSettings.Should().BeNull();
+            subject.ReplicaSetName.Should().BeNull();
+            subject.ServerApi.Should().BeNull();
+            subject.PreServerSelector.Should().BeNull();
+            subject.PostServerSelector.Should().BeNull();
+            subject.SrvAllowedHostsSuffix.Should().BeNull();
+            subject.EndPoints.Should().Equal(new DnsEndPoint("localhost", 27017));
+            subject.SrvServiceName.Should().Be("mongodb");
+            subject.GetInitialClusterType().Should().Be(ClusterType.Unknown);
+
+            var cryptClientSettings = new CryptClientSettings(null, null, null, null, null, null, null);
+            var serverApi = new ServerApi(ServerApiVersion.V1);
+            var preSelector = new DelegateServerSelector((c, s) => s);
+            var postSelector = new DelegateServerSelector((c, s) => s);
+            var endPoint = new DnsEndPoint("example.com", 27018);
+            var changed = subject.With(
+                cryptClientSettings: cryptClientSettings,
+                endPoints: new[] { endPoint },
+                replicaSetName: "rs",
+                serverApi: serverApi,
+                preServerSelector: preSelector,
+                postServerSelector: postSelector,
+                srvAllowedHostsSuffix: "example.com",
+                srvServiceName: "custom");
+            changed.CryptClientSettings.Should().BeSameAs(cryptClientSettings);
+            changed.EndPoints.Should().Equal(endPoint);
+            changed.ReplicaSetName.Should().Be("rs");
+            changed.ServerApi.Should().BeSameAs(serverApi);
+            changed.PreServerSelector.Should().BeSameAs(preSelector);
+            changed.PostServerSelector.Should().BeSameAs(postSelector);
+            changed.SrvAllowedHostsSuffix.Should().Be("example.com");
+            changed.SrvServiceName.Should().Be("custom");
+            changed.GetInitialClusterType().Should().Be(ClusterType.ReplicaSet);
+
+            // an unset With argument keeps the current value
+            var kept = changed.With(loadBalanced: false);
+            kept.ReplicaSetName.Should().Be("rs");
+            kept.PreServerSelector.Should().BeSameAs(preSelector);
+            kept.PostServerSelector.Should().BeSameAs(postSelector);
+
+            // null resets the unset-able options
+            var reset = changed.With(
+                cryptClientSettings: null,
+                replicaSetName: null,
+                serverApi: null,
+                preServerSelector: Optional.Create<IServerSelector>(null),
+                postServerSelector: Optional.Create<IServerSelector>(null),
+                srvAllowedHostsSuffix: null);
+            reset.CryptClientSettings.Should().BeNull();
+            reset.ReplicaSetName.Should().BeNull();
+            reset.ServerApi.Should().BeNull();
+            reset.PreServerSelector.Should().BeNull();
+            reset.PostServerSelector.Should().BeNull();
+            reset.SrvAllowedHostsSuffix.Should().BeNull();
+            reset.EndPoints.Should().Equal(endPoint);
+            reset.GetInitialClusterType().Should().Be(ClusterType.Unknown);
+
+            // the end points are guarded
+            Assert.Throws<ArgumentNullException>(() => new ClusterSettings(endPoints: Optional.Enumerable<EndPoint>(null))).ParamName.Should().Be("endPoints");
+            Assert.Throws<ArgumentNullException>(() => subject.With(endPoints: Optional.Enumerable<EndPoint>(null))).ParamName.Should().Be("endPoints");
+        }
+
+        [Fact]
+        public void ConnectionSettings_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(ConnectionSettings);
+            var ctor = PublicConstructor(type);
+            var with = MatchingWith(type, ctor);
+            var internalCtor = InternalConstructor(type, 8);
+            var withInternal = Method(type, "WithInternal", internalCtor.GetParameters().Select(p => p.Name == "authenticatorFactory" ? typeof(Optional<>).MakeGenericType(p.ParameterType) : p.ParameterType).ToArray());
+            foreach (var method in new MethodBase[] { ctor, with, internalCtor, withInternal })
+            {
+                AssertOptionalArgs(method, NullabilityState.Nullable, "libraryInfo", "applicationName");
+                AssertOptionalArgs(method, NullabilityState.NotNull, "compressors");
+                OptionalArg(method, "compressors").GenericTypeArguments[0].WriteState.Should().Be(NullabilityState.NotNull);
+            }
+            Param(internalCtor, 0).WriteState.Should().Be(NullabilityState.Nullable); // authenticatorFactory
+            AssertOptionalArgs(withInternal, NullabilityState.Nullable, "authenticatorFactory");
+            AssertOptionalArgs(internalCtor, NullabilityState.NotNull, "connectionIdLocalValueProvider");
+            AssertOptionalArgs(withInternal, NullabilityState.NotNull, "connectionIdLocalValueProvider");
+            Return(with).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(withInternal).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertProperties(type, NullabilityState.Nullable, "ApplicationName", "LibraryInfo", "AuthenticatorFactory");
+            AssertProperties(type, NullabilityState.NotNull, "Compressors", "ConnectionIdLocalValueProvider");
+        }
+
+        [Fact]
+        public void ConnectionSettings_behavior_should_match_the_annotations()
+        {
+            var subject = new ConnectionSettings();
+            subject.ApplicationName.Should().BeNull();
+            subject.LibraryInfo.Should().BeNull();
+            subject.AuthenticatorFactory.Should().BeNull();
+            subject.Compressors.Should().BeEmpty();
+            subject.ConnectionIdLocalValueProvider.Should().NotBeNull();
+
+            var libraryInfo = new LibraryInfo("lib", "1.0");
+            var compressor = new CompressorConfiguration(CompressorType.Zlib);
+            var changed = subject.With(applicationName: "app", libraryInfo: libraryInfo, compressors: new[] { compressor });
+            changed.ApplicationName.Should().Be("app");
+            changed.LibraryInfo.Should().BeSameAs(libraryInfo);
+            changed.Compressors.Should().Equal(compressor);
+
+            var authenticatorFactory = new AuthenticatorFactory(() => null);
+            var withFactory = changed.WithInternal(authenticatorFactory: authenticatorFactory);
+            withFactory.AuthenticatorFactory.Should().BeSameAs(authenticatorFactory);
+            withFactory.With(maxIdleTime: TimeSpan.FromMinutes(1)).AuthenticatorFactory.Should().BeSameAs(authenticatorFactory); // With keeps it
+
+            // null resets the unset-able options
+            var reset = withFactory.With(applicationName: null, libraryInfo: null);
+            reset.ApplicationName.Should().BeNull();
+            reset.LibraryInfo.Should().BeNull();
+            reset.Compressors.Should().Equal(compressor);
+            withFactory.WithInternal(authenticatorFactory: Optional.Create<IAuthenticatorFactory>(null)).AuthenticatorFactory.Should().BeNull();
+
+            // guards
+            Assert.Throws<ArgumentNullException>(() => new ConnectionSettings(compressors: Optional.Enumerable<CompressorConfiguration>(null))).ParamName.Should().Be("compressors");
+            Assert.Throws<ArgumentException>(() => new ConnectionSettings(applicationName: new string('a', 129))).ParamName.Should().Be("applicationName");
+        }
+
+        [Fact]
+        public void ConnectionPoolSettings_and_ServerSettings_should_return_non_null_and_guard_their_values()
+        {
+            Return(MatchingWith(typeof(ConnectionPoolSettings), PublicConstructor(typeof(ConnectionPoolSettings)))).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(MatchingWith(typeof(ServerSettings), PublicConstructor(typeof(ServerSettings)))).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var pool = new ConnectionPoolSettings();
+            pool.MaxConnections.Should().Be(100);
+            pool.MinConnections.Should().Be(0);
+            pool.IsPausable.Should().BeTrue();
+            pool.With(maxConnections: 5).MaxConnections.Should().Be(5);
+            pool.WithInternal(isPausable: false).IsPausable.Should().BeFalse();
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ConnectionPoolSettings(maxConnections: 0)).ParamName.Should().Be("maxConnections");
+
+            var server = new ServerSettings();
+            server.HeartbeatInterval.Should().Be(TimeSpan.FromSeconds(10));
+            server.HeartbeatTimeout.Should().Be(Timeout.InfiniteTimeSpan);
+            server.With(heartbeatInterval: TimeSpan.FromSeconds(1)).HeartbeatInterval.Should().Be(TimeSpan.FromSeconds(1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ServerSettings(heartbeatInterval: TimeSpan.FromSeconds(-1))).ParamName.Should().Be("heartbeatInterval");
+        }
+
+        [Fact]
+        public void SslStreamSettings_should_have_the_expected_nullability_and_behavior()
+        {
+            var type = typeof(SslStreamSettings);
+            var ctor = PublicConstructor(type);
+            var with = MatchingWith(type, ctor);
+            foreach (var method in new MethodBase[] { ctor, with })
+            {
+                AssertOptionalArgs(method, NullabilityState.Nullable, "clientCertificateSelectionCallback", "serverCertificateValidationCallback");
+                AssertOptionalArgs(method, NullabilityState.NotNull, "clientCertificates");
+                OptionalArg(method, "clientCertificates").GenericTypeArguments[0].WriteState.Should().Be(NullabilityState.NotNull);
+            }
+            Return(with).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertProperties(type, NullabilityState.Nullable, "ClientCertificateSelectionCallback", "ServerCertificateValidationCallback");
+            AssertProperties(type, NullabilityState.NotNull, "ClientCertificates");
+
+            // behavior
+            var subject = new SslStreamSettings();
+            subject.ClientCertificates.Should().BeEmpty();
+            subject.ClientCertificateSelectionCallback.Should().BeNull();
+            subject.ServerCertificateValidationCallback.Should().BeNull();
+
+            RemoteCertificateValidationCallback validation = (sender, certificate, chain, errors) => true;
+            LocalCertificateSelectionCallback selection = (sender, host, local, remote, issuers) => null;
+            var changed = subject.With(clientCertificateSelectionCallback: selection, serverCertificateValidationCallback: validation);
+            changed.ClientCertificateSelectionCallback.Should().BeSameAs(selection);
+            changed.ServerCertificateValidationCallback.Should().BeSameAs(validation);
+            changed.With(checkCertificateRevocation: true).ServerCertificateValidationCallback.Should().BeSameAs(validation);
+
+            var reset = changed.With(clientCertificateSelectionCallback: null, serverCertificateValidationCallback: null);
+            reset.ClientCertificateSelectionCallback.Should().BeNull();
+            reset.ServerCertificateValidationCallback.Should().BeNull();
+
+            Assert.Throws<ArgumentNullException>(() => new SslStreamSettings(clientCertificates: Optional.Enumerable<X509Certificate>(null))).ParamName.Should().Be("clientCertificates");
+        }
+
+        [Fact]
+        public void TcpStreamSettings_should_have_the_expected_nullability_and_behavior()
+        {
+            var type = typeof(TcpStreamSettings);
+            var ctor = PublicConstructor(type);
+            var with = MatchingWith(type, ctor);
+            foreach (var method in new MethodBase[] { ctor, with })
+            {
+                AssertOptionalArgs(method, NullabilityState.Nullable, "socketConfigurator");
+            }
+            Return(with).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(InternalConstructor(type, 1), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            AssertProperties(type, NullabilityState.Nullable, "SocketConfigurator");
+
+            // behavior
+            var subject = new TcpStreamSettings();
+            subject.SocketConfigurator.Should().BeNull();
+            subject.ReadTimeout.Should().NotHaveValue();
+            subject.WriteTimeout.Should().NotHaveValue();
+
+            Action<Socket> configurator = socket => { };
+            var changed = subject.With(socketConfigurator: configurator);
+            changed.SocketConfigurator.Should().BeSameAs(configurator);
+            changed.With(connectTimeout: TimeSpan.FromSeconds(1)).SocketConfigurator.Should().BeSameAs(configurator);
+            new TcpStreamSettings(changed).SocketConfigurator.Should().BeSameAs(configurator);
+            changed.With(socketConfigurator: null).SocketConfigurator.Should().BeNull();
+        }
+
+        [Fact]
+        public void Socks5ProxyStreamSettings_should_have_the_expected_nullability_and_behavior()
+        {
+            var type = typeof(Socks5ProxyStreamSettings);
+            var ctor = PublicConstructor(type);
+            OptionalArg(ctor, "socks5ProxySettings").WriteState.Should().Be(NullabilityState.Nullable);
+            var with = Method(type, "With", typeof(Socks5ProxySettings));
+            Param(with, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(with).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertProperties(type, NullabilityState.Nullable, "Socks5ProxySettings");
+
+            // behavior
+            var subject = new Socks5ProxyStreamSettings();
+            subject.Socks5ProxySettings.Should().BeNull();
+            var proxy = new Socks5ProxySettings("localhost");
+            var changed = subject.With(proxy);
+            changed.Socks5ProxySettings.Should().BeSameAs(proxy);
+            changed.With(null).Socks5ProxySettings.Should().BeNull();
+        }
+
+        [Fact]
+        public void LoggingSettings_should_have_the_expected_nullability_and_behavior()
+        {
+            var type = typeof(LoggingSettings);
+            Param(PublicConstructor(type), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            AssertProperties(type, NullabilityState.Nullable, "LoggerFactory");
+            AssertEqualityMembersAcceptNull(type);
+
+            // behavior
+            var subject = new LoggingSettings();
+            subject.LoggerFactory.Should().BeNull();
+            subject.MaxDocumentSize.Should().Be(1000);
+            var loggerFactory = NullLoggerFactory.Instance;
+            var withFactory = new LoggingSettings(loggerFactory, 10);
+            withFactory.LoggerFactory.Should().BeSameAs(loggerFactory);
+
+            (subject == new LoggingSettings()).Should().BeTrue();
+            (subject != withFactory).Should().BeTrue();
+            withFactory.Equals(new LoggingSettings(loggerFactory, 10)).Should().BeTrue();
+            subject.Equals((LoggingSettings)null).Should().BeFalse();
+            subject.Equals((object)null).Should().BeFalse();
+            (subject == null).Should().BeFalse();
+            (null == subject).Should().BeFalse();
+            ((LoggingSettings)null == null).Should().BeTrue();
+        }
+
+        [Fact]
+        public void TracingOptions_should_have_the_expected_nullability_and_behavior()
+        {
+            var type = typeof(TracingOptions);
+            AssertEqualityMembersAcceptNull(type);
+            Return(Method(type, "Clone")).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior
+            var subject = new TracingOptions { Disabled = true, QueryTextMaxLength = 5 };
+            var clone = subject.Clone();
+            clone.Should().NotBeSameAs(subject);
+            (clone == subject).Should().BeTrue();
+            clone.GetHashCode().Should().Be(subject.GetHashCode());
+            (subject != new TracingOptions()).Should().BeTrue();
+            subject.Equals((TracingOptions)null).Should().BeFalse();
+            subject.Equals((object)null).Should().BeFalse();
+            (subject == null).Should().BeFalse();
+            ((TracingOptions)null == null).Should().BeTrue();
+        }
+
+        [Fact]
+        public void CryptClientSettings_should_have_the_expected_nullability_and_behavior()
+        {
+            var type = typeof(CryptClientSettings);
+            var ctors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+            ctors.Should().HaveCount(2);
+            foreach (var ctor in ctors)
+            {
+                foreach (var name in new[] { "cryptSharedLibPath", "cryptSharedLibSearchPath", "encryptedFieldsMap", "kmsProviders", "schemaMap" })
+                {
+                    __context.Create(NamedParam(ctor, name)).WriteState.Should().Be(NullabilityState.Nullable, $"{ctor} {name}");
+                }
+            }
+            AssertProperties(type, NullabilityState.Nullable, "CryptSharedLibPath", "CryptSharedLibSearchPath", "EncryptedFieldsMap", "KmsProviders", "SchemaMap");
+            Param(Method(type, nameof(Equals), typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+
+            // behavior: every reference-typed setting may be null (ClientEncryption passes null for all but the KMS providers)
+            var allNull = new CryptClientSettings(null, null, null, null, null, null, null);
+            allNull.CryptSharedLibPath.Should().BeNull();
+            allNull.CryptSharedLibSearchPath.Should().BeNull();
+            allNull.EncryptedFieldsMap.Should().BeNull();
+            allNull.KmsProviders.Should().BeNull();
+            allNull.SchemaMap.Should().BeNull();
+            allNull.KeyExpiration.Should().NotHaveValue();
+            allNull.Equals(new CryptClientSettings(null, null, null, null, null, null, null, null)).Should().BeTrue();
+            allNull.Equals(null).Should().BeFalse();
+
+            var kmsProviders = new Dictionary<string, IReadOnlyDictionary<string, object>> { ["local"] = new Dictionary<string, object> { ["key"] = new byte[] { 1, 2 } } };
+            var schemaMap = new Dictionary<string, BsonDocument> { ["db.coll"] = new BsonDocument("x", 1) };
+            var full = new CryptClientSettings(true, "path", "$SYSTEM", schemaMap, false, kmsProviders, schemaMap, TimeSpan.FromSeconds(1));
+            full.Equals(new CryptClientSettings(true, "path", "$SYSTEM", schemaMap, false, kmsProviders, schemaMap, TimeSpan.FromSeconds(1))).Should().BeTrue();
+            full.Equals(allNull).Should().BeFalse();
+            allNull.Equals(new CryptClientSettings(null, null, null, null, null, kmsProviders, null)).Should().BeFalse();
+        }
+
+        [Fact]
+        public void LibraryInfo_should_have_the_expected_nullability_and_behavior()
+        {
+            var type = typeof(LibraryInfo);
+            var ctor2 = Constructor(type, typeof(string), typeof(string));
+            var ctor3 = Constructor(type, typeof(string), typeof(string), typeof(string));
+            Param(ctor2, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(ctor2, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(ctor3, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(ctor3, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(ctor3, 2).WriteState.Should().Be(NullabilityState.Nullable);
+            AssertProperties(type, NullabilityState.NotNull, "Name");
+            AssertProperties(type, NullabilityState.Nullable, "Version", "Platform");
+            AssertEqualityMembersAcceptNull(type);
+            Return(Method(type, nameof(ToString))).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // behavior: empty or whitespace optional values are normalized to null
+            var nameOnly = new LibraryInfo("lib");
+            nameOnly.Name.Should().Be("lib");
+            nameOnly.Version.Should().BeNull();
+            nameOnly.Platform.Should().BeNull();
+            nameOnly.ToString().Should().Be("lib-");
+            new LibraryInfo("lib", " ").Version.Should().BeNull();
+            new LibraryInfo("lib", "1.0", "").Platform.Should().BeNull();
+            var full = new LibraryInfo("lib", "1.0", "plat");
+            full.ToString().Should().Be("lib-1.0-plat");
+            (full == new LibraryInfo("lib", "1.0", "plat")).Should().BeTrue();
+            (full != nameOnly).Should().BeTrue();
+            full.Equals((LibraryInfo)null).Should().BeFalse();
+            full.Equals((object)null).Should().BeFalse();
+            (full == null).Should().BeFalse();
+            ((LibraryInfo)null == null).Should().BeTrue();
+            full.GetHashCode().Should().Be(new LibraryInfo("lib", "1.0", "plat").GetHashCode());
+
+            // guards
+            Assert.Throws<ArgumentNullException>(() => new LibraryInfo(null)).ParamName.Should().Be("name");
+            Assert.Throws<ArgumentException>(() => new LibraryInfo("")).ParamName.Should().Be("name");
+            Assert.Throws<ArgumentException>(() => new LibraryInfo("a|b")).ParamName.Should().Be("name");
+            Assert.Throws<ArgumentException>(() => new LibraryInfo("lib", "1|2")).ParamName.Should().Be("version");
+            Assert.Throws<ArgumentException>(() => new LibraryInfo("lib", "1.0", "p|q")).ParamName.Should().Be("platform");
         }
     }
 }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using Microsoft.Extensions.Logging;
 
@@ -27,7 +29,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// Gets the logger factory.
         /// </summary>
         [CLSCompliant(false)]
-        public ILoggerFactory LoggerFactory { get; }
+        public ILoggerFactory? LoggerFactory { get; }
 
         /// <summary>
         /// Gets the maximum document size in chars.
@@ -41,7 +43,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <param name="maxDocumentSize">The maximum document size in chars.</param>
         [CLSCompliant(false)]
         public LoggingSettings(
-            ILoggerFactory loggerFactory = default,
+            ILoggerFactory? loggerFactory = default,
             Optional<int> maxDocumentSize = default)
         {
             LoggerFactory = loggerFactory;
@@ -56,7 +58,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <returns>
         ///   <c>true</c> if the left hand side is equal to the right hand side; otherwise, <c>false</c>.
         /// </returns>
-        public static bool operator ==(LoggingSettings lhs, LoggingSettings rhs)
+        public static bool operator ==(LoggingSettings? lhs, LoggingSettings? rhs)
         {
             return object.Equals(lhs, rhs); // handles lhs == null correctly
         }
@@ -69,7 +71,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <returns>
         ///   <c>true</c> if the left hand side is not equal to the right hand side; otherwise, <c>false</c>.
         /// </returns>
-        public static bool operator !=(LoggingSettings lhs, LoggingSettings rhs)
+        public static bool operator !=(LoggingSettings? lhs, LoggingSettings? rhs)
         {
             return !(lhs == rhs);
         }
@@ -81,7 +83,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <returns>
         ///   <c>true</c> if the specified <see cref="LoggingSettings" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public bool Equals(LoggingSettings rhs)
+        public bool Equals(LoggingSettings? rhs)
         {
             return
                 rhs != null &&
@@ -90,7 +92,7 @@ namespace MongoDB.Driver.Core.Configuration
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj) => Equals(obj as LoggingSettings);
+        public override bool Equals(object? obj) => Equals(obj as LoggingSettings);
 
         /// <inheritdoc/>
         public override int GetHashCode() => base.GetHashCode();

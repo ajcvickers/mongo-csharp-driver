@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Shared;
 
@@ -48,7 +50,7 @@ public sealed class TracingOptions : IEquatable<TracingOptions>
     /// <summary>
     /// Determines whether two TracingOptions instances are equal.
     /// </summary>
-    public static bool operator ==(TracingOptions lhs, TracingOptions rhs)
+    public static bool operator ==(TracingOptions? lhs, TracingOptions? rhs)
     {
         return object.Equals(lhs, rhs);
     }
@@ -56,7 +58,7 @@ public sealed class TracingOptions : IEquatable<TracingOptions>
     /// <summary>
     /// Determines whether two TracingOptions instances are not equal.
     /// </summary>
-    public static bool operator !=(TracingOptions lhs, TracingOptions rhs)
+    public static bool operator !=(TracingOptions? lhs, TracingOptions? rhs)
     {
         return !(lhs == rhs);
     }
@@ -64,7 +66,7 @@ public sealed class TracingOptions : IEquatable<TracingOptions>
     /// <summary>
     /// Determines whether the specified TracingOptions is equal to this instance.
     /// </summary>
-    public bool Equals(TracingOptions other)
+    public bool Equals(TracingOptions? other)
     {
         return
             other != null &&
@@ -73,7 +75,7 @@ public sealed class TracingOptions : IEquatable<TracingOptions>
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object obj) => Equals(obj as TracingOptions);
+    public override bool Equals(object? obj) => Equals(obj as TracingOptions);
 
     /// <inheritdoc/>
     public override int GetHashCode()
