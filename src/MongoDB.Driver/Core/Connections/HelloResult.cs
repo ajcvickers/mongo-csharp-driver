@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -85,11 +87,11 @@ namespace MongoDB.Driver.Core.Connections
         /// <summary>
         /// Gets the election identifier.
         /// </summary>
-        public ElectionId ElectionId
+        public ElectionId? ElectionId
         {
             get
             {
-                BsonValue value;
+                BsonValue? value;
                 if (_wrapped.TryGetValue("electionId", out value))
                 {
                     return new ElectionId((ObjectId)value);
@@ -150,7 +152,7 @@ namespace MongoDB.Driver.Core.Connections
         {
             get
             {
-                BsonValue value;
+                BsonValue? value;
                 if (_wrapped.TryGetValue("lastWrite", out value))
                 {
                     return value["lastWriteDate"].ToUniversalTime();
@@ -170,7 +172,7 @@ namespace MongoDB.Driver.Core.Connections
         {
             get
             {
-                BsonValue value;
+                BsonValue? value;
                 if (_wrapped.TryGetValue("logicalSessionTimeoutMinutes", out value))
                 {
                     if (value.BsonType == BsonType.Null)
@@ -197,7 +199,7 @@ namespace MongoDB.Driver.Core.Connections
         {
             get
             {
-                BsonValue value;
+                BsonValue? value;
                 if (_wrapped.TryGetValue("maxWriteBatchSize", out value))
                 {
                     return value.ToInt32();
@@ -217,7 +219,7 @@ namespace MongoDB.Driver.Core.Connections
         {
             get
             {
-                BsonValue value;
+                BsonValue? value;
                 if (_wrapped.TryGetValue("maxBsonObjectSize", out value))
                 {
                     return value.ToInt32();
@@ -237,7 +239,7 @@ namespace MongoDB.Driver.Core.Connections
         {
             get
             {
-                BsonValue value;
+                BsonValue? value;
                 if (_wrapped.TryGetValue("maxMessageSizeBytes", out value))
                 {
                     return value.ToInt32();
@@ -250,11 +252,11 @@ namespace MongoDB.Driver.Core.Connections
         /// <summary>
         /// Gets the endpoint the server is claiming it is known as.
         /// </summary>
-        public EndPoint Me
+        public EndPoint? Me
         {
             get
             {
-                BsonValue value;
+                BsonValue? value;
                 if (_wrapped.TryGetValue("me", out value))
                 {
                     return EndPointHelper.Parse((string)value);
@@ -273,7 +275,7 @@ namespace MongoDB.Driver.Core.Connections
         /// </value>
         public IEnumerable<string> SaslSupportedMechs
         {
-            get { return _wrapped.GetValue("saslSupportedMechs", new BsonArray()).AsBsonArray.Select(s => s.ToString()); }
+            get { return _wrapped.GetValue("saslSupportedMechs", new BsonArray()).AsBsonArray.Select(s => s.ToString()!); } // invariant: none (deliberate, unchanged): BsonValue does not override object.ToString (string?); the Bson subclasses return non-null, and a third-party subclass returning null still yields a null element as before
         }
 
         /// <summary>
@@ -319,7 +321,7 @@ namespace MongoDB.Driver.Core.Connections
                     return ServerType.ReplicaSetOther;
                 }
 
-                if ((string)_wrapped.GetValue("msg", null) == "isdbgrid")
+                if ((string?)_wrapped.GetValue("msg", null) == "isdbgrid")
                 {
                     return ServerType.ShardRouter;
                 }
@@ -345,7 +347,7 @@ namespace MongoDB.Driver.Core.Connections
             {
                 if (_wrapped.TryGetValue("serviceId", out var serviceIdBsonValue))
                 {
-                    return ObjectId.Parse(serviceIdBsonValue.ToString());
+                    return ObjectId.Parse(serviceIdBsonValue.ToString()!); // invariant: none (deliberate, unchanged): BsonValue does not override object.ToString (string?); the Bson subclasses return non-null, and a null from a third-party subclass still throws ArgumentNullException from ObjectId.Parse as before
                 }
                 else
                 {
@@ -360,7 +362,7 @@ namespace MongoDB.Driver.Core.Connections
         /// <value>
         /// Null if hello["ok"] != 1 or if the SpeculativeAuthenticate reply was not included in the hello response.
         /// </value>
-        public BsonDocument SpeculativeAuthenticate
+        public BsonDocument? SpeculativeAuthenticate
         {
             get
             {
@@ -382,11 +384,11 @@ namespace MongoDB.Driver.Core.Connections
         /// <value>
         /// The replica set tags.
         /// </value>
-        public TagSet Tags
+        public TagSet? Tags
         {
             get
             {
-                BsonValue tags;
+                BsonValue? tags;
                 if (_wrapped.TryGetValue("tags", out tags))
                 {
                     return new TagSet(tags.AsBsonDocument.Select(e => new Tag(e.Name, (string)e.Value)));
@@ -402,7 +404,7 @@ namespace MongoDB.Driver.Core.Connections
         /// <value>
         /// Null if TopologyVersion was not included in the hello response.
         /// </value>
-        public TopologyVersion TopologyVersion
+        public TopologyVersion? TopologyVersion
         {
             get
             {
@@ -460,7 +462,7 @@ namespace MongoDB.Driver.Core.Connections
         }
 
         /// <inheritdoc/>
-        public bool Equals(HelloResult other)
+        public bool Equals(HelloResult? other)
         {
             if (other == null)
             {
@@ -471,7 +473,7 @@ namespace MongoDB.Driver.Core.Connections
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as HelloResult);
         }
@@ -500,9 +502,9 @@ namespace MongoDB.Driver.Core.Connections
             return ((BsonArray)_wrapped[elementName]).Select(v => EndPointHelper.Parse((string)v));
         }
 
-        private EndPoint GetPrimary()
+        private EndPoint? GetPrimary()
         {
-            BsonValue primary;
+            BsonValue? primary;
             if (_wrapped.TryGetValue("primary", out primary))
             {
                 // TODO: what does primary look like when there is no current primary (null, empty string)?
@@ -516,7 +518,7 @@ namespace MongoDB.Driver.Core.Connections
         /// Gets the replica set configuration.
         /// </summary>
         /// <returns>The replica set configuration.</returns>
-        public ReplicaSetConfig GetReplicaSetConfig()
+        public ReplicaSetConfig? GetReplicaSetConfig()
         {
             if (!IsReplicaSetMember)
             {
@@ -524,7 +526,7 @@ namespace MongoDB.Driver.Core.Connections
             }
 
             var members = GetMembers();
-            var name = (string)_wrapped.GetValue("setName", null);
+            var name = (string?)_wrapped.GetValue("setName", null);
             var primary = GetPrimary();
             var version = _wrapped.Contains("setVersion") ? (int?)_wrapped["setVersion"].ToInt32() : null;
 

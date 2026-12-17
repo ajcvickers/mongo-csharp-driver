@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -116,7 +118,7 @@ namespace MongoDB.Driver.Core.Connections
         }
 
 #if NET6_0_OR_GREATER
-        private SslClientAuthenticationOptions GetAuthenticationOptions(string targetHost) => new()
+        private SslClientAuthenticationOptions GetAuthenticationOptions(string? targetHost) => new()
         {
             AllowRenegotiation = false,
             ClientCertificates = new X509CertificateCollection(_settings.ClientCertificates.ToArray()),
@@ -126,15 +128,15 @@ namespace MongoDB.Driver.Core.Connections
         };
 #endif
 
-        private string GetTargetHost(EndPoint endPoint)
+        private string? GetTargetHost(EndPoint endPoint)
         {
-            DnsEndPoint dnsEndPoint;
+            DnsEndPoint? dnsEndPoint;
             if ((dnsEndPoint = endPoint as DnsEndPoint) != null)
             {
                 return dnsEndPoint.Host;
             }
 
-            IPEndPoint ipEndPoint;
+            IPEndPoint? ipEndPoint;
             if ((ipEndPoint = endPoint as IPEndPoint) != null)
             {
                 return ipEndPoint.Address.ToString();

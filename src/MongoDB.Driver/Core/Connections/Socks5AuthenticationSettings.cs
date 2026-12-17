@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Text;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Shared;
@@ -44,7 +46,7 @@ public abstract class Socks5AuthenticationSettings
     internal sealed class NoAuthenticationSettings : Socks5AuthenticationSettings
     {
         /// <inheritdoc />
-        public override bool Equals(object obj) => obj is NoAuthenticationSettings;
+        public override bool Equals(object? obj) => obj is NoAuthenticationSettings;
 
         /// <inheritdoc />
         public override int GetHashCode() => 0;
@@ -74,7 +76,7 @@ public abstract class Socks5AuthenticationSettings
         }
 
         /// <inheritdoc />
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (obj is UsernamePasswordAuthenticationSettings other)
             {

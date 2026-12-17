@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Servers;
@@ -94,7 +96,7 @@ namespace MongoDB.Driver.Core.Connections
         }
 
         /// <inheritdoc/>
-        public bool Equals(ConnectionId other)
+        public bool Equals(ConnectionId? other)
         {
             if (other == null)
             {
@@ -107,7 +109,7 @@ namespace MongoDB.Driver.Core.Connections
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as ConnectionId);
         }
@@ -123,7 +125,7 @@ namespace MongoDB.Driver.Core.Connections
         /// </summary>
         /// <param name="other">The other ConnectionId.</param>
         /// <returns>True if both instances are equal.</returns>
-        public bool StructurallyEquals(ConnectionId other)
+        public bool StructurallyEquals(ConnectionId? other)
         {
             if (other == null)
             {

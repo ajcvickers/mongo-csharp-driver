@@ -18,14 +18,19 @@
 #if NET6_0_OR_GREATER
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
+using MongoDB.Driver.Compression;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Clusters.ServerSelectors;
+using MongoDB.Driver.Core.Configuration;
+using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Servers;
 using Xunit;
@@ -666,6 +671,353 @@ namespace MongoDB.Driver.Core.Tests
             var deprioritized = new DeprioritizedServersServerSelector(new[] { primary }, new RandomServerSelector());
             deprioritized.SelectServers(cluster, servers).Should().NotBeNull();
             deprioritized.SelectServers(cluster, Enumerable.Empty<ServerDescription>()).Should().BeEmpty();
+        }
+
+        // ---- ConnectionId ----
+
+        private static readonly ServerId __serverId = new ServerId(__clusterId, __endPoint1);
+
+        [Fact]
+        public void ConnectionId_should_guard_its_server_id_and_accept_null_in_equality_members()
+        {
+            Param(Constructor(typeof(ConnectionId), typeof(ServerId)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Constructor(typeof(ConnectionId), typeof(ServerId), typeof(long)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(ConnectionId), nameof(ConnectionId.ServerId)).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertEqualsMembersAcceptNull(typeof(ConnectionId));
+            Param(Method(typeof(ConnectionId), nameof(ConnectionId.StructurallyEquals), typeof(ConnectionId)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(Method(typeof(ConnectionId), nameof(ConnectionId.WithServerValue), typeof(long))).ReadState.Should().Be(NullabilityState.NotNull);
+
+            Record.Exception(() => new ConnectionId(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("serverId");
+            Record.Exception(() => new ConnectionId(null, 1)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("serverId");
+
+            var connectionId = new ConnectionId(__serverId, 10);
+            var withServerValue = connectionId.WithServerValue(42);
+            connectionId.Equals((object)null).Should().BeFalse();
+            connectionId.Equals((ConnectionId)null).Should().BeFalse();
+            connectionId.StructurallyEquals(null).Should().BeFalse();
+            connectionId.Equals(withServerValue).Should().BeTrue("Equals ignores the server value");
+            connectionId.StructurallyEquals(withServerValue).Should().BeFalse();
+            connectionId.LongServerValue.Should().NotHaveValue();
+            withServerValue.LongServerValue.Should().Be(42);
+            withServerValue.ServerId.Should().BeSameAs(__serverId);
+            connectionId.ToString().Should().Contain("LocalValue : 10").And.NotContain("ServerValue");
+            withServerValue.ToString().Should().Contain("ServerValue : \"42\"");
+        }
+
+        // ---- ConnectionDescription ----
+
+        [Fact]
+        public void ConnectionDescription_should_guard_its_members_and_accept_null_in_equality_members()
+        {
+            var ctor = Constructor(typeof(ConnectionDescription), typeof(ConnectionId), typeof(HelloResult));
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(ctor, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(ConnectionDescription), nameof(ConnectionDescription.AvailableCompressors)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(ConnectionDescription), nameof(ConnectionDescription.ConnectionId)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(ConnectionDescription), nameof(ConnectionDescription.HelloResult)).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(typeof(ConnectionDescription), nameof(object.Equals), typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(typeof(ConnectionDescription), nameof(object.Equals), typeof(ConnectionDescription)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            var withConnectionId = Method(typeof(ConnectionDescription), nameof(ConnectionDescription.WithConnectionId), typeof(ConnectionId));
+            Param(withConnectionId, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(withConnectionId).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var connectionId = new ConnectionId(__serverId, 1);
+            var helloResult = new HelloResult(BsonDocument.Parse("{ ok : 1, maxWireVersion : 25, maxBsonObjectSize : 1000, compression : ['zlib'], serviceId : ObjectId('0123456789abcdef01234567') }"));
+            Record.Exception(() => new ConnectionDescription(null, helloResult)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("connectionId");
+            Record.Exception(() => new ConnectionDescription(connectionId, null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("helloResult");
+
+            var description = new ConnectionDescription(connectionId, helloResult);
+            description.AvailableCompressors.Should().Equal(CompressorType.Zlib);
+            description.MaxDocumentSize.Should().Be(1000);
+            description.MaxWireVersion.Should().Be(25);
+            description.ServiceId.Should().Be(ObjectId.Parse("0123456789abcdef01234567"));
+            new ConnectionDescription(connectionId, new HelloResult(new BsonDocument("ok", 1))).ServiceId.Should().BeNull();
+            description.Equals((object)null).Should().BeFalse();
+            description.Equals((ConnectionDescription)null).Should().BeFalse();
+            description.Equals(new ConnectionDescription(connectionId, new HelloResult(helloResult.Wrapped))).Should().BeTrue();
+
+            description.WithConnectionId(connectionId).Should().BeSameAs(description);
+            var changed = description.WithConnectionId(connectionId.WithServerValue(7));
+            changed.Should().NotBeSameAs(description);
+            changed.ConnectionId.LongServerValue.Should().Be(7);
+            changed.HelloResult.Should().BeSameAs(helloResult);
+            // a null connection id reaches the constructor guard
+            Record.Exception(() => description.WithConnectionId(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("connectionId");
+        }
+
+        // ---- HelloResult ----
+
+        [Fact]
+        public void HelloResult_optional_members_should_be_nullable()
+        {
+            var type = typeof(HelloResult);
+            Param(Constructor(type, typeof(BsonDocument)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(HelloResult.Wrapped)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(HelloResult.Compressions)).ReadState.Should().Be(NullabilityState.NotNull);
+            var saslSupportedMechs = Property(type, nameof(HelloResult.SaslSupportedMechs));
+            saslSupportedMechs.ReadState.Should().Be(NullabilityState.NotNull);
+            saslSupportedMechs.GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+
+            foreach (var name in new[] { nameof(HelloResult.ElectionId), nameof(HelloResult.Me), nameof(HelloResult.SpeculativeAuthenticate), nameof(HelloResult.Tags), nameof(HelloResult.TopologyVersion) })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.Nullable, $"HelloResult.{name} is null when the element is absent");
+            }
+
+            Return(Method(type, nameof(HelloResult.GetReplicaSetConfig), Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.Nullable, "null for a server that is not a replica set member");
+            Param(Method(type, nameof(object.Equals), typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, nameof(object.Equals), type), 0).WriteState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void HelloResult_should_guard_its_document_and_accept_null_in_equality_members()
+        {
+            Record.Exception(() => new HelloResult(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("wrapped");
+
+            var document = new BsonDocument("ok", 1);
+            var helloResult = new HelloResult(document);
+            helloResult.Wrapped.Should().BeSameAs(document);
+            helloResult.Equals((object)null).Should().BeFalse();
+            helloResult.Equals((HelloResult)null).Should().BeFalse();
+            helloResult.Equals(new HelloResult(new BsonDocument("ok", 1))).Should().BeTrue();
+        }
+
+        [Fact]
+        public void HelloResult_should_read_a_replica_set_primary_response()
+        {
+            var electionId = ObjectId.Parse("7fffffff0000000000000001");
+            var processId = ObjectId.Parse("0123456789abcdef01234567");
+            var helloResult = new HelloResult(new BsonDocument
+            {
+                { "isWritablePrimary", true },
+                { "topologyVersion", new BsonDocument { { "processId", processId }, { "counter", 6L } } },
+                { "hosts", new BsonArray { "localhost:27017", "localhost:27018" } },
+                { "passives", new BsonArray { "localhost:27019" } },
+                { "arbiters", new BsonArray { "localhost:27020" } },
+                { "setName", "rs0" },
+                { "setVersion", 3 },
+                { "secondary", false },
+                { "primary", "localhost:27017" },
+                { "tags", new BsonDocument("dc", "east") },
+                { "me", "localhost:27017" },
+                { "electionId", electionId },
+                { "lastWrite", new BsonDocument("lastWriteDate", new BsonDateTime(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc))) },
+                { "maxBsonObjectSize", 16777216 },
+                { "maxMessageSizeBytes", 48000000 },
+                { "maxWriteBatchSize", 100000 },
+                { "logicalSessionTimeoutMinutes", 30 },
+                { "connectionId", 12 },
+                { "minWireVersion", 0 },
+                { "maxWireVersion", 25 },
+                { "compression", new BsonArray { "zlib", "snappy" } },
+                { "saslSupportedMechs", new BsonArray { "SCRAM-SHA-1", "SCRAM-SHA-256" } },
+                { "speculativeAuthenticate", new BsonDocument { { "conversationId", 1 }, { "done", false }, { "payload", new BsonBinaryData(new byte[] { 1, 2 }) } } },
+                { "helloOk", true },
+                { "ok", 1.0 }
+            });
+
+            helloResult.ServerType.Should().Be(ServerType.ReplicaSetPrimary);
+            helloResult.IsReplicaSetMember.Should().BeTrue();
+            helloResult.ElectionId.Should().Be(new ElectionId(electionId));
+            helloResult.Me.Should().Be(new DnsEndPoint("localhost", 27017));
+            helloResult.Tags.Should().Be(new TagSet(new[] { new Tag("dc", "east") }));
+            helloResult.TopologyVersion.Should().Be(new TopologyVersion(processId, 6));
+            helloResult.SpeculativeAuthenticate.Should().NotBeNull();
+            helloResult.SpeculativeAuthenticate["conversationId"].AsInt32.Should().Be(1);
+            helloResult.HasSaslSupportedMechs.Should().BeTrue();
+            helloResult.SaslSupportedMechs.Should().Equal("SCRAM-SHA-1", "SCRAM-SHA-256");
+            helloResult.Compressions.Should().Equal(CompressorType.Zlib, CompressorType.Snappy);
+            helloResult.ConnectionIdServerValue.Should().Be(12);
+            helloResult.LogicalSessionTimeout.Should().Be(TimeSpan.FromMinutes(30));
+            helloResult.LastWriteTimestamp.Should().Be(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            helloResult.MaxBatchCount.Should().Be(100000);
+            helloResult.HelloOk.Should().BeTrue();
+            helloResult.ServiceId.Should().BeNull();
+
+            var replicaSetConfig = helloResult.GetReplicaSetConfig();
+            replicaSetConfig.Should().NotBeNull();
+            replicaSetConfig.Name.Should().Be("rs0");
+            replicaSetConfig.Primary.Should().Be(new DnsEndPoint("localhost", 27017));
+            replicaSetConfig.Version.Should().Be(3);
+            replicaSetConfig.Members.Should().Equal(
+                new DnsEndPoint("localhost", 27017),
+                new DnsEndPoint("localhost", 27018),
+                new DnsEndPoint("localhost", 27019),
+                new DnsEndPoint("localhost", 27020));
+        }
+
+        [Fact]
+        public void HelloResult_should_return_null_for_absent_optional_members_of_a_replica_set_secondary_without_primary()
+        {
+            var helloResult = new HelloResult(BsonDocument.Parse("{ ok : 1, setName : 'rs0', secondary : true, hosts : ['localhost:27017'], minWireVersion : 0, maxWireVersion : 25 }"));
+
+            helloResult.ServerType.Should().Be(ServerType.ReplicaSetSecondary);
+            helloResult.ElectionId.Should().BeNull();
+            helloResult.Me.Should().BeNull();
+            helloResult.Tags.Should().BeNull();
+            helloResult.TopologyVersion.Should().BeNull();
+            var replicaSetConfig = helloResult.GetReplicaSetConfig();
+            replicaSetConfig.Should().NotBeNull();
+            replicaSetConfig.Primary.Should().BeNull("there is no primary element");
+            replicaSetConfig.Version.Should().NotHaveValue();
+            replicaSetConfig.Members.Should().Equal(new DnsEndPoint("localhost", 27017));
+        }
+
+        [Fact]
+        public void HelloResult_should_return_null_or_empty_for_absent_optional_members_of_a_mongos_response()
+        {
+            var helloResult = new HelloResult(BsonDocument.Parse("{ isWritablePrimary : true, msg : 'isdbgrid', maxBsonObjectSize : 16777216, localTime : ISODate('2026-01-01T00:00:00Z'), maxWireVersion : 25, minWireVersion : 0, ok : 1 }"));
+
+            helloResult.ServerType.Should().Be(ServerType.ShardRouter);
+            helloResult.IsReplicaSetMember.Should().BeFalse();
+            helloResult.GetReplicaSetConfig().Should().BeNull("a mongos is not a replica set member");
+            helloResult.ElectionId.Should().BeNull();
+            helloResult.Me.Should().BeNull();
+            helloResult.Tags.Should().BeNull();
+            helloResult.TopologyVersion.Should().BeNull();
+            helloResult.SpeculativeAuthenticate.Should().BeNull();
+            helloResult.ServiceId.Should().BeNull();
+            helloResult.HasSaslSupportedMechs.Should().BeFalse();
+            helloResult.SaslSupportedMechs.Should().BeEmpty();
+            helloResult.Compressions.Should().BeEmpty();
+            helloResult.ConnectionIdServerValue.Should().NotHaveValue();
+            helloResult.LastWriteTimestamp.Should().NotHaveValue();
+            helloResult.LogicalSessionTimeout.Should().NotHaveValue();
+        }
+
+        [Fact]
+        public void HelloResult_should_read_standalone_and_load_balanced_responses()
+        {
+            var standalone = new HelloResult(BsonDocument.Parse("{ isWritablePrimary : true, topologyVersion : { processId : ObjectId('0123456789abcdef01234567') }, logicalSessionTimeoutMinutes : null, maxWireVersion : 25, ok : 1 }"));
+            standalone.ServerType.Should().Be(ServerType.Standalone);
+            standalone.GetReplicaSetConfig().Should().BeNull();
+            standalone.TopologyVersion.Should().BeNull("an incomplete topologyVersion document (no counter) gives null");
+            standalone.LogicalSessionTimeout.Should().NotHaveValue();
+
+            var speculativeOnFailedReply = new HelloResult(BsonDocument.Parse("{ ok : 0, speculativeAuthenticate : { done : true } }"));
+            speculativeOnFailedReply.ServerType.Should().Be(ServerType.Unknown);
+            speculativeOnFailedReply.SpeculativeAuthenticate.Should().BeNull("speculativeAuthenticate is ignored unless ok is 1");
+
+            var loadBalanced = new HelloResult(BsonDocument.Parse("{ isWritablePrimary : true, serviceId : ObjectId('0123456789abcdef01234567'), maxWireVersion : 25, ok : 1 }"));
+            loadBalanced.ServerType.Should().Be(ServerType.LoadBalanced);
+            loadBalanced.ServiceId.Should().Be(ObjectId.Parse("0123456789abcdef01234567"));
+            loadBalanced.GetReplicaSetConfig().Should().BeNull();
+        }
+
+        // ---- IStreamFactory, SslStreamFactory ----
+
+        [Fact]
+        public void IStreamFactory_members_should_be_non_null()
+        {
+            foreach (var type in new[] { typeof(IStreamFactory), typeof(SslStreamFactory) })
+            {
+                var createStream = Method(type, nameof(IStreamFactory.CreateStream), typeof(EndPoint), typeof(CancellationToken));
+                Param(createStream, 0).WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}.CreateStream(endPoint)");
+                Return(createStream).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.CreateStream");
+                var createStreamAsync = Method(type, nameof(IStreamFactory.CreateStreamAsync), typeof(EndPoint), typeof(CancellationToken));
+                Param(createStreamAsync, 0).WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}.CreateStreamAsync(endPoint)");
+                Return(createStreamAsync).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.CreateStreamAsync");
+                Return(createStreamAsync).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.CreateStreamAsync result");
+            }
+
+            var ctor = Constructor(typeof(SslStreamFactory), typeof(SslStreamSettings), typeof(IStreamFactory));
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(ctor, 1).WriteState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void SslStreamFactory_should_guard_its_constructor_arguments()
+        {
+            var wrapped = new ThrowingStreamFactory();
+            Record.Exception(() => new SslStreamFactory(null, wrapped)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("settings");
+            Record.Exception(() => new SslStreamFactory(new SslStreamSettings(), null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("wrapped");
+
+            // no sockets: the wrapped factory's exception propagates unchanged
+            var factory = new SslStreamFactory(new SslStreamSettings(), wrapped);
+            Record.Exception(() => factory.CreateStream(__endPoint1, CancellationToken.None)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("no sockets");
+        }
+
+        private sealed class ThrowingStreamFactory : IStreamFactory
+        {
+            public Stream CreateStream(EndPoint endPoint, CancellationToken cancellationToken) => throw new InvalidOperationException("no sockets");
+
+            public Task<Stream> CreateStreamAsync(EndPoint endPoint, CancellationToken cancellationToken) => throw new InvalidOperationException("no sockets");
+        }
+
+        // ---- Socks5AuthenticationSettings, Socks5ProxySettings ----
+
+        [Fact]
+        public void Socks5AuthenticationSettings_members_should_be_non_null()
+        {
+            var type = typeof(Socks5AuthenticationSettings);
+            Property(type, nameof(Socks5AuthenticationSettings.None)).ReadState.Should().Be(NullabilityState.NotNull);
+            var usernamePassword = Method(type, nameof(Socks5AuthenticationSettings.UsernamePassword), typeof(string), typeof(string));
+            Param(usernamePassword, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(usernamePassword, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(usernamePassword).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var usernamePasswordType = type.GetNestedType("UsernamePasswordAuthenticationSettings", BindingFlags.NonPublic);
+            Property(usernamePasswordType, "Username").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(usernamePasswordType, "Password").ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var nested in new[] { usernamePasswordType, type.GetNestedType("NoAuthenticationSettings", BindingFlags.NonPublic) })
+            {
+                Param(Method(nested, nameof(object.Equals), typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable, $"{nested.Name}.Equals(object)");
+            }
+
+            Record.Exception(() => Socks5AuthenticationSettings.UsernamePassword(null, "p")).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("username");
+            Record.Exception(() => Socks5AuthenticationSettings.UsernamePassword("u", null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("password");
+            Record.Exception(() => Socks5AuthenticationSettings.UsernamePassword("u", "")).Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("password");
+
+            Socks5AuthenticationSettings.None.Equals(null).Should().BeFalse();
+            Socks5AuthenticationSettings.None.Equals(Socks5AuthenticationSettings.None).Should().BeTrue();
+            var credentials = Socks5AuthenticationSettings.UsernamePassword("u", "p");
+            credentials.Equals(null).Should().BeFalse();
+            credentials.Equals(Socks5AuthenticationSettings.UsernamePassword("u", "p")).Should().BeTrue();
+            credentials.Equals(Socks5AuthenticationSettings.None).Should().BeFalse();
+        }
+
+        [Fact]
+        public void Socks5ProxySettings_should_guard_host_and_authentication_and_Create_should_accept_null_credentials()
+        {
+            var type = typeof(Socks5ProxySettings);
+            Property(type, nameof(Socks5ProxySettings.Host)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(Socks5ProxySettings.Authentication)).ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var ctor in type.GetConstructors())
+            {
+                foreach (var parameter in ctor.GetParameters().Where(p => !p.ParameterType.IsValueType))
+                {
+                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"Socks5ProxySettings({parameter.Name})");
+                }
+            }
+            Param(Method(type, nameof(object.Equals), typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(Method(type, nameof(object.ToString), Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var create = Method(type, "Create", typeof(string), typeof(int?), typeof(string), typeof(string));
+            Param(create, 0).WriteState.Should().Be(NullabilityState.NotNull, "host reaches the constructor guard");
+            Param(create, 2).WriteState.Should().Be(NullabilityState.Nullable, "a connection string may have no proxy username");
+            Param(create, 3).WriteState.Should().Be(NullabilityState.Nullable, "a connection string may have no proxy password");
+            Return(create).ReadState.Should().Be(NullabilityState.NotNull);
+
+            Socks5ProxySettings Create(string host, int? port, string username, string password) =>
+                (Socks5ProxySettings)create.Invoke(null, new object[] { host, port, username, password });
+
+            var noCredentials = Create("proxy", null, null, null);
+            noCredentials.Host.Should().Be("proxy");
+            noCredentials.Port.Should().Be(1080);
+            noCredentials.Authentication.Should().BeSameAs(Socks5AuthenticationSettings.None);
+            Create("proxy", 1081, "", "").Authentication.Should().BeSameAs(Socks5AuthenticationSettings.None);
+            Create("proxy", 1081, "u", "p").Authentication.Should().Be(Socks5AuthenticationSettings.UsernamePassword("u", "p"));
+            Record.Exception(() => Create("proxy", null, "u", null)).Should().BeOfType<TargetInvocationException>().Which.InnerException.Should().BeOfType<ArgumentException>();
+            Record.Exception(() => Create("proxy", null, null, "p")).Should().BeOfType<TargetInvocationException>().Which.InnerException.Should().BeOfType<ArgumentException>();
+            Record.Exception(() => Create(null, null, null, null)).Should().BeOfType<TargetInvocationException>().Which.InnerException.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("host");
+
+            Record.Exception(() => new Socks5ProxySettings(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("host");
+            Record.Exception(() => new Socks5ProxySettings("proxy", null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("authentication");
+
+            var settings = new Socks5ProxySettings("proxy", 1081, Socks5AuthenticationSettings.UsernamePassword("u", "p"));
+            settings.Equals(null).Should().BeFalse();
+            settings.Equals(new Socks5ProxySettings("proxy", 1081, Socks5AuthenticationSettings.UsernamePassword("u", "p"))).Should().BeTrue();
+            settings.ToString().Should().Be("{ Host : proxy, Port : 1081, Authentication : UsernamePassword }");
+            noCredentials.ToString().Should().Be("{ Host : proxy, Port : 1080, Authentication : None }");
         }
     }
 }

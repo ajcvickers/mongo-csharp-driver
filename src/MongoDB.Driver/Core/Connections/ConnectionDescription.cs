@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson;
@@ -164,7 +166,7 @@ namespace MongoDB.Driver.Core.Connections
         }
 
         /// <inheritdoc/>
-        public bool Equals(ConnectionDescription other)
+        public bool Equals(ConnectionDescription? other)
         {
             if (other == null)
             {
@@ -177,7 +179,7 @@ namespace MongoDB.Driver.Core.Connections
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as ConnectionDescription);
         }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Text;
 using MongoDB.Driver.Core.Misc;
@@ -86,7 +88,7 @@ public sealed class Socks5ProxySettings
     }
 
     // This is a convenience method to create Socks5ProxySettings from the connection string parameters.
-    internal static Socks5ProxySettings Create(string host, int? port, string username, string password)
+    internal static Socks5ProxySettings Create(string host, int? port, string? username, string? password)
     {
         if (string.IsNullOrEmpty(username) != string.IsNullOrEmpty(password))
         {
@@ -95,14 +97,14 @@ public sealed class Socks5ProxySettings
 
         var authentication =
             !string.IsNullOrEmpty(username)
-                ? Socks5AuthenticationSettings.UsernamePassword(username, password)
+                ? Socks5AuthenticationSettings.UsernamePassword(username!, password!) // invariant: username is not null or empty on this branch (net472's string.IsNullOrEmpty has no [NotNullWhen(false)]), and the check above throws unless password is not null or empty exactly when username is not
                 : Socks5AuthenticationSettings.None;
 
         return new Socks5ProxySettings(host, port ?? DefaultPort, authentication);
     }
 
     /// <inheritdoc />
-    public override bool Equals(object obj)
+    public override bool Equals(object? obj)
     {
         if (obj is Socks5ProxySettings other)
         {
