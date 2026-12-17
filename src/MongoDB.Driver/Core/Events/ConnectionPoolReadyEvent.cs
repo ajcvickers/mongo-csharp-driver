@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.Servers;

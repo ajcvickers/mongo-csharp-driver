@@ -45,6 +45,7 @@ using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Events;
 using MongoDB.Driver.Core.Misc;
+using MongoDB.Driver.Core.Servers;
 using Xunit;
 // System.Net declares SrvRecord and TxtRecord too (net11.0)
 using SrvRecord = MongoDB.Driver.Core.Misc.SrvRecord;
@@ -1568,6 +1569,187 @@ namespace MongoDB.Driver.Core.Tests
             var traced = new ClusterBuilder();
             traced.TraceWith(new TraceSource("x")).Should().BeSameAs(traced);
             traced.TraceCommandsWith(new TraceSource("y")).Should().BeSameAs(traced);
+        }
+
+        // Task 4: connection and connection-pool events (Core/Events/Connection*.cs).
+        private static readonly string[] __connectionEventTypeNames =
+        {
+            "ConnectionCheckOutFailedReason", "ConnectionClosedEvent", "ConnectionClosedReason", "ConnectionClosingEvent",
+            "ConnectionCreatedEvent", "ConnectionFailedEvent", "ConnectionOpenedEvent", "ConnectionOpeningEvent",
+            "ConnectionOpeningFailedEvent", "ConnectionPoolAddedConnectionEvent", "ConnectionPoolAddingConnectionEvent",
+            "ConnectionPoolCheckedInConnectionEvent", "ConnectionPoolCheckedOutConnectionEvent", "ConnectionPoolCheckingInConnectionEvent",
+            "ConnectionPoolCheckingOutConnectionEvent", "ConnectionPoolCheckingOutConnectionFailedEvent", "ConnectionPoolClearedEvent",
+            "ConnectionPoolClearingEvent", "ConnectionPoolClosedEvent", "ConnectionPoolClosingEvent", "ConnectionPoolOpenedEvent",
+            "ConnectionPoolOpeningEvent", "ConnectionPoolReadyEvent", "ConnectionPoolRemovedConnectionEvent",
+            "ConnectionPoolRemovingConnectionEvent", "ConnectionReceivedMessageEvent", "ConnectionReceivingMessageEvent",
+            "ConnectionReceivingMessageFailedEvent", "ConnectionSendingMessagesEvent", "ConnectionSendingMessagesFailedEvent",
+            "ConnectionSentMessagesEvent"
+        };
+
+        // Reference-typed constructor parameters ("Type(param)") and properties ("Type.Property") expected to be nullable.
+        // Empty on purpose: every in-repo creator passes a non-null ConnectionId/ServerId/settings/caught exception,
+        // and default(TEvent) is outside the contract.
+        private static readonly HashSet<string> __connectionEventNullableMembers = new HashSet<string>();
+
+        public static IEnumerable<object[]> ConnectionEventStructTypes() =>
+            __connectionEventTypeNames
+                .Select(name => typeof(ConnectionOpeningEvent).Assembly.GetType("MongoDB.Driver.Core.Events." + name, throwOnError: true))
+                .Where(type => !type.IsEnum)
+                .Select(type => new object[] { type });
+
+        [Fact]
+        public void Connection_event_files_should_declare_the_expected_public_types()
+        {
+            var actual = typeof(ConnectionOpeningEvent).Assembly.GetExportedTypes()
+                .Where(t => t.Namespace == "MongoDB.Driver.Core.Events" && t.Name.StartsWith("Connection"))
+                .Select(t => t.Name);
+
+            actual.Should().BeEquivalentTo(__connectionEventTypeNames);
+            ConnectionEventStructTypes().Should().HaveCount(29);
+        }
+
+        [Theory]
+        [MemberData(nameof(ConnectionEventStructTypes))]
+        public void Connection_event_members_should_have_the_expected_nullability(Type type)
+        {
+            type.IsValueType.Should().BeTrue();
+            var referenceMembers = 0;
+
+            foreach (var constructor in type.GetConstructors())
+            {
+                foreach (var parameter in constructor.GetParameters().Where(p => !p.ParameterType.IsValueType))
+                {
+                    var expected = __connectionEventNullableMembers.Contains($"{type.Name}({parameter.Name})") ? NullabilityState.Nullable : NullabilityState.NotNull;
+                    __context.Create(parameter).WriteState.Should().Be(expected, $"{type.Name}({parameter.Name})");
+                    referenceMembers++;
+                }
+            }
+
+            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (property.PropertyType.IsValueType)
+                {
+                    // value types are unchanged; the optional ones are already Nullable<T>
+                    var isOptional = property.Name is "OperationId" or "ServiceId";
+                    (Nullable.GetUnderlyingType(property.PropertyType) != null).Should().Be(isOptional, $"{type.Name}.{property.Name}");
+                    continue;
+                }
+
+                var expected = __connectionEventNullableMembers.Contains($"{type.Name}.{property.Name}") ? NullabilityState.Nullable : NullabilityState.NotNull;
+                __context.Create(property).ReadState.Should().Be(expected, $"{type.Name}.{property.Name}");
+                referenceMembers++;
+            }
+
+            referenceMembers.Should().BeGreaterThan(0);
+
+            // no Equals/GetHashCode/ToString overrides: the ValueType members (BCL-annotated) apply
+            type.GetMethod("Equals", new[] { typeof(object) }).DeclaringType.Should().Be(typeof(ValueType));
+            type.GetMethod("GetHashCode", Type.EmptyTypes).DeclaringType.Should().Be(typeof(ValueType));
+            type.GetMethod("ToString", Type.EmptyTypes).DeclaringType.Should().Be(typeof(ValueType));
+        }
+
+        [Fact]
+        public void Connection_lifecycle_events_should_expose_their_constructor_arguments()
+        {
+            var serverId = new ServerId(new ClusterId(1), new DnsEndPoint("localhost", 27017));
+            var connectionId = new ConnectionId(serverId, 2);
+            var settings = new ConnectionSettings();
+            var exception = new InvalidOperationException();
+
+            var opening = new ConnectionOpeningEvent(connectionId, settings, 3);
+            opening.ConnectionId.Should().BeSameAs(connectionId);
+            opening.ServerId.Should().BeSameAs(serverId);
+            opening.ClusterId.Should().BeSameAs(serverId.ClusterId);
+            opening.ConnectionSettings.Should().BeSameAs(settings);
+            opening.OperationId.Should().Be(3);
+            opening.ToString().Should().NotBeNull();
+
+            var opened = new ConnectionOpenedEvent(connectionId, settings, TimeSpan.FromSeconds(1), null);
+            opened.ConnectionSettings.Should().BeSameAs(settings);
+            opened.Duration.Should().Be(TimeSpan.FromSeconds(1));
+            opened.OperationId.Should().NotHaveValue();
+
+            var failed = new ConnectionOpeningFailedEvent(connectionId, settings, exception, 3);
+            failed.Exception.Should().BeSameAs(exception);
+            failed.ConnectionId.Should().BeSameAs(connectionId);
+            new ConnectionFailedEvent(connectionId, exception).Exception.Should().BeSameAs(exception);
+            new ConnectionCreatedEvent(connectionId, settings, 3).ConnectionSettings.Should().BeSameAs(settings);
+            new ConnectionClosingEvent(connectionId, 3).ServerId.Should().BeSameAs(serverId);
+            new ConnectionClosedEvent(connectionId, TimeSpan.Zero, null).ClusterId.Should().BeSameAs(serverId.ClusterId);
+
+            // unguarded (unchanged): a null ConnectionId is stored, and the derived ids throw NullReferenceException
+            var unguarded = new ConnectionOpeningEvent(null, null, null);
+            unguarded.ConnectionId.Should().BeNull();
+            unguarded.ConnectionSettings.Should().BeNull();
+            Assert.Throws<NullReferenceException>(() => unguarded.ServerId);
+            Assert.Throws<NullReferenceException>(() => unguarded.ClusterId);
+        }
+
+        [Fact]
+        public void Connection_pool_events_should_expose_their_constructor_arguments_and_guard_server_id()
+        {
+            var serverId = new ServerId(new ClusterId(1), new DnsEndPoint("localhost", 27017));
+            var connectionId = new ConnectionId(serverId, 2);
+            var poolSettings = new ConnectionPoolSettings();
+            var exception = new TimeoutException();
+            var serviceId = ObjectId.GenerateNewId();
+
+            var opened = new ConnectionPoolOpenedEvent(serverId, poolSettings);
+            opened.ServerId.Should().BeSameAs(serverId);
+            opened.ClusterId.Should().BeSameAs(serverId.ClusterId);
+            opened.ConnectionPoolSettings.Should().BeSameAs(poolSettings);
+            opened.ToString().Should().NotBeNull();
+            new ConnectionPoolReadyEvent(serverId, poolSettings).ConnectionPoolSettings.Should().BeSameAs(poolSettings);
+            new ConnectionPoolClosedEvent(serverId).ServerId.Should().BeSameAs(serverId);
+
+            var checkOutFailed = new ConnectionPoolCheckingOutConnectionFailedEvent(serverId, exception, 3, TimeSpan.FromSeconds(1), ConnectionCheckOutFailedReason.Timeout);
+            checkOutFailed.Exception.Should().BeSameAs(exception);
+            checkOutFailed.Reason.Should().Be(ConnectionCheckOutFailedReason.Timeout);
+            checkOutFailed.Duration.Should().Be(TimeSpan.FromSeconds(1));
+            checkOutFailed.OperationId.Should().Be(3);
+
+            var checkedOut = new ConnectionPoolCheckedOutConnectionEvent(connectionId, TimeSpan.Zero, null);
+            checkedOut.ConnectionId.Should().BeSameAs(connectionId);
+            checkedOut.ServerId.Should().BeSameAs(serverId);
+            new ConnectionPoolAddingConnectionEvent(serverId, 3).ServerId.Should().BeSameAs(serverId);
+
+            var cleared = new ConnectionPoolClearedEvent(serverId, poolSettings, serviceId, closeInUseConnections: true);
+            cleared.ServiceId.Should().Be(serviceId);
+            cleared.CloseInUseConnections.Should().BeTrue();
+            cleared.ConnectionPoolSettings.Should().BeSameAs(poolSettings);
+            new ConnectionPoolClearingEvent(serverId, poolSettings).ServiceId.Should().BeNull();
+
+            // the clearing/cleared events guard serverId (every overload chains to the guarded one)
+            Assert.Throws<ArgumentNullException>(() => new ConnectionPoolClearedEvent(null, poolSettings)).ParamName.Should().Be("serverId");
+            Assert.Throws<ArgumentNullException>(() => new ConnectionPoolClearedEvent(null, poolSettings, serviceId, false)).ParamName.Should().Be("serverId");
+            Assert.Throws<ArgumentNullException>(() => new ConnectionPoolClearingEvent(null, poolSettings)).ParamName.Should().Be("serverId");
+            Assert.Throws<ArgumentNullException>(() => new ConnectionPoolClearingEvent(null, poolSettings, serviceId, false)).ParamName.Should().Be("serverId");
+
+            // the other pool events guard nothing (unchanged)
+            new ConnectionPoolOpenedEvent(null, null).ServerId.Should().BeNull();
+        }
+
+        [Fact]
+        public void Connection_message_events_should_expose_their_constructor_arguments()
+        {
+            var serverId = new ServerId(new ClusterId(1), new DnsEndPoint("localhost", 27017));
+            var connectionId = new ConnectionId(serverId, 2);
+            var exception = new IOException();
+
+            var sent = new ConnectionSentMessagesEvent(connectionId, 4, 100, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), 3);
+            sent.ConnectionId.Should().BeSameAs(connectionId);
+            sent.RequestId.Should().Be(4);
+            sent.Duration.Should().Be(TimeSpan.FromSeconds(3));
+            sent.ToString().Should().NotBeNull();
+
+            var received = new ConnectionReceivedMessageEvent(connectionId, 4, 100, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), null);
+            received.ResponseTo.Should().Be(4);
+            received.ServerId.Should().BeSameAs(serverId);
+
+            new ConnectionSendingMessagesFailedEvent(connectionId, 4, exception, 3).Exception.Should().BeSameAs(exception);
+            new ConnectionReceivingMessageFailedEvent(connectionId, 4, exception, 3).Exception.Should().BeSameAs(exception);
+            new ConnectionSendingMessagesEvent(connectionId, 4, 3).ClusterId.Should().BeSameAs(serverId.ClusterId);
+            new ConnectionReceivingMessageEvent(connectionId, 4, null).OperationId.Should().NotHaveValue();
         }
     }
 }
