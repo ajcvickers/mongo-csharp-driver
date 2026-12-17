@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson.IO;
 using MongoDB.Driver.Core.Misc;
 
@@ -23,7 +25,7 @@ namespace MongoDB.Driver.Core.Operations.ElementNameValidators
     /// </summary>
     public class UpdateOrReplacementElementNameValidator : IElementNameValidator
     {
-        private IElementNameValidator _chosenValidator;
+        private IElementNameValidator? _chosenValidator;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UpdateOrReplacementElementNameValidator"/> class.
@@ -35,7 +37,7 @@ namespace MongoDB.Driver.Core.Operations.ElementNameValidators
         /// <inheritdoc/>
         public IElementNameValidator GetValidatorForChildContent(string elementName)
         {
-            return _chosenValidator.GetValidatorForChildContent(elementName);
+            return _chosenValidator!.GetValidatorForChildContent(elementName); // invariant: BsonWriter asks a validator for a child validator only after that validator's IsValidElementName (which sets _chosenValidator) accepted the element name (WriteName sets _useChildValidator after it; Push/PopElementNameValidator reset it); exception: a direct call before any IsValidElementName still throws NullReferenceException, as before
         }
 
         /// <inheritdoc/>

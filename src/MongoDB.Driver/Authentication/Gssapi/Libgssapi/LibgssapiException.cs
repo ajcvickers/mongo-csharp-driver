@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Driver.Authentication.Gssapi.Libgssapi
 {
     /// <summary>
@@ -24,7 +26,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Libgssapi
         /// Initializes a new instance of the <see cref="LibgssapiException"/> class.
         /// </summary>
         /// <param name="message">Error message from libgssapi.</param>
-        public LibgssapiException(string message) : base(message)
+        public LibgssapiException(string? message) : base(message)
         {
         }
     }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Driver.Authentication.Gssapi.Sspi
 {
     /// <summary>
@@ -34,7 +36,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
         /// </summary>
         /// <param name="errorCode">The error code.</param>
         /// <param name="message">The message.</param>
-        public Win32Exception(long errorCode, string message)
+        public Win32Exception(long errorCode, string? message)
             : base(message)
         {
             HResult = (int)errorCode;

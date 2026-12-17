@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Driver.Authentication
@@ -33,7 +35,7 @@ namespace MongoDB.Driver.Authentication
         /// Initializes a new instance of the <see cref="GssapiException" /> class.
         /// </summary>
         /// <param name="message">The message.</param>
-        protected GssapiException(string message) : base(message)
+        protected GssapiException(string? message) : base(message)
         {
         }
     }

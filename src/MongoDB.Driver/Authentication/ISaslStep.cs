@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -30,7 +32,7 @@ namespace MongoDB.Driver.Authentication
         /// <param name="bytesReceivedFromServer">The bytes received from server.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The next SASL step.</returns>
-        (byte[] BytesToSendToServer, ISaslStep NextStep) Execute(SaslConversation conversation, byte[] bytesReceivedFromServer, CancellationToken cancellationToken);
+        (byte[]? BytesToSendToServer, ISaslStep? NextStep) Execute(SaslConversation? conversation, byte[]? bytesReceivedFromServer, CancellationToken cancellationToken);
 
         /// <summary>
         /// Executes the SASL step and create the next step.
@@ -39,7 +41,7 @@ namespace MongoDB.Driver.Authentication
         /// <param name="bytesReceivedFromServer">The bytes received from server.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The next SASL step.</returns>
-        Task<(byte[] BytesToSendToServer, ISaslStep NextStep)> ExecuteAsync(SaslConversation conversation, byte[] bytesReceivedFromServer, CancellationToken cancellationToken);
+        Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> ExecuteAsync(SaslConversation? conversation, byte[]? bytesReceivedFromServer, CancellationToken cancellationToken);
     }
 }
 

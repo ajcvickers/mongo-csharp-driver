@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Net;
 
@@ -26,31 +28,31 @@ namespace MongoDB.Driver.Authentication
         /// <summary>
         /// Remove endpoint of the current connection.
         /// </summary>
-        public EndPoint EndPoint { get; init; }
+        public EndPoint? EndPoint { get; init; }
 
         /// <summary>
         /// Cluster's end points.
         /// </summary>
-        public IEnumerable<EndPoint> ClusterEndPoints { get; init; }
+        public IEnumerable<EndPoint>? ClusterEndPoints { get; init; }
 
         /// <summary>
         /// Identity.
         /// </summary>
-        public MongoIdentity Identity { get; init; }
+        public MongoIdentity? Identity { get; init; }
 
         /// <summary>
         /// Identity Evidence.
         /// </summary>
-        public MongoIdentityEvidence IdentityEvidence { get; init; }
+        public MongoIdentityEvidence? IdentityEvidence { get; init; }
 
         /// <summary>
         /// Configured SASL Mechanism.
         /// </summary>
-        public string Mechanism { get; init; }
+        public string? Mechanism { get; init; }
 
         /// <summary>
         /// SASL Mechanism's properties.
         /// </summary>
-        public IEnumerable<KeyValuePair<string, object>> MechanismProperties { get; init; }
+        public IEnumerable<KeyValuePair<string, object>>? MechanismProperties { get; init; }
     }
 }

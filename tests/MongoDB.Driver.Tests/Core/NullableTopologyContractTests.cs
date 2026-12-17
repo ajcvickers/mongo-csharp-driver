@@ -27,6 +27,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
+using MongoDB.Bson.IO;
+using MongoDB.Bson.Serialization;
+using MongoDB.Bson.Serialization.Serializers;
+using MongoDB.Driver.Authentication;
+using MongoDB.Driver.Authentication.Gssapi.Libgssapi;
+using MongoDB.Driver.Authentication.Oidc;
 using MongoDB.Driver.Compression;
 using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Clusters;
@@ -34,7 +40,11 @@ using MongoDB.Driver.Core.Clusters.ServerSelectors;
 using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
+using MongoDB.Driver.Core.Operations;
+using MongoDB.Driver.Core.Operations.ElementNameValidators;
 using MongoDB.Driver.Core.Servers;
+using MongoDB.Driver.Core.WireProtocol;
+using MongoDB.Driver.Core.WireProtocol.Messages.Encoders;
 using Moq;
 using Xunit;
 
@@ -1360,6 +1370,472 @@ namespace MongoDB.Driver.Core.Tests
             serverSession.DisposeCount.Should().Be(1);
             subject.Dispose();
             serverSession.DisposeCount.Should().Be(1);
+        }
+
+        // ---- Task 4: operation, wire protocol and authentication public types ----
+
+        private static readonly Type __bulkUnmixedBaseType = typeof(BulkUnmixedWriteOperationBase<InsertRequest>);
+
+        [Fact]
+        public void BulkUnmixedWriteOperationBase_members_should_have_the_expected_nullability()
+        {
+            var type = __bulkUnmixedBaseType;
+            Property(type, nameof(BulkInsertOperation.Comment)).ReadState.Should().Be(NullabilityState.Nullable);
+            foreach (var name in new[] { nameof(BulkInsertOperation.CollectionNamespace), nameof(BulkInsertOperation.MessageEncoderSettings), nameof(BulkInsertOperation.OperationName), nameof(BulkInsertOperation.Requests), nameof(BulkInsertOperation.WriteConcern) })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.NotNull, $"BulkUnmixedWriteOperationBase.{name}");
+            }
+
+            foreach (var requestsType in new[] { typeof(IEnumerable<InsertRequest>), typeof(List<InsertRequest>) })
+            {
+                var ctor = Constructor(type, typeof(CollectionNamespace), requestsType, typeof(MessageEncoderSettings));
+                for (var i = 0; i < 3; i++)
+                {
+                    Param(ctor, i).WriteState.Should().Be(NullabilityState.NotNull, $"constructor({requestsType.Name}) parameter {i}");
+                }
+            }
+
+            var createBatchOperation = type.GetMethod("CreateBatchOperation", BindingFlags.NonPublic | BindingFlags.Instance);
+            Return(createBatchOperation).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(createBatchOperation, 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            var batchType = typeof(BulkUnmixedWriteOperationBase<>).GetNestedType("Batch", BindingFlags.NonPublic);
+            __context.Create(batchType.GetField("Requests")).ReadState.Should().Be(NullabilityState.NotNull);
+            __context.Create(batchType.GetField("Result")).ReadState.Should().Be(NullabilityState.Nullable, "the result is set after the batch has been yielded");
+        }
+
+        [Fact]
+        public void BulkUnmixedWriteOperationBase_should_guard_its_arguments_and_default_its_options()
+        {
+            var collectionNamespace = new CollectionNamespace("db", "coll");
+            var requests = new[] { new InsertRequest(new BsonDocument("x", 1)) };
+            var messageEncoderSettings = new MessageEncoderSettings();
+
+            Record.Exception(() => new BulkInsertOperation(null, requests, messageEncoderSettings)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("collectionNamespace");
+            Record.Exception(() => new BulkInsertOperation(collectionNamespace, null, messageEncoderSettings)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("requests");
+
+            var subject = new BulkInsertOperation(collectionNamespace, requests, messageEncoderSettings);
+            subject.CollectionNamespace.Should().BeSameAs(collectionNamespace);
+            subject.Requests.Should().Equal(requests);
+            subject.MessageEncoderSettings.Should().BeSameAs(messageEncoderSettings);
+            subject.Comment.Should().BeNull();
+            subject.WriteConcern.Should().BeSameAs(WriteConcern.Acknowledged);
+            subject.OperationName.Should().Be("bulkWrite");
+            Record.Exception(() => subject.WriteConcern = null).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
+            subject.Comment = "c";
+            subject.Comment.Should().Be((BsonValue)"c");
+            subject.Comment = null;
+            subject.Comment.Should().BeNull();
+        }
+
+        [Fact]
+        public void BulkWriteOperationResult_members_should_be_non_null()
+        {
+            foreach (var type in new[] { typeof(BulkWriteOperationResult), typeof(BulkWriteOperationResult.Acknowledged), typeof(BulkWriteOperationResult.Unacknowledged) })
+            {
+                Property(type, nameof(BulkWriteOperationResult.ProcessedRequests)).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.ProcessedRequests");
+                Property(type, nameof(BulkWriteOperationResult.Upserts)).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.Upserts");
+            }
+
+            Param(Constructor(typeof(BulkWriteOperationResult), typeof(int), typeof(IReadOnlyList<WriteRequest>)), 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Constructor(typeof(BulkWriteOperationResult.Unacknowledged), typeof(int), typeof(IReadOnlyList<WriteRequest>)), 1).WriteState.Should().Be(NullabilityState.NotNull);
+            var acknowledgedCtor = Constructor(typeof(BulkWriteOperationResult.Acknowledged), typeof(int), typeof(long), typeof(long), typeof(long), typeof(long?), typeof(IReadOnlyList<WriteRequest>), typeof(IReadOnlyList<BulkWriteOperationUpsert>));
+            Param(acknowledgedCtor, 5).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(acknowledgedCtor, 6).WriteState.Should().Be(NullabilityState.NotNull);
+
+#pragma warning disable SYSLIB0050 // Type.IsSerializable is obsolete
+            typeof(BulkWriteOperationResult.Acknowledged).IsSerializable.Should().BeTrue();
+            typeof(BulkWriteOperationResult.Unacknowledged).IsSerializable.Should().BeTrue();
+#pragma warning restore SYSLIB0050
+        }
+
+        [Fact]
+        public void BulkWriteOperationResult_Acknowledged_and_Unacknowledged_should_expose_their_values_or_throw()
+        {
+            var processedRequests = new WriteRequest[] { new InsertRequest(new BsonDocument("x", 1)) };
+            var upserts = new BulkWriteOperationUpsert[0];
+
+            var acknowledged = new BulkWriteOperationResult.Acknowledged(1, 2, 3, 4, 5, processedRequests, upserts);
+            acknowledged.IsAcknowledged.Should().BeTrue();
+            acknowledged.RequestCount.Should().Be(1);
+            acknowledged.MatchedCount.Should().Be(2);
+            acknowledged.DeletedCount.Should().Be(3);
+            acknowledged.InsertedCount.Should().Be(4);
+            acknowledged.IsModifiedCountAvailable.Should().BeTrue();
+            acknowledged.ModifiedCount.Should().Be(5);
+            acknowledged.ProcessedRequests.Should().BeSameAs(processedRequests);
+            acknowledged.Upserts.Should().BeSameAs(upserts);
+
+            var withoutModifiedCount = new BulkWriteOperationResult.Acknowledged(1, 0, 0, 0, null, processedRequests, upserts);
+            withoutModifiedCount.IsModifiedCountAvailable.Should().BeFalse();
+            Record.Exception(() => withoutModifiedCount.ModifiedCount).Should().BeOfType<NotSupportedException>();
+
+            var unacknowledged = new BulkWriteOperationResult.Unacknowledged(1, processedRequests);
+            unacknowledged.IsAcknowledged.Should().BeFalse();
+            unacknowledged.ProcessedRequests.Should().BeSameAs(processedRequests);
+            Record.Exception(() => unacknowledged.Upserts).Should().BeOfType<NotSupportedException>();
+            Record.Exception(() => unacknowledged.DeletedCount).Should().BeOfType<NotSupportedException>();
+            Record.Exception(() => unacknowledged.ModifiedCount).Should().BeOfType<NotSupportedException>();
+        }
+
+        [Theory]
+        [InlineData(typeof(ReplacementElementNameValidator))]
+        [InlineData(typeof(UpdateElementNameValidator))]
+        [InlineData(typeof(UpdateOrReplacementElementNameValidator))]
+        public void Element_name_validators_should_match_the_non_null_IElementNameValidator_contract(Type type)
+        {
+            var getValidator = Method(type, nameof(IElementNameValidator.GetValidatorForChildContent), typeof(string));
+            Return(getValidator).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(getValidator, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, nameof(IElementNameValidator.IsValidElementName), typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            if (type != typeof(UpdateOrReplacementElementNameValidator))
+            {
+                Property(type, "Instance").ReadState.Should().Be(NullabilityState.NotNull);
+            }
+            else
+            {
+                __context.Create(type.GetField("_chosenValidator", BindingFlags.NonPublic | BindingFlags.Instance)).ReadState.Should().Be(NullabilityState.Nullable, "chosen by the first element name");
+            }
+
+            var subject = (IElementNameValidator)Activator.CreateInstance(type);
+            Record.Exception(() => subject.IsValidElementName(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("elementName");
+        }
+
+        [Fact]
+        public void Element_name_validators_should_validate_documents()
+        {
+            ReplacementElementNameValidator.Instance.IsValidElementName("x").Should().BeTrue();
+            ReplacementElementNameValidator.Instance.IsValidElementName("$set").Should().BeFalse();
+            ReplacementElementNameValidator.Instance.IsValidElementName("").Should().BeFalse();
+            ReplacementElementNameValidator.Instance.GetValidatorForChildContent("x").Should().BeSameAs(NoOpElementNameValidator.Instance);
+            UpdateElementNameValidator.Instance.IsValidElementName("$set").Should().BeTrue();
+            UpdateElementNameValidator.Instance.IsValidElementName("x").Should().BeFalse();
+            UpdateElementNameValidator.Instance.GetValidatorForChildContent("$set").Should().BeSameAs(NoOpElementNameValidator.Instance);
+
+            // unchanged: asking for a child validator before any element name was validated throws NullReferenceException
+            Record.Exception(() => new UpdateOrReplacementElementNameValidator().GetValidatorForChildContent("x")).Should().BeOfType<NullReferenceException>();
+
+            static void Write(BsonDocument document, IElementNameValidator validator)
+            {
+                using var writer = new BsonDocumentWriter(new BsonDocument());
+                writer.PushElementNameValidator(validator);
+                BsonDocumentSerializer.Instance.Serialize(BsonSerializationContext.CreateRoot(writer), document);
+            }
+
+            var update = new BsonDocument("$set", new BsonDocument("$x", 1));
+            var replacement = new BsonDocument { { "x", 1 }, { "y", new BsonDocument("$z", 1) } };
+            Write(update, new UpdateOrReplacementElementNameValidator());
+            Write(replacement, new UpdateOrReplacementElementNameValidator());
+            Write(update, UpdateElementNameValidator.Instance);
+            Write(replacement, ReplacementElementNameValidator.Instance);
+            Record.Exception(() => Write(new BsonDocument { { "$set", 1 }, { "x", 1 } }, new UpdateOrReplacementElementNameValidator())).Should().BeOfType<BsonSerializationException>();
+            Record.Exception(() => Write(new BsonDocument { { "x", 1 }, { "$set", 1 } }, new UpdateOrReplacementElementNameValidator())).Should().BeOfType<BsonSerializationException>();
+            Record.Exception(() => Write(replacement, UpdateElementNameValidator.Instance)).Should().BeOfType<BsonSerializationException>();
+        }
+
+        private sealed class ReversingFieldCryptor : IBinaryCommandFieldEncryptor, IBinaryDocumentFieldDecryptor
+        {
+            public byte[] DecryptFields(byte[] encryptedDocumentBytes, CancellationToken cancellationToken) => Enumerable.Reverse(encryptedDocumentBytes).ToArray();
+            public Task<byte[]> DecryptFieldsAsync(byte[] encryptedDocumentBytes, CancellationToken cancellationToken) => Task.FromResult(DecryptFields(encryptedDocumentBytes, cancellationToken));
+            public byte[] EncryptFields(string databaseName, byte[] unencryptedCommandBytes, CancellationToken cancellationToken) => Enumerable.Reverse(unencryptedCommandBytes).ToArray();
+            public Task<byte[]> EncryptFieldsAsync(string databaseName, byte[] unencryptedCommandBytes, CancellationToken cancellationToken) => Task.FromResult(EncryptFields(databaseName, unencryptedCommandBytes, cancellationToken));
+        }
+
+        [Fact]
+        public async Task Binary_field_encryptor_and_decryptor_should_be_non_null_in_and_out()
+        {
+            var encrypt = Method(typeof(IBinaryCommandFieldEncryptor), nameof(IBinaryCommandFieldEncryptor.EncryptFields), typeof(string), typeof(byte[]), typeof(CancellationToken));
+            var encryptAsync = Method(typeof(IBinaryCommandFieldEncryptor), nameof(IBinaryCommandFieldEncryptor.EncryptFieldsAsync), typeof(string), typeof(byte[]), typeof(CancellationToken));
+            var decrypt = Method(typeof(IBinaryDocumentFieldDecryptor), nameof(IBinaryDocumentFieldDecryptor.DecryptFields), typeof(byte[]), typeof(CancellationToken));
+            var decryptAsync = Method(typeof(IBinaryDocumentFieldDecryptor), nameof(IBinaryDocumentFieldDecryptor.DecryptFieldsAsync), typeof(byte[]), typeof(CancellationToken));
+            foreach (var method in new[] { encrypt, encryptAsync })
+            {
+                Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull, $"{method.Name} databaseName");
+                Param(method, 1).WriteState.Should().Be(NullabilityState.NotNull, $"{method.Name} bytes");
+            }
+            foreach (var method in new[] { decrypt, decryptAsync })
+            {
+                Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull, $"{method.Name} bytes");
+            }
+            Return(encrypt).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(decrypt).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(encryptAsync).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Return(decryptAsync).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+
+            IBinaryCommandFieldEncryptor encryptor = new ReversingFieldCryptor();
+            IBinaryDocumentFieldDecryptor decryptor = new ReversingFieldCryptor();
+            var bytes = new byte[] { 1, 2, 3 };
+            decryptor.DecryptFields(encryptor.EncryptFields("db", bytes, CancellationToken.None), CancellationToken.None).Should().Equal(bytes);
+            (await decryptor.DecryptFieldsAsync(await encryptor.EncryptFieldsAsync("db", bytes, CancellationToken.None), CancellationToken.None)).Should().Equal(bytes);
+            var noop = new MongoDB.Driver.Encryption.NoopBinaryDocumentFieldCryptor();
+            noop.EncryptFields("db", bytes, CancellationToken.None).Should().BeSameAs(bytes);
+            noop.DecryptFields(bytes, CancellationToken.None).Should().BeSameAs(bytes);
+        }
+
+        [Fact]
+        public void Gssapi_exceptions_should_accept_a_null_message()
+        {
+            Param(Constructor(typeof(GssapiException), typeof(string)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Constructor(typeof(LibgssapiException), typeof(string)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Constructor(typeof(MongoDB.Driver.Authentication.Gssapi.Sspi.Win32Exception), typeof(long), typeof(string)), 1).WriteState.Should().Be(NullabilityState.Nullable);
+
+            var libgssapiException = new LibgssapiException(null);
+            libgssapiException.Message.Should().NotBeNull();
+            libgssapiException.Should().BeAssignableTo<GssapiException>();
+            new LibgssapiException("m").Message.Should().Be("m");
+
+            var win32Exception = new MongoDB.Driver.Authentication.Gssapi.Sspi.Win32Exception(0x80090308L);
+            win32Exception.HResult.Should().Be(unchecked((int)0x80090308L));
+            win32Exception.Should().BeAssignableTo<GssapiException>();
+            typeof(System.ComponentModel.Win32Exception).IsAssignableFrom(win32Exception.GetType()).Should().BeFalse(); // a custom type, not the BCL one
+            var win32WithMessage = new MongoDB.Driver.Authentication.Gssapi.Sspi.Win32Exception(5, null);
+            win32WithMessage.HResult.Should().Be(5);
+            win32WithMessage.Message.Should().NotBeNull();
+        }
+
+        [Fact]
+        public void ISaslMechanism_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(ISaslMechanism);
+            Property(type, nameof(ISaslMechanism.Name)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(ISaslMechanism.DatabaseName)).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, nameof(ISaslMechanism.CreateSpeculativeAuthenticationStep), Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.Nullable, "null when speculative authentication is not supported");
+            var customize = Method(type, nameof(ISaslMechanism.CustomizeSaslStartCommand), typeof(BsonDocument));
+            Param(customize, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(customize).ReadState.Should().Be(NullabilityState.NotNull);
+            var initialize = Method(type, nameof(ISaslMechanism.Initialize), typeof(SaslConversation), typeof(ConnectionDescription));
+            Param(initialize, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(initialize, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(initialize).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var tryHandle = Method(type, nameof(ISaslMechanism.TryHandleAuthenticationException), typeof(MongoException), typeof(ISaslStep), typeof(SaslConversation), typeof(ConnectionDescription), typeof(ISaslStep).MakeByRefType());
+            for (var i = 0; i < 4; i++)
+            {
+                Param(tryHandle, i).WriteState.Should().Be(NullabilityState.NotNull, $"TryHandleAuthenticationException parameter {i}");
+            }
+            Param(tryHandle, 4).ReadState.Should().Be(NullabilityState.Nullable);
+            tryHandle.GetParameters()[4].GetCustomAttribute<NotNullWhenAttribute>().ReturnValue.Should().BeTrue();
+        }
+
+        [Fact]
+        public void ISaslMechanismRegistry_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(ISaslMechanismRegistry);
+            var register = Method(type, nameof(ISaslMechanismRegistry.Register), typeof(string), typeof(Func<SaslContext, ISaslMechanism>));
+            Param(register, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var factory = Param(register, 1);
+            factory.WriteState.Should().Be(NullabilityState.NotNull);
+            factory.GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull, "the factory receives the (guarded) context");
+            factory.GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.NotNull, "the factory returns a mechanism");
+
+            var tryCreate = Method(type, nameof(ISaslMechanismRegistry.TryCreate), typeof(SaslContext), typeof(ISaslMechanism).MakeByRefType());
+            Param(tryCreate, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(tryCreate, 1).ReadState.Should().Be(NullabilityState.Nullable);
+            tryCreate.GetParameters()[1].GetCustomAttribute<NotNullWhenAttribute>().ReturnValue.Should().BeTrue();
+        }
+
+        [Fact]
+        public void SaslMechanismRegistry_should_guard_its_arguments_and_create_registered_mechanisms()
+        {
+            var registry = new SaslMechanismRegistry(); // a private registry: the global MongoClientSettings.Extensions is not touched
+            Record.Exception(() => registry.Register(null, _ => new FakeSaslMechanism(null))).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("mechanismName");
+            Record.Exception(() => registry.Register("FAKE", null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("factory");
+            registry.Register("FAKE", _ => new FakeSaslMechanism(null));
+
+            registry.TryCreate(new SaslContext { Mechanism = "FAKE" }, out var mechanism).Should().BeTrue();
+            mechanism.Should().BeOfType<FakeSaslMechanism>();
+            registry.TryCreate(new SaslContext { Mechanism = "OTHER" }, out var missing).Should().BeFalse();
+            missing.Should().BeNull();
+            Record.Exception(() => registry.TryCreate(null, out _)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("context");
+            // unchanged: a context without a mechanism name throws from the dictionary lookup
+            Record.Exception(() => registry.TryCreate(new SaslContext(), out _)).Should().BeOfType<ArgumentNullException>();
+        }
+
+        [Fact]
+        public void ISaslStep_should_accept_a_null_conversation_and_null_server_bytes_and_may_return_nulls()
+        {
+            var type = typeof(ISaslStep);
+            var execute = Method(type, nameof(ISaslStep.Execute), typeof(SaslConversation), typeof(byte[]), typeof(CancellationToken));
+            var executeAsync = Method(type, nameof(ISaslStep.ExecuteAsync), typeof(SaslConversation), typeof(byte[]), typeof(CancellationToken));
+            foreach (var method in new[] { execute, executeAsync })
+            {
+                Param(method, 0).WriteState.Should().Be(NullabilityState.Nullable, $"{method.Name}: a speculative step gets no conversation");
+                Param(method, 1).WriteState.Should().Be(NullabilityState.Nullable, $"{method.Name}: the first step gets no server bytes");
+            }
+
+            var result = Return(execute);
+            result.GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.Nullable, "null bytes: no round trip");
+            result.GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable, "null next step: the conversation is complete");
+            var asyncResult = Return(executeAsync).GenericTypeArguments[0];
+            asyncResult.GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.Nullable);
+            asyncResult.GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable);
+        }
+
+        private sealed class RecordingSaslStep : ISaslStep
+        {
+            public int Calls { get; private set; }
+            public SaslConversation LastConversation { get; private set; } = new SaslConversation(null, null);
+            public byte[] LastBytes { get; private set; } = new byte[0];
+
+            public (byte[] BytesToSendToServer, ISaslStep NextStep) Execute(SaslConversation conversation, byte[] bytesReceivedFromServer, CancellationToken cancellationToken)
+            {
+                Calls++;
+                LastConversation = conversation;
+                LastBytes = bytesReceivedFromServer;
+                return (new byte[] { 1 }, null);
+            }
+
+            public Task<(byte[] BytesToSendToServer, ISaslStep NextStep)> ExecuteAsync(SaslConversation conversation, byte[] bytesReceivedFromServer, CancellationToken cancellationToken) =>
+                Task.FromResult(Execute(conversation, bytesReceivedFromServer, cancellationToken));
+        }
+
+        private sealed class FakeSaslMechanism : ISaslMechanism
+        {
+            private readonly ISaslStep _speculativeStep;
+
+            public FakeSaslMechanism(ISaslStep speculativeStep) => _speculativeStep = speculativeStep;
+
+            public string Name => "FAKE";
+            public string DatabaseName => "admin";
+            public ISaslStep CreateSpeculativeAuthenticationStep() => _speculativeStep;
+            public BsonDocument CustomizeSaslStartCommand(BsonDocument startCommand) => startCommand;
+            public void OnReAuthenticationRequired() { }
+            public ISaslStep Initialize(SaslConversation conversation, ConnectionDescription description) => new RecordingSaslStep();
+
+            public bool TryHandleAuthenticationException(MongoException exception, ISaslStep step, SaslConversation conversation, ConnectionDescription description, out ISaslStep nextStep)
+            {
+                nextStep = null;
+                return false;
+            }
+        }
+
+        [Fact]
+        public void SaslAuthenticator_should_execute_a_speculative_step_with_a_null_conversation_and_null_server_bytes()
+        {
+            using var operationContext = new OperationContext(NoCoreSession.NewHandle());
+            var step = new RecordingSaslStep();
+            var hello = new SaslAuthenticator(new FakeSaslMechanism(step), serverApi: null).CustomizeInitialHelloCommand(operationContext, new BsonDocument("hello", 1));
+
+            step.Calls.Should().Be(1);
+            step.LastConversation.Should().BeNull();
+            step.LastBytes.Should().BeNull();
+            var speculative = hello["speculativeAuthenticate"].AsBsonDocument;
+            speculative["mechanism"].Should().Be((BsonValue)"FAKE");
+            speculative["db"].Should().Be((BsonValue)"admin");
+
+            // no speculative step (null): the hello command is returned unchanged
+            var plainHello = new SaslAuthenticator(new FakeSaslMechanism(null), serverApi: null).CustomizeInitialHelloCommand(operationContext, new BsonDocument("hello", 1));
+            plainHello.Should().Be(new BsonDocument("hello", 1));
+        }
+
+        [Fact]
+        public void IOidcCallback_and_its_parameter_and_result_types_should_have_the_expected_nullability()
+        {
+            var type = typeof(IOidcCallback);
+            var get = Method(type, nameof(IOidcCallback.GetOidcAccessToken), typeof(OidcCallbackParameters), typeof(CancellationToken));
+            var getAsync = Method(type, nameof(IOidcCallback.GetOidcAccessTokenAsync), typeof(OidcCallbackParameters), typeof(CancellationToken));
+            Param(get, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(getAsync, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(get).ReadState.Should().Be(NullabilityState.NotNull, "a null response is rejected");
+            Return(getAsync).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+
+            Param(Constructor(typeof(OidcCallbackParameters), typeof(int), typeof(string)), 1).WriteState.Should().Be(NullabilityState.Nullable, "no principal name configured");
+            Property(typeof(OidcCallbackParameters), nameof(OidcCallbackParameters.UserName)).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Constructor(typeof(OidcAccessToken), typeof(string), typeof(TimeSpan?)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(OidcAccessToken), nameof(OidcAccessToken.AccessToken)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(OidcAccessToken), nameof(OidcAccessToken.AccessToken)).WriteState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void OidcCallbackAdapter_should_reject_a_null_response_and_a_null_access_token()
+        {
+            var parameters = new OidcCallbackParameters(1, null);
+            parameters.Version.Should().Be(1);
+            parameters.UserName.Should().BeNull();
+
+            var callback = new Mock<IOidcCallback>();
+            callback.Setup(c => c.GetOidcAccessToken(It.IsAny<OidcCallbackParameters>(), It.IsAny<CancellationToken>())).Returns((OidcAccessToken)null);
+            using (var adapter = new OidcCallbackAdapter(callback.Object, SystemClock.Instance))
+            {
+                Record.Exception(() => adapter.GetCredentials(parameters, CancellationToken.None)).Should().BeOfType<InvalidOperationException>();
+            }
+
+            callback.Setup(c => c.GetOidcAccessToken(It.IsAny<OidcCallbackParameters>(), It.IsAny<CancellationToken>())).Returns(new OidcAccessToken(null, null));
+            using (var adapter = new OidcCallbackAdapter(callback.Object, SystemClock.Instance))
+            {
+                Record.Exception(() => adapter.GetCredentials(parameters, CancellationToken.None)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("accessToken");
+            }
+
+            var token = new OidcAccessToken("abc", TimeSpan.FromMinutes(1));
+            callback.Setup(c => c.GetOidcAccessToken(It.IsAny<OidcCallbackParameters>(), It.IsAny<CancellationToken>())).Returns(token);
+            using (var adapter = new OidcCallbackAdapter(callback.Object, SystemClock.Instance))
+            {
+                adapter.GetCredentials(parameters, CancellationToken.None).AccessToken.Should().Be("abc");
+            }
+            token.ExpiresIn.Should().Be(TimeSpan.FromMinutes(1));
+        }
+
+        [Fact]
+        public void SaslContext_properties_should_be_nullable()
+        {
+            foreach (var name in new[] { nameof(SaslContext.EndPoint), nameof(SaslContext.ClusterEndPoints), nameof(SaslContext.Identity), nameof(SaslContext.IdentityEvidence), nameof(SaslContext.Mechanism), nameof(SaslContext.MechanismProperties) })
+            {
+                Property(typeof(SaslContext), name).ReadState.Should().Be(NullabilityState.Nullable, $"SaslContext.{name}: init-only, no constructor or guard");
+            }
+
+            var empty = new SaslContext();
+            empty.EndPoint.Should().BeNull();
+            empty.ClusterEndPoints.Should().BeNull();
+            empty.Identity.Should().BeNull();
+            empty.IdentityEvidence.Should().BeNull();
+            empty.Mechanism.Should().BeNull();
+            empty.MechanismProperties.Should().BeNull();
+
+            var identity = new MongoExternalIdentity("user");
+            var context = new SaslContext { Mechanism = "FAKE", Identity = identity, ClusterEndPoints = new[] { __endPoint1 } };
+            context.Mechanism.Should().Be("FAKE");
+            context.Identity.Should().BeSameAs(identity);
+            context.EndPoint.Should().BeNull();
+        }
+
+        private sealed class RecordingDisposable : IDisposable
+        {
+            private readonly List<string> _log;
+            private readonly string _name;
+
+            public RecordingDisposable(List<string> log, string name)
+            {
+                _log = log;
+                _name = name;
+            }
+
+            public void Dispose() => _log.Add(_name);
+        }
+
+        [Fact]
+        public void SaslConversation_members_should_be_non_null_and_dispose_registered_items_once_in_reverse_order()
+        {
+            var ctor = Constructor(typeof(SaslConversation), typeof(ConnectionId), typeof(EndPoint));
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(ctor, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(SaslConversation), nameof(SaslConversation.ConnectionId)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(SaslConversation), nameof(SaslConversation.EndPoint)).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Method(typeof(SaslConversation), nameof(SaslConversation.RegisterItemForDisposal), typeof(IDisposable)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            var connectionId = new ConnectionId(new ServerId(__clusterId, __endPoint1));
+            var log = new List<string>();
+            var subject = new SaslConversation(connectionId, __endPoint1);
+            subject.ConnectionId.Should().BeSameAs(connectionId);
+            subject.EndPoint.Should().BeSameAs(__endPoint1);
+            Record.Exception(() => subject.RegisterItemForDisposal(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("item");
+            subject.RegisterItemForDisposal(new RecordingDisposable(log, "a"));
+            subject.RegisterItemForDisposal(new RecordingDisposable(log, "b"));
+            subject.Dispose();
+            subject.Dispose();
+            log.Should().Equal("b", "a");
+
+            // unguarded, unchanged: SaslAuthenticator always passes the connection's id and end point
+            new SaslConversation(null, null).ConnectionId.Should().BeNull();
         }
     }
 }

@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Connections;
 
@@ -37,7 +40,7 @@ namespace MongoDB.Driver.Authentication
         /// Creates speculative authentication step if supported.
         /// </summary>
         /// <returns>Speculative authenticate step if supported by mechanism, otherwise <value>null</value>.</returns>
-        ISaslStep CreateSpeculativeAuthenticationStep();
+        ISaslStep? CreateSpeculativeAuthenticationStep();
 
         /// <summary>
         /// Optionally customizes SASL start command.
@@ -73,7 +76,7 @@ namespace MongoDB.Driver.Authentication
             ISaslStep step,
             SaslConversation conversation,
             ConnectionDescription description,
-            out ISaslStep nextStep);
+            [NotNullWhen(true)] out ISaslStep? nextStep);
     }
 }
 

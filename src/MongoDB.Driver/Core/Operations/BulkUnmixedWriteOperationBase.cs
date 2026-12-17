@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -30,7 +32,7 @@ namespace MongoDB.Driver.Core.Operations
     {
         private bool? _bypassDocumentValidation;
         private readonly CollectionNamespace _collectionNamespace;
-        private BsonValue _comment;
+        private BsonValue? _comment;
         private bool _enableOverloadRetargeting;
         private readonly bool _isOperationRetryable;
         private bool _isOrdered = true;
@@ -72,7 +74,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
@@ -168,8 +170,8 @@ namespace MongoDB.Driver.Core.Operations
 
         private BulkWriteBatchResult CreateBatchResult(
             Batch batch,
-            BsonDocument writeCommandResult,
-            MongoWriteConcernException writeConcernException)
+            BsonDocument? writeCommandResult,
+            MongoWriteConcernException? writeConcernException)
         {
             var requests = batch.Requests;
             var requestsInBatch = requests.GetProcessedItems();
@@ -185,8 +187,8 @@ namespace MongoDB.Driver.Core.Operations
         private BulkWriteBatchResult ExecuteBatch(OperationContext operationContext, RetryableWriteContext context, Batch batch)
         {
             var operation = CreateBatchOperation(batch);
-            BsonDocument operationResult;
-            MongoWriteConcernException writeConcernException = null;
+            BsonDocument? operationResult;
+            MongoWriteConcernException? writeConcernException = null;
             try
             {
                 operationResult = RetryableWriteOperationExecutor.Execute(operationContext, operation, context);
@@ -203,8 +205,8 @@ namespace MongoDB.Driver.Core.Operations
         private async Task<BulkWriteBatchResult> ExecuteBatchAsync(OperationContext operationContext, RetryableWriteContext context, Batch batch)
         {
             var operation = CreateBatchOperation(batch);
-            BsonDocument operationResult;
-            MongoWriteConcernException writeConcernException = null;
+            BsonDocument? operationResult;
+            MongoWriteConcernException? writeConcernException = null;
             try
             {
                 operationResult = await RetryableWriteOperationExecutor.ExecuteAsync(operationContext, operation, context).ConfigureAwait(false);
@@ -257,21 +259,19 @@ namespace MongoDB.Driver.Core.Operations
             {
                 while (_requests.Count > 0 && ShouldContinue())
                 {
-                    var batch = new Batch
-                    {
-                        Requests = _requests
-                    };
+                    var batch = new Batch(_requests);
 
                     yield return batch;
 
-                    _batchResults.Add(batch.Result);
-                    _hasWriteErrors |= batch.Result.HasWriteErrors;
+                    var batchResult = batch.Result!; // invariant: ExecuteBatches/ExecuteBatchesAsync (the only callers) assign batch.Result (the non-null ExecuteBatch result) before advancing the iterator; when ExecuteBatch throws, the iterator is disposed without resuming
+                    _batchResults.Add(batchResult);
+                    _hasWriteErrors |= batchResult.HasWriteErrors;
 
                     _requests.AdvancePastProcessedItems();
                 }
             }
 
-            public BulkWriteOperationResult CreateFinalResultOrThrow(IChannelHandle channel)
+            public BulkWriteOperationResult CreateFinalResultOrThrow(IChannelHandle? channel)
             {
                 var combiner = new BulkWriteBatchResultCombiner(_batchResults, _writeConcern.IsAcknowledged);
                 var remainingRequests = _requests.GetUnprocessedItems();
@@ -286,8 +286,13 @@ namespace MongoDB.Driver.Core.Operations
 
         protected class Batch
         {
+            public Batch(BatchableSource<TWriteRequest> requests)
+            {
+                Requests = requests;
+            }
+
             public BatchableSource<TWriteRequest> Requests;
-            public BulkWriteBatchResult Result;
+            public BulkWriteBatchResult? Result;
         }
     }
 }

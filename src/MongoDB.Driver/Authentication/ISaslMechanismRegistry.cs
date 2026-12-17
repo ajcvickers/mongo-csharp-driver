@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MongoDB.Driver.Authentication
 {
@@ -35,7 +38,7 @@ namespace MongoDB.Driver.Authentication
         /// <param name="context">Sasl context.</param>
         /// <param name="mechanism">When this method succeeds contains the created mechanism, otherwise <value>null</value>.</param>
         /// <returns><value>true</value> if the requested provider was created, otherwise <value>false</value>.</returns>
-        bool TryCreate(SaslContext context, out ISaslMechanism mechanism);
+        bool TryCreate(SaslContext context, [NotNullWhen(true)] out ISaslMechanism? mechanism);
     }
 }
 

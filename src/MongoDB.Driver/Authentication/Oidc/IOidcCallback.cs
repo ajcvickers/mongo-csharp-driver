@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,7 +31,7 @@ namespace MongoDB.Driver.Authentication.Oidc
         /// </summary>
         /// <param name="version">Callback API version number.</param>
         /// <param name="userName">User name.</param>
-        public OidcCallbackParameters(int version, string userName)
+        public OidcCallbackParameters(int version, string? userName)
         {
             Version = version;
             UserName = userName;
@@ -43,7 +45,7 @@ namespace MongoDB.Driver.Authentication.Oidc
         /// <summary>
         /// User name.
         /// </summary>
-        public string UserName { get; }
+        public string? UserName { get; }
     }
 
     /// <summary>
