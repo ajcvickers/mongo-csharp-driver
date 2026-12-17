@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 #if NET472
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Reflection;
 using MongoDB.Driver.Core.Connections;
@@ -59,7 +62,7 @@ namespace MongoDB.Driver.Core.Events.Diagnostics
         }
 
         /// <inheritdoc />
-        public bool TryGetEventHandler<TEvent>(out Action<TEvent> handler)
+        public bool TryGetEventHandler<TEvent>([NotNullWhen(true)] out Action<TEvent>? handler)
         {
             return _subscriber.TryGetEventHandler(out handler);
         }

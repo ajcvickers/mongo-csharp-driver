@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using MongoDB.Driver.Core.Misc;
@@ -57,9 +60,9 @@ namespace MongoDB.Driver.Core.Events
         }
 
         /// <inheritdoc />
-        public bool TryGetEventHandler<TEvent>(out Action<TEvent> handler)
+        public bool TryGetEventHandler<TEvent>([NotNullWhen(true)] out Action<TEvent>? handler)
         {
-            Delegate @delegate;
+            Delegate? @delegate;
             if (_handlers.TryGetValue(typeof(TEvent), out @delegate))
             {
                 handler = (Action<TEvent>)@delegate;

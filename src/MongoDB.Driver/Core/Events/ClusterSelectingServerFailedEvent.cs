@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Clusters.ServerSelectors;
@@ -27,7 +29,7 @@ namespace MongoDB.Driver.Core.Events
         private readonly ClusterDescription _clusterDescription;
         private readonly Exception _exception;
         private readonly long? _operationId;
-        private readonly string _operationName;
+        private readonly string? _operationName;
         private readonly IServerSelector _serverSelector;
         private readonly DateTime _timestamp;
 
@@ -39,7 +41,7 @@ namespace MongoDB.Driver.Core.Events
         /// <param name="exception">The exception.</param>
         /// <param name="operationId">The operation identifier.</param>
         /// <param name="operationName">The operation name.</param>
-        public ClusterSelectingServerFailedEvent(ClusterDescription clusterDescription, IServerSelector serverSelector, Exception exception, long? operationId, string operationName)
+        public ClusterSelectingServerFailedEvent(ClusterDescription clusterDescription, IServerSelector serverSelector, Exception exception, long? operationId, string? operationName)
         {
             _clusterDescription = clusterDescription;
             _serverSelector = serverSelector;
@@ -84,7 +86,7 @@ namespace MongoDB.Driver.Core.Events
         /// <summary>
         /// Gets the operation name.
         /// </summary>
-        public string OperationName
+        public string? OperationName
         {
             get { return _operationName; }
         }

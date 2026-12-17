@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Clusters;
@@ -29,7 +31,7 @@ namespace MongoDB.Driver.Core.Events
         private readonly bool _awaited;
         private readonly ConnectionId _connectionId;
         private readonly TimeSpan _duration;
-        private readonly BsonDocument _reply;
+        private readonly BsonDocument? _reply;
         private readonly DateTime _timestamp;
 
         /// <summary>
@@ -50,7 +52,7 @@ namespace MongoDB.Driver.Core.Events
         /// <param name="duration">The duration of time it took to complete the heartbeat.</param>
         /// <param name="awaited">The awaited flag.</param>
         /// <param name="reply">The server response.</param>
-        public ServerHeartbeatSucceededEvent(ConnectionId connectionId, TimeSpan duration, bool awaited, BsonDocument reply)
+        public ServerHeartbeatSucceededEvent(ConnectionId connectionId, TimeSpan duration, bool awaited, BsonDocument? reply)
         {
             _awaited = awaited;
             _connectionId = connectionId;
@@ -91,7 +93,7 @@ namespace MongoDB.Driver.Core.Events
         /// <summary>
         /// Gets the server response.
         /// </summary>
-        public BsonDocument Reply
+        public BsonDocument? Reply
         {
             get { return _reply; }
         }

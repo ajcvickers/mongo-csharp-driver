@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Driver.Core.Misc;
 
 namespace MongoDB.Driver.Core.Events
@@ -36,7 +39,7 @@ namespace MongoDB.Driver.Core.Events
         }
 
         /// <inheritdoc />
-        public bool TryGetEventHandler<TEvent>(out Action<TEvent> handler)
+        public bool TryGetEventHandler<TEvent>([NotNullWhen(true)] out Action<TEvent>? handler)
         {
             if (typeof(TEvent) == typeof(TSingleEvent))
             {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Core.Misc;
 
@@ -23,21 +25,21 @@ namespace MongoDB.Driver.Core.Events
     /// </summary>
     public struct SdamInformationEvent : IEvent
     {
-        private readonly object _arg0;
-        private readonly object[] _args;
+        private readonly object? _arg0;
+        private readonly object?[]? _args;
         private readonly int _argsCount;
 
         private readonly string _messageFormat;
         private readonly DateTime _timestamp;
 
-        private string _formattedMessage;
+        private string? _formattedMessage;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SdamInformationEvent"/> struct.
         /// </summary>
         /// <param name="messageFormat">Message format.</param>
         /// <param name="arg0">Message argument.</param>
-        public SdamInformationEvent(string messageFormat, object arg0) :
+        public SdamInformationEvent(string messageFormat, object? arg0) :
             this(messageFormat, 1, arg0, null)
         {
         }
@@ -47,12 +49,12 @@ namespace MongoDB.Driver.Core.Events
         /// </summary>
         /// <param name="messageFormat">Message format.</param>
         /// <param name="args">Message arguments.</param>
-        public SdamInformationEvent(string messageFormat, params object[] args) :
+        public SdamInformationEvent(string messageFormat, params object?[] args) :
             this(messageFormat, -1, null, args)
         {
         }
 
-        private SdamInformationEvent(string messageFormat, int argsCount, object arg0, params object[] args)
+        private SdamInformationEvent(string messageFormat, int argsCount, object? arg0, params object?[]? args)
         {
             _args = args;
             _arg0 = arg0;
@@ -73,7 +75,7 @@ namespace MongoDB.Driver.Core.Events
                 {
                     _formattedMessage = _argsCount switch
                     {
-                        -1 => string.Format(_messageFormat, _args),
+                        -1 => string.Format(_messageFormat, _args!), // invariant: none (deliberate, unchanged): _argsCount is -1 only via the params constructor, whose args array is non-null for annotated callers; a null array from an oblivious caller still throws ArgumentNullException from string.Format
                         1 => string.Format(_messageFormat, _arg0),
                         _ => throw new InvalidOperationException($"Not supported argument count {_argsCount}")
                     };

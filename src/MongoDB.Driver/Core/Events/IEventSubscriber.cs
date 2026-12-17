@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MongoDB.Driver.Core.Events
 {
@@ -28,6 +31,6 @@ namespace MongoDB.Driver.Core.Events
         /// <typeparam name="TEvent">The type of the event.</typeparam>
         /// <param name="handler">The handler.</param>
         /// <returns><c>true</c> if this subscriber has provided an event handler; otherwise <c>false</c>.</returns>
-        bool TryGetEventHandler<TEvent>(out Action<TEvent> handler);
+        bool TryGetEventHandler<TEvent>([NotNullWhen(true)] out Action<TEvent>? handler);
     }
 }

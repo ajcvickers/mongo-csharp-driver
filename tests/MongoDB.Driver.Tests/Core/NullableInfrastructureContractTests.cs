@@ -1751,6 +1751,435 @@ namespace MongoDB.Driver.Core.Tests
             new ConnectionSendingMessagesEvent(connectionId, 4, 3).ClusterId.Should().BeSameAs(serverId.ClusterId);
             new ConnectionReceivingMessageEvent(connectionId, 4, null).OperationId.Should().NotHaveValue();
         }
+
+        // Task 5: cluster, server, command and SDAM events (Core/Events/{Cluster,Command,Server,Sdam}*.cs) and subscribers.
+        private static readonly string[] __otherEventTypeNames =
+        {
+            "ClusterAddedServerEvent", "ClusterAddingServerEvent", "ClusterClosedEvent", "ClusterClosingEvent",
+            "ClusterDescriptionChangedEvent", "ClusterOpenedEvent", "ClusterOpeningEvent", "ClusterRemovedServerEvent",
+            "ClusterRemovingServerEvent", "ClusterSelectedServerEvent", "ClusterSelectingServerEvent", "ClusterSelectingServerFailedEvent",
+            "CommandFailedEvent", "CommandStartedEvent", "CommandSucceededEvent",
+            "SdamInformationEvent",
+            "ServerClosedEvent", "ServerClosingEvent", "ServerDescriptionChangedEvent", "ServerHeartbeatFailedEvent",
+            "ServerHeartbeatStartedEvent", "ServerHeartbeatSucceededEvent", "ServerOpenedEvent", "ServerOpeningEvent"
+        };
+
+        // Reference-typed constructor parameters ("Type(param)") and properties ("Type.Property") expected to be nullable;
+        // every other reference-typed member of the 24 structs is non-null (guarded, or every in-repo product creator passes
+        // non-null and the member is required; default(TEvent) is outside the contract):
+        // - operationName: EventContext.OperationName is null outside an operation scope (BeginOperation() passes no name and the
+        //   disposers reset it to null), and Cluster/LoadBalancedCluster pass it straight through;
+        // - reply: the 3-argument ServerHeartbeatSucceededEvent constructor passes null;
+        // - arg0: a string.Format argument (null formats as an empty string, as string.Format(string, object?) declares).
+        private static readonly HashSet<string> __otherEventNullableMembers = new HashSet<string>
+        {
+            "ClusterSelectingServerEvent(operationName)", "ClusterSelectingServerEvent.OperationName",
+            "ClusterSelectedServerEvent(operationName)", "ClusterSelectedServerEvent.OperationName",
+            "ClusterSelectingServerFailedEvent(operationName)", "ClusterSelectingServerFailedEvent.OperationName",
+            "ServerHeartbeatSucceededEvent(reply)", "ServerHeartbeatSucceededEvent.Reply",
+            "SdamInformationEvent(arg0)"
+        };
+
+        public static IEnumerable<object[]> OtherEventStructTypes() =>
+            __otherEventTypeNames
+                .Select(name => typeof(ClusterOpeningEvent).Assembly.GetType("MongoDB.Driver.Core.Events." + name, throwOnError: true))
+                .Select(type => new object[] { type });
+
+        [Fact]
+        public void Cluster_server_command_and_sdam_event_files_should_declare_the_expected_public_types()
+        {
+            var actual = typeof(ClusterOpeningEvent).Assembly.GetExportedTypes()
+                .Where(t => t.Namespace == "MongoDB.Driver.Core.Events" &&
+                    (t.Name.StartsWith("Cluster") || t.Name.StartsWith("Command") || t.Name.StartsWith("Server") || t.Name.StartsWith("Sdam")))
+                .Select(t => t.Name);
+
+            actual.Should().BeEquivalentTo(__otherEventTypeNames);
+            OtherEventStructTypes().Should().HaveCount(24);
+            OtherEventStructTypes().Select(row => (Type)row[0]).Should().OnlyContain(t => t.IsValueType && !t.IsEnum);
+        }
+
+        [Theory]
+        [MemberData(nameof(OtherEventStructTypes))]
+        public void Cluster_server_command_and_sdam_event_members_should_have_the_expected_nullability(Type type)
+        {
+            type.IsValueType.Should().BeTrue();
+            var referenceMembers = 0;
+
+            foreach (var constructor in type.GetConstructors())
+            {
+                foreach (var parameter in constructor.GetParameters().Where(p => !p.ParameterType.IsValueType))
+                {
+                    var expected = __otherEventNullableMembers.Contains($"{type.Name}({parameter.Name})") ? NullabilityState.Nullable : NullabilityState.NotNull;
+                    __context.Create(parameter).WriteState.Should().Be(expected, $"{type.Name}({parameter.Name})");
+                    referenceMembers++;
+                }
+            }
+
+            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (property.PropertyType.IsValueType)
+                {
+                    // value types are unchanged; the optional ones are already Nullable<T>
+                    var isOptional = property.Name is "OperationId" or "ServiceId";
+                    (Nullable.GetUnderlyingType(property.PropertyType) != null).Should().Be(isOptional, $"{type.Name}.{property.Name}");
+                    continue;
+                }
+
+                var expected = __otherEventNullableMembers.Contains($"{type.Name}.{property.Name}") ? NullabilityState.Nullable : NullabilityState.NotNull;
+                __context.Create(property).ReadState.Should().Be(expected, $"{type.Name}.{property.Name}");
+                referenceMembers++;
+            }
+
+            referenceMembers.Should().BeGreaterThan(0);
+
+            // no Equals/GetHashCode overrides; only SdamInformationEvent overrides ToString (non-null), the others inherit ValueType's
+            type.GetMethod("Equals", new[] { typeof(object) }).DeclaringType.Should().Be(typeof(ValueType));
+            type.GetMethod("GetHashCode", Type.EmptyTypes).DeclaringType.Should().Be(typeof(ValueType));
+            var toString = type.GetMethod("ToString", Type.EmptyTypes);
+            if (type == typeof(SdamInformationEvent))
+            {
+                toString.DeclaringType.Should().Be(type);
+                Return(toString).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+            else
+            {
+                toString.DeclaringType.Should().Be(typeof(ValueType));
+            }
+        }
+
+        [Fact]
+        public void Command_events_should_guard_and_expose_their_constructor_arguments()
+        {
+            var serverId = new ServerId(new ClusterId(1), new DnsEndPoint("localhost", 27017));
+            var connectionId = new ConnectionId(serverId, 2);
+            var databaseNamespace = new DatabaseNamespace("db");
+            var command = new BsonDocument("ping", 1);
+            var reply = new BsonDocument("ok", 1);
+            var exception = new InvalidOperationException();
+            var serviceId = ObjectId.GenerateNewId();
+
+            var started = new CommandStartedEvent("ping", command, databaseNamespace, 3, 4, connectionId, serviceId);
+            started.CommandName.Should().Be("ping");
+            started.Command.Should().BeSameAs(command);
+            started.DatabaseNamespace.Should().BeSameAs(databaseNamespace);
+            started.OperationId.Should().Be(3);
+            started.RequestId.Should().Be(4);
+            started.ConnectionId.Should().BeSameAs(connectionId);
+            started.ServiceId.Should().Be(serviceId);
+            new CommandStartedEvent("ping", command, databaseNamespace, null, 4, connectionId).ServiceId.Should().BeNull();
+
+            var succeeded = new CommandSucceededEvent("ping", reply, databaseNamespace, null, 4, connectionId, TimeSpan.FromSeconds(1));
+            succeeded.Reply.Should().BeSameAs(reply);
+            succeeded.OperationId.Should().NotHaveValue();
+            succeeded.ServiceId.Should().BeNull();
+            succeeded.Duration.Should().Be(TimeSpan.FromSeconds(1));
+
+            var failed = new CommandFailedEvent("ping", databaseNamespace, exception, 3, 4, connectionId, serviceId, TimeSpan.Zero);
+            failed.Failure.Should().BeSameAs(exception);
+            failed.ServiceId.Should().Be(serviceId);
+            failed.ConnectionId.Should().BeSameAs(connectionId);
+
+            // every reference-typed constructor argument is guarded (both overloads of each event)
+            Assert.Throws<ArgumentNullException>(() => new CommandStartedEvent(null, command, databaseNamespace, 3, 4, connectionId)).ParamName.Should().Be("commandName");
+            Assert.Throws<ArgumentException>(() => new CommandStartedEvent("", command, databaseNamespace, 3, 4, connectionId)).ParamName.Should().Be("commandName");
+            Assert.Throws<ArgumentNullException>(() => new CommandStartedEvent("ping", null, databaseNamespace, 3, 4, connectionId)).ParamName.Should().Be("command");
+            Assert.Throws<ArgumentNullException>(() => new CommandStartedEvent("ping", command, null, 3, 4, connectionId, serviceId)).ParamName.Should().Be("databaseNamespace");
+            Assert.Throws<ArgumentNullException>(() => new CommandStartedEvent("ping", command, databaseNamespace, 3, 4, null, serviceId)).ParamName.Should().Be("connectionId");
+            Assert.Throws<ArgumentNullException>(() => new CommandSucceededEvent(null, reply, databaseNamespace, 3, 4, connectionId, TimeSpan.Zero)).ParamName.Should().Be("commandName");
+            Assert.Throws<ArgumentNullException>(() => new CommandSucceededEvent("ping", null, databaseNamespace, 3, 4, connectionId, TimeSpan.Zero)).ParamName.Should().Be("reply");
+            Assert.Throws<ArgumentNullException>(() => new CommandSucceededEvent("ping", reply, null, 3, 4, connectionId, serviceId, TimeSpan.Zero)).ParamName.Should().Be("databaseNamespace");
+            Assert.Throws<ArgumentNullException>(() => new CommandSucceededEvent("ping", reply, databaseNamespace, 3, 4, null, serviceId, TimeSpan.Zero)).ParamName.Should().Be("connectionId");
+            Assert.Throws<ArgumentNullException>(() => new CommandFailedEvent(null, databaseNamespace, exception, 3, 4, connectionId, TimeSpan.Zero)).ParamName.Should().Be("commandName");
+            Assert.Throws<ArgumentNullException>(() => new CommandFailedEvent("ping", null, exception, 3, 4, connectionId, TimeSpan.Zero)).ParamName.Should().Be("databaseNamespace");
+            Assert.Throws<ArgumentNullException>(() => new CommandFailedEvent("ping", databaseNamespace, null, 3, 4, connectionId, serviceId, TimeSpan.Zero)).ParamName.Should().Be("exception");
+            Assert.Throws<ArgumentNullException>(() => new CommandFailedEvent("ping", databaseNamespace, exception, 3, 4, null, serviceId, TimeSpan.Zero)).ParamName.Should().Be("connectionId");
+        }
+
+        [Fact]
+        public void Cluster_events_should_expose_their_constructor_arguments()
+        {
+            var clusterId = new ClusterId(1);
+            var endPoint = new DnsEndPoint("localhost", 27017);
+            var serverId = new ServerId(clusterId, endPoint);
+            var settings = new ClusterSettings();
+            var oldDescription = ClusterDescription.CreateInitial(clusterId, directConnection: false);
+            var newDescription = ClusterDescription.CreateInitial(clusterId, directConnection: true);
+
+            var opening = new ClusterOpeningEvent(clusterId, settings);
+            opening.ClusterId.Should().BeSameAs(clusterId);
+            opening.ClusterSettings.Should().BeSameAs(settings);
+            opening.ToString().Should().NotBeNull();
+            new ClusterOpenedEvent(clusterId, settings, TimeSpan.FromSeconds(1)).Duration.Should().Be(TimeSpan.FromSeconds(1));
+            new ClusterClosingEvent(clusterId).ClusterId.Should().BeSameAs(clusterId);
+            new ClusterClosedEvent(clusterId, TimeSpan.Zero).ClusterId.Should().BeSameAs(clusterId);
+            new ClusterAddingServerEvent(clusterId, endPoint).EndPoint.Should().BeSameAs(endPoint);
+            new ClusterAddedServerEvent(serverId, TimeSpan.Zero).ClusterId.Should().BeSameAs(clusterId);
+
+            var removing = new ClusterRemovingServerEvent(serverId, "Removing server.");
+            removing.Reason.Should().Be("Removing server.");
+            removing.ServerId.Should().BeSameAs(serverId);
+            new ClusterRemovedServerEvent(serverId, "Server removed.", TimeSpan.Zero).Reason.Should().Be("Server removed.");
+
+            var changed = new ClusterDescriptionChangedEvent(oldDescription, newDescription);
+            changed.OldDescription.Should().BeSameAs(oldDescription);
+            changed.NewDescription.Should().BeSameAs(newDescription);
+            changed.ClusterId.Should().BeSameAs(clusterId);
+
+            // unguarded (unchanged): null is stored, and the derived ids throw NullReferenceException
+            var unguarded = new ClusterAddedServerEvent(null, TimeSpan.Zero);
+            unguarded.ServerId.Should().BeNull();
+            Assert.Throws<NullReferenceException>(() => unguarded.ClusterId);
+            Assert.Throws<NullReferenceException>(() => new ClusterDescriptionChangedEvent(oldDescription, null).ClusterId);
+        }
+
+        [Fact]
+        public void Server_selection_events_should_accept_a_null_operation_name()
+        {
+            var clusterId = new ClusterId(1);
+            var serverId = new ServerId(clusterId, new DnsEndPoint("localhost", 27017));
+            var clusterDescription = ClusterDescription.CreateInitial(clusterId, directConnection: false);
+            var selector = WritableServerSelector.Instance;
+            var selected = new ServerDescription(serverId, serverId.EndPoint);
+            var exception = new TimeoutException();
+
+            var selecting = new ClusterSelectingServerEvent(clusterDescription, selector, 3, "find");
+            selecting.ClusterDescription.Should().BeSameAs(clusterDescription);
+            selecting.ClusterId.Should().BeSameAs(clusterId);
+            selecting.ServerSelector.Should().BeSameAs(selector);
+            selecting.OperationId.Should().Be(3);
+            selecting.OperationName.Should().Be("find");
+
+            var selectedEvent = new ClusterSelectedServerEvent(clusterDescription, selector, selected, TimeSpan.FromSeconds(1), 3, "find");
+            selectedEvent.SelectedServer.Should().BeSameAs(selected);
+            selectedEvent.Duration.Should().Be(TimeSpan.FromSeconds(1));
+
+            var failed = new ClusterSelectingServerFailedEvent(clusterDescription, selector, exception, 3, "find");
+            failed.Exception.Should().BeSameAs(exception);
+
+            // outside an operation scope EventContext.OperationName (and OperationId) is null: the events store null
+            new ClusterSelectingServerEvent(clusterDescription, selector, null, null).OperationName.Should().BeNull();
+            new ClusterSelectedServerEvent(clusterDescription, selector, selected, TimeSpan.Zero, null, null).OperationName.Should().BeNull();
+            var failedWithoutOperation = new ClusterSelectingServerFailedEvent(clusterDescription, selector, exception, null, null);
+            failedWithoutOperation.OperationName.Should().BeNull();
+            failedWithoutOperation.OperationId.Should().NotHaveValue();
+        }
+
+        [Fact]
+        public void Server_events_should_expose_their_constructor_arguments()
+        {
+            var clusterId = new ClusterId(1);
+            var serverId = new ServerId(clusterId, new DnsEndPoint("localhost", 27017));
+            var connectionId = new ConnectionId(serverId, 2);
+            var settings = new ServerSettings();
+            var oldDescription = new ServerDescription(serverId, serverId.EndPoint);
+            var newDescription = new ServerDescription(serverId, serverId.EndPoint, reasonChanged: "changed");
+            var reply = new BsonDocument("ok", 1);
+            var exception = new IOException();
+
+            new ServerOpeningEvent(serverId, settings).ServerSettings.Should().BeSameAs(settings);
+            new ServerOpenedEvent(serverId, settings, TimeSpan.FromSeconds(1)).ClusterId.Should().BeSameAs(clusterId);
+            new ServerClosingEvent(serverId).ServerId.Should().BeSameAs(serverId);
+            new ServerClosedEvent(serverId, TimeSpan.Zero).ServerId.Should().BeSameAs(serverId);
+
+            var changed = new ServerDescriptionChangedEvent(oldDescription, newDescription);
+            changed.OldDescription.Should().BeSameAs(oldDescription);
+            changed.NewDescription.Should().BeSameAs(newDescription);
+            changed.ServerId.Should().BeSameAs(serverId);
+            changed.ClusterId.Should().BeSameAs(clusterId);
+
+            var started = new ServerHeartbeatStartedEvent(connectionId, awaited: true);
+            started.ConnectionId.Should().BeSameAs(connectionId);
+            started.ServerId.Should().BeSameAs(serverId);
+            started.Awaited.Should().BeTrue();
+
+            var failed = new ServerHeartbeatFailedEvent(connectionId, TimeSpan.Zero, exception, awaited: false);
+            failed.Exception.Should().BeSameAs(exception);
+            failed.ClusterId.Should().BeSameAs(clusterId);
+
+            // the reply is optional: the 3-argument constructor stores null
+            var succeeded = new ServerHeartbeatSucceededEvent(connectionId, TimeSpan.FromSeconds(1), false, reply);
+            succeeded.Reply.Should().BeSameAs(reply);
+            succeeded.Duration.Should().Be(TimeSpan.FromSeconds(1));
+            new ServerHeartbeatSucceededEvent(connectionId, TimeSpan.Zero, true).Reply.Should().BeNull();
+            new ServerHeartbeatSucceededEvent(connectionId, TimeSpan.Zero, true, null).Reply.Should().BeNull();
+        }
+
+        [Fact]
+        public void SdamInformationEvent_should_format_nullable_arguments_and_guard_the_format()
+        {
+            var arg0Constructor = Constructor(typeof(SdamInformationEvent), typeof(string), typeof(object));
+            Param(arg0Constructor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(arg0Constructor, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            var argsConstructor = Constructor(typeof(SdamInformationEvent), typeof(string), typeof(object[]));
+            Param(argsConstructor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(argsConstructor, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(argsConstructor, 1).ElementType.WriteState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(SdamInformationEvent), nameof(SdamInformationEvent.Message)).ReadState.Should().Be(NullabilityState.NotNull);
+
+            new SdamInformationEvent("a {0} b", (object)"x").Message.Should().Be("a x b");
+            new SdamInformationEvent("a {0} b", (object)null).Message.Should().Be("a  b");
+            new SdamInformationEvent("{0}-{1}-{2}", 1, null, "z").Message.Should().Be("1--z");
+            var @event = new SdamInformationEvent("m {0}", (object)1);
+            @event.ToString().Should().Contain("m 1");
+            @event.Message.Should().BeSameAs(@event.Message);
+
+            Assert.Throws<ArgumentNullException>(() => new SdamInformationEvent(null, (object)1)).ParamName.Should().Be("messageFormat");
+            Assert.Throws<ArgumentNullException>(() => new SdamInformationEvent(null, 1, 2)).ParamName.Should().Be("messageFormat");
+
+            // a null args array (oblivious callers only) is stored and throws from string.Format when Message is read (unchanged)
+            var nullArgs = new SdamInformationEvent("x", (object[])null);
+            Assert.Throws<ArgumentNullException>(() => nullArgs.Message);
+        }
+
+        private static readonly Type[] __eventSubscriberTypes =
+        {
+            typeof(IEventSubscriber),
+            typeof(SingleEventSubscriber<ClusterOpeningEvent>),
+            typeof(ReflectionEventSubscriber),
+            typeof(MongoDB.Driver.Core.Events.Diagnostics.TraceSourceCommandEventSubscriber),
+            typeof(MongoDB.Driver.Core.Events.Diagnostics.TraceSourceEventSubscriber),
+            typeof(MongoDB.Driver.Core.Events.Diagnostics.TraceSourceSdamEventSubscriber)
+        };
+
+        [Fact]
+        public void Event_subscribers_should_have_the_expected_public_types_and_TryGetEventHandler_shape()
+        {
+            // PerformanceCounterEventSubscriber is compiled for net472 only
+            var actual = typeof(IEventSubscriber).Assembly.GetExportedTypes()
+                .Where(t => typeof(IEventSubscriber).IsAssignableFrom(t) || (t.IsGenericTypeDefinition && t.GetInterfaces().Contains(typeof(IEventSubscriber))))
+                .Select(t => t.IsGenericTypeDefinition ? t.MakeGenericType(typeof(ClusterOpeningEvent)) : t);
+            actual.Should().BeEquivalentTo(__eventSubscriberTypes);
+
+            foreach (var type in __eventSubscriberTypes)
+            {
+                var method = type.GetMethod(nameof(IEventSubscriber.TryGetEventHandler));
+                method.Should().NotBeNull(type.Name);
+                var handler = method.GetParameters().Single();
+                handler.IsOut.Should().BeTrue();
+                __context.Create(handler).ReadState.Should().Be(NullabilityState.Nullable, type.Name);
+                Attribute<NotNullWhenAttribute>(handler).ReturnValue.Should().BeTrue();
+            }
+
+            Param(Constructor(typeof(SingleEventSubscriber<ClusterOpeningEvent>), typeof(Action<ClusterOpeningEvent>)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var reflectionConstructor = Constructor(typeof(ReflectionEventSubscriber), typeof(object), typeof(string), typeof(BindingFlags));
+            Param(reflectionConstructor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(reflectionConstructor, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            foreach (var type in __eventSubscriberTypes.Where(t => t.Name.StartsWith("TraceSource")))
+            {
+                Param(Constructor(type, typeof(TraceSource)), 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+        }
+
+        private sealed class ReflectionHandlers
+        {
+            public readonly List<object> Received = new List<object>();
+
+            public void Handle(ClusterOpeningEvent @event) => Received.Add(@event);
+
+            public void Handle(CommandStartedEvent @event) => Received.Add(@event);
+
+            public void On(ServerClosingEvent @event) => Received.Add(@event);
+
+            public int Handle(ServerOpeningEvent @event) => 0; // not void: ignored
+        }
+
+        [Fact]
+        public void SingleEventSubscriber_and_ReflectionEventSubscriber_should_dispatch_in_memory()
+        {
+            var clusterId = new ClusterId(1);
+            var opening = new ClusterOpeningEvent(clusterId, new ClusterSettings());
+
+            ClusterOpeningEvent? received = null;
+            Action<ClusterOpeningEvent> action = e => received = e;
+            var single = new SingleEventSubscriber<ClusterOpeningEvent>(action);
+            single.TryGetEventHandler<ClusterOpeningEvent>(out var openingHandler).Should().BeTrue();
+            openingHandler.Should().BeSameAs(action);
+            openingHandler(opening);
+            received.Should().Be(opening);
+            single.TryGetEventHandler<ClusterClosingEvent>(out var closingHandler).Should().BeFalse();
+            closingHandler.Should().BeNull();
+            Assert.Throws<ArgumentNullException>(() => new SingleEventSubscriber<ClusterOpeningEvent>(null)).ParamName.Should().Be("handler");
+
+            var handlers = new ReflectionHandlers();
+            var reflection = new ReflectionEventSubscriber(handlers);
+            reflection.TryGetEventHandler<ClusterOpeningEvent>(out var reflectedOpening).Should().BeTrue();
+            reflectedOpening(opening);
+            handlers.Received.Should().Equal(opening);
+            reflection.TryGetEventHandler<CommandStartedEvent>(out var reflectedStarted).Should().BeTrue();
+            reflectedStarted.Should().NotBeNull();
+            reflection.TryGetEventHandler<ClusterClosingEvent>(out var reflectedClosing).Should().BeFalse();
+            reflectedClosing.Should().BeNull();
+            reflection.TryGetEventHandler<ServerOpeningEvent>(out var nonVoid).Should().BeFalse();
+            nonVoid.Should().BeNull();
+
+            var custom = new ReflectionEventSubscriber(handlers, "On");
+            custom.TryGetEventHandler<ServerClosingEvent>(out var onClosing).Should().BeTrue();
+            onClosing.Should().NotBeNull();
+            custom.TryGetEventHandler<ClusterOpeningEvent>(out var notOn).Should().BeFalse();
+            notOn.Should().BeNull();
+            new ReflectionEventSubscriber(handlers, bindingFlags: BindingFlags.Instance | BindingFlags.NonPublic)
+                .TryGetEventHandler<ClusterOpeningEvent>(out var nonPublic).Should().BeFalse();
+            nonPublic.Should().BeNull();
+
+            Assert.Throws<ArgumentNullException>(() => new ReflectionEventSubscriber(null)).ParamName.Should().Be("instance");
+            Assert.Throws<ArgumentNullException>(() => new ReflectionEventSubscriber(handlers, null)).ParamName.Should().Be("methodName");
+            Assert.Throws<ArgumentException>(() => new ReflectionEventSubscriber(handlers, "")).ParamName.Should().Be("methodName");
+        }
+
+        private sealed class RecordingTraceListener : TraceListener
+        {
+            public readonly System.Text.StringBuilder Output = new System.Text.StringBuilder();
+
+            public override void Write(string message) => Output.Append(message);
+
+            public override void WriteLine(string message) => Output.AppendLine(message);
+        }
+
+        [Fact]
+        public void TraceSource_subscribers_should_guard_and_dispatch_to_a_private_trace_source()
+        {
+            var serverId = new ServerId(new ClusterId(1), new DnsEndPoint("localhost", 27017));
+            var connectionId = new ConnectionId(serverId, 2);
+            var started = new CommandStartedEvent("ping", new BsonDocument("ping", 1), new DatabaseNamespace("db"), 3, 4, connectionId);
+            var heartbeat = new ServerHeartbeatSucceededEvent(connectionId, TimeSpan.Zero, false);
+
+            Assert.Throws<ArgumentNullException>(() => new MongoDB.Driver.Core.Events.Diagnostics.TraceSourceCommandEventSubscriber(null)).ParamName.Should().Be("traceSource");
+            Assert.Throws<ArgumentNullException>(() => new MongoDB.Driver.Core.Events.Diagnostics.TraceSourceEventSubscriber(null)).ParamName.Should().Be("traceSource");
+            Assert.Throws<ArgumentNullException>(() => new MongoDB.Driver.Core.Events.Diagnostics.TraceSourceSdamEventSubscriber(null)).ParamName.Should().Be("traceSource");
+
+            var traceSource = new TraceSource(nameof(TraceSource_subscribers_should_guard_and_dispatch_to_a_private_trace_source), SourceLevels.All);
+            var listener = new RecordingTraceListener();
+            traceSource.Listeners.Clear();
+            traceSource.Listeners.Add(listener);
+            try
+            {
+                var command = new MongoDB.Driver.Core.Events.Diagnostics.TraceSourceCommandEventSubscriber(traceSource);
+                command.TryGetEventHandler<CommandStartedEvent>(out var startedHandler).Should().BeTrue();
+                startedHandler(started);
+                listener.Output.ToString().Should().Contain("sending { \"ping\" : 1 }");
+                command.TryGetEventHandler<ServerHeartbeatSucceededEvent>(out var notCommand).Should().BeFalse();
+                notCommand.Should().BeNull();
+
+                var sdam = new MongoDB.Driver.Core.Events.Diagnostics.TraceSourceSdamEventSubscriber(traceSource);
+                sdam.TryGetEventHandler<ServerHeartbeatSucceededEvent>(out var heartbeatHandler).Should().BeTrue();
+                heartbeatHandler(heartbeat); // the reply is null here and is not traced
+                listener.Output.ToString().Should().Contain("sent heartbeat");
+                sdam.TryGetEventHandler<CommandStartedEvent>(out var notSdam).Should().BeFalse();
+                notSdam.Should().BeNull();
+
+                var all = new MongoDB.Driver.Core.Events.Diagnostics.TraceSourceEventSubscriber(traceSource);
+                all.TryGetEventHandler<SdamInformationEvent>(out var informationHandler).Should().BeTrue();
+                informationHandler(new SdamInformationEvent("info {0}", (object)null));
+                listener.Output.ToString().Should().Contain("info ");
+                all.TryGetEventHandler<CommandStartedEvent>(out var notAll).Should().BeFalse();
+                notAll.Should().BeNull();
+            }
+            finally
+            {
+                traceSource.Listeners.Clear();
+                traceSource.Close();
+            }
+        }
     }
 }
 #endif
