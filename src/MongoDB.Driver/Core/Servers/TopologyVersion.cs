@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Shared;
@@ -44,7 +46,7 @@ namespace MongoDB.Driver.Core.Servers
         /// Zero indicates that the <paramref name="x"/> description is equal to the <paramref name="y"/>.
         /// Greater than zero indicates that the <paramref name="x"/> is fresher than the <paramref name="y"/>.
         /// </returns>
-        public static int CompareTopologyVersion(TopologyVersion x, TopologyVersion y)
+        public static int CompareTopologyVersion(TopologyVersion? x, TopologyVersion? y)
         {
             if (x == null || y == null)
             {
@@ -64,7 +66,7 @@ namespace MongoDB.Driver.Core.Servers
         /// </summary>
         /// <param name="document">The document. Should contain an ObjectId named "processId" and a BsonInt64 named "counter".</param>
         /// <returns>A TopologyVersion if one could be constructed from the supplied document and null otherwise.</returns>
-        public static TopologyVersion FromBsonDocument(BsonDocument document)
+        public static TopologyVersion? FromBsonDocument(BsonDocument document)
         {
             if (document.TryGetValue("processId", out var processIdValue) && processIdValue is BsonObjectId processId &&
                 document.TryGetValue("counter", out var counterValue) && counterValue is BsonInt64 counter)
@@ -75,7 +77,7 @@ namespace MongoDB.Driver.Core.Servers
             return null;
         }
 
-        internal static TopologyVersion FromMongoCommandResponse(BsonDocument response)
+        internal static TopologyVersion? FromMongoCommandResponse(BsonDocument? response)
         {
             if (response != null &&
                 response.TryGetValue("topologyVersion", out var topologyVersionValue) && topologyVersionValue is BsonDocument topologyVersion)
@@ -86,7 +88,7 @@ namespace MongoDB.Driver.Core.Servers
             return null;
         }
 
-        internal static TopologyVersion FromMongoCommandException(MongoCommandException commandException)
+        internal static TopologyVersion? FromMongoCommandException(MongoCommandException commandException)
         {
             return FromMongoCommandResponse(commandException.Result);
         }
@@ -104,7 +106,7 @@ namespace MongoDB.Driver.Core.Servers
         /// <returns>
         /// Whether or not this TopologyVersion is fresher than <paramref name="y"/>.
         /// </returns>
-        public static bool IsFresherThan(TopologyVersion x, TopologyVersion y) => CompareTopologyVersion(x, y) > 0;
+        public static bool IsFresherThan(TopologyVersion? x, TopologyVersion? y) => CompareTopologyVersion(x, y) > 0;
 
         /// <summary>
         /// Gets whether or not <paramref name="x"/> is fresher than or Equal to <paramref name="y"/>.
@@ -119,7 +121,7 @@ namespace MongoDB.Driver.Core.Servers
         /// <returns>
         /// Whether or not this TopologyVersion is fresher than <paramref name="y"/>.
         /// </returns>
-        public static bool IsFresherThanOrEqualTo(TopologyVersion x, TopologyVersion y) => CompareTopologyVersion(x, y) >= 0;
+        public static bool IsFresherThanOrEqualTo(TopologyVersion? x, TopologyVersion? y) => CompareTopologyVersion(x, y) >= 0;
 
         /// <summary>
         /// Gets whether or not <paramref name="x"/> is staler than or Equal to <paramref name="y"/>.
@@ -134,7 +136,7 @@ namespace MongoDB.Driver.Core.Servers
         /// <returns>
         /// Whether or not this TopologyVersion is staler than <paramref name="y"/>.
         /// </returns>
-        public static bool IsStalerThan(TopologyVersion x, TopologyVersion y) => CompareTopologyVersion(x, y) < 0;
+        public static bool IsStalerThan(TopologyVersion? x, TopologyVersion? y) => CompareTopologyVersion(x, y) < 0;
 
         /// <summary>
         /// Gets whether or not <paramref name="x"/> is staler than or Equal to <paramref name="y"/>.
@@ -149,7 +151,7 @@ namespace MongoDB.Driver.Core.Servers
         /// <returns>
         /// Whether or not this TopologyVersion is staler than <paramref name="y"/>.
         /// </returns>
-        public static bool IsStalerThanOrEqualTo(TopologyVersion x, TopologyVersion y) => CompareTopologyVersion(x, y) <= 0;
+        public static bool IsStalerThanOrEqualTo(TopologyVersion? x, TopologyVersion? y) => CompareTopologyVersion(x, y) <= 0;
         #endregion
 
         private readonly long _counter;
@@ -185,13 +187,13 @@ namespace MongoDB.Driver.Core.Servers
         public ObjectId ProcessId => _processId;
 
         /// <inheritdoc />
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as TopologyVersion);
         }
 
         /// <inheritdoc />
-        public bool Equals(TopologyVersion other)
+        public bool Equals(TopologyVersion? other)
         {
             if (object.ReferenceEquals(other, null))
             {

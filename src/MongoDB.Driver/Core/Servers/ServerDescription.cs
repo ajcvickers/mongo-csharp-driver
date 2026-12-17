@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Net;
@@ -29,7 +31,7 @@ namespace MongoDB.Driver.Core.Servers
     public sealed class ServerDescription : IEquatable<ServerDescription>
     {
         #region static
-        private static bool Equals(Exception x, Exception y)
+        private static bool Equals(Exception? x, Exception? y)
         {
             if (x == null && y == null)
             {
@@ -51,7 +53,7 @@ namespace MongoDB.Driver.Core.Servers
         {
             public static SdamEqualityComparer Instance { get; } = new SdamEqualityComparer();
 
-            public bool Equals(ServerDescription x, ServerDescription y)
+            public bool Equals(ServerDescription? x, ServerDescription? y)
             {
                 if (ReferenceEquals(x, y))
                 {
@@ -78,10 +80,10 @@ namespace MongoDB.Driver.Core.Servers
         #endregion
 
         private readonly TimeSpan _averageRoundTripTime;
-        private readonly EndPoint _canonicalEndPoint;
-        private readonly ElectionId _electionId;
+        private readonly EndPoint? _canonicalEndPoint;
+        private readonly ElectionId? _electionId;
         private readonly EndPoint _endPoint;
-        private readonly Exception _heartbeatException;
+        private readonly Exception? _heartbeatException;
         private readonly TimeSpan _heartbeatInterval;
         private readonly bool _helloOk;
         private readonly DateTime? _lastHeartbeatTimestamp;
@@ -93,13 +95,13 @@ namespace MongoDB.Driver.Core.Servers
         private readonly int _maxMessageSize;
         private readonly int _maxWireDocumentSize;
         private readonly string _reasonChanged;
-        private readonly ReplicaSetConfig _replicaSetConfig;
+        private readonly ReplicaSetConfig? _replicaSetConfig;
         private readonly ServerId _serverId;
         private readonly ServerState _state;
-        private readonly TagSet _tags;
-        private readonly TopologyVersion _topologyVersion;
+        private readonly TagSet? _tags;
+        private readonly TopologyVersion? _topologyVersion;
         private readonly ServerType _type;
-        private readonly Range<int> _wireVersionRange;
+        private readonly Range<int>? _wireVersionRange;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ServerDescription" /> class.
@@ -133,9 +135,9 @@ namespace MongoDB.Driver.Core.Servers
             EndPoint endPoint,
             Optional<string> reasonChanged = default(Optional<string>),
             Optional<TimeSpan> averageRoundTripTime = default(Optional<TimeSpan>),
-            Optional<EndPoint> canonicalEndPoint = default(Optional<EndPoint>),
-            Optional<ElectionId> electionId = default(Optional<ElectionId>),
-            Optional<Exception> heartbeatException = default(Optional<Exception>),
+            Optional<EndPoint?> canonicalEndPoint = default(Optional<EndPoint?>),
+            Optional<ElectionId?> electionId = default(Optional<ElectionId?>),
+            Optional<Exception?> heartbeatException = default(Optional<Exception?>),
             Optional<TimeSpan> heartbeatInterval = default(Optional<TimeSpan>),
             Optional<bool> helloOk = default(Optional<bool>),
             Optional<DateTime?> lastHeartbeatTimestamp = default(Optional<DateTime?>),
@@ -146,12 +148,12 @@ namespace MongoDB.Driver.Core.Servers
             Optional<int> maxDocumentSize = default(Optional<int>),
             Optional<int> maxMessageSize = default(Optional<int>),
             Optional<int> maxWireDocumentSize = default(Optional<int>),
-            Optional<ReplicaSetConfig> replicaSetConfig = default(Optional<ReplicaSetConfig>),
+            Optional<ReplicaSetConfig?> replicaSetConfig = default(Optional<ReplicaSetConfig?>),
             Optional<ServerState> state = default(Optional<ServerState>),
-            Optional<TagSet> tags = default(Optional<TagSet>),
-            Optional<TopologyVersion> topologyVersion = default(Optional<TopologyVersion>),
+            Optional<TagSet?> tags = default(Optional<TagSet?>),
+            Optional<TopologyVersion?> topologyVersion = default(Optional<TopologyVersion?>),
             Optional<ServerType> type = default(Optional<ServerType>),
-            Optional<Range<int>> wireVersionRange = default(Optional<Range<int>>))
+            Optional<Range<int>?> wireVersionRange = default(Optional<Range<int>?>))
         {
             Ensure.IsNotNull(endPoint, nameof(endPoint));
             Ensure.IsNotNull(serverId, nameof(serverId));
@@ -201,7 +203,7 @@ namespace MongoDB.Driver.Core.Servers
         /// server by. Currently, it only applies to a replica set config and will match
         /// what is in the replica set configuration.
         /// </summary>
-        public EndPoint CanonicalEndPoint
+        public EndPoint? CanonicalEndPoint
         {
             get { return _canonicalEndPoint; }
         }
@@ -209,7 +211,7 @@ namespace MongoDB.Driver.Core.Servers
         /// <summary>
         /// Gets the election identifier.
         /// </summary>
-        public ElectionId ElectionId
+        public ElectionId? ElectionId
         {
             get { return _electionId; }
         }
@@ -231,7 +233,7 @@ namespace MongoDB.Driver.Core.Servers
         /// <value>
         /// The most recent heartbeat exception (null if the most recent heartbeat succeeded).
         /// </value>
-        public Exception HeartbeatException
+        public Exception? HeartbeatException
         {
             get { return _heartbeatException; }
         }
@@ -413,7 +415,7 @@ namespace MongoDB.Driver.Core.Servers
         /// <value>
         /// The replica set configuration.
         /// </value>
-        public ReplicaSetConfig ReplicaSetConfig
+        public ReplicaSetConfig? ReplicaSetConfig
         {
             get { return _replicaSetConfig; }
         }
@@ -446,7 +448,7 @@ namespace MongoDB.Driver.Core.Servers
         /// <value>
         /// The replica set tags (null if not a replica set or if the replica set has no tags).
         /// </value>
-        public TagSet Tags
+        public TagSet? Tags
         {
             get { return _tags; }
         }
@@ -468,7 +470,7 @@ namespace MongoDB.Driver.Core.Servers
         /// <value>
         /// The server topology version.
         /// </value>
-        public TopologyVersion TopologyVersion
+        public TopologyVersion? TopologyVersion
         {
             get { return _topologyVersion; }
         }
@@ -479,19 +481,19 @@ namespace MongoDB.Driver.Core.Servers
         /// <value>
         /// The wire version range.
         /// </value>
-        public Range<int> WireVersionRange
+        public Range<int>? WireVersionRange
         {
             get { return _wireVersionRange; }
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as ServerDescription);
         }
 
         /// <inheritdoc/>
-        public bool Equals(ServerDescription other)
+        public bool Equals(ServerDescription? other)
         {
             if (object.ReferenceEquals(other, null) || other.GetType() != typeof(ServerDescription))
             {
@@ -591,7 +593,7 @@ namespace MongoDB.Driver.Core.Servers
                 .AppendFormatIf(_state == ServerState.Connected, ", WireVersionRange: \"{0}\"", _wireVersionRange)
                 .AppendFormatIf(_electionId != null, ", ElectionId: \"{0}\"", _electionId)
                 .AppendFormatIf(_heartbeatException != null, ", HeartbeatException: \"{0}\"", _heartbeatException)
-                .AppendFormat(", LastHeartbeatTimestamp: {0}", _lastHeartbeatTimestamp.HasValue ? "\"" + LastHeartbeatTimestamp.Value.ToString("yyyy-MM-ddTHH:mm:ss.fffffffK") + "\"" : "null")
+                .AppendFormat(", LastHeartbeatTimestamp: {0}", _lastHeartbeatTimestamp.HasValue ? "\"" + _lastHeartbeatTimestamp.Value.ToString("yyyy-MM-ddTHH:mm:ss.fffffffK") + "\"" : "null")
                 .AppendFormat(", LastUpdateTimestamp: \"{0:yyyy-MM-ddTHH:mm:ss.fffffffK}\"", _lastUpdateTimestamp)
                 .Append(" }")
                 .ToString();
@@ -627,10 +629,10 @@ namespace MongoDB.Driver.Core.Servers
         public ServerDescription With(
             Optional<string> reasonChanged = default(Optional<string>),
             Optional<TimeSpan> averageRoundTripTime = default(Optional<TimeSpan>),
-            Optional<EndPoint> canonicalEndPoint = default(Optional<EndPoint>),
+            Optional<EndPoint?> canonicalEndPoint = default(Optional<EndPoint?>),
             Optional<bool> helloOk = default(Optional<bool>),
-            Optional<ElectionId> electionId = default(Optional<ElectionId>),
-            Optional<Exception> heartbeatException = default(Optional<Exception>),
+            Optional<ElectionId?> electionId = default(Optional<ElectionId?>),
+            Optional<Exception?> heartbeatException = default(Optional<Exception?>),
             Optional<TimeSpan> heartbeatInterval = default(Optional<TimeSpan>),
             Optional<DateTime?> lastHeartbeatTimestamp = default(Optional<DateTime?>),
             Optional<DateTime> lastUpdateTimestamp = default(Optional<DateTime>),
@@ -640,12 +642,12 @@ namespace MongoDB.Driver.Core.Servers
             Optional<int> maxDocumentSize = default(Optional<int>),
             Optional<int> maxMessageSize = default(Optional<int>),
             Optional<int> maxWireDocumentSize = default(Optional<int>),
-            Optional<ReplicaSetConfig> replicaSetConfig = default(Optional<ReplicaSetConfig>),
+            Optional<ReplicaSetConfig?> replicaSetConfig = default(Optional<ReplicaSetConfig?>),
             Optional<ServerState> state = default(Optional<ServerState>),
-            Optional<TagSet> tags = default(Optional<TagSet>),
-            Optional<TopologyVersion> topologyVersion = default(Optional<TopologyVersion>),
+            Optional<TagSet?> tags = default(Optional<TagSet?>),
+            Optional<TopologyVersion?> topologyVersion = default(Optional<TopologyVersion?>),
             Optional<ServerType> type = default(Optional<ServerType>),
-            Optional<Range<int>> wireVersionRange = default(Optional<Range<int>>))
+            Optional<Range<int>?> wireVersionRange = default(Optional<Range<int>?>))
         {
             return new ServerDescription(
                 _serverId,

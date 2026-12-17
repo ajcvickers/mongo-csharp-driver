@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,8 +43,8 @@ namespace MongoDB.Driver.Core.Clusters
         #endregion
 
         private readonly List<EndPoint> _members;
-        private readonly string _name;
-        private readonly EndPoint _primary;
+        private readonly string? _name;
+        private readonly EndPoint? _primary;
         private readonly int? _version;
 
         /// <summary>
@@ -54,8 +56,8 @@ namespace MongoDB.Driver.Core.Clusters
         /// <param name="version">The version.</param>
         public ReplicaSetConfig(
             IEnumerable<EndPoint> members,
-            string name,
-            EndPoint primary,
+            string? name,
+            EndPoint? primary,
             int? version)
         {
             _members = Ensure.IsNotNull(members, nameof(members)).ToList();
@@ -81,7 +83,7 @@ namespace MongoDB.Driver.Core.Clusters
         /// <value>
         /// The name of the replica set.
         /// </value>
-        public string Name
+        public string? Name
         {
             get { return _name; }
         }
@@ -92,7 +94,7 @@ namespace MongoDB.Driver.Core.Clusters
         /// <value>
         /// The primary.
         /// </value>
-        public EndPoint Primary
+        public EndPoint? Primary
         {
             get { return _primary; }
         }
@@ -109,13 +111,13 @@ namespace MongoDB.Driver.Core.Clusters
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as ReplicaSetConfig);
         }
 
         /// <inheritdoc/>
-        public bool Equals(ReplicaSetConfig other)
+        public bool Equals(ReplicaSetConfig? other)
         {
             if (other == null)
             {

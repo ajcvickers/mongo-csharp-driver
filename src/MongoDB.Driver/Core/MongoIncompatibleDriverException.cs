@@ -47,7 +47,7 @@ namespace MongoDB.Driver
                 return $"This version of the driver requires wire version {Cluster.SupportedWireVersionRange}";
             }
 
-            if (incompatibleServer.WireVersionRange.Max < Cluster.SupportedWireVersionRange.Min)
+            if (incompatibleServer.WireVersionRange!.Max < Cluster.SupportedWireVersionRange.Min) // invariant: IsServerIncompatible selects only descriptions whose (immutable) WireVersionRange is non-null
             {
                 return $"Server at {EndPointHelper.ToString(incompatibleServer.EndPoint)} reports wire version {incompatibleServer.WireVersionRange.Max},"
                     + $" but this version of the driver requires at least {Cluster.SupportedWireVersionRange.Min} (MongoDB {Cluster.MinSupportedServerVersion}).";

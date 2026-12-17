@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -236,7 +238,7 @@ namespace MongoDB.Driver.Core.Clusters.ServerSelectors
             return secondaries
                 .Where(s =>
                 {
-                    var estimatedStaleness = smax.LastWriteTimestamp.Value - s.LastWriteTimestamp.Value + s.HeartbeatInterval;
+                    var estimatedStaleness = smax.LastWriteTimestamp!.Value - s.LastWriteTimestamp!.Value + s.HeartbeatInterval; // invariant: none (deliberate, unchanged): a secondary without a last write timestamp throws InvalidOperationException as before
                     return estimatedStaleness <= _maxStaleness;
                 });
         }
@@ -247,7 +249,7 @@ namespace MongoDB.Driver.Core.Clusters.ServerSelectors
             return secondaries
                 .Where(s =>
                 {
-                    var estimatedStaleness = (s.LastUpdateTimestamp - s.LastWriteTimestamp.Value) - (p.LastUpdateTimestamp - p.LastWriteTimestamp.Value) + s.HeartbeatInterval;
+                    var estimatedStaleness = (s.LastUpdateTimestamp - s.LastWriteTimestamp!.Value) - (p.LastUpdateTimestamp - p.LastWriteTimestamp!.Value) + s.HeartbeatInterval; // invariant: none (deliberate, unchanged): a secondary or primary without a last write timestamp throws InvalidOperationException as before
                     return estimatedStaleness <= _maxStaleness;
                 });
         }

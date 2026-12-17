@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Net;
 using MongoDB.Driver.Core.Clusters;
@@ -68,7 +70,7 @@ namespace MongoDB.Driver.Core.Servers
         }
 
         /// <inheritdoc/>
-        public bool Equals(ServerId other)
+        public bool Equals(ServerId? other)
         {
             if (other == null)
             {
@@ -80,7 +82,7 @@ namespace MongoDB.Driver.Core.Servers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as ServerId);
         }

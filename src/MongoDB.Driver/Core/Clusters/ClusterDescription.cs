@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -73,7 +75,7 @@ namespace MongoDB.Driver.Core.Clusters
 
         private readonly ClusterId _clusterId;
         private readonly bool _directConnection;
-        private readonly Exception _dnsMonitorException;
+        private readonly Exception? _dnsMonitorException;
         private readonly TimeSpan? _logicalSessionTimeout;
         private readonly IReadOnlyList<ServerDescription> _servers;
         private readonly ClusterType _type;
@@ -89,9 +91,9 @@ namespace MongoDB.Driver.Core.Clusters
         public ClusterDescription(
             ClusterId clusterId,
             bool directConnection,
-            Exception dnsMonitorException,
+            Exception? dnsMonitorException,
             ClusterType type,
-            IEnumerable<ServerDescription> servers)
+            IEnumerable<ServerDescription>? servers)
         {
             _clusterId = Ensure.IsNotNull(clusterId, nameof(clusterId));
             _directConnection = directConnection;
@@ -123,7 +125,7 @@ namespace MongoDB.Driver.Core.Clusters
         /// <summary>
         /// Gets the last DNS monitor exception (null if there was none).
         /// </summary>
-        public Exception DnsMonitorException
+        public Exception? DnsMonitorException
         {
             get { return _dnsMonitorException; }
         }
@@ -175,7 +177,7 @@ namespace MongoDB.Driver.Core.Clusters
         }
 
         /// <inheritdoc/>
-        public bool Equals(ClusterDescription other)
+        public bool Equals(ClusterDescription? other)
         {
             if (other == null)
             {
@@ -190,7 +192,7 @@ namespace MongoDB.Driver.Core.Clusters
                 _type == other._type;
         }
 
-        internal bool SdamEquals(ClusterDescription other)
+        internal bool SdamEquals(ClusterDescription? other)
         {
             if (other == null)
             {
@@ -206,7 +208,7 @@ namespace MongoDB.Driver.Core.Clusters
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as ClusterDescription);
         }
@@ -247,7 +249,7 @@ namespace MongoDB.Driver.Core.Clusters
         /// </summary>
         /// <param name="value">The exception.</param>
         /// <returns>A ClusterDescription.</returns>
-        public ClusterDescription WithDnsMonitorException(Exception value)
+        public ClusterDescription WithDnsMonitorException(Exception? value)
         {
             if (value != _dnsMonitorException)
             {

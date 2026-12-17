@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Core.Misc;
 
@@ -54,7 +56,7 @@ namespace MongoDB.Driver.Core.Clusters
         }
 
         /// <inheritdoc/>
-        public bool Equals(ClusterId other)
+        public bool Equals(ClusterId? other)
         {
             if (other == null)
             {
@@ -64,7 +66,7 @@ namespace MongoDB.Driver.Core.Clusters
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as ClusterId);
         }

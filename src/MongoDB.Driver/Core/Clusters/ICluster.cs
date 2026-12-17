@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -68,6 +70,6 @@ namespace MongoDB.Driver.Core.Clusters
         IServer SelectServer(OperationContext operationContext, IServerSelector selector);
         Task<IServer> SelectServerAsync(OperationContext operationContext, IServerSelector selector);
 
-        ICoreSessionHandle StartSession(CoreSessionOptions options = null);
+        ICoreSessionHandle StartSession(CoreSessionOptions? options = null);
     }
 }

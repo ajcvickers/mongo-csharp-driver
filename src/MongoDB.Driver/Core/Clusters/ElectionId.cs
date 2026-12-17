@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 
@@ -41,7 +43,7 @@ namespace MongoDB.Driver.Core.Clusters
         /// <returns>
         /// A value that indicates the relative order of the objects being compared. The return value has the following meanings: Value Meaning Less than zero This object is less than the <paramref name="other" /> parameter.Zero This object is equal to <paramref name="other" />. Greater than zero This object is greater than <paramref name="other" />.
         /// </returns>
-        public int CompareTo(ElectionId other)
+        public int CompareTo(ElectionId? other)
         {
             if (other == null)
             {
@@ -58,7 +60,7 @@ namespace MongoDB.Driver.Core.Clusters
         /// <returns>
         ///   <c>true</c> if the specified <see cref="System.Object" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as ElectionId);
         }
@@ -70,7 +72,7 @@ namespace MongoDB.Driver.Core.Clusters
         /// <returns>
         /// true if the current object is equal to the <paramref name="other" /> parameter; otherwise, false.
         /// </returns>
-        public bool Equals(ElectionId other)
+        public bool Equals(ElectionId? other)
         {
             return CompareTo(other) == 0;
         }
