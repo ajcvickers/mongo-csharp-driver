@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 
@@ -29,7 +31,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The session Id.
         /// </value>
-        BsonDocument Id { get; }
+        BsonDocument? Id { get; }
 
         /// <summary>
         /// Gets a value indicate whether this session is dirty.

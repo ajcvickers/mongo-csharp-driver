@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -36,41 +39,41 @@ namespace MongoDB.Driver.Core.Bindings
         private readonly IClusterInternal _cluster;
 #pragma warning restore CA2213 // Disposable fields should be disposed
         private readonly IClusterClock _clusterClock = new ClusterClock();
-        private CoreTransaction _currentTransaction;
+        private CoreTransaction? _currentTransaction;
         private bool _disposed;
         private bool _isCommitTransactionInProgress;
         private readonly IOperationClock _operationClock = new OperationClock();
         private readonly CoreSessionOptions _options;
         private readonly Lazy<ICoreServerSession> _serverSession;
-        private BsonTimestamp _snapshotTime;
+        private BsonTimestamp? _snapshotTime;
 
         internal CoreSession(
             IClusterInternal cluster,
             ICoreServerSession serverSession,
             CoreSessionOptions options)
-        : this(cluster, options: options)
+        : this(cluster, options, new Lazy<ICoreServerSession>(() => serverSession))
         {
             Ensure.IsNotNull(serverSession, nameof(serverSession));
-            _serverSession = new Lazy<ICoreServerSession>(() => serverSession);
         }
 
         internal CoreSession(
             IClusterInternal cluster,
             ICoreServerSessionPool serverSessionPool,
             CoreSessionOptions options)
-             : this(cluster, options)
+             : this(cluster, options, new Lazy<ICoreServerSession>(() => serverSessionPool.AcquireSession()))
         {
             Ensure.IsNotNull(serverSessionPool, nameof(serverSessionPool));
-            _serverSession = new Lazy<ICoreServerSession>(() => serverSessionPool.AcquireSession());
         }
 
         private CoreSession(
            IClusterInternal cluster,
-           CoreSessionOptions options)
+           CoreSessionOptions options,
+           Lazy<ICoreServerSession> serverSession)
         {
             _cluster = Ensure.IsNotNull(cluster, nameof(cluster));
             _options = Ensure.IsNotNull(options, nameof(options));
             _snapshotTime = options.SnapshotTime;
+            _serverSession = serverSession;
         }
 
         /// <summary>
@@ -82,13 +85,13 @@ namespace MongoDB.Driver.Core.Bindings
         public ICluster Cluster => _cluster;
 
         /// <inheritdoc />
-        public BsonDocument ClusterTime => _clusterClock.ClusterTime;
+        public BsonDocument? ClusterTime => _clusterClock.ClusterTime;
 
         /// <inheritdoc />
-        public CoreTransaction CurrentTransaction => _currentTransaction;
+        public CoreTransaction? CurrentTransaction => _currentTransaction;
 
         /// <inheritdoc />
-        public BsonDocument Id => _serverSession.Value.Id;
+        public BsonDocument? Id => _serverSession.Value.Id;
 
         /// <inheritdoc />
         public bool IsCausallyConsistent => _options.IsCausallyConsistent;
@@ -127,7 +130,7 @@ namespace MongoDB.Driver.Core.Bindings
         public bool IsSnapshot => _options.IsSnapshot;
 
         /// <inheritdoc />
-        public BsonTimestamp OperationTime => _operationClock.OperationTime;
+        public BsonTimestamp? OperationTime => _operationClock.OperationTime;
 
         /// <inheritdoc />
         public CoreSessionOptions Options => _options;
@@ -136,14 +139,14 @@ namespace MongoDB.Driver.Core.Bindings
         public ICoreServerSession ServerSession => _serverSession.Value;
 
         /// <inheritdoc />
-        public BsonTimestamp SnapshotTime => _snapshotTime;
+        public BsonTimestamp? SnapshotTime => _snapshotTime;
 
         /// <inheritdoc />
         public void AbortTransaction(CancellationToken cancellationToken = default)
             => ((ICoreSessionInternal)this).AbortTransaction(null, cancellationToken);
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        void ICoreSessionInternal.AbortTransaction(AbortTransactionOptions options, CancellationToken cancellationToken)
+        void ICoreSessionInternal.AbortTransaction(AbortTransactionOptions? options, CancellationToken cancellationToken)
         {
             EnsureAbortTransactionCanBeCalled(nameof(AbortTransaction));
 
@@ -164,7 +167,7 @@ namespace MongoDB.Driver.Core.Bindings
 
                 try
                 {
-                    var operation = CreateAbortTransactionOperation(operationContext);
+                    var operation = CreateAbortTransactionOperation(_currentTransaction, operationContext);
                     ExecuteEndTransactionOnPrimary(operationContext, operation);
                 }
                 catch
@@ -188,7 +191,7 @@ namespace MongoDB.Driver.Core.Bindings
             => ((ICoreSessionInternal)this).AbortTransactionAsync(null, cancellationToken);
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        async Task ICoreSessionInternal.AbortTransactionAsync(AbortTransactionOptions options, CancellationToken cancellationToken)
+        async Task ICoreSessionInternal.AbortTransactionAsync(AbortTransactionOptions? options, CancellationToken cancellationToken)
         {
             EnsureAbortTransactionCanBeCalled(nameof(AbortTransaction));
 
@@ -209,7 +212,7 @@ namespace MongoDB.Driver.Core.Bindings
 
                 try
                 {
-                    var operation = CreateAbortTransactionOperation(operationContext);
+                    var operation = CreateAbortTransactionOperation(_currentTransaction, operationContext);
                     await ExecuteEndTransactionOnPrimaryAsync(operationContext, operation).ConfigureAwait(false);
                 }
                 catch
@@ -282,7 +285,7 @@ namespace MongoDB.Driver.Core.Bindings
             => ((ICoreSessionInternal)this).CommitTransaction(null, cancellationToken);
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        void ICoreSessionInternal.CommitTransaction(CommitTransactionOptions options, CancellationToken cancellationToken)
+        void ICoreSessionInternal.CommitTransaction(CommitTransactionOptions? options, CancellationToken cancellationToken)
         {
             EnsureCommitTransactionCanBeCalled(nameof(CommitTransaction));
             using var sessionHandle = new NonDisposingCoreSessionHandle(this);
@@ -301,7 +304,7 @@ namespace MongoDB.Driver.Core.Bindings
                     return;
                 }
 
-                var operation = CreateCommitTransactionOperation(operationContext);
+                var operation = CreateCommitTransactionOperation(_currentTransaction, operationContext);
                 ExecuteEndTransactionOnPrimary(operationContext, operation);
             }
             finally
@@ -317,7 +320,7 @@ namespace MongoDB.Driver.Core.Bindings
             => ((ICoreSessionInternal)this).CommitTransactionAsync(null, cancellationToken);
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        async Task ICoreSessionInternal.CommitTransactionAsync(CommitTransactionOptions options, CancellationToken cancellationToken)
+        async Task ICoreSessionInternal.CommitTransactionAsync(CommitTransactionOptions? options, CancellationToken cancellationToken)
         {
             EnsureCommitTransactionCanBeCalled(nameof(CommitTransaction));
             using var sessionHandle = new NonDisposingCoreSessionHandle(this);
@@ -336,7 +339,7 @@ namespace MongoDB.Driver.Core.Bindings
                     return;
                 }
 
-                var operation = CreateCommitTransactionOperation(operationContext);
+                var operation = CreateCommitTransactionOperation(_currentTransaction, operationContext);
                 await ExecuteEndTransactionOnPrimaryAsync(operationContext, operation).ConfigureAwait(false);
             }
             finally
@@ -384,16 +387,16 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         /// <inheritdoc />
-        public void StartTransaction(TransactionOptions transactionOptions = null)
+        public void StartTransaction(TransactionOptions? transactionOptions = null)
             => ((ICoreSessionInternal)this).StartTransaction(transactionOptions, isTracingEnabled: false);
 
-        void ICoreSessionInternal.StartTransaction(TransactionOptions transactionOptions, bool isTracingEnabled)
+        void ICoreSessionInternal.StartTransaction(TransactionOptions? transactionOptions, bool isTracingEnabled)
         {
             EnsureStartTransactionCanBeCalled();
 
             var transactionNumber = AdvanceTransactionNumber();
             var effectiveTransactionOptions = GetEffectiveTransactionOptions(transactionOptions);
-            if (!effectiveTransactionOptions.WriteConcern.IsAcknowledged)
+            if (!effectiveTransactionOptions.WriteConcern!.IsAcknowledged) // invariant: GetEffectiveTransactionOptions always passes a non-null write concern (it falls back to new WriteConcern())
             {
                 throw new InvalidOperationException("Transactions do not support unacknowledged write concerns.");
             }
@@ -413,7 +416,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         /// <inheritdoc />
-        public void SetSnapshotTimeIfNeeded(BsonTimestamp snapshotTime)
+        public void SetSnapshotTimeIfNeeded(BsonTimestamp? snapshotTime)
         {
             if (IsSnapshot && _snapshotTime == null)
             {
@@ -427,20 +430,20 @@ namespace MongoDB.Driver.Core.Bindings
             _serverSession.Value.WasUsed();
         }
 
-        private AbortTransactionOperation CreateAbortTransactionOperation(OperationContext operationContext)
+        private AbortTransactionOperation CreateAbortTransactionOperation(CoreTransaction currentTransaction, OperationContext operationContext)
         {
-            return new AbortTransactionOperation(_currentTransaction.RecoveryToken, GetTransactionWriteConcern(operationContext));
+            return new AbortTransactionOperation(currentTransaction.RecoveryToken, GetTransactionWriteConcern(currentTransaction, operationContext));
         }
 
-        private CommitTransactionOperation CreateCommitTransactionOperation(OperationContext operationContext)
+        private CommitTransactionOperation CreateCommitTransactionOperation(CoreTransaction currentTransaction, OperationContext operationContext)
         {
-            var writeConcern = GetTransactionWriteConcern(operationContext);
-            var maxCommitTime = _currentTransaction.TransactionOptions.MaxCommitTime;
-            var operation = new CommitTransactionOperation(_currentTransaction.RecoveryToken, writeConcern) { MaxCommitTime = maxCommitTime };
+            var writeConcern = GetTransactionWriteConcern(currentTransaction, operationContext);
+            var maxCommitTime = currentTransaction.TransactionOptions.MaxCommitTime;
+            var operation = new CommitTransactionOperation(currentTransaction.RecoveryToken, writeConcern) { MaxCommitTime = maxCommitTime };
 
             // When the user re-calls commitTransaction after the state is already "Committed",
             // the spec considers this a retry and write concern should be upgraded to w:majority.
-            if (_currentTransaction.State == CoreTransactionState.Committed)
+            if (currentTransaction.State == CoreTransactionState.Committed)
             {
                 operation.RequiresMajorityWriteConcern = true;
             }
@@ -448,6 +451,7 @@ namespace MongoDB.Driver.Core.Bindings
             return operation;
         }
 
+        [MemberNotNull(nameof(_currentTransaction))]
         private void EnsureAbortTransactionCanBeCalled(string methodName)
         {
             if (_currentTransaction == null)
@@ -472,6 +476,7 @@ namespace MongoDB.Driver.Core.Bindings
             }
         }
 
+        [MemberNotNull(nameof(_currentTransaction))]
         private void EnsureCommitTransactionCanBeCalled(string methodName)
         {
             if (_currentTransaction == null)
@@ -579,7 +584,7 @@ namespace MongoDB.Driver.Core.Bindings
         private TimeSpan? GetTimeout(TimeSpan? timeout)
             => timeout ?? _options.DefaultTransactionOptions?.Timeout;
 
-        private TransactionOptions GetEffectiveTransactionOptions(TransactionOptions transactionOptions)
+        private TransactionOptions GetEffectiveTransactionOptions(TransactionOptions? transactionOptions)
         {
             var readConcern = transactionOptions?.ReadConcern ?? _options.DefaultTransactionOptions?.ReadConcern ?? ReadConcern.Default;
             var readPreference = transactionOptions?.ReadPreference ?? _options.DefaultTransactionOptions?.ReadPreference ?? ReadPreference.Primary;
@@ -588,9 +593,9 @@ namespace MongoDB.Driver.Core.Bindings
             return new TransactionOptions(readConcern, readPreference, writeConcern, maxCommitTime);
         }
 
-        private WriteConcern GetTransactionWriteConcern(OperationContext operationContext)
+        private WriteConcern GetTransactionWriteConcern(CoreTransaction currentTransaction, OperationContext operationContext)
         {
-            var writeConcern = _currentTransaction.TransactionOptions?.WriteConcern ??
+            var writeConcern = currentTransaction.TransactionOptions?.WriteConcern ??
                                _options.DefaultTransactionOptions?.WriteConcern ??
                                WriteConcern.WMajority;
 

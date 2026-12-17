@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -31,7 +34,7 @@ namespace MongoDB.Driver.Core.Bindings
         /// <value>
         /// The cluster time.
         /// </value>
-        BsonDocument ClusterTime { get; }
+        BsonDocument? ClusterTime { get; }
 
         /// <summary>
         /// Gets the current transaction.
@@ -39,7 +42,7 @@ namespace MongoDB.Driver.Core.Bindings
         /// <value>
         /// The current transaction.
         /// </value>
-        CoreTransaction CurrentTransaction { get; }
+        CoreTransaction? CurrentTransaction { get; }
 
         /// <summary>
         /// Gets the session Id.
@@ -47,7 +50,7 @@ namespace MongoDB.Driver.Core.Bindings
         /// <value>
         /// The session Id.
         /// </value>
-        BsonDocument Id { get; }
+        BsonDocument? Id { get; }
 
         /// <summary>
         /// Gets a value indicate whether this instance is causally consistent.
@@ -79,6 +82,7 @@ namespace MongoDB.Driver.Core.Bindings
         /// <value>
         ///   <c>true</c> if this instance is in a transaction; otherwise, <c>false</c>.
         /// </value>
+        [MemberNotNullWhen(true, nameof(CurrentTransaction))]
         bool IsInTransaction { get; }
 
         /// <summary>
@@ -95,7 +99,7 @@ namespace MongoDB.Driver.Core.Bindings
         /// <value>
         /// The operation time.
         /// </value>
-        BsonTimestamp OperationTime { get; }
+        BsonTimestamp? OperationTime { get; }
 
         /// <summary>
         /// Gets the session options.
@@ -103,7 +107,7 @@ namespace MongoDB.Driver.Core.Bindings
         /// <value>
         /// The session options.
         /// </value>
-        CoreSessionOptions Options { get; }
+        CoreSessionOptions? Options { get; }
 
         /// <summary>
         /// Gets the server session.
@@ -119,7 +123,7 @@ namespace MongoDB.Driver.Core.Bindings
         /// <value>
         /// The snapshot time.
         /// </value>
-        BsonTimestamp SnapshotTime { get; }
+        BsonTimestamp? SnapshotTime { get; }
 
         /// <summary>
         /// Aborts the transaction.
@@ -179,13 +183,13 @@ namespace MongoDB.Driver.Core.Bindings
         /// Starts a transaction.
         /// </summary>
         /// <param name="transactionOptions">The transaction options.</param>
-        void StartTransaction(TransactionOptions transactionOptions = null);
+        void StartTransaction(TransactionOptions? transactionOptions = null);
 
         /// <summary>
         /// Sets the snapshot time if not set.
         /// </summary>
         /// <param name="snapshotTime">The snapshot time.</param>
-        void SetSnapshotTimeIfNeeded(BsonTimestamp snapshotTime);
+        void SetSnapshotTimeIfNeeded(BsonTimestamp? snapshotTime);
 
         /// <summary>
         /// Called by the driver when the session is used (i.e. sent to the server).

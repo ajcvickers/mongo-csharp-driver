@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Diagnostics;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Servers;
@@ -25,9 +27,9 @@ namespace MongoDB.Driver.Core.Bindings
     public class CoreTransaction
     {
         private bool _isEmpty;
-        private IChannelHandle _pinnedChannel = null;
-        private IServer _pinnedServer;
-        private BsonDocument _recoveryToken;
+        private IChannelHandle? _pinnedChannel = null;
+        private IServer? _pinnedServer;
+        private BsonDocument? _recoveryToken;
         private CoreTransactionState _state;
         private readonly long _transactionNumber;
         private readonly TransactionOptions _transactionOptions;
@@ -64,9 +66,9 @@ namespace MongoDB.Driver.Core.Bindings
         /// </summary>
         internal bool IsTracingEnabled => _isTracingEnabled;
 
-        internal OperationContext OperationContext { get; set; }
+        internal OperationContext? OperationContext { get; set; }
 
-        internal IChannelHandle PinnedChannel
+        internal IChannelHandle? PinnedChannel
         {
             get => _pinnedChannel;
         }
@@ -78,7 +80,7 @@ namespace MongoDB.Driver.Core.Bindings
         /// <value>
         /// The pinned server for the current transaction.
         /// </value>
-        internal IServer PinnedServer
+        internal IServer? PinnedServer
         {
             get => _pinnedServer;
             set => _pinnedServer = value;
@@ -87,7 +89,7 @@ namespace MongoDB.Driver.Core.Bindings
         /// <summary>
         /// Gets or sets the transaction activity (for OpenTelemetry tracing).
         /// </summary>
-        internal Activity TransactionActivity { get; set; }
+        internal Activity? TransactionActivity { get; set; }
 
         /// <summary>
         /// Gets a value indicating whether the transaction is empty.
@@ -127,7 +129,7 @@ namespace MongoDB.Driver.Core.Bindings
         /// <value>
         /// The recovery token.
         /// </value>
-        public BsonDocument RecoveryToken
+        public BsonDocument? RecoveryToken
         {
             get => _recoveryToken;
             internal set => _recoveryToken = value;

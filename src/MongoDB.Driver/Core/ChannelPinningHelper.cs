@@ -15,6 +15,7 @@
 
 #nullable enable
 
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.ConnectionPools;
@@ -34,7 +35,7 @@ namespace MongoDB.Driver.Core
             {
                 readBinding = new ChannelReadWriteBinding(
                     session.CurrentTransaction.PinnedServer,
-                    session.CurrentTransaction.PinnedChannel.Fork());
+                    session.CurrentTransaction.PinnedChannel!.Fork()); // invariant: IsChannelPinned(session.CurrentTransaction) in the condition above returned true (PinnedChannel != null), and a session is not used concurrently, so nothing unpins it in between
             }
             else
             {
@@ -58,7 +59,7 @@ namespace MongoDB.Driver.Core
             {
                 readWriteBinding = new ChannelReadWriteBinding(
                     session.CurrentTransaction.PinnedServer,
-                    session.CurrentTransaction.PinnedChannel.Fork());
+                    session.CurrentTransaction.PinnedChannel!.Fork()); // invariant: IsChannelPinned(session.CurrentTransaction) in the condition above returned true (PinnedChannel != null), and a session is not used concurrently, so nothing unpins it in between
             }
             else
             {
@@ -116,6 +117,6 @@ namespace MongoDB.Driver.Core
         private static bool IsInLoadBalancedMode(ConnectionDescription? connectionDescription) => connectionDescription?.ServiceId.HasValue ?? false;
         private static bool IsInLoadBalancedMode(ServerDescription? serverDescription) => serverDescription?.Type == ServerType.LoadBalanced;
         private static bool IsInLoadBalancedMode(ClusterDescription? clusterDescription) => clusterDescription?.Type == ClusterType.LoadBalanced;
-        private static bool IsChannelPinned(CoreTransaction? coreTransaction) => coreTransaction?.PinnedChannel != null;
+        private static bool IsChannelPinned([NotNullWhen(true)] CoreTransaction? coreTransaction) => coreTransaction?.PinnedChannel != null;
     }
 }

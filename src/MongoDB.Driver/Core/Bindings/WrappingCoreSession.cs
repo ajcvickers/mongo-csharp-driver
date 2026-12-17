@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -43,7 +45,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         /// <inheritdoc />
-        public virtual BsonDocument ClusterTime
+        public virtual BsonDocument? ClusterTime
         {
             get
             {
@@ -53,7 +55,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         /// <inheritdoc />
-        public virtual CoreTransaction CurrentTransaction
+        public virtual CoreTransaction? CurrentTransaction
         {
             get
             {
@@ -63,7 +65,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         /// <inheritdoc />
-        public virtual BsonDocument Id
+        public virtual BsonDocument? Id
         {
             get
             {
@@ -123,7 +125,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         /// <inheritdoc />
-        public virtual BsonTimestamp OperationTime
+        public virtual BsonTimestamp? OperationTime
         {
             get
             {
@@ -133,7 +135,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         /// <inheritdoc />
-        public virtual CoreSessionOptions Options
+        public virtual CoreSessionOptions? Options
         {
             get
             {
@@ -153,7 +155,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         /// <inheritdoc />
-        public BsonTimestamp SnapshotTime
+        public BsonTimestamp? SnapshotTime
         {
             get
             {
@@ -185,7 +187,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        void ICoreSessionInternal.AbortTransaction(AbortTransactionOptions options, CancellationToken cancellationToken)
+        void ICoreSessionInternal.AbortTransaction(AbortTransactionOptions? options, CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
             _wrapped.AbortTransaction(options, cancellationToken);
@@ -199,7 +201,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        Task ICoreSessionInternal.AbortTransactionAsync(AbortTransactionOptions options, CancellationToken cancellationToken)
+        Task ICoreSessionInternal.AbortTransactionAsync(AbortTransactionOptions? options, CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
             return _wrapped.AbortTransactionAsync(options, cancellationToken);
@@ -241,7 +243,7 @@ namespace MongoDB.Driver.Core.Bindings
 
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        void ICoreSessionInternal.CommitTransaction(CommitTransactionOptions options, CancellationToken cancellationToken)
+        void ICoreSessionInternal.CommitTransaction(CommitTransactionOptions? options, CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
             _wrapped.CommitTransaction(options, cancellationToken);
@@ -255,7 +257,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        Task ICoreSessionInternal.CommitTransactionAsync(CommitTransactionOptions options, CancellationToken cancellationToken)
+        Task ICoreSessionInternal.CommitTransactionAsync(CommitTransactionOptions? options, CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
             return _wrapped.CommitTransactionAsync(options, cancellationToken);
@@ -276,20 +278,20 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         /// <inheritdoc />
-        public virtual void StartTransaction(TransactionOptions transactionOptions = null)
+        public virtual void StartTransaction(TransactionOptions? transactionOptions = null)
         {
             ThrowIfDisposed();
             _wrapped.StartTransaction(transactionOptions);
         }
 
-        void ICoreSessionInternal.StartTransaction(TransactionOptions transactionOptions, bool isTracingEnabled)
+        void ICoreSessionInternal.StartTransaction(TransactionOptions? transactionOptions, bool isTracingEnabled)
         {
             ThrowIfDisposed();
             ((ICoreSessionInternal)_wrapped).StartTransaction(transactionOptions, isTracingEnabled);
         }
 
         /// <inheritdoc />
-        public void SetSnapshotTimeIfNeeded(BsonTimestamp snapshotTime)
+        public void SetSnapshotTimeIfNeeded(BsonTimestamp? snapshotTime)
         {
             ThrowIfDisposed();
             _wrapped.SetSnapshotTimeIfNeeded(snapshotTime);

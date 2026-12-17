@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -48,13 +50,13 @@ namespace MongoDB.Driver.Core.Bindings
         #endregion
 
         /// <inheritdoc />
-        public BsonDocument ClusterTime => null;
+        public BsonDocument? ClusterTime => null;
 
         /// <inheritdoc />
-        public CoreTransaction CurrentTransaction => null;
+        public CoreTransaction? CurrentTransaction => null;
 
         /// <inheritdoc />
-        public BsonDocument Id => null;
+        public BsonDocument? Id => null;
 
         /// <inheritdoc />
         public bool IsCausallyConsistent => false;
@@ -72,16 +74,16 @@ namespace MongoDB.Driver.Core.Bindings
         public bool IsSnapshot => false;
 
         /// <inheritdoc />
-        public BsonTimestamp OperationTime => null;
+        public BsonTimestamp? OperationTime => null;
 
         /// <inheritdoc />
-        public CoreSessionOptions Options => null;
+        public CoreSessionOptions? Options => null;
 
         /// <inheritdoc />
         public ICoreServerSession ServerSession => NoCoreServerSession.Instance;
 
         /// <inheritdoc />
-        public BsonTimestamp SnapshotTime => null;
+        public BsonTimestamp? SnapshotTime => null;
 
         /// <inheritdoc />
         public void AbortTransaction(CancellationToken cancellationToken = default)
@@ -90,7 +92,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        void ICoreSessionInternal.AbortTransaction(AbortTransactionOptions options, CancellationToken cancellationToken)
+        void ICoreSessionInternal.AbortTransaction(AbortTransactionOptions? options, CancellationToken cancellationToken)
         {
             throw new NotSupportedException("NoCoreSession does not support AbortTransaction.");
         }
@@ -102,7 +104,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        Task ICoreSessionInternal.AbortTransactionAsync(AbortTransactionOptions options, CancellationToken cancellationToken)
+        Task ICoreSessionInternal.AbortTransactionAsync(AbortTransactionOptions? options, CancellationToken cancellationToken)
         {
             throw new NotSupportedException("NoCoreSession does not support AbortTransactionAsync.");
         }
@@ -135,7 +137,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        void ICoreSessionInternal.CommitTransaction(CommitTransactionOptions options, CancellationToken cancellationToken)
+        void ICoreSessionInternal.CommitTransaction(CommitTransactionOptions? options, CancellationToken cancellationToken)
         {
             throw new NotSupportedException("NoCoreSession does not support CommitTransaction.");
         }
@@ -147,7 +149,7 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        Task ICoreSessionInternal.CommitTransactionAsync(CommitTransactionOptions options, CancellationToken cancellationToken)
+        Task ICoreSessionInternal.CommitTransactionAsync(CommitTransactionOptions? options, CancellationToken cancellationToken)
         {
             throw new NotSupportedException("NoCoreSession does not support CommitTransactionAsync.");
         }
@@ -163,18 +165,18 @@ namespace MongoDB.Driver.Core.Bindings
         }
 
         /// <inheritdoc />
-        public void StartTransaction(TransactionOptions transactionOptions = null)
+        public void StartTransaction(TransactionOptions? transactionOptions = null)
         {
             throw new NotSupportedException("NoCoreSession does not support StartTransaction.");
         }
 
-        void ICoreSessionInternal.StartTransaction(TransactionOptions transactionOptions, bool isTracingEnabled)
+        void ICoreSessionInternal.StartTransaction(TransactionOptions? transactionOptions, bool isTracingEnabled)
         {
             throw new NotSupportedException("NoCoreSession does not support StartTransaction.");
         }
 
         /// <inheritdoc />
-        public void SetSnapshotTimeIfNeeded(BsonTimestamp snapshotTime)
+        public void SetSnapshotTimeIfNeeded(BsonTimestamp? snapshotTime)
         {
         }
 

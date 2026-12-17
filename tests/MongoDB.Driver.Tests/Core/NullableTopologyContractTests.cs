@@ -18,6 +18,7 @@
 #if NET6_0_OR_GREATER
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -27,12 +28,14 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
 using MongoDB.Driver.Compression;
+using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Clusters.ServerSelectors;
 using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Servers;
+using Moq;
 using Xunit;
 
 namespace MongoDB.Driver.Core.Tests
@@ -1018,6 +1021,345 @@ namespace MongoDB.Driver.Core.Tests
             settings.Equals(new Socks5ProxySettings("proxy", 1081, Socks5AuthenticationSettings.UsernamePassword("u", "p"))).Should().BeTrue();
             settings.ToString().Should().Be("{ Host : proxy, Port : 1081, Authentication : UsernamePassword }");
             noCredentials.ToString().Should().Be("{ Host : proxy, Port : 1080, Authentication : None }");
+        }
+
+        // ---- ICoreSession family (Core/Bindings) ----
+
+        private static readonly Type[] __coreSessionTypes =
+            { typeof(ICoreSession), typeof(ICoreSessionHandle), typeof(CoreSession), typeof(WrappingCoreSession), typeof(CoreSessionHandle), typeof(NoCoreSession) };
+
+        private static NullabilityInfo SessionProperty(Type type, string name)
+        {
+            // interface properties are declared on ICoreSession, not on the derived ICoreSessionHandle interface
+            var declaringType = type == typeof(ICoreSessionHandle) ? typeof(ICoreSession) : type;
+            return Property(declaringType, name);
+        }
+
+        private static MethodInfo SessionMethod(Type type, string name, params Type[] parameterTypes)
+        {
+            var declaringType = type == typeof(ICoreSessionHandle) ? typeof(ICoreSession) : type;
+            return Method(declaringType, name, parameterTypes);
+        }
+
+        [Theory]
+        [InlineData(nameof(ICoreSession.ClusterTime))]
+        [InlineData(nameof(ICoreSession.CurrentTransaction))]
+        [InlineData(nameof(ICoreSession.Id))]
+        [InlineData(nameof(ICoreSession.OperationTime))]
+        [InlineData(nameof(ICoreSession.SnapshotTime))]
+        public void ICoreSession_optional_properties_should_be_nullable_on_the_interface_and_every_public_implementer(string name)
+        {
+            foreach (var type in __coreSessionTypes)
+            {
+                SessionProperty(type, name).ReadState.Should().Be(NullabilityState.Nullable, $"{type.Name}.{name}");
+            }
+        }
+
+        [Fact]
+        public void ICoreSession_ServerSession_should_be_non_null_and_Options_nullable_except_on_CoreSession()
+        {
+            foreach (var type in __coreSessionTypes)
+            {
+                SessionProperty(type, nameof(ICoreSession.ServerSession)).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.ServerSession");
+                var expectedOptions = type == typeof(CoreSession) ? NullabilityState.NotNull : NullabilityState.Nullable;
+                SessionProperty(type, nameof(ICoreSession.Options)).ReadState.Should().Be(expectedOptions, $"{type.Name}.Options (NoCoreSession returns null)");
+            }
+        }
+
+        [Fact]
+        public void ICoreSession_method_parameters_should_have_the_expected_nullability()
+        {
+            foreach (var type in __coreSessionTypes)
+            {
+                Param(SessionMethod(type, nameof(ICoreSession.AdvanceClusterTime), typeof(BsonDocument)), 0).WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}.AdvanceClusterTime");
+                Param(SessionMethod(type, nameof(ICoreSession.AdvanceOperationTime), typeof(BsonTimestamp)), 0).WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}.AdvanceOperationTime");
+                Param(SessionMethod(type, nameof(ICoreSession.StartTransaction), typeof(TransactionOptions)), 0).WriteState.Should().Be(NullabilityState.Nullable, $"{type.Name}.StartTransaction");
+                Param(SessionMethod(type, nameof(ICoreSession.SetSnapshotTimeIfNeeded), typeof(BsonTimestamp)), 0).WriteState.Should().Be(NullabilityState.Nullable, $"{type.Name}.SetSnapshotTimeIfNeeded");
+            }
+
+            foreach (var type in new[] { typeof(ICoreSessionHandle), typeof(CoreSessionHandle) })
+            {
+                Return(Method(type, nameof(ICoreSessionHandle.Fork), Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.Fork");
+            }
+        }
+
+        [Fact]
+        public void ICoreSession_IsInTransaction_should_promise_a_non_null_CurrentTransaction_when_true()
+        {
+            var attribute = typeof(ICoreSession).GetProperty(nameof(ICoreSession.IsInTransaction)).GetCustomAttribute<MemberNotNullWhenAttribute>();
+            attribute.Should().NotBeNull();
+            attribute.ReturnValue.Should().BeTrue();
+            attribute.Members.Should().Equal(nameof(ICoreSession.CurrentTransaction));
+        }
+
+        [Fact]
+        public void ICoreServerSession_Id_should_be_nullable()
+        {
+            Property(typeof(ICoreServerSession), nameof(ICoreServerSession.Id)).ReadState.Should().Be(NullabilityState.Nullable, "NoCoreServerSession returns null");
+            NoCoreSession.Instance.ServerSession.Id.Should().BeNull();
+            new CoreServerSession().Id.Should().NotBeNull();
+        }
+
+        [Fact]
+        public void Core_session_implementer_specific_members_should_be_non_null()
+        {
+            Property(typeof(CoreSession), nameof(CoreSession.Cluster)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(NoCoreSession), nameof(NoCoreSession.Instance)).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(typeof(NoCoreSession), nameof(NoCoreSession.NewHandle), Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(WrappingCoreSession), nameof(WrappingCoreSession.Wrapped)).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Constructor(typeof(WrappingCoreSession), typeof(ICoreSession), typeof(bool)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Constructor(typeof(CoreSessionHandle), typeof(ICoreSession)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            Record.Exception(() => new CoreSessionHandle((ICoreSession)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("session");
+        }
+
+        [Fact]
+        public void NoCoreSession_should_return_null_for_its_optional_members_and_throw_for_transactions()
+        {
+            var subject = NoCoreSession.Instance;
+
+            subject.ClusterTime.Should().BeNull();
+            subject.CurrentTransaction.Should().BeNull();
+            subject.Id.Should().BeNull();
+            subject.OperationTime.Should().BeNull();
+            subject.Options.Should().BeNull();
+            subject.SnapshotTime.Should().BeNull();
+            subject.ServerSession.Should().NotBeNull();
+            subject.IsInTransaction.Should().BeFalse();
+            subject.AdvanceTransactionNumber().Should().Be(-1);
+
+            // accepted silently (no-ops), unchanged
+            subject.AdvanceClusterTime(null);
+            subject.AdvanceOperationTime(null);
+            subject.SetSnapshotTimeIfNeeded(null);
+            subject.ClusterTime.Should().BeNull();
+
+            Record.Exception(() => subject.StartTransaction(null)).Should().BeOfType<NotSupportedException>();
+            Record.Exception(() => subject.AbortTransaction()).Should().BeOfType<NotSupportedException>();
+            Record.Exception(() => subject.CommitTransaction()).Should().BeOfType<NotSupportedException>();
+            Record.Exception(() => { subject.AbortTransactionAsync(); }) /* throws synchronously */.Should().BeOfType<NotSupportedException>();
+            Record.Exception(() => { subject.CommitTransactionAsync(); }).Should().BeOfType<NotSupportedException>();
+        }
+
+        [Fact]
+        public void CoreSessionHandle_should_forward_nulls_and_count_references_before_disposing_the_session()
+        {
+            var session = new Mock<ICoreSession>();
+            session.SetupGet(s => s.ServerSession).Returns(NoCoreSession.Instance.ServerSession);
+            var handle = new CoreSessionHandle(session.Object);
+
+            handle.ClusterTime.Should().BeNull();
+            handle.CurrentTransaction.Should().BeNull();
+            handle.Id.Should().BeNull();
+            handle.Options.Should().BeNull();
+            handle.Wrapped.Should().NotBeNull();
+
+            var fork = handle.Fork();
+            fork.Should().NotBeNull();
+            handle.Dispose();
+            session.Verify(s => s.Dispose(), Times.Never);
+            fork.ServerSession.Should().BeSameAs(NoCoreSession.Instance.ServerSession);
+            Record.Exception(() => handle.Wrapped).Should().BeOfType<ObjectDisposedException>();
+            fork.Dispose();
+            session.Verify(s => s.Dispose(), Times.Once);
+
+            using var noCoreSessionHandle = NoCoreSession.NewHandle();
+            noCoreSessionHandle.Options.Should().BeNull();
+            noCoreSessionHandle.Id.Should().BeNull();
+        }
+
+        [Fact]
+        public void CoreSessionOptions_optional_members_should_be_nullable_and_default_to_null()
+        {
+            var type = typeof(CoreSessionOptions);
+            Property(type, nameof(CoreSessionOptions.DefaultTransactionOptions)).ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, nameof(CoreSessionOptions.SnapshotTime)).ReadState.Should().Be(NullabilityState.Nullable);
+            var ctor5 = Constructor(type, typeof(bool), typeof(bool), typeof(TransactionOptions), typeof(bool), typeof(BsonTimestamp));
+            Param(ctor5, 2).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(ctor5, 4).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Constructor(type, typeof(bool), typeof(bool), typeof(TransactionOptions), typeof(bool)), 2).WriteState.Should().Be(NullabilityState.Nullable);
+
+            var defaults = new CoreSessionOptions();
+            defaults.DefaultTransactionOptions.Should().BeNull();
+            defaults.SnapshotTime.Should().BeNull();
+            defaults.IsCausallyConsistent.Should().BeFalse();
+            defaults.IsImplicit.Should().BeFalse();
+            defaults.IsSnapshot.Should().BeFalse();
+
+            var transactionOptions = new TransactionOptions(writeConcern: WriteConcern.WMajority);
+            var snapshotTime = new BsonTimestamp(1, 2);
+            var options = new CoreSessionOptions(isCausallyConsistent: true, isImplicit: true, defaultTransactionOptions: transactionOptions, isSnapshot: true, snapshotTime: snapshotTime);
+            options.DefaultTransactionOptions.Should().BeSameAs(transactionOptions);
+            options.SnapshotTime.Should().BeSameAs(snapshotTime);
+            new CoreSessionOptions(false, false, null, false).DefaultTransactionOptions.Should().BeNull();
+        }
+
+        [Fact]
+        public void CoreTransaction_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(CoreTransaction);
+            Param(Constructor(type, typeof(long), typeof(TransactionOptions)), 1).WriteState.Should().Be(NullabilityState.NotNull, "CoreSession always passes effective options");
+            Property(type, nameof(CoreTransaction.TransactionOptions)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(CoreTransaction.RecoveryToken)).ReadState.Should().Be(NullabilityState.Nullable);
+            foreach (var name in new[] { "PinnedChannel", "PinnedServer", "OperationContext", "TransactionActivity" })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.Nullable, $"internal CoreTransaction.{name}");
+            }
+            Param(Method(type, "PinChannel", typeof(IChannelHandle)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void CoreTransaction_should_start_empty_with_no_recovery_token_and_follow_its_state_machine()
+        {
+            var transactionOptions = new TransactionOptions();
+            var subject = new CoreTransaction(5, transactionOptions);
+
+            subject.TransactionNumber.Should().Be(5);
+            subject.TransactionOptions.Should().BeSameAs(transactionOptions);
+            subject.State.Should().Be(CoreTransactionState.Starting);
+            subject.IsEmpty.Should().BeTrue();
+            subject.RecoveryToken.Should().BeNull();
+            subject.PinnedChannel.Should().BeNull();
+            subject.PinnedServer.Should().BeNull();
+            subject.OperationContext.Should().BeNull();
+            subject.TransactionActivity.Should().BeNull();
+
+            subject.SetState(CoreTransactionState.InProgress);
+            subject.IsEmpty.Should().BeFalse();
+            subject.SetState(CoreTransactionState.Committed);
+            subject.State.Should().Be(CoreTransactionState.Committed);
+            subject.IsEmpty.Should().BeFalse();
+            subject.ResetState();
+            subject.State.Should().Be(CoreTransactionState.Starting);
+            subject.IsEmpty.Should().BeTrue();
+
+            var recoveryToken = new BsonDocument("x", 1);
+            subject.RecoveryToken = recoveryToken;
+            subject.RecoveryToken.Should().BeSameAs(recoveryToken);
+
+            var channel = new Mock<IChannelHandle>();
+            subject.PinChannel(channel.Object);
+            subject.PinnedServer = new Mock<IServer>().Object;
+            subject.PinnedChannel.Should().BeSameAs(channel.Object);
+            subject.UnpinAll();
+            subject.PinnedChannel.Should().BeNull();
+            subject.PinnedServer.Should().BeNull();
+            channel.Verify(c => c.Dispose(), Times.Once);
+            subject.EndTransactionActivity();
+            subject.TransactionActivity.Should().BeNull();
+
+            // unguarded, unchanged: a null is stored as is (CoreSession never passes one)
+            new CoreTransaction(1, null).TransactionOptions.Should().BeNull();
+            Enum.GetNames(typeof(CoreTransactionState)).Should().Equal("Starting", "InProgress", "Committed", "Aborted");
+        }
+
+        private sealed class FakeCoreServerSession : ICoreServerSession
+        {
+            private long _transactionNumber;
+
+            public BsonDocument Id { get; } = new BsonDocument("id", 1);
+            public bool IsDirty { get; private set; }
+            public DateTime? LastUsedAt { get; private set; }
+            public int DisposeCount { get; private set; }
+
+            public long AdvanceTransactionNumber() => ++_transactionNumber;
+            public void Dispose() => DisposeCount++;
+            public void MarkDirty() => IsDirty = true;
+            public void WasUsed() => LastUsedAt = DateTime.UtcNow;
+        }
+
+        private static CoreSession CreateCoreSession(ICoreServerSession serverSession, CoreSessionOptions options = null)
+        {
+            var cluster = new Mock<IClusterInternal>();
+            cluster.SetupGet(c => c.Description).Returns(CreateClusterDescription(ClusterType.ReplicaSet));
+            return new CoreSession(cluster.Object, serverSession, options ?? new CoreSessionOptions());
+        }
+
+        [Fact]
+        public void CoreSession_should_guard_its_arguments_and_start_with_null_times_and_no_transaction()
+        {
+            var cluster = new Mock<IClusterInternal>().Object;
+            var serverSession = new FakeCoreServerSession();
+            Record.Exception(() => new CoreSession(null, serverSession, new CoreSessionOptions())).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("cluster");
+            Record.Exception(() => new CoreSession(cluster, serverSession, null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("options");
+            Record.Exception(() => new CoreSession(cluster, (ICoreServerSession)null, new CoreSessionOptions())).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("serverSession");
+            Record.Exception(() => new CoreSession(cluster, (ICoreServerSessionPool)null, new CoreSessionOptions())).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("serverSessionPool");
+
+            var subject = CreateCoreSession(serverSession);
+            subject.Cluster.Should().NotBeNull();
+            subject.Options.Should().NotBeNull();
+            subject.ServerSession.Should().BeSameAs(serverSession);
+            subject.Id.Should().BeSameAs(serverSession.Id);
+            subject.ClusterTime.Should().BeNull();
+            subject.OperationTime.Should().BeNull();
+            subject.SnapshotTime.Should().BeNull();
+            subject.CurrentTransaction.Should().BeNull();
+            subject.IsInTransaction.Should().BeFalse();
+
+            Record.Exception(() => subject.AdvanceClusterTime(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("newClusterTime");
+            Record.Exception(() => subject.AdvanceOperationTime(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("newOperationTime");
+            var clusterTime = new BsonDocument("clusterTime", new BsonTimestamp(1, 1));
+            subject.AdvanceClusterTime(clusterTime);
+            subject.ClusterTime.Should().BeSameAs(clusterTime);
+            subject.AdvanceOperationTime(new BsonTimestamp(2, 1));
+            subject.OperationTime.Should().Be(new BsonTimestamp(2, 1));
+
+            Record.Exception(() => subject.AbortTransaction()).Should().BeOfType<InvalidOperationException>();
+            Record.Exception(() => subject.CommitTransaction()).Should().BeOfType<InvalidOperationException>();
+        }
+
+        [Fact]
+        public void CoreSession_SetSnapshotTimeIfNeeded_should_accept_null()
+        {
+            var subject = CreateCoreSession(new FakeCoreServerSession(), new CoreSessionOptions(isSnapshot: true));
+
+            subject.SetSnapshotTimeIfNeeded(null); // operations pass a missing atClusterTime through
+            subject.SnapshotTime.Should().BeNull();
+            subject.SetSnapshotTimeIfNeeded(new BsonTimestamp(3, 1));
+            subject.SnapshotTime.Should().Be(new BsonTimestamp(3, 1));
+            subject.SetSnapshotTimeIfNeeded(new BsonTimestamp(4, 1));
+            subject.SnapshotTime.Should().Be(new BsonTimestamp(3, 1));
+        }
+
+        [Fact]
+        public void CoreSession_StartTransaction_with_null_options_should_use_effective_options_and_empty_transactions_should_end_without_a_server()
+        {
+            var serverSession = new FakeCoreServerSession();
+            var subject = CreateCoreSession(serverSession);
+
+            Record.Exception(() => subject.StartTransaction(new TransactionOptions(writeConcern: WriteConcern.Unacknowledged)))
+                .Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("Transactions do not support unacknowledged write concerns.");
+            subject.CurrentTransaction.Should().BeNull();
+
+            subject.StartTransaction(null);
+            subject.IsInTransaction.Should().BeTrue();
+            var transaction = subject.CurrentTransaction;
+            transaction.Should().NotBeNull();
+            transaction.TransactionNumber.Should().Be(2); // the rejected StartTransaction above already advanced the number
+            transaction.TransactionOptions.Should().NotBeNull();
+            transaction.TransactionOptions.WriteConcern.Should().NotBeNull();
+            transaction.RecoveryToken.Should().BeNull();
+            Record.Exception(() => subject.StartTransaction()).Should().BeOfType<InvalidOperationException>();
+
+            subject.CommitTransaction(); // empty: no command is sent
+            transaction.State.Should().Be(CoreTransactionState.Committed);
+            subject.IsInTransaction.Should().BeFalse();
+            subject.AboutToSendCommand();
+            subject.CurrentTransaction.Should().BeNull();
+
+            subject.StartTransaction(new TransactionOptions(writeConcern: WriteConcern.WMajority));
+            subject.CurrentTransaction.TransactionNumber.Should().Be(3);
+            subject.AbortTransaction(); // empty: no command is sent
+            subject.CurrentTransaction.State.Should().Be(CoreTransactionState.Aborted);
+            subject.AboutToSendCommand();
+            subject.CurrentTransaction.Should().BeNull();
+
+            subject.StartTransaction();
+            subject.Dispose(); // aborts the (empty) transaction and disposes the server session
+            subject.CurrentTransaction.State.Should().Be(CoreTransactionState.Aborted);
+            serverSession.DisposeCount.Should().Be(1);
+            subject.Dispose();
+            serverSession.DisposeCount.Should().Be(1);
         }
     }
 }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Operations;
@@ -24,13 +26,13 @@ namespace MongoDB.Driver.Core.Bindings
     /// </summary>
     public class CoreSessionOptions
     {
-        private readonly TransactionOptions _defaultTransactionOptions;
+        private readonly TransactionOptions? _defaultTransactionOptions;
         private readonly bool _enableOverloadRetargeting;
         private readonly bool _isCausallyConsistent;
         private readonly bool _isImplicit;
         private readonly bool _isSnapshot;
         private readonly int _maxAdaptiveRetries;
-        private readonly BsonTimestamp _snapshotTime;
+        private readonly BsonTimestamp? _snapshotTime;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="CoreSessionOptions" /> class.
@@ -43,9 +45,9 @@ namespace MongoDB.Driver.Core.Bindings
         public CoreSessionOptions(
             bool isCausallyConsistent = false,
             bool isImplicit = false,
-            TransactionOptions defaultTransactionOptions = null,
+            TransactionOptions? defaultTransactionOptions = null,
             bool isSnapshot = false,
-            BsonTimestamp snapshotTime = null)
+            BsonTimestamp? snapshotTime = null)
             : this(isCausallyConsistent, isImplicit, defaultTransactionOptions, isSnapshot, snapshotTime,
                   RetryabilityHelper.OperationRetryBackpressureConstants.DefaultMaxRetries, enableOverloadRetargeting: false)
         {
@@ -61,7 +63,7 @@ namespace MongoDB.Driver.Core.Bindings
         public CoreSessionOptions(
             bool isCausallyConsistent,
             bool isImplicit,
-            TransactionOptions defaultTransactionOptions,
+            TransactionOptions? defaultTransactionOptions,
             bool isSnapshot)
             : this(isCausallyConsistent, isImplicit, defaultTransactionOptions, isSnapshot, null)
         {
@@ -70,9 +72,9 @@ namespace MongoDB.Driver.Core.Bindings
         internal CoreSessionOptions(
             bool isCausallyConsistent,
             bool isImplicit,
-            TransactionOptions defaultTransactionOptions,
+            TransactionOptions? defaultTransactionOptions,
             bool isSnapshot,
-            BsonTimestamp snapshotTime,
+            BsonTimestamp? snapshotTime,
             int maxAdaptiveRetries,
             bool enableOverloadRetargeting)
         {
@@ -91,7 +93,7 @@ namespace MongoDB.Driver.Core.Bindings
         /// <value>
         /// The default transaction options.
         /// </value>
-        public TransactionOptions DefaultTransactionOptions => _defaultTransactionOptions;
+        public TransactionOptions? DefaultTransactionOptions => _defaultTransactionOptions;
 
         /// <summary>
         /// Gets a value indicating whether this session is causally consistent.
@@ -123,7 +125,7 @@ namespace MongoDB.Driver.Core.Bindings
         /// <value>
         /// The snapshot time as a <see cref="BsonTimestamp"/>, or <c>null</c> if not set.
         /// </value>
-        public BsonTimestamp SnapshotTime => _snapshotTime;
+        public BsonTimestamp? SnapshotTime => _snapshotTime;
 
         internal bool EnableOverloadRetargeting => _enableOverloadRetargeting;
 
