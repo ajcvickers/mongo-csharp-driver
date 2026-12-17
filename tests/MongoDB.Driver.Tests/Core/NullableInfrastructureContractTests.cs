@@ -18,6 +18,7 @@
 #if NET6_0_OR_GREATER
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
@@ -34,6 +35,7 @@ using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
+using MongoDB.Bson.TestHelpers;
 using MongoDB.Driver.Authentication;
 using MongoDB.Driver.Compression;
 using MongoDB.Driver.Configuration;
@@ -41,8 +43,12 @@ using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Clusters.ServerSelectors;
 using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.Connections;
+using MongoDB.Driver.Core.Events;
 using MongoDB.Driver.Core.Misc;
 using Xunit;
+// System.Net declares SrvRecord and TxtRecord too (net11.0)
+using SrvRecord = MongoDB.Driver.Core.Misc.SrvRecord;
+using TxtRecord = MongoDB.Driver.Core.Misc.TxtRecord;
 
 namespace MongoDB.Driver.Core.Tests
 {
@@ -1163,6 +1169,405 @@ namespace MongoDB.Driver.Core.Tests
             Assert.Throws<ArgumentException>(() => new LibraryInfo("a|b")).ParamName.Should().Be("name");
             Assert.Throws<ArgumentException>(() => new LibraryInfo("lib", "1|2")).ParamName.Should().Be("version");
             Assert.Throws<ArgumentException>(() => new LibraryInfo("lib", "1.0", "p|q")).ParamName.Should().Be("platform");
+        }
+
+        // ---- Core/Configuration: ConnectionString ----
+
+        private static readonly string[] __connectionStringNullableProperties =
+        {
+            "ApplicationName", "AuthMechanism", "AuthSource", "DatabaseName", "Password", "ProxyHost", "ProxyPassword", "ProxyUsername",
+            "ReadPreferenceTags", "ReplicaSet", "SrvAllowedHostsSuffix", "SrvServiceName", "Username", "W"
+        };
+
+        // a DNS resolver that answers from fixed records, so Resolve/ResolveAsync can run without network access
+        private sealed class FixedDnsResolver : IDnsResolver
+        {
+            private readonly List<SrvRecord> _srvRecords;
+            private readonly List<TxtRecord> _txtRecords;
+
+            public FixedDnsResolver(List<SrvRecord> srvRecords, List<TxtRecord> txtRecords)
+            {
+                _srvRecords = srvRecords;
+                _txtRecords = txtRecords;
+            }
+
+            public List<SrvRecord> ResolveSrvRecords(string service, CancellationToken cancellation) => _srvRecords;
+            public Task<List<SrvRecord>> ResolveSrvRecordsAsync(string service, CancellationToken cancellation) => Task.FromResult(_srvRecords);
+            public List<TxtRecord> ResolveTxtRecords(string domainName, CancellationToken cancellation) => _txtRecords;
+            public Task<List<TxtRecord>> ResolveTxtRecordsAsync(string domainName, CancellationToken cancellation) => Task.FromResult(_txtRecords);
+        }
+
+        [Fact]
+        public void ConnectionString_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(ConnectionString);
+            AssertProperties(type, NullabilityState.Nullable, __connectionStringNullableProperties);
+            AssertProperties(type, NullabilityState.NotNull, "AllOptionNames", "AllUnknownOptionNames", "AuthMechanismProperties", "Compressors", "Hosts");
+            Property(type, "AllOptionNames").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "AllUnknownOptionNames").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "AuthMechanismProperties").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "AuthMechanismProperties").GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "Compressors").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "Hosts").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "ReadPreferenceTags").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+
+            Param(Constructor(type, typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var internalCtor = Constructor(type, typeof(string), typeof(bool), typeof(IDnsResolver));
+            Param(internalCtor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(internalCtor, 2).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Constructor(type, typeof(string), typeof(bool)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            var getOption = Method(type, "GetOption", typeof(string));
+            Param(getOption, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(getOption).ReadState.Should().Be(NullabilityState.Nullable);
+
+            Return(Method(type, "Resolve", typeof(CancellationToken))).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, "Resolve", typeof(bool), typeof(CancellationToken))).ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var resolveAsync in new[] { Method(type, "ResolveAsync", typeof(CancellationToken)), Method(type, "ResolveAsync", typeof(bool), typeof(CancellationToken)) })
+            {
+                Return(resolveAsync).ReadState.Should().Be(NullabilityState.NotNull);
+                Return(resolveAsync).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            }
+            Return(Method(type, nameof(ToString))).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, "ToUnredactedString")).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // internal static helpers (also used by MongoUrlBuilder, MongoClientSettings and DnsMonitor)
+            var normalize = Method(type, "NormalizeSrvAllowedHostsSuffix", typeof(string));
+            Param(normalize, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(normalize).ReadState.Should().Be(NullabilityState.NotNull);
+            var tryNormalize = Method(type, "TryNormalizeSrvAllowedHostsSuffix", typeof(string), typeof(string).MakeByRefType(), typeof(string).MakeByRefType());
+            Param(tryNormalize, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(tryNormalize, 1).ReadState.Should().Be(NullabilityState.Nullable);
+            Attribute<NotNullWhenAttribute>(tryNormalize.GetParameters()[1]).ReturnValue.Should().BeTrue();
+            Param(tryNormalize, 2).ReadState.Should().Be(NullabilityState.Nullable);
+            Attribute<NotNullWhenAttribute>(tryNormalize.GetParameters()[2]).ReturnValue.Should().BeFalse();
+            var tryNormalizeHostName = Method(type, "TryNormalizeHostName", typeof(string), typeof(string).MakeByRefType());
+            Param(tryNormalizeHostName, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(tryNormalizeHostName, 1).ReadState.Should().Be(NullabilityState.Nullable);
+            Attribute<NotNullWhenAttribute>(tryNormalizeHostName.GetParameters()[1]).ReturnValue.Should().BeTrue();
+            var hasValidParentDomain = Method(type, "HasValidParentDomain", typeof(string), typeof(DnsEndPoint), typeof(string));
+            Param(hasValidParentDomain, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(hasValidParentDomain, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(hasValidParentDomain, 2).WriteState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Theory]
+        [InlineData("mongodb://localhost")]
+        [InlineData("mongodb://localhost/")]
+        [InlineData("mongodb://localhost/?connectTimeoutMS=1000")]
+        public void ConnectionString_properties_should_be_null_when_absent_from_the_uri(string uri)
+        {
+            var subject = new ConnectionString(uri);
+
+            foreach (var name in __connectionStringNullableProperties)
+            {
+                typeof(ConnectionString).GetProperty(name).GetValue(subject).Should().BeNull(name);
+            }
+            subject.Hosts.Should().Equal(new DnsEndPoint("localhost", 27017));
+            subject.AuthMechanismProperties.Should().BeEmpty();
+            subject.Compressors.Should().BeEmpty();
+            subject.AllUnknownOptionNames.Should().BeEmpty();
+            subject.GetOption("appname").Should().BeNull();
+            subject.GetOption(null).Should().BeNull();
+            subject.IsResolved.Should().BeTrue();
+            subject.ToString().Should().NotBeNull();
+            subject.ToUnredactedString().Should().Be(uri);
+            subject.Resolve().Should().BeSameAs(subject);
+            subject.ResolveAsync().GetAwaiter().GetResult().Should().BeSameAs(subject);
+        }
+
+        [Fact]
+        public void ConnectionString_properties_should_be_non_null_when_present_in_the_uri()
+        {
+            var subject = new ConnectionString(
+                "mongodb://user:pass@localhost,example.com:27018/db?appname=app&authMechanism=SCRAM-SHA-256&authSource=admin" +
+                "&authMechanismProperties=SERVICE_NAME:other&replicaSet=rs&readPreferenceTags=dc:ny&w=majority&compressors=zlib,unknowncompressor" +
+                "&proxyHost=proxy&proxyUsername=pu&proxyPassword=pp&unknownOption=1");
+
+            subject.ApplicationName.Should().Be("app");
+            subject.AuthMechanism.Should().Be("SCRAM-SHA-256");
+            subject.AuthSource.Should().Be("admin");
+            subject.DatabaseName.Should().Be("db");
+            subject.Username.Should().Be("user");
+            subject.Password.Should().Be("pass");
+            subject.ReplicaSet.Should().Be("rs");
+            subject.ProxyHost.Should().Be("proxy");
+            subject.ProxyUsername.Should().Be("pu");
+            subject.ProxyPassword.Should().Be("pp");
+            subject.ReadPreferenceTags.Should().Equal(new TagSet(new[] { new Tag("dc", "ny") }));
+            subject.W.Should().Be(WriteConcern.WValue.Parse("majority"));
+            subject.AuthMechanismProperties.Should().Equal(new Dictionary<string, string> { ["SERVICE_NAME"] = "other" });
+            subject.Compressors.Select(c => c.Type).Should().Equal(CompressorType.Zlib);
+            subject.AllUnknownOptionNames.Should().BeEquivalentTo("compressors", "unknownOption");
+            subject.AllOptionNames.Should().Contain("appname").And.NotContainNulls();
+            subject.GetOption("APPNAME").Should().Be("app");
+            subject.Hosts.Should().Equal(new DnsEndPoint("localhost", 27017), new DnsEndPoint("example.com", 27018));
+            subject.ToString().Should().NotContain("pass");
+            subject.ToUnredactedString().Should().Contain("user:pass@");
+
+            // a username without a password; an empty password is not null
+            var userOnly = new ConnectionString("mongodb://user@localhost");
+            userOnly.Username.Should().Be("user");
+            userOnly.Password.Should().BeNull();
+            new ConnectionString("mongodb://user:@localhost").Password.Should().Be("");
+
+            // the legacy safe option sets W without a w option
+            new ConnectionString("mongodb://localhost/?safe=true").W.Should().Be(WriteConcern.WValue.Parse("1"));
+        }
+
+        [Fact]
+        public void ConnectionString_srv_scheme_should_parse_and_resolve_without_dns()
+        {
+            var uri = "mongodb+srv://test5.test.build.10gen.cc/?srvServiceName=custom&srvAllowedHostsSuffix=build.10gen.cc";
+            var unresolved = new ConnectionString(uri);
+            unresolved.Scheme.Should().Be(ConnectionStringScheme.MongoDBPlusSrv);
+            unresolved.IsResolved.Should().BeFalse();
+            unresolved.Tls.Should().BeTrue(); // implied by the srv scheme
+            unresolved.SrvServiceName.Should().Be("custom");
+            unresolved.SrvAllowedHostsSuffix.Should().Be("build.10gen.cc");
+            unresolved.ReplicaSet.Should().BeNull();
+            unresolved.AuthSource.Should().BeNull();
+
+            var resolver = new FixedDnsResolver(
+                new List<SrvRecord> { new SrvRecord(new DnsEndPoint("localhost.test.build.10gen.cc", 27017), TimeSpan.FromMinutes(1)) },
+                new List<TxtRecord> { new TxtRecord(new List<string> { "replicaSet=repl0&authSource=thisDB" }) });
+            var subject = new ConnectionString(uri, false, resolver);
+
+            foreach (var resolved in new[] { subject.Resolve(), subject.ResolveAsync().GetAwaiter().GetResult() })
+            {
+                resolved.Should().NotBeNull();
+                resolved.IsResolved.Should().BeTrue();
+                resolved.Scheme.Should().Be(ConnectionStringScheme.MongoDB);
+                resolved.Hosts.Should().Equal(new DnsEndPoint("localhost.test.build.10gen.cc", 27017));
+                resolved.ReplicaSet.Should().Be("repl0");
+                resolved.AuthSource.Should().Be("thisDB");
+                resolved.SrvServiceName.Should().Be("custom");
+            }
+
+            foreach (var resolved in new[] { subject.Resolve(resolveHosts: false), subject.ResolveAsync(resolveHosts: false).GetAwaiter().GetResult() })
+            {
+                resolved.IsResolved.Should().BeTrue();
+                resolved.Scheme.Should().Be(ConnectionStringScheme.MongoDBPlusSrv);
+                resolved.Hosts.Should().Equal(new DnsEndPoint("test5.test.build.10gen.cc", 53));
+                resolved.ReplicaSet.Should().Be("repl0");
+            }
+
+            // without a TXT record the TXT-only options stay null
+            var noTxt = new ConnectionString("mongodb+srv://test5.test.build.10gen.cc", false, new FixedDnsResolver(
+                new List<SrvRecord> { new SrvRecord(new DnsEndPoint("localhost.test.build.10gen.cc", 27017), TimeSpan.FromMinutes(1)) },
+                new List<TxtRecord>()));
+            var resolvedNoTxt = noTxt.Resolve();
+            resolvedNoTxt.ReplicaSet.Should().BeNull();
+            resolvedNoTxt.AuthSource.Should().BeNull();
+            resolvedNoTxt.SrvServiceName.Should().BeNull();
+        }
+
+        [Fact]
+        public void ConnectionString_guards_and_static_helpers_should_match_the_annotations()
+        {
+            Assert.Throws<ArgumentNullException>(() => new ConnectionString(null)).ParamName.Should().Be("connectionString");
+            Assert.Throws<ArgumentNullException>(() => new ConnectionString("mongodb://localhost", false, null)).ParamName.Should().Be("dnsResolver");
+            Assert.Throws<MongoConfigurationException>(() => new ConnectionString(""));
+
+            ConnectionString.TryNormalizeSrvAllowedHostsSuffix("Example.COM.", out var suffix, out var errorMessage).Should().BeTrue();
+            suffix.Should().Be(".example.com");
+            errorMessage.Should().BeNull();
+            ConnectionString.TryNormalizeSrvAllowedHostsSuffix("com", out suffix, out errorMessage).Should().BeFalse();
+            suffix.Should().BeNull();
+            errorMessage.Should().NotBeNull();
+            ConnectionString.TryNormalizeSrvAllowedHostsSuffix("...", out suffix, out errorMessage).Should().BeFalse();
+            suffix.Should().BeNull();
+            errorMessage.Should().NotBeNull();
+            ConnectionString.NormalizeSrvAllowedHostsSuffix("example.com").Should().Be(".example.com");
+            Assert.Throws<MongoConfigurationException>(() => ConnectionString.NormalizeSrvAllowedHostsSuffix("com"));
+
+            ConnectionString.TryNormalizeHostName("Host.Example.COM.", out var host).Should().BeTrue();
+            host.Should().Be("host.example.com");
+            ConnectionString.TryNormalizeHostName(".", out host).Should().BeFalse();
+            host.Should().BeNull();
+            ConnectionString.TryNormalizeHostName("a b.com", out host).Should().BeFalse();
+            host.Should().BeNull();
+
+            ConnectionString.HasValidParentDomain("test.build.10gen.cc", new DnsEndPoint("a.test.build.10gen.cc", 27017), null).Should().BeTrue();
+            ConnectionString.HasValidParentDomain("test.build.10gen.cc", new DnsEndPoint("a.example.com", 27017), null).Should().BeFalse();
+            ConnectionString.HasValidParentDomain("test.build.10gen.cc", new DnsEndPoint("a.example.com", 27017), ".example.com").Should().BeTrue();
+        }
+
+        // ---- Core/Configuration: ClusterBuilder and ClusterBuilderExtensions ----
+
+        private static readonly (string Name, Type Settings, NullabilityState Input, NullabilityState Output, bool Guarded)[] __clusterBuilderConfigurators =
+        {
+            ("ConfigureCluster", typeof(ClusterSettings), NullabilityState.NotNull, NullabilityState.NotNull, true),
+            ("ConfigureConnection", typeof(ConnectionSettings), NullabilityState.NotNull, NullabilityState.NotNull, true),
+            ("ConfigureConnectionPool", typeof(ConnectionPoolSettings), NullabilityState.NotNull, NullabilityState.NotNull, true),
+            ("ConfigureLoggingSettings", typeof(LoggingSettings), NullabilityState.Nullable, NullabilityState.Nullable, true),
+            ("ConfigureTracingOptions", typeof(TracingOptions), NullabilityState.Nullable, NullabilityState.Nullable, true),
+            ("ConfigureServer", typeof(ServerSettings), NullabilityState.NotNull, NullabilityState.NotNull, false),
+            ("ConfigureSsl", typeof(SslStreamSettings), NullabilityState.NotNull, NullabilityState.Nullable, false),
+            ("ConfigureTcp", typeof(TcpStreamSettings), NullabilityState.NotNull, NullabilityState.NotNull, true),
+            ("ConfigureSocks5Proxy", typeof(Socks5ProxyStreamSettings), NullabilityState.NotNull, NullabilityState.Nullable, true)
+        };
+
+        private static MethodInfo ClusterBuilderConfigurator(string name, Type settings) =>
+            Method(typeof(ClusterBuilder), name, typeof(Func<,>).MakeGenericType(settings, settings));
+
+        [Fact]
+        public void ClusterBuilder_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(ClusterBuilder);
+            foreach (var (name, settings, input, output, _) in __clusterBuilderConfigurators)
+            {
+                var method = ClusterBuilderConfigurator(name, settings);
+                var configurator = Param(method, 0);
+                configurator.WriteState.Should().Be(NullabilityState.NotNull, name);
+                configurator.GenericTypeArguments[0].ReadState.Should().Be(input, $"{name} configurator input");
+                configurator.GenericTypeArguments[1].ReadState.Should().Be(output, $"{name} configurator output");
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            var subscribeGeneric = type.GetMethods().Single(m => m.Name == "Subscribe" && m.IsGenericMethodDefinition);
+            Param(subscribeGeneric, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(subscribeGeneric).ReadState.Should().Be(NullabilityState.NotNull);
+            var subscribe = Method(type, "Subscribe", typeof(IEventSubscriber));
+            Param(subscribe, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(subscribe).ReadState.Should().Be(NullabilityState.NotNull);
+            var registerStreamFactory = Method(type, "RegisterStreamFactory", typeof(Func<IStreamFactory, IStreamFactory>));
+            Param(registerStreamFactory, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(registerStreamFactory).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, "BuildCluster")).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void ClusterBuilder_behavior_should_match_the_annotations()
+        {
+            // guarded configurators throw ArgumentNullException; ConfigureServer and ConfigureSsl are unguarded and throw NullReferenceException (unchanged)
+            foreach (var (name, settings, _, _, guarded) in __clusterBuilderConfigurators)
+            {
+                var method = ClusterBuilderConfigurator(name, settings);
+                var exception = Assert.Throws<TargetInvocationException>(() => method.Invoke(new ClusterBuilder(), new object[] { null })).InnerException;
+                if (guarded)
+                {
+                    exception.Should().BeOfType<ArgumentNullException>(name).Which.ParamName.Should().Be("configurator");
+                }
+                else
+                {
+                    exception.Should().BeOfType<NullReferenceException>(name);
+                }
+            }
+            Assert.Throws<ArgumentNullException>(() => new ClusterBuilder().Subscribe<ClusterOpenedEvent>(null)).ParamName.Should().Be("handler");
+            Assert.Throws<ArgumentNullException>(() => new ClusterBuilder().Subscribe((IEventSubscriber)null)).ParamName.Should().Be("subscriber");
+            Assert.Throws<ArgumentNullException>(() => new ClusterBuilder().RegisterStreamFactory(null)).ParamName.Should().Be("wrapper");
+
+            var subject = new ClusterBuilder();
+
+            // logging settings and tracing options start out null: the first configurator receives null and may return null
+            var loggingInput = new LoggingSettings();
+            subject.ConfigureLoggingSettings(s => { loggingInput = s; return null; }).Should().BeSameAs(subject);
+            loggingInput.Should().BeNull();
+            var tracingInput = new TracingOptions();
+            subject.ConfigureTracingOptions(s => { tracingInput = s; return null; }).Should().BeSameAs(subject);
+            tracingInput.Should().BeNull();
+            var loggingSettings = new LoggingSettings(NullLoggerFactory.Instance);
+            subject.ConfigureLoggingSettings(_ => loggingSettings);
+            subject.ConfigureLoggingSettings(s => { loggingInput = s; return s; });
+            loggingInput.Should().BeSameAs(loggingSettings);
+
+            // the SSL and SOCKS5 configurators receive default settings on the first call; a null result leaves them unconfigured
+            SslStreamSettings sslInput = null;
+            subject.ConfigureSsl(s => { sslInput = s; return null; }).Should().BeSameAs(subject);
+            sslInput.Should().NotBeNull();
+            Reflector.GetFieldValue(subject, "_sslStreamSettings").Should().BeNull();
+            Socks5ProxyStreamSettings socks5Input = null;
+            subject.ConfigureSocks5Proxy(s => { socks5Input = s; return null; }).Should().BeSameAs(subject);
+            socks5Input.Should().NotBeNull();
+            Reflector.GetFieldValue(subject, "_socks5ProxyStreamSettings").Should().BeNull();
+
+            // the other configurators receive the current, non-null settings
+            ClusterSettings clusterInput = null;
+            subject.ConfigureCluster(s => clusterInput = s).Should().BeSameAs(subject);
+            clusterInput.Should().NotBeNull();
+            ServerSettings serverInput = null;
+            subject.ConfigureServer(s => serverInput = s).Should().BeSameAs(subject);
+            serverInput.Should().NotBeNull();
+            TcpStreamSettings tcpInput = null;
+            subject.ConfigureTcp(s => tcpInput = s).Should().BeSameAs(subject);
+            tcpInput.Should().NotBeNull();
+
+            // building does not connect
+            using var cluster = subject.BuildCluster();
+            cluster.Should().NotBeNull();
+        }
+
+        [Fact]
+        public void ClusterBuilderExtensions_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(ClusterBuilderExtensions);
+            foreach (var connectionStringType in new[] { typeof(string), typeof(ConnectionString) })
+            {
+                var withoutServerApi = Method(type, "ConfigureWithConnectionString", typeof(ClusterBuilder), connectionStringType);
+                var withServerApi = Method(type, "ConfigureWithConnectionString", typeof(ClusterBuilder), connectionStringType, typeof(ServerApi));
+                foreach (var method in new[] { withoutServerApi, withServerApi })
+                {
+                    Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull);
+                    Param(method, 1).WriteState.Should().Be(NullabilityState.NotNull);
+                    Return(method).ReadState.Should().Be(NullabilityState.NotNull);
+                }
+                Param(withServerApi, 2).WriteState.Should().Be(NullabilityState.Nullable);
+            }
+            foreach (var name in new[] { "TraceWith", "TraceCommandsWith" })
+            {
+                var method = Method(type, name, typeof(ClusterBuilder), typeof(TraceSource));
+                Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull);
+                Param(method, 1).WriteState.Should().Be(NullabilityState.NotNull);
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+        }
+
+        [Fact]
+        public void ClusterBuilderExtensions_behavior_should_match_the_annotations()
+        {
+            // guards
+            Assert.Throws<ArgumentNullException>(() => ((ClusterBuilder)null).ConfigureWithConnectionString("mongodb://localhost")).ParamName.Should().Be("builder");
+            Assert.Throws<ArgumentNullException>(() => ((ClusterBuilder)null).ConfigureWithConnectionString(new ConnectionString("mongodb://localhost"))).ParamName.Should().Be("builder");
+            Assert.Throws<ArgumentNullException>(() => new ClusterBuilder().ConfigureWithConnectionString((string)null)).ParamName.Should().Be("connectionString");
+            Assert.Throws<ArgumentException>(() => new ClusterBuilder().ConfigureWithConnectionString("")).ParamName.Should().Be("connectionString");
+            Assert.Throws<ArgumentNullException>(() => new ClusterBuilder().ConfigureWithConnectionString((string)null, null)).ParamName.Should().Be("connectionString");
+            Assert.Throws<ArgumentNullException>(() => new ClusterBuilder().ConfigureWithConnectionString((ConnectionString)null)).ParamName.Should().Be("connectionString");
+            Assert.Throws<ArgumentNullException>(() => new ClusterBuilder().TraceWith(null)).ParamName.Should().Be("traceSource");
+            Assert.Throws<ArgumentNullException>(() => new ClusterBuilder().TraceCommandsWith(null)).ParamName.Should().Be("traceSource");
+            Assert.Throws<ArgumentNullException>(() => ((ClusterBuilder)null).TraceWith(new TraceSource("x"))).ParamName.Should().Be("builder");
+
+            // a minimal connection string leaves the optional settings unset
+            var minimal = new ClusterBuilder();
+            minimal.ConfigureWithConnectionString("mongodb://localhost", serverApi: null).Should().BeSameAs(minimal);
+            var minimalCluster = (ClusterSettings)Reflector.GetFieldValue(minimal, "_clusterSettings");
+            minimalCluster.ReplicaSetName.Should().BeNull();
+            minimalCluster.ServerApi.Should().BeNull();
+            var minimalConnection = (ConnectionSettings)Reflector.GetFieldValue(minimal, "_connectionSettings");
+            minimalConnection.ApplicationName.Should().BeNull();
+            minimalConnection.AuthenticatorFactory.Should().BeNull();
+            Reflector.GetFieldValue(minimal, "_sslStreamSettings").Should().BeNull();
+            Reflector.GetFieldValue(minimal, "_socks5ProxyStreamSettings").Should().BeNull();
+
+            // a full connection string configures them
+            var serverApi = new ServerApi(ServerApiVersion.V1);
+            var full = new ClusterBuilder();
+            full.ConfigureWithConnectionString(
+                    new ConnectionString("mongodb://user:pass@localhost/db?appname=app&replicaSet=rs&tls=true&tlsInsecure=true&proxyHost=proxy&proxyUsername=pu&proxyPassword=pp"),
+                    serverApi)
+                .Should().BeSameAs(full);
+            var fullCluster = (ClusterSettings)Reflector.GetFieldValue(full, "_clusterSettings");
+            fullCluster.ReplicaSetName.Should().Be("rs");
+            fullCluster.ServerApi.Should().BeSameAs(serverApi);
+            var fullConnection = (ConnectionSettings)Reflector.GetFieldValue(full, "_connectionSettings");
+            fullConnection.ApplicationName.Should().Be("app");
+            fullConnection.AuthenticatorFactory.Should().NotBeNull();
+            ((SslStreamSettings)Reflector.GetFieldValue(full, "_sslStreamSettings")).ServerCertificateValidationCallback.Should().NotBeNull();
+            ((Socks5ProxyStreamSettings)Reflector.GetFieldValue(full, "_socks5ProxyStreamSettings")).Socks5ProxySettings.Host.Should().Be("proxy");
+
+            var traced = new ClusterBuilder();
+            traced.TraceWith(new TraceSource("x")).Should().BeSameAs(traced);
+            traced.TraceCommandsWith(new TraceSource("y")).Should().BeSameAs(traced);
         }
     }
 }

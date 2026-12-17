@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -60,7 +62,7 @@ namespace MongoDB.Driver.Core.Configuration
         public static ClusterBuilder ConfigureWithConnectionString(
             this ClusterBuilder builder,
             string connectionString,
-            ServerApi serverApi)
+            ServerApi? serverApi)
         {
             Ensure.IsNotNull(builder, nameof(builder));
             Ensure.IsNotNullOrEmpty(connectionString, nameof(connectionString));
@@ -91,7 +93,7 @@ namespace MongoDB.Driver.Core.Configuration
         public static ClusterBuilder ConfigureWithConnectionString(
             this ClusterBuilder builder,
             ConnectionString connectionString,
-            ServerApi serverApi)
+            ServerApi? serverApi)
         {
             Ensure.IsNotNull(builder, nameof(builder));
             Ensure.IsNotNull(connectionString, nameof(connectionString));
@@ -232,8 +234,8 @@ namespace MongoDB.Driver.Core.Configuration
 
         private static bool AcceptAnySslCertificate(
             object sender,
-            X509Certificate certificate,
-            X509Chain chain,
+            X509Certificate? certificate,
+            X509Chain? chain,
             SslPolicyErrors sslPolicyErrors
         )
         {
@@ -268,7 +270,7 @@ namespace MongoDB.Driver.Core.Configuration
             return "admin";
         }
 
-        private static IAuthenticator CreateAuthenticator(ConnectionString connectionString, ServerApi serverApi)
+        private static IAuthenticator CreateAuthenticator(ConnectionString connectionString, ServerApi? serverApi)
         {
             if (connectionString.AuthMechanism == MongoDBX509Authenticator.MechanismName)
             {
@@ -277,7 +279,7 @@ namespace MongoDB.Driver.Core.Configuration
 
             var authSource = GetAuthSource(connectionString);
             var identity = new MongoExternalIdentity(authSource, connectionString.Username);
-            MongoIdentityEvidence evidence = null;
+            MongoIdentityEvidence? evidence = null;
             if (connectionString.Password != null)
             {
                 evidence = new PasswordEvidence(connectionString.Password);

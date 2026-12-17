@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using MongoDB.Driver.Core.Clusters;
@@ -34,13 +36,13 @@ namespace MongoDB.Driver.Core.Configuration
         private ClusterSettings _clusterSettings;
         private ConnectionPoolSettings _connectionPoolSettings;
         private ConnectionSettings _connectionSettings;
-        private LoggingSettings _loggingSettings;
-        private TracingOptions _tracingOptions;
+        private LoggingSettings? _loggingSettings;
+        private TracingOptions? _tracingOptions;
         private ServerSettings _serverSettings;
-        private SslStreamSettings _sslStreamSettings;
+        private SslStreamSettings? _sslStreamSettings;
         private Func<IStreamFactory, IStreamFactory> _streamFactoryWrapper;
         private TcpStreamSettings _tcpStreamSettings;
-        private Socks5ProxyStreamSettings _socks5ProxyStreamSettings;
+        private Socks5ProxyStreamSettings? _socks5ProxyStreamSettings;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ClusterBuilder"/> class.
@@ -113,7 +115,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <param name="configurator">The logging settings configurator delegate.</param>
         /// <returns>A reconfigured cluster builder.</returns>
         [CLSCompliant(false)]
-        public ClusterBuilder ConfigureLoggingSettings(Func<LoggingSettings, LoggingSettings> configurator)
+        public ClusterBuilder ConfigureLoggingSettings(Func<LoggingSettings?, LoggingSettings?> configurator)
         {
             Ensure.IsNotNull(configurator, nameof(configurator));
 
@@ -126,7 +128,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// </summary>
         /// <param name="configurator">The tracing options configurator delegate.</param>
         /// <returns>A reconfigured cluster builder.</returns>
-        public ClusterBuilder ConfigureTracingOptions(Func<TracingOptions, TracingOptions> configurator)
+        public ClusterBuilder ConfigureTracingOptions(Func<TracingOptions?, TracingOptions?> configurator)
         {
             Ensure.IsNotNull(configurator, nameof(configurator));
 
@@ -150,7 +152,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// </summary>
         /// <param name="configurator">The SSL stream settings configurator delegate.</param>
         /// <returns>A reconfigured cluster builder.</returns>
-        public ClusterBuilder ConfigureSsl(Func<SslStreamSettings, SslStreamSettings> configurator)
+        public ClusterBuilder ConfigureSsl(Func<SslStreamSettings, SslStreamSettings?> configurator)
         {
             _sslStreamSettings = configurator(_sslStreamSettings ?? new SslStreamSettings());
             return this;
@@ -174,7 +176,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// </summary>
         /// <param name="configurator"> The SOCKS5 proxy settings configurator delegate.</param>
         /// <returns>A reconfigured cluster builder.</returns>
-        public ClusterBuilder ConfigureSocks5Proxy(Func<Socks5ProxyStreamSettings, Socks5ProxyStreamSettings> configurator)
+        public ClusterBuilder ConfigureSocks5Proxy(Func<Socks5ProxyStreamSettings, Socks5ProxyStreamSettings?> configurator)
         {
             Ensure.IsNotNull(configurator, nameof(configurator));
 

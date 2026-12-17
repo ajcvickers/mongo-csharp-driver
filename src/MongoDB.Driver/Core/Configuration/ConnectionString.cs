@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Net;
@@ -80,11 +83,11 @@ namespace MongoDB.Driver.Core.Configuration
 
         // these are all readonly, but since they are not assigned
         // from the ctor, they cannot be marked as such.
-        private string _applicationName;
-        private string _authMechanism;
-        private string _authSource;
+        private string? _applicationName;
+        private string? _authMechanism;
+        private string? _authSource;
         private TimeSpan? _connectTimeout;
-        private string _databaseName;
+        private string? _databaseName;
         private bool _directConnection;
         private bool? _enableOverloadRetargeting;
         private bool? _fsync;
@@ -104,34 +107,34 @@ namespace MongoDB.Driver.Core.Configuration
         private int? _maxPoolSize;
         private TimeSpan? _maxStaleness;
         private int? _minPoolSize;
-        private string _password;
+        private string? _password;
         private ReadConcernLevel? _readConcernLevel;
         private ReadPreferenceMode? _readPreference;
-        private IReadOnlyList<TagSet> _readPreferenceTags;
-        private string _replicaSet;
+        private IReadOnlyList<TagSet>? _readPreferenceTags;
+        private string? _replicaSet;
         private bool? _retryReads;
         private bool? _retryWrites;
-        private string _proxyHost;
+        private string? _proxyHost;
         private int? _proxyPort;
-        private string _proxyUsername;
-        private string _proxyPassword;
+        private string? _proxyUsername;
+        private string? _proxyPassword;
         private ConnectionStringScheme _scheme;
         private ServerMonitoringMode? _serverMonitoringMode;
         private TimeSpan? _serverSelectionTimeout;
         private TimeSpan? _socketTimeout;
-        private string _srvAllowedHostsSuffix;
+        private string? _srvAllowedHostsSuffix;
         private int? _srvMaxHosts;
-        private string _srvParentDomain;
-        private string _srvServiceName;
+        private string? _srvParentDomain;
+        private string? _srvServiceName;
 #pragma warning disable CS0649 // Field is never assigned to, and will always have its default value
         private TimeSpan? _timeout;
 #pragma warning restore CS0649 // Field is never assigned to, and will always have its default value
         private bool? _tls;
         private bool? _tlsDisableCertificateRevocationCheck;
         private bool? _tlsInsecure;
-        private string _username;
+        private string? _username;
         private TimeSpan? _waitQueueTimeout;
-        private WriteConcern.WValue _w;
+        private WriteConcern.WValue? _w;
         private TimeSpan? _wTimeout;
 
         /// <summary>
@@ -180,7 +183,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// </summary>
         public IEnumerable<string> AllOptionNames
         {
-            get { return _allOptions.AllKeys; }
+            get { return _allOptions.AllKeys!; } // invariant: every key is a non-null option name (ExtractOptions adds the names parsed from the URI, ExtractScheme adds "tls")
         }
 
         /// <summary>
@@ -188,13 +191,13 @@ namespace MongoDB.Driver.Core.Configuration
         /// </summary>
         public IEnumerable<string> AllUnknownOptionNames
         {
-            get { return _unknownOptions.AllKeys; }
+            get { return _unknownOptions.AllKeys!; } // invariant: every key is a non-null option name (added by ParseOption and CompressorsOptions.SaveCompressors)
         }
 
         /// <summary>
         /// Gets the application name.
         /// </summary>
-        public string ApplicationName
+        public string? ApplicationName
         {
             get { return _applicationName; }
         }
@@ -202,7 +205,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the auth mechanism.
         /// </summary>
-        public string AuthMechanism
+        public string? AuthMechanism
         {
             get { return _authMechanism; }
         }
@@ -218,7 +221,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the auth source.
         /// </summary>
-        public string AuthSource
+        public string? AuthSource
         {
             get { return _authSource; }
         }
@@ -242,7 +245,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the name of the database.
         /// </summary>
-        public string DatabaseName
+        public string? DatabaseName
         {
             get { return _databaseName; }
         }
@@ -393,7 +396,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the password.
         /// </summary>
-        public string Password
+        public string? Password
         {
             get { return _password; }
         }
@@ -401,7 +404,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the proxy host.
         /// </summary>
-        public string ProxyHost => _proxyHost;
+        public string? ProxyHost => _proxyHost;
 
         /// <summary>
         /// Gets the proxy port.
@@ -411,12 +414,12 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the proxy username.
         /// </summary>
-        public string ProxyUsername => _proxyUsername;
+        public string? ProxyUsername => _proxyUsername;
 
         /// <summary>
         /// Gets the proxy password.
         /// </summary>
-        public string ProxyPassword => _proxyPassword;
+        public string? ProxyPassword => _proxyPassword;
 
         /// <summary>
         /// Gets the read concern level.
@@ -440,7 +443,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the replica set name.
         /// </summary>
-        public string ReplicaSet
+        public string? ReplicaSet
         {
             get { return _replicaSet; }
         }
@@ -448,7 +451,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the read preference tags.
         /// </summary>
-        public IReadOnlyList<TagSet> ReadPreferenceTags
+        public IReadOnlyList<TagSet>? ReadPreferenceTags
         {
             get { return _readPreferenceTags; }
         }
@@ -511,7 +514,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// hosts a forged SRV response could direct the driver to.
         /// </para>
         /// </summary>
-        public string SrvAllowedHostsSuffix => _srvAllowedHostsSuffix;
+        public string? SrvAllowedHostsSuffix => _srvAllowedHostsSuffix;
 
         /// <summary>
         /// Limits the number of SRV records used to populate the seedlist
@@ -524,7 +527,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// Gets the SRV service name which modifies the srv URI to look like:
         /// <code>_{srvServiceName}._tcp.{hostname}.{domainname}</code>
         /// </summary>
-        public string SrvServiceName => _srvServiceName;
+        public string? SrvServiceName => _srvServiceName;
 
         /// <summary>
         /// Gets the per-operation timeout.
@@ -550,7 +553,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the username.
         /// </summary>
-        public string Username
+        public string? Username
         {
             get { return _username; }
         }
@@ -566,7 +569,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// <summary>
         /// Gets the w value of the write concern.
         /// </summary>
-        public WriteConcern.WValue W
+        public WriteConcern.WValue? W
         {
             get { return _w; }
         }
@@ -584,7 +587,7 @@ namespace MongoDB.Driver.Core.Configuration
         /// </summary>
         /// <param name="name">The name.</param>
         /// <returns>The option with the specified name.</returns>
-        public string GetOption(string name)
+        public string? GetOption(string? name)
         {
             return _allOptions[name];
         }
@@ -740,7 +743,7 @@ namespace MongoDB.Driver.Core.Configuration
                 resolvedOptions
                 .AllKeys
                 .SelectMany(key => resolvedOptions
-                    .GetValues(key)
+                    .GetValues(key)! // invariant: key is one of resolvedOptions.AllKeys and every entry was added with a non-null option value (parsed from the TXT record or copied from _allOptions), so GetValues returns an array
                     .Select(value => $"{key}={EscapeOptionValue(key, value)}")));
 
             if (mergedOptions.Count > 0)
@@ -750,7 +753,7 @@ namespace MongoDB.Driver.Core.Configuration
 
             return new ConnectionString(connectionString, isResolved: true);
 
-            string EscapeOptionValue(string key, string value)
+            string EscapeOptionValue(string? key, string value)
                 => string.Equals(key, "authmechanismproperties", StringComparison.OrdinalIgnoreCase) ? value : Uri.EscapeDataString(value);
 
         }
@@ -778,6 +781,7 @@ namespace MongoDB.Driver.Core.Configuration
             }
         }
 
+        [MemberNotNull(nameof(_hosts))]
         private void ExtractHosts(Match match)
         {
             int defaultPort = DefaultMongoDBPort;
@@ -794,7 +798,7 @@ namespace MongoDB.Driver.Core.Configuration
                     throw new MongoConfigurationException("Host for mongodb+srv scheme cannot specify a port.");
                 }
 
-                EndPoint endPoint;
+                EndPoint? endPoint;
                 if (EndPointHelper.TryParse(host.Value, defaultPort, out endPoint))
                 {
                     endPoints.Add(endPoint);
@@ -865,6 +869,7 @@ namespace MongoDB.Driver.Core.Configuration
             return host;
         }
 
+        [MemberNotNull(nameof(_hosts))]
         private void Parse()
         {
             const string serverPattern = @"(?<host>((\[[^]]+?\]|[^:@,/?#]+)(:\d+)?))";
@@ -1295,7 +1300,7 @@ namespace MongoDB.Driver.Core.Configuration
         }
 
         // The steps and their order are mandated by the specification.
-        internal static bool TryNormalizeSrvAllowedHostsSuffix(string value, out string normalizedSuffix, out string errorMessage)
+        internal static bool TryNormalizeSrvAllowedHostsSuffix(string value, [NotNullWhen(true)] out string? normalizedSuffix, [NotNullWhen(false)] out string? errorMessage)
         {
             normalizedSuffix = null;
             errorMessage = null;
@@ -1336,7 +1341,7 @@ namespace MongoDB.Driver.Core.Configuration
         // nor Unicode/Punycode encoding can affect the comparison. The steps and their order are
         // mandated by the specification. A hostname with no A-label form is one the driver can
         // neither validate nor connect to, so it is reported as invalid rather than compared as-is.
-        internal static bool TryNormalizeHostName(string host, out string normalizedHost)
+        internal static bool TryNormalizeHostName(string host, [NotNullWhen(true)] out string? normalizedHost)
         {
             normalizedHost = null;
 
@@ -1367,7 +1372,7 @@ namespace MongoDB.Driver.Core.Configuration
 
         // Returns the lowercased A-label form of value, or null when value has none. errorDetail
         // carries the framework's explanation, which names the offending character or length.
-        private static string TryGetAsciiForm(string value, out string errorDetail)
+        private static string? TryGetAsciiForm(string value, out string? errorDetail)
         {
             errorDetail = null;
 
@@ -1632,7 +1637,7 @@ namespace MongoDB.Driver.Core.Configuration
             }
         }
 
-        internal static bool HasValidParentDomain(string original, DnsEndPoint resolvedEndPoint, string srvParentDomain)
+        internal static bool HasValidParentDomain(string original, DnsEndPoint resolvedEndPoint, string? srvParentDomain)
         {
             var host = resolvedEndPoint.Host;
 
@@ -1695,6 +1700,7 @@ namespace MongoDB.Driver.Core.Configuration
             }
 
             public void SaveCompressionOption<TOptionType>(string option, TOptionType value, CompressorType compressorType)
+                where TOptionType : notnull
             {
                 if (!_compressorsOptions.TryGetValue(compressorType, out var properties))
                 {
