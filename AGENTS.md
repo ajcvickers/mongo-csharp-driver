@@ -57,7 +57,7 @@ The driver is being annotated incrementally, outside-in from the public surface 
 - **Signature changes** (not just annotations) are allowed for 4.0 but must be listed in the PR description for the release notes.
 - **Worked example:** `src/MongoDB.Bson/ObjectModel/BsonNull.cs` and `ObjectId.cs`.
 - Test projects stay nullable-disabled for now.
-- **Progress and per-area decisions.** `MongoDB.Bson` is fully annotated (every `.cs` except `Properties/AssemblyInfo.cs`, left for Pass 3). `MongoDB.Driver` `Core/*.cs` public value types (read/write concerns, preferences, collation, namespaces, exceptions, cursors, change-stream types) are annotated; next is the rest of the Driver by functional area per the roadmap (then Encryption and AWS). Per-area decisions are recorded in each area's AGENTS.md (see `src/MongoDB.Bson/AGENTS.md` and the "Nullable annotations" section of `src/MongoDB.Driver/AGENTS.md`).
+- **Progress and per-area decisions.** `MongoDB.Bson` is fully annotated (every `.cs` except `Properties/AssemblyInfo.cs`, left for Pass 3). `MongoDB.Driver` `Core/*.cs` public value types (read/write concerns, preferences, collation, namespaces, exceptions, cursors, change-stream types) and the `Core/Misc`, `Core/Configuration` and `Core/Events` public types (and `Ensure`) are annotated; next is 1g (cluster/server/connection/binding/operation public types and Authentication) per the roadmap, then the rest of the Driver by functional area (then Encryption and AWS). Per-area decisions are recorded in each area's AGENTS.md (see `src/MongoDB.Bson/AGENTS.md` and the "Nullable annotations" section of `src/MongoDB.Driver/AGENTS.md`).
 
 ## Commands
 - Build: `dotnet build CSharpDriver.sln`
