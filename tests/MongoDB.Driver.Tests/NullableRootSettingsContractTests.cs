@@ -26,13 +26,17 @@ using System.Net.Security;
 using System.Reflection;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using System.Threading;
 using FluentAssertions;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Authentication.Oidc;
+using MongoDB.Driver.Core.Bindings;
+using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Connections;
+using Moq;
 using Xunit;
 
 namespace MongoDB.Driver.Tests
@@ -1464,6 +1468,206 @@ namespace MongoDB.Driver.Tests
             var getOrCreate = Method(type, "GetOrCreateCluster", typeof(ClusterKey));
             Param(getOrCreate, 0).WriteState.Should().Be(NullabilityState.NotNull);
             Return(getOrCreate).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        // ---- Client sessions ----
+
+        private static ClientSessionHandle CreateClientSessionHandle(ClientSessionOptions options = null)
+        {
+            options ??= new ClientSessionOptions();
+            var coreSession = new CoreSession(Mock.Of<IClusterInternal>(), new CoreServerSession(), options.ToCore());
+            return new ClientSessionHandle(Mock.Of<IMongoClient>(), options, new CoreSessionHandle(coreSession));
+        }
+
+        [Fact]
+        public void ClientSessionOptions_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(ClientSessionOptions);
+            foreach (var name in new[] { nameof(ClientSessionOptions.DefaultTransactionOptions), nameof(ClientSessionOptions.SnapshotTime) })
+            {
+                var property = Property(type, name);
+                property.ReadState.Should().Be(NullabilityState.Nullable, $"{name} getter");
+                property.WriteState.Should().Be(NullabilityState.Nullable, $"{name} setter");
+            }
+            type.GetProperty(nameof(ClientSessionOptions.CausalConsistency)).PropertyType.Should().Be(typeof(bool?));
+            type.GetProperty(nameof(ClientSessionOptions.Snapshot)).PropertyType.Should().Be(typeof(bool));
+            Return(Method(type, "ToCore", typeof(bool), typeof(int), typeof(bool))).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void ClientSessionOptions_should_default_to_unset_and_map_to_core_options()
+        {
+            var options = new ClientSessionOptions();
+            options.CausalConsistency.Should().NotHaveValue();
+            options.DefaultTransactionOptions.Should().BeNull();
+            options.Snapshot.Should().BeFalse();
+            options.SnapshotTime.Should().BeNull();
+
+            var core = options.ToCore();
+            core.IsCausallyConsistent.Should().BeTrue("unspecified causal consistency defaults to !Snapshot");
+            core.DefaultTransactionOptions.Should().BeNull();
+            core.IsSnapshot.Should().BeFalse();
+            core.SnapshotTime.Should().BeNull();
+
+            var transactionOptions = new TransactionOptions();
+            var snapshotTime = new BsonTimestamp(1, 2);
+            options = new ClientSessionOptions { DefaultTransactionOptions = transactionOptions, Snapshot = true, SnapshotTime = snapshotTime };
+            core = options.ToCore(isImplicit: true);
+            core.IsCausallyConsistent.Should().BeFalse();
+            core.IsImplicit.Should().BeTrue();
+            core.DefaultTransactionOptions.Should().BeSameAs(transactionOptions);
+            core.IsSnapshot.Should().BeTrue();
+            core.SnapshotTime.Should().BeSameAs(snapshotTime);
+
+            options.DefaultTransactionOptions = null;
+            options.SnapshotTime = null;
+            options.DefaultTransactionOptions.Should().BeNull();
+            options.SnapshotTime.Should().BeNull();
+        }
+
+        [Fact]
+        public void IServerSession_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(IServerSession);
+            Property(type, nameof(IServerSession.Id)).ReadState.Should().Be(NullabilityState.NotNull);
+            type.GetProperty(nameof(IServerSession.LastUsedAt)).PropertyType.Should().Be(typeof(DateTime?));
+
+            // the only implementer forwards a pooled core server session, whose Id is always generated
+            var coreServerSession = new CoreServerSession();
+            var serverSession = new ServerSession(coreServerSession);
+            serverSession.Id.Should().NotBeNull().And.BeSameAs(coreServerSession.Id);
+            serverSession.LastUsedAt.Should().Be(coreServerSession.LastUsedAt);
+            AssertThrowsArgumentNull("coreServerSession", () => new ServerSession(null));
+        }
+
+        [Fact]
+        public void IClientSession_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(IClientSession);
+            foreach (var name in new[] { nameof(IClientSession.Client), nameof(IClientSession.Options), nameof(IClientSession.ServerSession), nameof(IClientSession.WrappedCoreSession) })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+            foreach (var name in new[] { nameof(IClientSession.ClusterTime), nameof(IClientSession.OperationTime) })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+
+            // IClientSession has no CurrentTransaction member to link (the transaction is WrappedCoreSession.CurrentTransaction),
+            // so unlike ICoreSession.IsInTransaction it carries no MemberNotNullWhen attribute
+            type.GetProperty(nameof(IClientSession.IsInTransaction)).GetCustomAttribute<MemberNotNullWhenAttribute>().Should().BeNull();
+
+            Param(Method(type, nameof(IClientSession.AdvanceClusterTime), typeof(BsonDocument)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, nameof(IClientSession.AdvanceOperationTime), typeof(BsonTimestamp)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, nameof(IClientSession.StartTransaction), typeof(TransactionOptions)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            foreach (var name in new[] { nameof(IClientSession.AbortTransactionAsync), nameof(IClientSession.CommitTransactionAsync) })
+            {
+                Return(Method(type, name, typeof(CancellationToken))).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            foreach (var name in new[] { nameof(IClientSession.WithTransaction), nameof(IClientSession.WithTransactionAsync) })
+            {
+                var method = type.GetMethod(name);
+                var callback = Param(method, 0);
+                callback.WriteState.Should().Be(NullabilityState.NotNull, $"{name} callback");
+                callback.GenericTypeArguments[0].WriteState.Should().Be(NullabilityState.NotNull, $"{name} callback session argument");
+                Param(method, 1).WriteState.Should().Be(NullabilityState.Nullable, $"{name} transactionOptions");
+            }
+            // the async callback must return a Task (TResult itself is a bare type parameter: not asserted)
+            Param(type.GetMethod(nameof(IClientSession.WithTransactionAsync)), 0).GenericTypeArguments[2].ReadState.Should().Be(NullabilityState.NotNull);
+            Return(type.GetMethod(nameof(IClientSession.WithTransactionAsync))).ReadState.Should().Be(NullabilityState.NotNull);
+
+            Return(Method(typeof(IClientSessionHandle), nameof(IClientSessionHandle.Fork))).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void ClientSessionHandle_should_report_absent_times_as_null_and_guard_as_before()
+        {
+            var options = new ClientSessionOptions();
+            using var session = CreateClientSessionHandle(options);
+            IClientSessionHandle subject = session;
+
+            subject.Client.Should().NotBeNull();
+            subject.Options.Should().BeSameAs(options);
+            subject.WrappedCoreSession.Should().NotBeNull();
+            subject.ServerSession.Should().NotBeNull();
+            subject.ServerSession.Id.Should().NotBeNull();
+            subject.ClusterTime.Should().BeNull("no operation has run yet");
+            subject.OperationTime.Should().BeNull("no operation has run yet");
+            subject.IsInTransaction.Should().BeFalse();
+            subject.WrappedCoreSession.CurrentTransaction.Should().BeNull();
+
+            AssertThrowsArgumentNull("newClusterTime", () => subject.AdvanceClusterTime(null));
+            AssertThrowsArgumentNull("newOperationTime", () => subject.AdvanceOperationTime(null));
+            var clusterTime = new BsonDocument("clusterTime", new BsonTimestamp(1, 1));
+            var operationTime = new BsonTimestamp(1, 1);
+            subject.AdvanceClusterTime(clusterTime);
+            subject.AdvanceOperationTime(operationTime);
+            subject.ClusterTime.Should().Be(clusterTime);
+            subject.OperationTime.Should().Be(operationTime);
+
+            AssertThrowsArgumentNull("callback", () => subject.WithTransaction<int>(null));
+            AssertThrowsArgumentNull("callbackAsync", () => subject.WithTransactionAsync<int>(null));
+
+            using var fork = subject.Fork();
+            fork.Should().NotBeNull();
+            fork.Options.Should().BeSameAs(options);
+        }
+
+        [Fact]
+        public void IClientSessionExtensions_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(IClientSessionExtensions);
+            var getSnapshotTime = Method(type, nameof(IClientSessionExtensions.GetSnapshotTime), typeof(IClientSession));
+            Param(getSnapshotTime, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(getSnapshotTime).ReadState.Should().Be(NullabilityState.Nullable);
+
+            var getEffectiveReadPreference = Method(type, "GetEffectiveReadPreference", typeof(IClientSession), typeof(ReadPreference));
+            Param(getEffectiveReadPreference, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(getEffectiveReadPreference, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(getEffectiveReadPreference).ReadState.Should().Be(NullabilityState.NotNull);
+
+            foreach (var (name, optionsType) in new[]
+                {
+                    ("AbortTransaction", typeof(AbortTransactionOptions)),
+                    ("AbortTransactionAsync", typeof(AbortTransactionOptions)),
+                    ("CommitTransaction", typeof(CommitTransactionOptions)),
+                    ("CommitTransactionAsync", typeof(CommitTransactionOptions))
+                })
+            {
+                var method = Method(type, name, typeof(IClientSession), optionsType, typeof(CancellationToken));
+                Param(method, 0).WriteState.Should().Be(NullabilityState.NotNull, name);
+                Param(method, 1).WriteState.Should().Be(NullabilityState.Nullable, $"{name} options");
+            }
+        }
+
+        [Fact]
+        public void IClientSessionExtensions_should_return_null_snapshot_time_before_the_first_read_and_default_the_read_preference()
+        {
+            using (var snapshotSession = CreateClientSessionHandle(new ClientSessionOptions { Snapshot = true }))
+            {
+                snapshotSession.GetSnapshotTime().Should().BeNull("a snapshot session has no snapshot time until its first read");
+            }
+
+            var snapshotTime = new BsonTimestamp(5, 6);
+            using (var snapshotSession = CreateClientSessionHandle(new ClientSessionOptions { Snapshot = true, SnapshotTime = snapshotTime }))
+            {
+                snapshotSession.GetSnapshotTime().Should().BeSameAs(snapshotTime);
+            }
+
+            using var session = CreateClientSessionHandle();
+            Record.Exception(() => session.GetSnapshotTime()).Should().BeOfType<InvalidOperationException>();
+            session.GetEffectiveReadPreference(null).Should().Be(ReadPreference.Primary);
+            session.GetEffectiveReadPreference(ReadPreference.Secondary).Should().Be(ReadPreference.Secondary);
+
+            // the CurrentTransaction! hybrid exception: a foreign IClientSession claiming a transaction its core session lacks throws as before
+            var foreignSession = new Mock<IClientSessionHandle>();
+            foreignSession.SetupGet(s => s.IsInTransaction).Returns(true);
+            foreignSession.SetupGet(s => s.WrappedCoreSession).Returns(Mock.Of<ICoreSessionHandle>());
+            Record.Exception(() => foreignSession.Object.GetEffectiveReadPreference(null)).Should().BeOfType<NullReferenceException>();
+
+            // null options are tolerated: the call reaches the session, which has no transaction to abort
+            Record.Exception(() => session.AbortTransaction((AbortTransactionOptions)null)).Should().BeOfType<InvalidOperationException>();
         }
     }
 }

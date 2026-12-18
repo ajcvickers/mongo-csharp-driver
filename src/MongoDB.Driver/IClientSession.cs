@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -40,7 +42,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The cluster time.
         /// </value>
-        BsonDocument ClusterTime { get; }
+        BsonDocument? ClusterTime { get; }
 
         /// <summary>
         /// Gets a value indicating whether this session is an implicit session.
@@ -64,7 +66,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The operation time.
         /// </value>
-        BsonTimestamp OperationTime { get; }
+        BsonTimestamp? OperationTime { get; }
 
         /// <summary>
         /// Gets the options.
@@ -132,7 +134,7 @@ namespace MongoDB.Driver
         /// Starts a transaction.
         /// </summary>
         /// <param name="transactionOptions">The transaction options.</param>
-        void StartTransaction(TransactionOptions transactionOptions = null);
+        void StartTransaction(TransactionOptions? transactionOptions = null);
 
         /// <summary>
         /// Executes a callback within a transaction, with retries if needed.
@@ -151,7 +153,7 @@ namespace MongoDB.Driver
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <typeparam name="TResult">The type of callback result.</typeparam>
         /// <returns>The callback result.</returns>
-        TResult WithTransaction<TResult>(Func<IClientSessionHandle, CancellationToken, TResult> callback, TransactionOptions transactionOptions = null, CancellationToken cancellationToken = default(CancellationToken));
+        TResult WithTransaction<TResult>(Func<IClientSessionHandle, CancellationToken, TResult> callback, TransactionOptions? transactionOptions = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Executes a callback within a transaction, with retries if needed.
@@ -170,7 +172,7 @@ namespace MongoDB.Driver
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <typeparam name="TResult">The type of callback result.</typeparam>
         /// <returns>The callback result.</returns>
-        Task<TResult> WithTransactionAsync<TResult>(Func<IClientSessionHandle, CancellationToken, Task<TResult>> callbackAsync, TransactionOptions transactionOptions = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task<TResult> WithTransactionAsync<TResult>(Func<IClientSessionHandle, CancellationToken, Task<TResult>> callbackAsync, TransactionOptions? transactionOptions = null, CancellationToken cancellationToken = default(CancellationToken));
     }
 
     /// <summary>

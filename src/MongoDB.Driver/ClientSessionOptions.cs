@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Bindings;
@@ -37,7 +39,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The default transaction options.
         /// </value>
-        public TransactionOptions DefaultTransactionOptions { get; set; }
+        public TransactionOptions? DefaultTransactionOptions { get; set; }
 
         /// <summary>
         /// Gets or sets a value indicating whether snapshot reads are requested.
@@ -51,7 +53,7 @@ namespace MongoDB.Driver
         /// Gets or sets the snapshot time. If set, Snapshot must be true.
         /// </summary>
         /// <value> The snapshot time. </value>
-        public BsonTimestamp SnapshotTime { get; set; }
+        public BsonTimestamp? SnapshotTime { get; set; }
 
         internal CoreSessionOptions ToCore(
             bool isImplicit = false,

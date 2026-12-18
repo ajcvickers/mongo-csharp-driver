@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -31,7 +33,7 @@ namespace MongoDB.Driver
         /// <param name="session">The client session handle.</param>
         /// <returns>The snapshot time as a <see cref="BsonTimestamp"/>.</returns>
         /// <exception cref="InvalidOperationException">Thrown when the session is not a snapshot session.</exception>
-        public static BsonTimestamp GetSnapshotTime(this IClientSession session)
+        public static BsonTimestamp? GetSnapshotTime(this IClientSession session)
         {
             var clientSessionHandle = (ClientSessionHandle)session;
             return clientSessionHandle.WrappedCoreSession.IsSnapshot ?
@@ -41,7 +43,7 @@ namespace MongoDB.Driver
 
         // TODO: CSOT: Make the following methods public when CSOT will be ready for GA
         // TODO: Merge these extension methods in IClientSession interface on major release
-        internal static void AbortTransaction(this IClientSession session, AbortTransactionOptions options, CancellationToken cancellationToken = default)
+        internal static void AbortTransaction(this IClientSession session, AbortTransactionOptions? options, CancellationToken cancellationToken = default)
         {
             if (options?.Timeout == null || session.Options.DefaultTransactionOptions?.Timeout == options.Timeout)
             {
@@ -52,7 +54,7 @@ namespace MongoDB.Driver
             ((IClientSessionInternal)session).AbortTransaction(options, cancellationToken);
         }
 
-        internal static Task AbortTransactionAsync(this IClientSession session, AbortTransactionOptions options, CancellationToken cancellationToken = default)
+        internal static Task AbortTransactionAsync(this IClientSession session, AbortTransactionOptions? options, CancellationToken cancellationToken = default)
         {
             if (options?.Timeout == null || session.Options.DefaultTransactionOptions?.Timeout == options.Timeout)
             {
@@ -62,7 +64,7 @@ namespace MongoDB.Driver
             return ((IClientSessionInternal)session).AbortTransactionAsync(options, cancellationToken);
         }
 
-        internal static void CommitTransaction(this IClientSession session, CommitTransactionOptions options, CancellationToken cancellationToken = default)
+        internal static void CommitTransaction(this IClientSession session, CommitTransactionOptions? options, CancellationToken cancellationToken = default)
         {
             if (options?.Timeout == null || session.Options.DefaultTransactionOptions?.Timeout == options.Timeout)
             {
@@ -73,7 +75,7 @@ namespace MongoDB.Driver
             ((IClientSessionInternal)session).CommitTransaction(options, cancellationToken);
         }
 
-        internal static Task CommitTransactionAsync(this IClientSession session, CommitTransactionOptions options, CancellationToken cancellationToken = default)
+        internal static Task CommitTransactionAsync(this IClientSession session, CommitTransactionOptions? options, CancellationToken cancellationToken = default)
         {
             if (options?.Timeout == null || session.Options.DefaultTransactionOptions?.Timeout == options.Timeout)
             {
@@ -83,11 +85,11 @@ namespace MongoDB.Driver
             return ((IClientSessionInternal)session).CommitTransactionAsync(options, cancellationToken);
         }
 
-        internal static ReadPreference GetEffectiveReadPreference(this IClientSession session, ReadPreference defaultReadPreference)
+        internal static ReadPreference GetEffectiveReadPreference(this IClientSession session, ReadPreference? defaultReadPreference)
         {
             if (session.IsInTransaction)
             {
-                var transactionReadPreference = session.WrappedCoreSession.CurrentTransaction.TransactionOptions?.ReadPreference;
+                var transactionReadPreference = session.WrappedCoreSession.CurrentTransaction!.TransactionOptions?.ReadPreference; // invariant: the only implementer, ClientSessionHandle, forwards IsInTransaction to WrappedCoreSession.IsInTransaction, which is true only with a non-null CurrentTransaction ([MemberNotNullWhen]); exception: an IClientSession whose IsInTransaction disagrees with its WrappedCoreSession throws NullReferenceException here as before
                 if (transactionReadPreference != null)
                 {
                     return transactionReadPreference;
