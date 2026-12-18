@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver.GeoJsonObjectModel.Serializers;
@@ -42,7 +44,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// </summary>
         /// <param name="args">The additional args.</param>
         /// <param name="coordinates">The coordinates.</param>
-        public GeoJsonMultiPolygon(GeoJsonObjectArgs<TCoordinates> args, GeoJsonMultiPolygonCoordinates<TCoordinates> coordinates)
+        public GeoJsonMultiPolygon(GeoJsonObjectArgs<TCoordinates>? args, GeoJsonMultiPolygonCoordinates<TCoordinates> coordinates)
             : base(args)
         {
             if (coordinates == null)

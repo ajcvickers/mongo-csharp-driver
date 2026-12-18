@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 
 namespace MongoDB.Driver.GeoJsonObjectModel
@@ -40,7 +42,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <typeparam name="TCoordinates">The type of the coordinates.</typeparam>
         /// <param name="geometry">The geometry.</param>
         /// <returns>A GeoJson Feature object.</returns>
-        public static GeoJsonFeature<TCoordinates> Feature<TCoordinates>(GeoJsonGeometry<TCoordinates> geometry) where TCoordinates : GeoJsonCoordinates
+        public static GeoJsonFeature<TCoordinates> Feature<TCoordinates>(GeoJsonGeometry<TCoordinates>? geometry) where TCoordinates : GeoJsonCoordinates
         {
             return new GeoJsonFeature<TCoordinates>(geometry);
         }
@@ -52,7 +54,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <param name="args">The additional args.</param>
         /// <param name="geometry">The geometry.</param>
         /// <returns>A GeoJson Feature object.</returns>
-        public static GeoJsonFeature<TCoordinates> Feature<TCoordinates>(GeoJsonFeatureArgs<TCoordinates> args, GeoJsonGeometry<TCoordinates> geometry) where TCoordinates : GeoJsonCoordinates
+        public static GeoJsonFeature<TCoordinates> Feature<TCoordinates>(GeoJsonFeatureArgs<TCoordinates>? args, GeoJsonGeometry<TCoordinates>? geometry) where TCoordinates : GeoJsonCoordinates
         {
             return new GeoJsonFeature<TCoordinates>(args, geometry);
         }
@@ -64,7 +66,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <param name="args">The additional args.</param>
         /// <param name="features">The features.</param>
         /// <returns>A GeoJson FeatureCollection object.</returns>
-        public static GeoJsonFeatureCollection<TCoordinates> FeatureCollection<TCoordinates>(GeoJsonObjectArgs<TCoordinates> args, params GeoJsonFeature<TCoordinates>[] features) where TCoordinates : GeoJsonCoordinates
+        public static GeoJsonFeatureCollection<TCoordinates> FeatureCollection<TCoordinates>(GeoJsonObjectArgs<TCoordinates>? args, params GeoJsonFeature<TCoordinates>[] features) where TCoordinates : GeoJsonCoordinates
         {
             return new GeoJsonFeatureCollection<TCoordinates>(args, features);
         }
@@ -110,7 +112,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <param name="args">The additional args.</param>
         /// <param name="geometries">The geometries.</param>
         /// <returns>A GeoJson GeometryCollection object.</returns>
-        public static GeoJsonGeometryCollection<TCoordinates> GeometryCollection<TCoordinates>(GeoJsonObjectArgs<TCoordinates> args, params GeoJsonGeometry<TCoordinates>[] geometries) where TCoordinates : GeoJsonCoordinates
+        public static GeoJsonGeometryCollection<TCoordinates> GeometryCollection<TCoordinates>(GeoJsonObjectArgs<TCoordinates>? args, params GeoJsonGeometry<TCoordinates>[] geometries) where TCoordinates : GeoJsonCoordinates
         {
             return new GeoJsonGeometryCollection<TCoordinates>(args, geometries);
         }
@@ -144,7 +146,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <param name="args">The additional args.</param>
         /// <param name="positions">The positions.</param>
         /// <returns>A GeoJson LineString object.</returns>
-        public static GeoJsonLineString<TCoordinates> LineString<TCoordinates>(GeoJsonObjectArgs<TCoordinates> args, params TCoordinates[] positions) where TCoordinates : GeoJsonCoordinates
+        public static GeoJsonLineString<TCoordinates> LineString<TCoordinates>(GeoJsonObjectArgs<TCoordinates>? args, params TCoordinates[] positions) where TCoordinates : GeoJsonCoordinates
         {
             var coordinates = new GeoJsonLineStringCoordinates<TCoordinates>(positions);
             return new GeoJsonLineString<TCoordinates>(args, coordinates);
@@ -180,7 +182,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <param name="args">The additional args.</param>
         /// <param name="lineStrings">The line strings.</param>
         /// <returns>A GeoJson MultiLineString object.</returns>
-        public static GeoJsonMultiLineString<TCoordinates> MultiLineString<TCoordinates>(GeoJsonObjectArgs<TCoordinates> args, params GeoJsonLineStringCoordinates<TCoordinates>[] lineStrings) where TCoordinates : GeoJsonCoordinates
+        public static GeoJsonMultiLineString<TCoordinates> MultiLineString<TCoordinates>(GeoJsonObjectArgs<TCoordinates>? args, params GeoJsonLineStringCoordinates<TCoordinates>[] lineStrings) where TCoordinates : GeoJsonCoordinates
         {
             var coordinates = new GeoJsonMultiLineStringCoordinates<TCoordinates>(lineStrings);
             return new GeoJsonMultiLineString<TCoordinates>(args, coordinates);
@@ -205,7 +207,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <param name="args">The additional args.</param>
         /// <param name="positions">The positions.</param>
         /// <returns>A GeoJson MultiPoint object.</returns>
-        public static GeoJsonMultiPoint<TCoordinates> MultiPoint<TCoordinates>(GeoJsonObjectArgs<TCoordinates> args, params TCoordinates[] positions) where TCoordinates : GeoJsonCoordinates
+        public static GeoJsonMultiPoint<TCoordinates> MultiPoint<TCoordinates>(GeoJsonObjectArgs<TCoordinates>? args, params TCoordinates[] positions) where TCoordinates : GeoJsonCoordinates
         {
             var coordinates = new GeoJsonMultiPointCoordinates<TCoordinates>(positions);
             return new GeoJsonMultiPoint<TCoordinates>(args, coordinates);
@@ -230,7 +232,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <param name="args">The additional args.</param>
         /// <param name="polygons">The polygons.</param>
         /// <returns>A GeoJson MultiPolygon object.</returns>
-        public static GeoJsonMultiPolygon<TCoordinates> MultiPolygon<TCoordinates>(GeoJsonObjectArgs<TCoordinates> args, params GeoJsonPolygonCoordinates<TCoordinates>[] polygons) where TCoordinates : GeoJsonCoordinates
+        public static GeoJsonMultiPolygon<TCoordinates> MultiPolygon<TCoordinates>(GeoJsonObjectArgs<TCoordinates>? args, params GeoJsonPolygonCoordinates<TCoordinates>[] polygons) where TCoordinates : GeoJsonCoordinates
         {
             var coordinates = new GeoJsonMultiPolygonCoordinates<TCoordinates>(polygons);
             return new GeoJsonMultiPolygon<TCoordinates>(args, coordinates);
@@ -255,7 +257,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <param name="args">The additional args.</param>
         /// <param name="coordinates">The coordinates.</param>
         /// <returns>A GeoJson Point object.</returns>
-        public static GeoJsonPoint<TCoordinates> Point<TCoordinates>(GeoJsonObjectArgs<TCoordinates> args, TCoordinates coordinates) where TCoordinates : GeoJsonCoordinates
+        public static GeoJsonPoint<TCoordinates> Point<TCoordinates>(GeoJsonObjectArgs<TCoordinates>? args, TCoordinates coordinates) where TCoordinates : GeoJsonCoordinates
         {
             return new GeoJsonPoint<TCoordinates>(args, coordinates);
         }
@@ -278,7 +280,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <param name="args">The additional args.</param>
         /// <param name="positions">The positions.</param>
         /// <returns>A GeoJson Polygon object.</returns>
-        public static GeoJsonPolygon<TCoordinates> Polygon<TCoordinates>(GeoJsonObjectArgs<TCoordinates> args, params TCoordinates[] positions) where TCoordinates : GeoJsonCoordinates
+        public static GeoJsonPolygon<TCoordinates> Polygon<TCoordinates>(GeoJsonObjectArgs<TCoordinates>? args, params TCoordinates[] positions) where TCoordinates : GeoJsonCoordinates
         {
             var exterior = new GeoJsonLinearRingCoordinates<TCoordinates>(positions);
             var coordinates = new GeoJsonPolygonCoordinates<TCoordinates>(exterior);
@@ -292,7 +294,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <param name="args">The additional args.</param>
         /// <param name="coordinates">The coordinates.</param>
         /// <returns>A GeoJson Polygon object.</returns>
-        public static GeoJsonPolygon<TCoordinates> Polygon<TCoordinates>(GeoJsonObjectArgs<TCoordinates> args, GeoJsonPolygonCoordinates<TCoordinates> coordinates) where TCoordinates : GeoJsonCoordinates
+        public static GeoJsonPolygon<TCoordinates> Polygon<TCoordinates>(GeoJsonObjectArgs<TCoordinates>? args, GeoJsonPolygonCoordinates<TCoordinates> coordinates) where TCoordinates : GeoJsonCoordinates
         {
             return new GeoJsonPolygon<TCoordinates>(args, coordinates);
         }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver.GeoJsonObjectModel.Serializers;
@@ -26,15 +28,15 @@ namespace MongoDB.Driver.GeoJsonObjectModel
     [BsonSerializer(typeof(GeoJsonFeatureSerializer<>))]
     public class GeoJsonFeature<TCoordinates> : GeoJsonObject<TCoordinates> where TCoordinates : GeoJsonCoordinates
     {
-        private readonly GeoJsonGeometry<TCoordinates> _geometry;
-        private readonly BsonValue _id;
-        private readonly BsonDocument _properties;
+        private readonly GeoJsonGeometry<TCoordinates>? _geometry;
+        private readonly BsonValue? _id;
+        private readonly BsonDocument? _properties;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="GeoJsonFeature{TCoordinates}"/> class.
         /// </summary>
         /// <param name="geometry">The geometry.</param>
-        public GeoJsonFeature(GeoJsonGeometry<TCoordinates> geometry)
+        public GeoJsonFeature(GeoJsonGeometry<TCoordinates>? geometry)
             : this(null, geometry)
         {
         }
@@ -44,7 +46,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// </summary>
         /// <param name="args">The additional args.</param>
         /// <param name="geometry">The geometry.</param>
-        public GeoJsonFeature(GeoJsonFeatureArgs<TCoordinates> args, GeoJsonGeometry<TCoordinates> geometry)
+        public GeoJsonFeature(GeoJsonFeatureArgs<TCoordinates>? args, GeoJsonGeometry<TCoordinates>? geometry)
             : base(args)
         {
             _geometry = geometry;
@@ -59,7 +61,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <summary>
         /// Gets the geometry.
         /// </summary>
-        public GeoJsonGeometry<TCoordinates> Geometry
+        public GeoJsonGeometry<TCoordinates>? Geometry
         {
             get { return _geometry; }
         }
@@ -67,7 +69,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <summary>
         /// Gets the id.
         /// </summary>
-        public BsonValue Id
+        public BsonValue? Id
         {
             get { return _id; }
         }
@@ -75,7 +77,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <summary>
         /// Gets the properties.
         /// </summary>
-        public BsonDocument Properties
+        public BsonDocument? Properties
         {
             get { return _properties; }
         }

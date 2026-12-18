@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -45,7 +47,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// </summary>
         /// <param name="args">The additional args.</param>
         /// <param name="geometries">The geometries.</param>
-        public GeoJsonGeometryCollection(GeoJsonObjectArgs<TCoordinates> args, IEnumerable<GeoJsonGeometry<TCoordinates>> geometries)
+        public GeoJsonGeometryCollection(GeoJsonObjectArgs<TCoordinates>? args, IEnumerable<GeoJsonGeometry<TCoordinates>> geometries)
             : base(args)
         {
             if (geometries == null)
