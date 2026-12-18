@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -29,14 +32,17 @@ namespace MongoDB.Driver
     [BsonSerializer(typeof(MongoDBRefSerializer))]
     public class MongoDBRef : IEquatable<MongoDBRef>
     {
-        private readonly string _databaseName;
-        private readonly string _collectionName;
-        private readonly BsonValue _id;
+        private readonly string? _databaseName;
+        private readonly string? _collectionName;
+        private readonly BsonValue? _id;
 
         // default constructor is private and only used for deserialization
         private MongoDBRef()
         {
         }
+
+        private string NonNullCollectionName => _collectionName!; // invariant: both public constructors throw ArgumentNullException for a null collectionName; exception: an instance created through the private parameterless constructor (no in-repo caller, reachable only through reflection) has null fields and behaves as before (CollectionName and Id return null, GetHashCode throws NullReferenceException, and so does Equals once the database names compare equal)
+        private BsonValue NonNullId => _id!; // invariant: both public constructors throw ArgumentNullException for a null id; exception: same as NonNullCollectionName for an instance created through the private parameterless constructor
 
         /// <summary>
         /// Creates a MongoDBRef.
@@ -54,7 +60,7 @@ namespace MongoDB.Driver
         /// <param name="databaseName">The name of the database that contains the document.</param>
         /// <param name="collectionName">The name of the collection that contains the document.</param>
         /// <param name="id">The Id of the document.</param>
-        public MongoDBRef(string databaseName, string collectionName, BsonValue id)
+        public MongoDBRef(string? databaseName, string collectionName, BsonValue id)
         {
             if (collectionName == null)
             {
@@ -72,7 +78,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the name of the database that contains the document.
         /// </summary>
-        public string DatabaseName
+        public string? DatabaseName
         {
             get { return _databaseName; }
         }
@@ -82,7 +88,7 @@ namespace MongoDB.Driver
         /// </summary>
         public string CollectionName
         {
-            get { return _collectionName; }
+            get { return NonNullCollectionName; }
         }
 
         /// <summary>
@@ -90,7 +96,7 @@ namespace MongoDB.Driver
         /// </summary>
         public BsonValue Id
         {
-            get { return _id; }
+            get { return NonNullId; }
         }
 
         /// <summary>
@@ -99,7 +105,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The first value to compare, or null.</param>
         /// <param name="rhs">The second value to compare, or null.</param>
         /// <returns>True if the value of lhs is different from the value of rhs; otherwise, false.</returns>
-        public static bool operator !=(MongoDBRef lhs, MongoDBRef rhs)
+        public static bool operator !=(MongoDBRef? lhs, MongoDBRef? rhs)
         {
             return !MongoDBRef.Equals(lhs, rhs);
         }
@@ -110,7 +116,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The first value to compare, or null.</param>
         /// <param name="rhs">The second value to compare, or null.</param>
         /// <returns>True if the value of lhs is the same as the value of rhs; otherwise, false.</returns>
-        public static bool operator ==(MongoDBRef lhs, MongoDBRef rhs)
+        public static bool operator ==(MongoDBRef? lhs, MongoDBRef? rhs)
         {
             return MongoDBRef.Equals(lhs, rhs);
         }
@@ -121,9 +127,9 @@ namespace MongoDB.Driver
         /// <param name="lhs">The first value to compare, or null.</param>
         /// <param name="rhs">The second value to compare, or null.</param>
         /// <returns>True if the value of lhs is the same as the value of rhs; otherwise, false.</returns>
-        public static bool Equals(MongoDBRef lhs, MongoDBRef rhs)
+        public static bool Equals(MongoDBRef? lhs, MongoDBRef? rhs)
         {
-            if ((object)lhs == null) { return (object)rhs == null; }
+            if ((object?)lhs == null) { return (object?)rhs == null; }
             return lhs.Equals(rhs);
         }
 
@@ -132,12 +138,12 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="rhs">The MongoDBRef object to compare to this instance.</param>
         /// <returns>True if the value of the rhs parameter is the same as this instance; otherwise, false.</returns>
-        public bool Equals(MongoDBRef rhs)
+        public bool Equals(MongoDBRef? rhs)
         {
-            if ((object)rhs == null || GetType() != rhs.GetType()) { return false; }
+            if ((object?)rhs == null || GetType() != rhs.GetType()) { return false; }
             if ((object)this == (object)rhs) { return true; }
             // note: _databaseName can be null
-            return string.Equals(_databaseName, rhs._databaseName) && _collectionName.Equals(rhs._collectionName) && _id.Equals(rhs._id);
+            return string.Equals(_databaseName, rhs._databaseName) && NonNullCollectionName.Equals(rhs._collectionName) && NonNullId.Equals(rhs._id);
         }
 
         /// <summary>
@@ -145,7 +151,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="obj">The MongoDBRef object to compare to this instance.</param>
         /// <returns>True if obj is a MongoDBRef object and its value is the same as this instance; otherwise, false.</returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as MongoDBRef); // works even if obj is null or of a different type
         }
@@ -159,8 +165,8 @@ namespace MongoDB.Driver
             // see Effective Java by Joshua Bloch
             int hash = 17;
             hash = 37 * hash + ((_databaseName == null) ? 0 : _databaseName.GetHashCode());
-            hash = 37 * hash + _collectionName.GetHashCode();
-            hash = 37 * hash + _id.GetHashCode();
+            hash = 37 * hash + NonNullCollectionName.GetHashCode();
+            hash = 37 * hash + NonNullId.GetHashCode();
             return hash;
         }
 
@@ -184,7 +190,7 @@ namespace MongoDB.Driver
     /// <summary>
     /// Represents a serializer for MongoDBRefs.
     /// </summary>
-    public class MongoDBRefSerializer : ClassSerializerBase<MongoDBRef>, IBsonDocumentSerializer
+    public class MongoDBRefSerializer : ClassSerializerBase<MongoDBRef?>, IBsonDocumentSerializer
     {
         private static class Flags
         {
@@ -216,7 +222,7 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the serialization info exists; otherwise <c>false</c>.
         /// </returns>
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             string elementName;
             IBsonSerializer serializer;
@@ -254,9 +260,9 @@ namespace MongoDB.Driver
         {
             var bsonReader = context.Reader;
 
-            string databaseName = null;
-            string collectionName = null;
-            BsonValue id = null;
+            string? databaseName = null;
+            string? collectionName = null;
+            BsonValue? id = null;
 
             _helper.DeserializeMembers(context, (elementName, flag) =>
             {
@@ -268,7 +274,7 @@ namespace MongoDB.Driver
                 }
             });
 
-            return new MongoDBRef(databaseName, collectionName, id);
+            return new MongoDBRef(databaseName, collectionName!, id!); // invariant: $ref and $id are required members, so DeserializeMembers threw "Missing element" unless the handler assigned collectionName (ReadString, never null) and id (BsonValueSerializer, BsonNull.Value for BSON null, never C# null)
         }
 
         /// <summary>

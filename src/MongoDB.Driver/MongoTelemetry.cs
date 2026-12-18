@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Diagnostics;
 using System.Net;
@@ -64,12 +66,12 @@ public static class MongoTelemetry
 
     internal static readonly ActivitySource ActivitySource = new(ActivitySourceName, __driverVersion);
 
-    internal static Activity StartCommandActivity(
+    internal static Activity? StartCommandActivity(
         string commandName,
         BsonDocument command,
         DatabaseNamespace databaseNamespace,
-        ConnectionId connectionId,
-        BsonDocument sessionId,
+        ConnectionId? connectionId,
+        BsonDocument? sessionId,
         long? transactionNumber,
         int queryTextMaxLength = 0)
     {
@@ -120,7 +122,7 @@ public static class MongoTelemetry
         return activity;
     }
 
-    internal static void CompleteCommandActivity(Activity activity, BsonDocument reply)
+    internal static void CompleteCommandActivity(Activity? activity, BsonDocument? reply)
     {
         if (activity == null)
         {
@@ -136,16 +138,16 @@ public static class MongoTelemetry
         activity.Dispose();
     }
 
-    internal static Activity StartOperationActivity(OperationContext operationContext)
+    internal static Activity? StartOperationActivity(OperationContext operationContext)
     {
         return operationContext.IsTracingEnabled
             ? StartOperationActivity(operationContext.OperationName, operationContext.DatabaseName, operationContext.CollectionName)
             : null;
     }
 
-    internal static Activity StartOperationActivity(string operationName, string databaseName, string collectionName = null)
+    internal static Activity? StartOperationActivity(string? operationName, string? databaseName, string? collectionName = null)
     {
-        if (string.IsNullOrEmpty(operationName))
+        if (operationName is null || string.IsNullOrEmpty(operationName))
         {
             return null;
         }
@@ -178,12 +180,12 @@ public static class MongoTelemetry
         return ActivitySource.StartActivity(ActivityKind.Client, tags: tags, name: spanName);
     }
 
-    internal static Activity StartTransactionActivity()
+    internal static Activity? StartTransactionActivity()
     {
         return ActivitySource.StartActivity(ActivityKind.Client, tags: new TagList { { DbSystemAttribute, DbSystemValue } }, name: "transaction");
     }
 
-    internal static void RecordException(Activity activity, Exception exception, bool isOperationLevel = false)
+    internal static void RecordException(Activity? activity, Exception exception, bool isOperationLevel = false)
     {
         if (activity == null)
         {
@@ -222,7 +224,7 @@ public static class MongoTelemetry
         activity.SetStatus(ActivityStatusCode.Error);
     }
 
-    private static void AddConnectionTagsForSampling(ref TagList tags, ConnectionId connectionId)
+    private static void AddConnectionTagsForSampling(ref TagList tags, ConnectionId? connectionId)
     {
         var endPoint = connectionId?.ServerId?.EndPoint;
         switch (endPoint)
@@ -246,7 +248,7 @@ public static class MongoTelemetry
         }
     }
 
-    private static string ExtractCollectionName(BsonDocument command)
+    private static string? ExtractCollectionName(BsonDocument? command)
     {
         if (command == null) return null;
 
@@ -273,7 +275,7 @@ public static class MongoTelemetry
         return filtered;
     }
 
-    private static string GetSpanName(string name, string databaseName, string collectionName)
+    private static string GetSpanName(string name, string? databaseName, string? collectionName)
     {
         if (!string.IsNullOrEmpty(collectionName))
         {
@@ -286,7 +288,7 @@ public static class MongoTelemetry
         return name;
     }
 
-    private static void SetAdditionalConnectionTags(Activity activity, ConnectionId connectionId)
+    private static void SetAdditionalConnectionTags(Activity activity, ConnectionId? connectionId)
     {
         if (connectionId != null)
         {
@@ -311,7 +313,7 @@ public static class MongoTelemetry
         activity.SetTag(DbQueryTextAttribute, commandText);
     }
 
-    private static bool TryGetCursorId(BsonDocument reply, out long cursorId)
+    private static bool TryGetCursorId(BsonDocument? reply, out long cursorId)
     {
         cursorId = 0;
         if (reply == null) return false;

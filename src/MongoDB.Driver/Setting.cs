@@ -13,6 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
+
 namespace MongoDB.Driver
 {
     /// <summary>
@@ -21,12 +25,13 @@ namespace MongoDB.Driver
     /// <typeparam name="T">The type of the value.</typeparam>
     public struct Setting<T>
     {
-        private T _value;
+        private T? _value;
         private bool _hasBeenSet;
 
         /// <summary>
         /// Gets the value of the setting.
         /// </summary>
+        [MaybeNull]
         public T Value
         {
             get { return _value; }
@@ -60,7 +65,7 @@ namespace MongoDB.Driver
         /// <returns>A canonical string representation for this setting.</returns>
         public override string ToString()
         {
-            return _hasBeenSet ? ((_value == null) ? "null" : _value.ToString()) : "default";
+            return _hasBeenSet ? ((_value == null) ? "null" : _value.ToString()!) : "default"; // invariant: none (deliberate, unchanged): object.ToString() is declared string?, and a T whose ToString() returns null is passed through as before
         }
 
         internal Setting<T> Clone()

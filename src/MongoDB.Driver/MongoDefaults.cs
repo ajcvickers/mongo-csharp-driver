@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Text;
 using MongoDB.Bson.IO;
@@ -26,7 +28,7 @@ namespace MongoDB.Driver
     public static class MongoDefaults
     {
         private static bool __assignIdOnInsert = true;
-        private static string __authenticationMechanism = null;
+        private static string? __authenticationMechanism = null;
         private static TimeSpan __connectTimeout = TimeSpan.FromSeconds(30);
         private static TimeSpan __localThreshold = TimeSpan.FromMilliseconds(15);
         private static TimeSpan __maxConnectionIdleTime = TimeSpan.FromMinutes(10);
@@ -57,7 +59,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the default authentication mechanism.
         /// </summary>
-        public static string AuthenticationMechanism
+        public static string? AuthenticationMechanism
         {
             get { return __authenticationMechanism; }
             set { __authenticationMechanism = value; }

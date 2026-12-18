@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using MongoDB.Bson.IO;
 using MongoDB.Driver.Core.Misc;
@@ -74,7 +77,7 @@ namespace MongoDB.Driver
         /// <param name="value">The string representation of a server address.</param>
         /// <param name="address">The server address (set to null if TryParse fails).</param>
         /// <returns>True if the string is parsed succesfully.</returns>
-        public static bool TryParse(string value, out MongoServerAddress address)
+        public static bool TryParse([NotNullWhen(true)] string? value, [NotNullWhen(true)] out MongoServerAddress? address)
         {
             // don't throw ArgumentNullException if value is null
             if (value != null)
@@ -127,7 +130,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The first address.</param>
         /// <param name="rhs">The other address.</param>
         /// <returns>True if the two addresses are equal (or both are null).</returns>
-        public static bool operator ==(MongoServerAddress lhs, MongoServerAddress rhs)
+        public static bool operator ==(MongoServerAddress? lhs, MongoServerAddress? rhs)
         {
             return object.Equals(lhs, rhs);
         }
@@ -138,7 +141,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The first address.</param>
         /// <param name="rhs">The other address.</param>
         /// <returns>True if the two addresses are not equal (or one is null and the other is not).</returns>
-        public static bool operator !=(MongoServerAddress lhs, MongoServerAddress rhs)
+        public static bool operator !=(MongoServerAddress? lhs, MongoServerAddress? rhs)
         {
             return !(lhs == rhs);
         }
@@ -148,7 +151,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="rhs">The other server address.</param>
         /// <returns>True if the two server addresses are equal.</returns>
-        public bool Equals(MongoServerAddress rhs)
+        public bool Equals(MongoServerAddress? rhs)
         {
             if (object.ReferenceEquals(rhs, null) || GetType() != rhs.GetType()) { return false; }
             return _host.Equals(rhs._host, StringComparison.OrdinalIgnoreCase) && _port == rhs._port;
@@ -159,7 +162,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="obj">The other server address.</param>
         /// <returns>True if the two server addresses are equal.</returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as MongoServerAddress); // works even if obj is null or of a different type
         }

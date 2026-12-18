@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -32,13 +34,13 @@ namespace MongoDB.Driver
     /// </summary>
     public class SslSettings : IEquatable<SslSettings>
     {
-        private static readonly IEqualityComparer<X509CertificateCollection> __certificateCollectionEqualityComparer = new X509CertificateCollectionEqualityComparer();
+        private static readonly IEqualityComparer<X509CertificateCollection?> __certificateCollectionEqualityComparer = new X509CertificateCollectionEqualityComparer();
 
         private bool _checkCertificateRevocation = false;
-        private X509CertificateCollection _clientCertificateCollection;
-        private LocalCertificateSelectionCallback _clientCertificateSelectionCallback;
+        private X509CertificateCollection? _clientCertificateCollection;
+        private LocalCertificateSelectionCallback? _clientCertificateSelectionCallback;
         private SslProtocols _enabledSslProtocols = SslStreamSettings.SslProtocolsTls13 | SslProtocols.Tls12;
-        private RemoteCertificateValidationCallback _serverCertificateValidationCallback;
+        private RemoteCertificateValidationCallback? _serverCertificateValidationCallback;
 
         // the following fields are set when the SslSettings are frozen
         private bool _isFrozen;
@@ -60,7 +62,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the client certificates.
         /// </summary>
-        public IEnumerable<X509Certificate> ClientCertificates
+        public IEnumerable<X509Certificate>? ClientCertificates
         {
             get { return (_clientCertificateCollection == null) ? null : ((IEnumerable)_clientCertificateCollection).Cast<X509Certificate>(); }
             set
@@ -73,7 +75,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the client certificate selection callback.
         /// </summary>
-        public LocalCertificateSelectionCallback ClientCertificateSelectionCallback
+        public LocalCertificateSelectionCallback? ClientCertificateSelectionCallback
         {
             get { return _clientCertificateSelectionCallback; }
             set
@@ -99,7 +101,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the server certificate validation callback.
         /// </summary>
-        public RemoteCertificateValidationCallback ServerCertificateValidationCallback
+        public RemoteCertificateValidationCallback? ServerCertificateValidationCallback
         {
             get { return _serverCertificateValidationCallback; }
             set
@@ -112,7 +114,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the client certificate collection.
         /// </summary>
-        public X509CertificateCollection ClientCertificateCollection
+        public X509CertificateCollection? ClientCertificateCollection
         {
             get { return _clientCertificateCollection; }
         }
@@ -125,7 +127,7 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the left hand side is equal to the right hand side; otherwise, <c>false</c>.
         /// </returns>
-        public static bool operator ==(SslSettings lhs, SslSettings rhs)
+        public static bool operator ==(SslSettings? lhs, SslSettings? rhs)
         {
             return object.Equals(lhs, rhs); // handles lhs == null correctly
         }
@@ -138,7 +140,7 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the left hand side is not equal to the right hand side; otherwise, <c>false</c>.
         /// </returns>
-        public static bool operator !=(SslSettings lhs, SslSettings rhs)
+        public static bool operator !=(SslSettings? lhs, SslSettings? rhs)
         {
             return !(lhs == rhs);
         }
@@ -165,9 +167,9 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the specified <see cref="SslSettings" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public bool Equals(SslSettings obj)
+        public bool Equals(SslSettings? obj)
         {
-            return Equals((object)obj); // handles obj == null correctly
+            return Equals((object?)obj); // handles obj == null correctly
         }
 
         /// <summary>
@@ -177,7 +179,7 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the specified <see cref="System.Object" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null) || GetType() != obj.GetType()) { return false; }
             var rhs = (SslSettings)obj;
@@ -262,9 +264,9 @@ namespace MongoDB.Driver
                 serverCertificateValidationCallback: _serverCertificateValidationCallback);
         }
 
-        private class X509CertificateCollectionEqualityComparer : IEqualityComparer<X509CertificateCollection>
+        private class X509CertificateCollectionEqualityComparer : IEqualityComparer<X509CertificateCollection?>
         {
-            public bool Equals(X509CertificateCollection lhs, X509CertificateCollection rhs)
+            public bool Equals(X509CertificateCollection? lhs, X509CertificateCollection? rhs)
             {
                 if (object.ReferenceEquals(lhs, rhs))
                 {
@@ -293,7 +295,7 @@ namespace MongoDB.Driver
                 return result;
             }
 
-            public int GetHashCode(X509CertificateCollection obj)
+            public int GetHashCode(X509CertificateCollection? obj)
             {
                 if (obj == null)
                 {
