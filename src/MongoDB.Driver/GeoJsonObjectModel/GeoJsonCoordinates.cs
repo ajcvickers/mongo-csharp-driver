@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -41,7 +43,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <returns>
         ///   <c>true</c> if the left hand side is equal to the right hand side; otherwise, <c>false</c>.
         /// </returns>
-        public static bool operator ==(GeoJsonCoordinates lhs, GeoJsonCoordinates rhs)
+        public static bool operator ==(GeoJsonCoordinates? lhs, GeoJsonCoordinates? rhs)
         {
             return object.Equals(lhs, rhs); // handles lhs == null correctly
         }
@@ -54,7 +56,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <returns>
         ///   <c>true</c> if the left hand side is not equal to the right hand side; otherwise, <c>false</c>.
         /// </returns>
-        public static bool operator !=(GeoJsonCoordinates lhs, GeoJsonCoordinates rhs)
+        public static bool operator !=(GeoJsonCoordinates? lhs, GeoJsonCoordinates? rhs)
         {
             return !(lhs == rhs);
         }
@@ -66,9 +68,9 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <returns>
         ///   <c>true</c> if the specified <see cref="GeoJsonCoordinates" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public bool Equals(GeoJsonCoordinates obj)
+        public bool Equals(GeoJsonCoordinates? obj)
         {
-            return Equals((object)obj); // handles obj == null correctly
+            return Equals((object?)obj); // handles obj == null correctly
         }
 
         /// <summary>
@@ -78,7 +80,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <returns>
         ///   <c>true</c> if the specified <see cref="System.Object" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null) || GetType() != obj.GetType()) { return false; }
             var rhs = (GeoJsonCoordinates)obj;

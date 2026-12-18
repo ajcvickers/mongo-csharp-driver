@@ -1,0 +1,315 @@
+/* Copyright 2010-present MongoDB Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// NullabilityInfoContext does not exist on net472, so these contract tests are compiled out there;
+// net472 relies on the four-TFM library build (zero warnings) for annotation coverage.
+#if NET6_0_OR_GREATER
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using FluentAssertions;
+using MongoDB.Driver.GeoJsonObjectModel;
+using Xunit;
+
+namespace MongoDB.Driver.Tests.GeoJsonObjectModel
+{
+    // Contract tests for the nullable rollout of the MongoDB.Driver GeoJSON object model (GeoJsonObjectModel/**):
+    // annotations that encode a deliberate decision must be visible to consumers through reflection.
+    // These tests never connect to a server.
+    public class NullableGeoJsonContractTests
+    {
+        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+
+        private static NullabilityInfo Param(MethodBase method, int index) =>
+            __context.Create(method.GetParameters()[index]);
+
+        private static NullabilityInfo Return(MethodInfo method) =>
+            __context.Create(method.ReturnParameter);
+
+        private static NullabilityInfo Property(Type type, string name)
+        {
+            var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
+            property.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return __context.Create(property);
+        }
+
+        private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
+        {
+            var method = type.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static, parameterTypes);
+            method.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return method;
+        }
+
+        private static ConstructorInfo Constructor(Type type, params Type[] parameterTypes)
+        {
+            var ctor = type.GetConstructor(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, parameterTypes);
+            ctor.Should().NotBeNull($"{type.Name} constructor should exist");
+            return ctor;
+        }
+
+        // Generic composite types are inspected on their open definitions. Elements typed as a nested composite
+        // (for example the holes of a polygon) are checked through GenericTypeArguments. Elements typed as the bare
+        // type parameter TCoordinates are not: NullabilityInfoContext reports Unknown for them on some TFMs, and their
+        // non-nullness comes from the constraint (TCoordinates : GeoJsonCoordinates) plus the zero-warning library build.
+        private static ConstructorInfo OpenConstructor(Type genericTypeDefinition, int parameterCount)
+        {
+            var ctor = genericTypeDefinition.GetConstructors().SingleOrDefault(c => c.GetParameters().Length == parameterCount);
+            ctor.Should().NotBeNull($"{genericTypeDefinition.Name} constructor with {parameterCount} parameter(s) should exist");
+            return ctor;
+        }
+
+        private static GeoJson2DGeographicCoordinates Position(double longitude, double latitude) =>
+            new GeoJson2DGeographicCoordinates(longitude, latitude);
+
+        private static GeoJson2DGeographicCoordinates[] RingPositions() =>
+            new[] { Position(0, 0), Position(1, 0), Position(1, 1), Position(0, 0) };
+
+        private static GeoJsonLinearRingCoordinates<GeoJson2DGeographicCoordinates> Ring() =>
+            new GeoJsonLinearRingCoordinates<GeoJson2DGeographicCoordinates>(RingPositions());
+
+        // ---- GeoJsonObjectType (directive only) ----
+
+        [Fact]
+        public void GeoJsonObjectType_should_be_unchanged()
+        {
+            Enum.GetNames(typeof(GeoJsonObjectType)).Should().Equal(
+                "Feature", "FeatureCollection", "GeometryCollection", "LineString", "MultiLineString", "MultiPoint", "MultiPolygon", "Point", "Polygon");
+        }
+
+        // ---- GeoJsonCoordinates (abstract base) ----
+
+        [Fact]
+        public void GeoJsonCoordinates_equality_members_should_accept_null()
+        {
+            var type = typeof(GeoJsonCoordinates);
+            Property(type, nameof(GeoJsonCoordinates.Values)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(GeoJsonCoordinates.Values)).ElementType.Should().BeNull("Values is a ReadOnlyCollection<double>, not an array");
+            Param(Method(type, nameof(object.Equals), typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(type, nameof(object.Equals), type), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            var equality = Method(type, "op_Equality", type, type);
+            Param(equality, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(equality, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            var inequality = Method(type, "op_Inequality", type, type);
+            Param(inequality, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(inequality, 1).WriteState.Should().Be(NullabilityState.Nullable);
+
+            GeoJsonCoordinates coordinates = Position(1, 2);
+            GeoJsonCoordinates nullCoordinates = null;
+            coordinates.Equals((object)null).Should().BeFalse();
+            coordinates.Equals((GeoJsonCoordinates)null).Should().BeFalse();
+            (coordinates == null).Should().BeFalse();
+            (null == coordinates).Should().BeFalse();
+            (coordinates != null).Should().BeTrue();
+            (nullCoordinates == null).Should().BeTrue();
+            (nullCoordinates != null).Should().BeFalse();
+            coordinates.Equals(new GeoJson2DCoordinates(1, 2)).Should().BeFalse("equality requires the same concrete type");
+        }
+
+        // ---- 2D/3D coordinate types ----
+
+        public static IEnumerable<object[]> CoordinateTypes()
+        {
+            yield return new object[] { typeof(GeoJson2DCoordinates), new double[] { 1, 2 } };
+            yield return new object[] { typeof(GeoJson2DGeographicCoordinates), new double[] { 1, 2 } };
+            yield return new object[] { typeof(GeoJson2DProjectedCoordinates), new double[] { 1, 2 } };
+            yield return new object[] { typeof(GeoJson3DCoordinates), new double[] { 1, 2, 3 } };
+            yield return new object[] { typeof(GeoJson3DGeographicCoordinates), new double[] { 1, 2, 3 } };
+            yield return new object[] { typeof(GeoJson3DProjectedCoordinates), new double[] { 1, 2, 3 } };
+        }
+
+        [Theory]
+        [MemberData(nameof(CoordinateTypes))]
+        public void Coordinate_types_should_expose_non_null_values_and_accept_null_in_equality(Type type, double[] values)
+        {
+            Property(type, nameof(GeoJsonCoordinates.Values)).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.Values");
+            Param(Method(type, nameof(object.Equals), typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable, $"{type.Name}.Equals(object)");
+            Method(type, nameof(object.ToString), Type.EmptyTypes).DeclaringType.Should().Be(typeof(object), $"{type.Name} does not override ToString");
+
+            var ctor = Constructor(type, values.Select(_ => typeof(double)).ToArray());
+            var coordinates = (GeoJsonCoordinates)ctor.Invoke(values.Cast<object>().ToArray());
+            var same = (GeoJsonCoordinates)ctor.Invoke(values.Cast<object>().ToArray());
+            coordinates.Values.Should().Equal(values);
+            coordinates.Equals((object)null).Should().BeFalse();
+            coordinates.Equals((GeoJsonCoordinates)null).Should().BeFalse();
+            coordinates.Equals(same).Should().BeTrue();
+            (coordinates == same).Should().BeTrue();
+            coordinates.GetHashCode().Should().Be(same.GetHashCode());
+            coordinates.ToString().Should().Be(type.FullName);
+        }
+
+        [Fact]
+        public void Coordinate_types_named_accessors_should_read_the_values()
+        {
+            var geographic2D = new GeoJson2DGeographicCoordinates(1, 2);
+            geographic2D.Longitude.Should().Be(1);
+            geographic2D.Latitude.Should().Be(2);
+            var projected3D = new GeoJson3DProjectedCoordinates(1, 2, 3);
+            projected3D.Easting.Should().Be(1);
+            projected3D.Northing.Should().Be(2);
+            projected3D.Altitude.Should().Be(3);
+        }
+
+        // ---- composite coordinate types ----
+
+        [Fact]
+        public void GeoJsonLineStringCoordinates_should_guard_positions()
+        {
+            var type = typeof(GeoJsonLineStringCoordinates<>);
+            var ctor = OpenConstructor(type, 1);
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(type, "Positions").ReadState.Should().Be(NullabilityState.NotNull);
+
+            var exception = Record.Exception(() => new GeoJsonLineStringCoordinates<GeoJson2DGeographicCoordinates>(null));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("positions");
+            exception = Record.Exception(() => new GeoJsonLineStringCoordinates<GeoJson2DGeographicCoordinates>(new[] { Position(0, 0), null }));
+            exception.Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("positions");
+
+            var lineString = new GeoJsonLineStringCoordinates<GeoJson2DGeographicCoordinates>(new[] { Position(0, 0), Position(1, 1) });
+            lineString.Positions.Should().Equal(Position(0, 0), Position(1, 1));
+            lineString.Equals(null).Should().BeFalse();
+            lineString.Equals(lineString).Should().BeTrue();
+        }
+
+        [Fact]
+        public void GeoJsonLinearRingCoordinates_should_guard_positions()
+        {
+            var ctor = OpenConstructor(typeof(GeoJsonLinearRingCoordinates<>), 1);
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+
+            var exception = Record.Exception(() => new GeoJsonLinearRingCoordinates<GeoJson2DGeographicCoordinates>(null));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("positions");
+            exception = Record.Exception(() => new GeoJsonLinearRingCoordinates<GeoJson2DGeographicCoordinates>(new[] { Position(0, 0), Position(1, 0), null, Position(0, 0) }));
+            exception.Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("positions");
+
+            var ring = Ring();
+            ring.Positions.Should().HaveCount(4);
+            ring.Equals(null).Should().BeFalse();
+        }
+
+        [Fact]
+        public void GeoJsonPolygonCoordinates_should_guard_exterior_and_holes()
+        {
+            var type = typeof(GeoJsonPolygonCoordinates<>);
+            var exteriorOnly = OpenConstructor(type, 1);
+            Param(exteriorOnly, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var withHoles = OpenConstructor(type, 2);
+            Param(withHoles, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(withHoles, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(withHoles, 1).GenericTypeArguments[0].WriteState.Should().Be(NullabilityState.NotNull, "a null hole is rejected");
+            Property(type, "Exterior").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "Holes").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "Holes").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+
+            var exception = Record.Exception(() => new GeoJsonPolygonCoordinates<GeoJson2DGeographicCoordinates>(null));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("exterior");
+            exception = Record.Exception(() => new GeoJsonPolygonCoordinates<GeoJson2DGeographicCoordinates>(null, Array.Empty<GeoJsonLinearRingCoordinates<GeoJson2DGeographicCoordinates>>()));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("exterior");
+            exception = Record.Exception(() => new GeoJsonPolygonCoordinates<GeoJson2DGeographicCoordinates>(Ring(), null));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("holes");
+            exception = Record.Exception(() => new GeoJsonPolygonCoordinates<GeoJson2DGeographicCoordinates>(Ring(), new GeoJsonLinearRingCoordinates<GeoJson2DGeographicCoordinates>[] { null }));
+            exception.Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("holes");
+
+            var exterior = Ring();
+            var polygon = new GeoJsonPolygonCoordinates<GeoJson2DGeographicCoordinates>(exterior);
+            polygon.Exterior.Should().BeSameAs(exterior);
+            polygon.Holes.Should().BeEmpty();
+            polygon.Equals(null).Should().BeFalse();
+        }
+
+        [Fact]
+        public void GeoJsonMultiPointCoordinates_should_guard_positions()
+        {
+            var type = typeof(GeoJsonMultiPointCoordinates<>);
+            var ctor = OpenConstructor(type, 1);
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(type, "Positions").ReadState.Should().Be(NullabilityState.NotNull);
+
+            var exception = Record.Exception(() => new GeoJsonMultiPointCoordinates<GeoJson2DGeographicCoordinates>(null));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("positions");
+            exception = Record.Exception(() => new GeoJsonMultiPointCoordinates<GeoJson2DGeographicCoordinates>(new GeoJson2DGeographicCoordinates[] { null }));
+            exception.Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("positions");
+
+            var multiPoint = new GeoJsonMultiPointCoordinates<GeoJson2DGeographicCoordinates>(new[] { Position(0, 0) });
+            multiPoint.Positions.Should().Equal(Position(0, 0));
+            multiPoint.Equals(null).Should().BeFalse();
+        }
+
+        [Fact]
+        public void GeoJsonMultiLineStringCoordinates_should_guard_line_strings()
+        {
+            var type = typeof(GeoJsonMultiLineStringCoordinates<>);
+            var ctor = OpenConstructor(type, 1);
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(ctor, 0).GenericTypeArguments[0].WriteState.Should().Be(NullabilityState.NotNull);
+            Property(type, "LineStrings").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "LineStrings").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+
+            var exception = Record.Exception(() => new GeoJsonMultiLineStringCoordinates<GeoJson2DGeographicCoordinates>(null));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("lineStrings");
+            exception = Record.Exception(() => new GeoJsonMultiLineStringCoordinates<GeoJson2DGeographicCoordinates>(new GeoJsonLineStringCoordinates<GeoJson2DGeographicCoordinates>[] { null }));
+            exception.Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("lineStrings");
+
+            var lineString = new GeoJsonLineStringCoordinates<GeoJson2DGeographicCoordinates>(new[] { Position(0, 0), Position(1, 1) });
+            var multiLineString = new GeoJsonMultiLineStringCoordinates<GeoJson2DGeographicCoordinates>(new[] { lineString });
+            multiLineString.LineStrings.Should().Equal(lineString);
+            multiLineString.Equals(null).Should().BeFalse();
+        }
+
+        [Fact]
+        public void GeoJsonMultiPolygonCoordinates_should_guard_polygons()
+        {
+            var type = typeof(GeoJsonMultiPolygonCoordinates<>);
+            var ctor = OpenConstructor(type, 1);
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(ctor, 0).GenericTypeArguments[0].WriteState.Should().Be(NullabilityState.NotNull);
+            Property(type, "Polygons").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "Polygons").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+
+            var exception = Record.Exception(() => new GeoJsonMultiPolygonCoordinates<GeoJson2DGeographicCoordinates>(null));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("polygons");
+            exception = Record.Exception(() => new GeoJsonMultiPolygonCoordinates<GeoJson2DGeographicCoordinates>(new GeoJsonPolygonCoordinates<GeoJson2DGeographicCoordinates>[] { null }));
+            exception.Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("polygons");
+
+            var polygon = new GeoJsonPolygonCoordinates<GeoJson2DGeographicCoordinates>(Ring());
+            var multiPolygon = new GeoJsonMultiPolygonCoordinates<GeoJson2DGeographicCoordinates>(new[] { polygon });
+            multiPolygon.Polygons.Should().Equal(polygon);
+            multiPolygon.Equals(null).Should().BeFalse();
+        }
+
+        [Fact]
+        public void Composite_coordinate_types_should_keep_reference_equality()
+        {
+            foreach (var type in new[]
+            {
+                typeof(GeoJsonLineStringCoordinates<>),
+                typeof(GeoJsonLinearRingCoordinates<>),
+                typeof(GeoJsonPolygonCoordinates<>),
+                typeof(GeoJsonMultiPointCoordinates<>),
+                typeof(GeoJsonMultiLineStringCoordinates<>),
+                typeof(GeoJsonMultiPolygonCoordinates<>)
+            })
+            {
+                Method(type, nameof(object.Equals), typeof(object)).DeclaringType.Should().Be(typeof(object), $"{type.Name} does not override Equals");
+                Method(type, nameof(object.GetHashCode), Type.EmptyTypes).DeclaringType.Should().Be(typeof(object), $"{type.Name} does not override GetHashCode");
+            }
+
+            var first = new GeoJsonMultiPointCoordinates<GeoJson2DGeographicCoordinates>(new[] { Position(0, 0) });
+            var second = new GeoJsonMultiPointCoordinates<GeoJson2DGeographicCoordinates>(new[] { Position(0, 0) });
+            first.Equals(second).Should().BeFalse("composite coordinate types use reference equality");
+        }
+    }
+}
+#endif
