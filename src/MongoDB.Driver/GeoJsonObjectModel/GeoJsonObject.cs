@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver.GeoJsonObjectModel.Serializers;
@@ -26,15 +28,15 @@ namespace MongoDB.Driver.GeoJsonObjectModel
     [BsonSerializer(typeof(GeoJsonObjectSerializer<>))]
     public abstract class GeoJsonObject<TCoordinates> where TCoordinates : GeoJsonCoordinates
     {
-        private readonly GeoJsonBoundingBox<TCoordinates> _boundingBox;
-        private readonly GeoJsonCoordinateReferenceSystem _coordinateReferenceSystem;
-        private readonly BsonDocument _extraMembers;
+        private readonly GeoJsonBoundingBox<TCoordinates>? _boundingBox;
+        private readonly GeoJsonCoordinateReferenceSystem? _coordinateReferenceSystem;
+        private readonly BsonDocument? _extraMembers;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="GeoJsonObject{TCoordinates}"/> class.
         /// </summary>
         /// <param name="args">The additional args.</param>
-        protected GeoJsonObject(GeoJsonObjectArgs<TCoordinates> args)
+        protected GeoJsonObject(GeoJsonObjectArgs<TCoordinates>? args)
         {
             if (args != null)
             {
@@ -47,7 +49,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <summary>
         /// Gets the bounding box.
         /// </summary>
-        public GeoJsonBoundingBox<TCoordinates> BoundingBox
+        public GeoJsonBoundingBox<TCoordinates>? BoundingBox
         {
             get { return _boundingBox; }
         }
@@ -55,7 +57,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <summary>
         /// Gets the coordinate reference system.
         /// </summary>
-        public GeoJsonCoordinateReferenceSystem CoordinateReferenceSystem
+        public GeoJsonCoordinateReferenceSystem? CoordinateReferenceSystem
         {
             get { return _coordinateReferenceSystem; }
         }
@@ -63,7 +65,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <summary>
         /// Gets the extra members.
         /// </summary>
-        public BsonDocument ExtraMembers
+        public BsonDocument? ExtraMembers
         {
             get { return _extraMembers; }
         }

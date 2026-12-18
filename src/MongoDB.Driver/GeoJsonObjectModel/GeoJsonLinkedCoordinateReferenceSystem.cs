@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver.GeoJsonObjectModel.Serializers;
 
@@ -25,7 +27,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
     public class GeoJsonLinkedCoordinateReferenceSystem : GeoJsonCoordinateReferenceSystem
     {
         private readonly string _href;
-        private readonly string _hrefType;
+        private readonly string? _hrefType;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="GeoJsonLinkedCoordinateReferenceSystem"/> class.
@@ -41,7 +43,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// </summary>
         /// <param name="href">The href.</param>
         /// <param name="hrefType">Type of the href.</param>
-        public GeoJsonLinkedCoordinateReferenceSystem(string href, string hrefType)
+        public GeoJsonLinkedCoordinateReferenceSystem(string href, string? hrefType)
         {
             _href = href;
             _hrefType = hrefType;
@@ -58,7 +60,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <summary>
         /// Gets the type of the href.
         /// </summary>
-        public string HRefType
+        public string? HRefType
         {
             get { return _hrefType; }
         }

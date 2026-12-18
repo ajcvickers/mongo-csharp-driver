@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver.GeoJsonObjectModel.Serializers;
 
@@ -29,7 +31,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// Initializes a new instance of the <see cref="GeoJsonGeometry{TCoordinates}"/> class.
         /// </summary>
         /// <param name="args">The additional args.</param>
-        protected GeoJsonGeometry(GeoJsonObjectArgs<TCoordinates> args)
+        protected GeoJsonGeometry(GeoJsonObjectArgs<TCoordinates>? args)
             : base(args)
         {
         }

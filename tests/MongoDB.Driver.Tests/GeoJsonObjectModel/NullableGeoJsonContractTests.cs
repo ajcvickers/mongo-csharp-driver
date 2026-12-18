@@ -21,6 +21,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using FluentAssertions;
+using MongoDB.Bson;
+using MongoDB.Bson.Serialization;
 using MongoDB.Driver.GeoJsonObjectModel;
 using Xunit;
 
@@ -309,6 +311,229 @@ namespace MongoDB.Driver.Tests.GeoJsonObjectModel
             var first = new GeoJsonMultiPointCoordinates<GeoJson2DGeographicCoordinates>(new[] { Position(0, 0) });
             var second = new GeoJsonMultiPointCoordinates<GeoJson2DGeographicCoordinates>(new[] { Position(0, 0) });
             first.Equals(second).Should().BeFalse("composite coordinate types use reference equality");
+        }
+
+        // ---- bounding box ----
+
+        [Fact]
+        public void GeoJsonBoundingBox_should_guard_min_and_max()
+        {
+            // Min/Max and the constructor parameters are typed as the bare TCoordinates (see OpenConstructor's comment).
+            var type = typeof(GeoJsonBoundingBox<>);
+            Method(type, nameof(object.Equals), typeof(object)).DeclaringType.Should().Be(typeof(object), "GeoJsonBoundingBox does not override Equals");
+
+            var exception = Record.Exception(() => new GeoJsonBoundingBox<GeoJson2DGeographicCoordinates>(null, Position(1, 1)));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("min");
+            exception = Record.Exception(() => new GeoJsonBoundingBox<GeoJson2DGeographicCoordinates>(Position(0, 0), null));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("max");
+
+            var min = Position(0, 0);
+            var max = Position(1, 1);
+            var boundingBox = new GeoJsonBoundingBox<GeoJson2DGeographicCoordinates>(min, max);
+            boundingBox.Min.Should().BeSameAs(min);
+            boundingBox.Max.Should().BeSameAs(max);
+            boundingBox.Equals(null).Should().BeFalse();
+            boundingBox.Equals(new GeoJsonBoundingBox<GeoJson2DGeographicCoordinates>(min, max)).Should().BeFalse("GeoJsonBoundingBox uses reference equality");
+        }
+
+        // ---- coordinate reference systems ----
+
+        [Fact]
+        public void GeoJsonCoordinateReferenceSystem_Type_should_be_non_null()
+        {
+            Property(typeof(GeoJsonCoordinateReferenceSystem), nameof(GeoJsonCoordinateReferenceSystem.Type)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(GeoJsonLinkedCoordinateReferenceSystem), nameof(GeoJsonCoordinateReferenceSystem.Type)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(GeoJsonNamedCoordinateReferenceSystem), nameof(GeoJsonCoordinateReferenceSystem.Type)).ReadState.Should().Be(NullabilityState.NotNull);
+
+            new GeoJsonLinkedCoordinateReferenceSystem("http://example.com/crs").Type.Should().Be("link");
+            new GeoJsonNamedCoordinateReferenceSystem("urn:ogc:def:crs:OGC:1.3:CRS84").Type.Should().Be("name");
+        }
+
+        [Fact]
+        public void GeoJsonLinkedCoordinateReferenceSystem_should_have_non_null_href_and_nullable_href_type()
+        {
+            var type = typeof(GeoJsonLinkedCoordinateReferenceSystem);
+            Param(Constructor(type, typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var withHRefType = Constructor(type, typeof(string), typeof(string));
+            Param(withHRefType, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(withHRefType, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Property(type, nameof(GeoJsonLinkedCoordinateReferenceSystem.HRef)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(GeoJsonLinkedCoordinateReferenceSystem.HRefType)).ReadState.Should().Be(NullabilityState.Nullable);
+
+            var crs = new GeoJsonLinkedCoordinateReferenceSystem("http://example.com/crs");
+            crs.HRef.Should().Be("http://example.com/crs");
+            crs.HRefType.Should().BeNull();
+            crs = new GeoJsonLinkedCoordinateReferenceSystem("http://example.com/crs", null);
+            crs.HRefType.Should().BeNull();
+            crs = new GeoJsonLinkedCoordinateReferenceSystem("http://example.com/crs", "proj4");
+            crs.HRefType.Should().Be("proj4");
+            crs.Equals(null).Should().BeFalse();
+            crs.Equals(new GeoJsonLinkedCoordinateReferenceSystem("http://example.com/crs", "proj4")).Should().BeFalse("reference equality");
+
+            // href is not guarded (unchanged): a null is stored as is.
+            new GeoJsonLinkedCoordinateReferenceSystem(null).HRef.Should().BeNull();
+        }
+
+        [Fact]
+        public void GeoJsonNamedCoordinateReferenceSystem_should_have_non_null_name()
+        {
+            var type = typeof(GeoJsonNamedCoordinateReferenceSystem);
+            Param(Constructor(type, typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(GeoJsonNamedCoordinateReferenceSystem.Name)).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var crs = new GeoJsonNamedCoordinateReferenceSystem("urn:ogc:def:crs:OGC:1.3:CRS84");
+            crs.Name.Should().Be("urn:ogc:def:crs:OGC:1.3:CRS84");
+            crs.Equals(null).Should().BeFalse();
+
+            // name is not guarded (unchanged): a null is stored as is.
+            new GeoJsonNamedCoordinateReferenceSystem(null).Name.Should().BeNull();
+        }
+
+        [Fact]
+        public void Coordinate_reference_systems_should_round_trip_an_absent_href_type()
+        {
+            var linked = new GeoJsonPoint<GeoJson2DGeographicCoordinates>(
+                new GeoJsonObjectArgs<GeoJson2DGeographicCoordinates> { CoordinateReferenceSystem = new GeoJsonLinkedCoordinateReferenceSystem("http://example.com/crs") },
+                Position(1, 2));
+            var json = linked.ToJson();
+            json.Should().Be("{ \"type\" : \"Point\", \"crs\" : { \"type\" : \"link\", \"properties\" : { \"href\" : \"http://example.com/crs\" } }, \"coordinates\" : [1.0, 2.0] }");
+            var rehydrated = (GeoJsonLinkedCoordinateReferenceSystem)BsonSerializer.Deserialize<GeoJsonPoint<GeoJson2DGeographicCoordinates>>(json).CoordinateReferenceSystem;
+            rehydrated.HRef.Should().Be("http://example.com/crs");
+            rehydrated.HRefType.Should().BeNull();
+
+            var named = new GeoJsonPoint<GeoJson2DGeographicCoordinates>(
+                new GeoJsonObjectArgs<GeoJson2DGeographicCoordinates> { CoordinateReferenceSystem = new GeoJsonNamedCoordinateReferenceSystem("EPSG:4326") },
+                Position(1, 2));
+            json = named.ToJson();
+            json.Should().Be("{ \"type\" : \"Point\", \"crs\" : { \"type\" : \"name\", \"properties\" : { \"name\" : \"EPSG:4326\" } }, \"coordinates\" : [1.0, 2.0] }");
+            ((GeoJsonNamedCoordinateReferenceSystem)BsonSerializer.Deserialize<GeoJsonPoint<GeoJson2DGeographicCoordinates>>(json).CoordinateReferenceSystem).Name.Should().Be("EPSG:4326");
+        }
+
+        // ---- args carriers ----
+
+        [Fact]
+        public void GeoJsonObjectArgs_members_should_be_nullable()
+        {
+            var type = typeof(GeoJsonObjectArgs<>);
+            foreach (var name in new[] { "BoundingBox", "CoordinateReferenceSystem", "ExtraMembers" })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.Nullable, name);
+                Property(type, name).WriteState.Should().Be(NullabilityState.Nullable, name);
+            }
+
+            var args = new GeoJsonObjectArgs<GeoJson2DGeographicCoordinates>();
+            args.BoundingBox.Should().BeNull();
+            args.CoordinateReferenceSystem.Should().BeNull();
+            args.ExtraMembers.Should().BeNull();
+
+            var boundingBox = new GeoJsonBoundingBox<GeoJson2DGeographicCoordinates>(Position(0, 0), Position(1, 1));
+            var crs = new GeoJsonNamedCoordinateReferenceSystem("EPSG:4326");
+            var extraMembers = new BsonDocument("x", 1);
+            args.BoundingBox = boundingBox;
+            args.CoordinateReferenceSystem = crs;
+            args.ExtraMembers = extraMembers;
+            args.BoundingBox.Should().BeSameAs(boundingBox);
+            args.CoordinateReferenceSystem.Should().BeSameAs(crs);
+            args.ExtraMembers.Should().BeSameAs(extraMembers);
+
+            args.BoundingBox = null;
+            args.CoordinateReferenceSystem = null;
+            args.ExtraMembers = null;
+            args.BoundingBox.Should().BeNull();
+            args.CoordinateReferenceSystem.Should().BeNull();
+            args.ExtraMembers.Should().BeNull();
+        }
+
+        [Fact]
+        public void GeoJsonFeatureArgs_members_should_be_nullable()
+        {
+            var type = typeof(GeoJsonFeatureArgs<>);
+            foreach (var name in new[] { "Id", "Properties", "BoundingBox", "CoordinateReferenceSystem", "ExtraMembers" })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.Nullable, name);
+                Property(type, name).WriteState.Should().Be(NullabilityState.Nullable, name);
+            }
+
+            var args = new GeoJsonFeatureArgs<GeoJson2DGeographicCoordinates>();
+            args.Id.Should().BeNull();
+            args.Properties.Should().BeNull();
+
+            var properties = new BsonDocument("name", "x");
+            args.Id = 1;
+            args.Properties = properties;
+            args.Id.Should().Be(new BsonInt32(1));
+            args.Properties.Should().BeSameAs(properties);
+
+            var feature = new GeoJsonFeature<GeoJson2DGeographicCoordinates>(args, new GeoJsonPoint<GeoJson2DGeographicCoordinates>(Position(1, 2)));
+            feature.Id.Should().Be(new BsonInt32(1));
+            feature.Properties.Should().BeSameAs(properties);
+            feature.BoundingBox.Should().BeNull();
+            feature.CoordinateReferenceSystem.Should().BeNull();
+            feature.ExtraMembers.Should().BeNull();
+        }
+
+        // ---- object and geometry bases ----
+
+        [Fact]
+        public void GeoJsonObject_optional_members_and_args_should_be_nullable()
+        {
+            var type = typeof(GeoJsonObject<>);
+            var ctor = type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single();
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.Nullable, "a null args is tolerated");
+            foreach (var name in new[] { "BoundingBox", "CoordinateReferenceSystem", "ExtraMembers" })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+            Method(type, nameof(object.Equals), typeof(object)).DeclaringType.Should().Be(typeof(object), "GeoJsonObject does not override Equals");
+            Method(type, nameof(object.GetHashCode), Type.EmptyTypes).DeclaringType.Should().Be(typeof(object), "GeoJsonObject does not override GetHashCode");
+            Method(type, nameof(object.ToString), Type.EmptyTypes).DeclaringType.Should().Be(typeof(object), "GeoJsonObject does not override ToString");
+
+            var withoutArgs = new GeoJsonPoint<GeoJson2DGeographicCoordinates>(Position(1, 2));
+            withoutArgs.Type.Should().Be(GeoJsonObjectType.Point);
+            withoutArgs.BoundingBox.Should().BeNull();
+            withoutArgs.CoordinateReferenceSystem.Should().BeNull();
+            withoutArgs.ExtraMembers.Should().BeNull();
+            withoutArgs.Equals(null).Should().BeFalse();
+            withoutArgs.Equals(new GeoJsonPoint<GeoJson2DGeographicCoordinates>(Position(1, 2))).Should().BeFalse("reference equality");
+            withoutArgs.GetHashCode().Should().Be(withoutArgs.GetHashCode());
+            withoutArgs.ToString().Should().Be(withoutArgs.GetType().ToString());
+            withoutArgs.ToJson().Should().Be("{ \"type\" : \"Point\", \"coordinates\" : [1.0, 2.0] }");
+
+            var withNullArgs = new GeoJsonPoint<GeoJson2DGeographicCoordinates>(null, Position(1, 2));
+            withNullArgs.BoundingBox.Should().BeNull();
+            withNullArgs.CoordinateReferenceSystem.Should().BeNull();
+            withNullArgs.ExtraMembers.Should().BeNull();
+
+            var withEmptyArgs = new GeoJsonPoint<GeoJson2DGeographicCoordinates>(new GeoJsonObjectArgs<GeoJson2DGeographicCoordinates>(), Position(1, 2));
+            withEmptyArgs.BoundingBox.Should().BeNull();
+            withEmptyArgs.CoordinateReferenceSystem.Should().BeNull();
+            withEmptyArgs.ExtraMembers.Should().BeNull();
+            withEmptyArgs.ToJson().Should().Be(withoutArgs.ToJson());
+
+            var boundingBox = new GeoJsonBoundingBox<GeoJson2DGeographicCoordinates>(Position(0, 0), Position(1, 1));
+            var crs = new GeoJsonNamedCoordinateReferenceSystem("EPSG:4326");
+            var extraMembers = new BsonDocument("x", 1);
+            var withArgs = new GeoJsonPoint<GeoJson2DGeographicCoordinates>(
+                new GeoJsonObjectArgs<GeoJson2DGeographicCoordinates> { BoundingBox = boundingBox, CoordinateReferenceSystem = crs, ExtraMembers = extraMembers },
+                Position(1, 2));
+            withArgs.BoundingBox.Should().BeSameAs(boundingBox);
+            withArgs.CoordinateReferenceSystem.Should().BeSameAs(crs);
+            withArgs.ExtraMembers.Should().BeSameAs(extraMembers);
+            withArgs.GetHashCode().Should().Be(withArgs.GetHashCode());
+            withArgs.ToString().Should().Be(withArgs.GetType().ToString());
+            withArgs.ToJson().Should().Be("{ \"type\" : \"Point\", \"crs\" : { \"type\" : \"name\", \"properties\" : { \"name\" : \"EPSG:4326\" } }, \"bbox\" : [0.0, 0.0, 1.0, 1.0], \"coordinates\" : [1.0, 2.0], \"x\" : 1 }");
+        }
+
+        [Fact]
+        public void GeoJsonGeometry_args_should_be_nullable()
+        {
+            var ctor = typeof(GeoJsonGeometry<>).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single();
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.Nullable, "a null args is passed to the GeoJsonObject constructor, which tolerates it");
+
+            GeoJsonGeometry<GeoJson2DGeographicCoordinates> geometry = new GeoJsonPoint<GeoJson2DGeographicCoordinates>(null, Position(1, 2));
+            geometry.BoundingBox.Should().BeNull();
+            geometry.CoordinateReferenceSystem.Should().BeNull();
+            geometry.ExtraMembers.Should().BeNull();
         }
     }
 }

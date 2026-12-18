@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 
 namespace MongoDB.Driver.GeoJsonObjectModel
@@ -26,11 +28,11 @@ namespace MongoDB.Driver.GeoJsonObjectModel
         /// <summary>
         /// Gets or sets the id.
         /// </summary>
-        public BsonValue Id { get; set; }
+        public BsonValue? Id { get; set; }
 
         /// <summary>
         /// Gets or sets the properties.
         /// </summary>
-        public BsonDocument Properties { get; set; }
+        public BsonDocument? Properties { get; set; }
     }
 }
