@@ -278,7 +278,7 @@ namespace MongoDB.Driver.Core.Configuration
             }
 
             var authSource = GetAuthSource(connectionString);
-            var identity = new MongoExternalIdentity(authSource, connectionString.Username);
+            var identity = new MongoExternalIdentity(authSource, connectionString.Username!); // invariant: the only caller creates this factory inside `if (connectionString.Username != null)`, and ConnectionString assigns Username only while parsing in its constructor
             MongoIdentityEvidence? evidence = null;
             if (connectionString.Password != null)
             {

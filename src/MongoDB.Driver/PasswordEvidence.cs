@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Security;
 using MongoDB.Driver.Core.Misc;
@@ -67,7 +69,7 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the specified <see cref="System.Object" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public override bool Equals(object rhs)
+        public override bool Equals(object? rhs)
         {
             if (object.ReferenceEquals(rhs, null) || GetType() != rhs.GetType()) { return false; }
 

@@ -31,6 +31,7 @@ using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
+using MongoDB.Driver.Authentication.Oidc;
 using MongoDB.Driver.Core.Connections;
 using Xunit;
 
@@ -535,6 +536,336 @@ namespace MongoDB.Driver.Tests
             Record.Exception(() => settings.ClientCertificates = null).Should().BeOfType<InvalidOperationException>();
             Record.Exception(() => settings.ServerCertificateValidationCallback = null).Should().BeOfType<InvalidOperationException>();
             settings.Clone().ClientCertificates = null; // a clone is not frozen
+        }
+
+        // ---- MongoIdentityEvidence family ----
+
+        private static void AssertObjectEqualsAndOperatorsAcceptNull(Type type, Type operatorType)
+        {
+            Param(Method(type, nameof(object.Equals), typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable, $"{type.Name}.Equals(object)");
+            foreach (var name in new[] { "op_Equality", "op_Inequality" })
+            {
+                var op = Method(operatorType, name, operatorType, operatorType);
+                Param(op, 0).WriteState.Should().Be(NullabilityState.Nullable);
+                Param(op, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            }
+        }
+
+        [Fact]
+        public void MongoIdentityEvidence_equality_members_should_accept_null()
+        {
+            AssertObjectEqualsAndOperatorsAcceptNull(typeof(MongoIdentityEvidence), typeof(MongoIdentityEvidence));
+            AssertObjectEqualsAndOperatorsAcceptNull(typeof(PasswordEvidence), typeof(MongoIdentityEvidence));
+            AssertObjectEqualsAndOperatorsAcceptNull(typeof(ExternalEvidence), typeof(MongoIdentityEvidence));
+
+            MongoIdentityEvidence password = new PasswordEvidence("p");
+            MongoIdentityEvidence external = new ExternalEvidence();
+            MongoIdentityEvidence nullEvidence = null;
+            password.Equals((object)null).Should().BeFalse();
+            external.Equals((object)null).Should().BeFalse();
+            (password == null).Should().BeFalse();
+            (null == external).Should().BeFalse();
+            (password != null).Should().BeTrue();
+            (nullEvidence == null).Should().BeTrue();
+            password.Equals(external).Should().BeFalse();
+            external.Equals(password).Should().BeFalse();
+            external.Equals(new ExternalEvidence()).Should().BeTrue();
+            external.GetHashCode().Should().Be(new ExternalEvidence().GetHashCode());
+        }
+
+        [Fact]
+        public void PasswordEvidence_members_should_be_non_null_and_the_constructors_guarded()
+        {
+            var type = typeof(PasswordEvidence);
+            Param(Constructor(type, typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Constructor(type, typeof(System.Security.SecureString)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(PasswordEvidence.SecurePassword)).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, nameof(PasswordEvidence.ToInsecureString))).ReadState.Should().Be(NullabilityState.NotNull);
+
+            AssertThrowsArgumentNull("password", () => new PasswordEvidence((string)null));
+            AssertThrowsArgumentNull("password", () => new PasswordEvidence((System.Security.SecureString)null));
+
+            var evidence = new PasswordEvidence("pwd");
+            evidence.SecurePassword.Should().NotBeNull();
+            evidence.SecurePassword.IsReadOnly().Should().BeTrue();
+            evidence.ToInsecureString().Should().Be("pwd");
+            new PasswordEvidence("").ToInsecureString().Should().Be("", "an empty password is allowed");
+
+            var secure = new System.Security.SecureString();
+            secure.AppendChar('p');
+            secure.AppendChar('w');
+            secure.AppendChar('d');
+            var fromSecure = new PasswordEvidence(secure);
+            fromSecure.SecurePassword.Should().NotBeSameAs(secure, "the constructor copies the secure string");
+            fromSecure.Equals(evidence).Should().BeTrue();
+            fromSecure.GetHashCode().Should().Be(evidence.GetHashCode());
+            evidence.Equals(new PasswordEvidence("other")).Should().BeFalse();
+        }
+
+        // ---- MongoIdentity hierarchy ----
+
+        [Fact]
+        public void MongoIdentity_Source_should_be_non_null_and_Username_nullable()
+        {
+            var type = typeof(MongoIdentity);
+            Property(type, nameof(MongoIdentity.Source)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(MongoIdentity.Username)).ReadState.Should().Be(NullabilityState.Nullable);
+            var ctor = Constructor(type, typeof(string), typeof(string), typeof(bool));
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(ctor, 1).WriteState.Should().Be(NullabilityState.Nullable, "null is allowed when allowNullUsername is true");
+            AssertEqualityMembersAcceptNull(type);
+
+            // a null username is legal for the AWS, OIDC and X509 identities
+            var aws = new MongoExternalAwsIdentity();
+            aws.Source.Should().Be("$external");
+            aws.Username.Should().BeNull();
+            new MongoOidcIdentity().Username.Should().BeNull();
+            new MongoOidcIdentity(null).Username.Should().BeNull();
+            new MongoOidcIdentity("u").Username.Should().Be("u");
+            new MongoX509Identity(null).Username.Should().BeNull();
+            new MongoX509Identity("CN=u").Username.Should().Be("CN=u");
+        }
+
+        [Fact]
+        public void MongoIdentity_subclass_constructors_should_have_the_expected_shapes_and_guards()
+        {
+            var internalCtor = Constructor(typeof(MongoInternalIdentity), typeof(string), typeof(string));
+            Param(internalCtor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(internalCtor, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Constructor(typeof(MongoExternalIdentity), typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var externalCtor = Constructor(typeof(MongoExternalIdentity), typeof(string), typeof(string));
+            Param(externalCtor, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(externalCtor, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Constructor(typeof(MongoOidcIdentity), typeof(string)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Constructor(typeof(MongoX509Identity), typeof(string)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+
+            AssertThrowsArgumentNull("source", () => new MongoInternalIdentity(null, "u"));
+            AssertThrowsArgumentNull("username", () => new MongoInternalIdentity("db", null));
+            AssertThrowsArgumentNull("username", () => new MongoExternalIdentity(null));
+            AssertThrowsArgumentNull("source", () => new MongoExternalIdentity(null, "u"));
+            AssertThrowsArgumentNull("username", () => new MongoExternalIdentity("$external", null));
+
+            var external = new MongoExternalIdentity("u");
+            external.Source.Should().Be("$external");
+            external.Username.Should().Be("u");
+            var internalIdentity = new MongoInternalIdentity("db", "u");
+            internalIdentity.Source.Should().Be("db");
+            internalIdentity.Username.Should().Be("u");
+        }
+
+        [Fact]
+        public void MongoIdentity_equality_should_handle_null_and_null_usernames()
+        {
+            var identity = new MongoInternalIdentity("db", "u");
+            MongoIdentity nullIdentity = null;
+            identity.Equals((object)null).Should().BeFalse();
+            identity.Equals((MongoIdentity)null).Should().BeFalse();
+            (identity == null).Should().BeFalse();
+            (null == identity).Should().BeFalse();
+            (identity != null).Should().BeTrue();
+            (nullIdentity == null).Should().BeTrue();
+            identity.Equals(new MongoInternalIdentity("db", "u")).Should().BeTrue();
+            identity.GetHashCode().Should().Be(new MongoInternalIdentity("db", "u").GetHashCode());
+            identity.Equals(new MongoExternalIdentity("db", "u")).Should().BeFalse("the identity types differ");
+
+            // null usernames compare equal and hash without throwing
+            (new MongoX509Identity(null) == new MongoX509Identity(null)).Should().BeTrue();
+            new MongoX509Identity(null).GetHashCode().Should().Be(new MongoX509Identity(null).GetHashCode());
+            new MongoX509Identity(null).Equals(new MongoX509Identity("u")).Should().BeFalse();
+            new MongoExternalAwsIdentity().Equals(new MongoExternalAwsIdentity()).Should().BeTrue();
+        }
+
+        // ---- MongoCredential ----
+
+        private sealed class StubOidcCallback : IOidcCallback
+        {
+            public OidcAccessToken GetOidcAccessToken(OidcCallbackParameters parameters, System.Threading.CancellationToken cancellationToken)
+                => new OidcAccessToken("token", null);
+
+            public System.Threading.Tasks.Task<OidcAccessToken> GetOidcAccessTokenAsync(OidcCallbackParameters parameters, System.Threading.CancellationToken cancellationToken)
+                => System.Threading.Tasks.Task.FromResult(GetOidcAccessToken(parameters, cancellationToken));
+        }
+
+        [Fact]
+        public void MongoCredential_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(MongoCredential);
+            var ctor = Constructor(type, typeof(string), typeof(MongoIdentity), typeof(MongoIdentityEvidence));
+            Param(ctor, 0).WriteState.Should().Be(NullabilityState.Nullable, "a null mechanism means the default mechanism");
+            Param(ctor, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(ctor, 2).WriteState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(MongoCredential.Evidence)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(MongoCredential.Identity)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(MongoCredential.Source)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(MongoCredential.Mechanism)).ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, nameof(MongoCredential.Username)).ReadState.Should().Be(NullabilityState.Nullable);
+            Return(Method(type, nameof(object.ToString))).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertEqualityMembersAcceptNull(type);
+
+            var identity = new MongoInternalIdentity("db", "u");
+            var evidence = new PasswordEvidence("p");
+            AssertThrowsArgumentNull("identity", () => new MongoCredential("SCRAM-SHA-256", null, evidence));
+            AssertThrowsArgumentNull("evidence", () => new MongoCredential("SCRAM-SHA-256", identity, null));
+            var credential = new MongoCredential(null, identity, evidence);
+            credential.Mechanism.Should().BeNull();
+            credential.Identity.Should().BeSameAs(identity);
+            credential.Evidence.Should().BeSameAs(evidence);
+            credential.Source.Should().Be("db");
+            credential.Username.Should().Be("u");
+            credential.ToString().Should().Be("MongoCredential");
+        }
+
+        [Fact]
+        public void MongoCredential_factory_methods_should_have_the_expected_shapes()
+        {
+            var type = typeof(MongoCredential);
+            foreach (var passwordType in new[] { typeof(string), typeof(System.Security.SecureString) })
+            {
+                foreach (var name in new[] { nameof(MongoCredential.CreateCredential), nameof(MongoCredential.CreatePlainCredential) })
+                {
+                    var factory = Method(type, name, typeof(string), typeof(string), passwordType);
+                    Param(factory, 0).WriteState.Should().Be(NullabilityState.Nullable, $"{name}: a null database name selects the default source");
+                    Param(factory, 1).WriteState.Should().Be(NullabilityState.NotNull, name);
+                    Param(factory, 2).WriteState.Should().Be(NullabilityState.NotNull, name);
+                    Return(factory).ReadState.Should().Be(NullabilityState.NotNull, name);
+                }
+                var gssapiWithPassword = Method(type, nameof(MongoCredential.CreateGssapiCredential), typeof(string), passwordType);
+                Param(gssapiWithPassword, 0).WriteState.Should().Be(NullabilityState.NotNull);
+                Param(gssapiWithPassword, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            }
+            Param(Method(type, nameof(MongoCredential.CreateGssapiCredential), typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var x509 = Method(type, nameof(MongoCredential.CreateMongoX509Credential), typeof(string));
+            Param(x509, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(x509).ReadState.Should().Be(NullabilityState.NotNull);
+            var oidcCallback = Method(type, nameof(MongoCredential.CreateOidcCredential), typeof(IOidcCallback), typeof(string));
+            Param(oidcCallback, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(oidcCallback, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Return(oidcCallback).ReadState.Should().Be(NullabilityState.NotNull);
+            var oidcEnvironment = Method(type, nameof(MongoCredential.CreateOidcCredential), typeof(string), typeof(string));
+            Param(oidcEnvironment, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(oidcEnvironment, 1).WriteState.Should().Be(NullabilityState.Nullable);
+
+            // internal factories feed MongoUrl and the OIDC helpers with absent pieces
+            var raw = Method(type, nameof(MongoCredential.CreateRawOidcCredential), typeof(string));
+            Param(raw, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            var fromComponents = Method(type, nameof(MongoCredential.FromComponents), typeof(string), typeof(string), typeof(string), typeof(string), typeof(string));
+            for (var i = 0; i < 5; i++)
+            {
+                Param(fromComponents, i).WriteState.Should().Be(NullabilityState.Nullable, $"FromComponents parameter {i}");
+            }
+            var toAuthenticator = Method(type, nameof(MongoCredential.ToAuthenticator), typeof(IReadOnlyList<System.Net.EndPoint>), typeof(ServerApi));
+            Param(toAuthenticator, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(toAuthenticator, 1).WriteState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void MongoCredential_factory_methods_should_default_and_guard_as_before()
+        {
+            var defaultCredential = MongoCredential.CreateCredential(null, "u", "p");
+            defaultCredential.Mechanism.Should().BeNull();
+            defaultCredential.Source.Should().Be("admin");
+            defaultCredential.Identity.Should().BeOfType<MongoInternalIdentity>();
+            defaultCredential.Evidence.Should().Be(new PasswordEvidence("p"));
+            MongoCredential.CreateCredential("db", "u", "p").Source.Should().Be("db");
+            AssertThrowsArgumentNull("username", () => MongoCredential.CreateCredential("db", null, "p"));
+            AssertThrowsArgumentNull("password", () => MongoCredential.CreateCredential("db", "u", (string)null));
+            AssertThrowsArgumentNull("password", () => MongoCredential.CreateCredential("db", "u", (System.Security.SecureString)null));
+
+            var plain = MongoCredential.CreatePlainCredential(null, "u", "p");
+            plain.Mechanism.Should().Be("PLAIN");
+            plain.Source.Should().Be("$external");
+            plain.Identity.Should().BeOfType<MongoExternalIdentity>();
+            MongoCredential.CreatePlainCredential("db", "u", "p").Identity.Should().BeOfType<MongoInternalIdentity>();
+            AssertThrowsArgumentNull("username", () => MongoCredential.CreatePlainCredential("db", null, "p"));
+            AssertThrowsArgumentNull("password", () => MongoCredential.CreatePlainCredential("db", "u", (string)null));
+
+            var gssapi = MongoCredential.CreateGssapiCredential("u");
+            gssapi.Mechanism.Should().Be("GSSAPI");
+            gssapi.Source.Should().Be("$external");
+            gssapi.Evidence.Should().BeOfType<ExternalEvidence>();
+            MongoCredential.CreateGssapiCredential("u", "p").Evidence.Should().BeOfType<PasswordEvidence>();
+            AssertThrowsArgumentNull("username", () => MongoCredential.CreateGssapiCredential(null));
+            AssertThrowsArgumentNull("username", () => MongoCredential.CreateGssapiCredential(null, "p"));
+            AssertThrowsArgumentNull("password", () => MongoCredential.CreateGssapiCredential("u", (string)null));
+
+            var x509 = MongoCredential.CreateMongoX509Credential();
+            x509.Mechanism.Should().Be("MONGODB-X509");
+            x509.Source.Should().Be("$external");
+            x509.Username.Should().BeNull();
+            x509.Evidence.Should().BeOfType<ExternalEvidence>();
+
+            var callback = new StubOidcCallback();
+            var oidc = MongoCredential.CreateOidcCredential(callback);
+            oidc.Mechanism.Should().Be("MONGODB-OIDC");
+            oidc.Username.Should().BeNull();
+            oidc.Identity.Should().BeOfType<MongoOidcIdentity>();
+            oidc.GetMechanismProperty<IOidcCallback>("OIDC_CALLBACK", null).Should().BeSameAs(callback);
+            MongoCredential.CreateOidcCredential(callback, "principal").Username.Should().Be("principal");
+            var environment = MongoCredential.CreateOidcCredential("azure", "user");
+            environment.Username.Should().Be("user");
+            environment.GetMechanismProperty<string>("ENVIRONMENT", null).Should().Be("azure");
+
+            // unchanged: the OIDC factories do not guard; a null callback/environment is stored and only rejected
+            // when the authenticator is configured (OidcConfiguration cannot read it as the expected type)
+            MongoCredential.CreateOidcCredential((IOidcCallback)null).GetMechanismProperty<IOidcCallback>("OIDC_CALLBACK", callback).Should().BeNull();
+        }
+
+        [Fact]
+        public void MongoCredential_mechanism_properties_should_be_non_null_and_round_trip()
+        {
+            var type = typeof(MongoCredential);
+            var with = Method(type, nameof(MongoCredential.WithMechanismProperty), typeof(string), typeof(object));
+            Param(with, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(with, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(with).ReadState.Should().Be(NullabilityState.NotNull);
+            var get = type.GetMethod(nameof(MongoCredential.GetMechanismProperty));
+            Param(get, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            // T carries its own nullability: no [MaybeNull]/[AllowNull] on the generic return or default value
+            // (bare type-parameter nullability itself is not asserted: reflection reports it as Unknown on some TFMs)
+            get.ReturnParameter.GetCustomAttribute<MaybeNullAttribute>().Should().BeNull();
+            get.GetParameters()[1].GetCustomAttribute<AllowNullAttribute>().Should().BeNull();
+
+            var credential = MongoCredential.CreateGssapiCredential("u");
+            credential.GetMechanismProperty("SERVICE_NAME", "mongodb").Should().Be("mongodb");
+            var withServiceName = credential.WithMechanismProperty("SERVICE_NAME", "other");
+            withServiceName.Should().NotBeSameAs(credential);
+            withServiceName.GetMechanismProperty("SERVICE_NAME", "mongodb").Should().Be("other");
+            credential.GetMechanismProperty("SERVICE_NAME", "mongodb").Should().Be("mongodb", "WithMechanismProperty copies");
+            withServiceName.WithMechanismProperty("SERVICE_NAME", "third").GetMechanismProperty("SERVICE_NAME", "x").Should().Be("third", "an existing key is overwritten");
+            withServiceName.WithMechanismProperty("CANONICALIZE_HOST_NAME", true).GetMechanismProperty("CANONICALIZE_HOST_NAME", false).Should().BeTrue();
+            credential.GetMechanismProperty("MISSING", 5).Should().Be(5);
+
+            AssertThrowsArgumentNull("key", () => credential.GetMechanismProperty<string>(null, "d"));
+            AssertThrowsArgumentNull("key", () => credential.WithMechanismProperty(null, "v"));
+        }
+
+        [Fact]
+        public void MongoCredential_equality_should_handle_null_and_compare_mechanism_properties()
+        {
+            var credential = MongoCredential.CreateCredential("db", "u", "p");
+            MongoCredential nullCredential = null;
+            credential.Equals((object)null).Should().BeFalse();
+            credential.Equals((MongoCredential)null).Should().BeFalse();
+            (credential == null).Should().BeFalse();
+            (null == credential).Should().BeFalse();
+            (credential != null).Should().BeTrue();
+            (nullCredential == null).Should().BeTrue();
+
+            var same = MongoCredential.CreateCredential("db", "u", "p");
+            credential.Equals(same).Should().BeTrue("a null mechanism compares equal");
+            credential.GetHashCode().Should().Be(same.GetHashCode());
+            credential.Equals(MongoCredential.CreateCredential("db", "u", "other")).Should().BeFalse();
+            credential.Equals(MongoCredential.CreatePlainCredential("db", "u", "p")).Should().BeFalse();
+
+            var ab = credential.WithMechanismProperty("A", "1").WithMechanismProperty("B", "2");
+            var ba = credential.WithMechanismProperty("B", "2").WithMechanismProperty("A", "1");
+            ab.Equals(ba).Should().BeTrue("mechanism properties compare independent of insertion order");
+            ab.GetHashCode().Should().NotBe(0);
+            ab.Equals(credential).Should().BeFalse();
+
+            var x509 = MongoCredential.CreateMongoX509Credential();
+            x509.Equals(MongoCredential.CreateMongoX509Credential(null)).Should().BeTrue("null usernames compare equal");
+            x509.GetHashCode().Should().Be(MongoCredential.CreateMongoX509Credential().GetHashCode());
         }
     }
 }

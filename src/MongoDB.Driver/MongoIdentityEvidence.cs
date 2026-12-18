@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -37,7 +39,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The first MongoIdentityEvidence.</param>
         /// <param name="rhs">The other MongoIdentityEvidence.</param>
         /// <returns>True if the two MongoIdentityEvidences are equal (or both null).</returns>
-        public static bool operator ==(MongoIdentityEvidence lhs, MongoIdentityEvidence rhs)
+        public static bool operator ==(MongoIdentityEvidence? lhs, MongoIdentityEvidence? rhs)
         {
             return object.Equals(lhs, rhs);
         }
@@ -48,7 +50,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The first MongoIdentityEvidence.</param>
         /// <param name="rhs">The other MongoIdentityEvidence.</param>
         /// <returns>True if the two MongoIdentityEvidences are not equal (or one is null and the other is not).</returns>
-        public static bool operator !=(MongoIdentityEvidence lhs, MongoIdentityEvidence rhs)
+        public static bool operator !=(MongoIdentityEvidence? lhs, MongoIdentityEvidence? rhs)
         {
             return !(lhs == rhs);
         }
@@ -60,7 +62,7 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the specified <see cref="System.Object" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public abstract override bool Equals(object obj);
+        public abstract override bool Equals(object? obj);
 
         /// <summary>
         /// Returns a hash code for this instance.

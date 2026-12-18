@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Driver
@@ -23,7 +25,7 @@ namespace MongoDB.Driver
     public abstract class MongoIdentity : IEquatable<MongoIdentity>
     {
         private readonly string _source;
-        private readonly string _username;
+        private readonly string? _username;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MongoIdentity" /> class.
@@ -31,7 +33,7 @@ namespace MongoDB.Driver
         /// <param name="source">The source.</param>
         /// <param name="username">The username.</param>
         /// <param name="allowNullUsername">Whether to allow null usernames.</param>
-        internal MongoIdentity(string source, string username, bool allowNullUsername = false)
+        internal MongoIdentity(string source, string? username, bool allowNullUsername = false)
         {
             if (source == null)
             {
@@ -57,7 +59,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the username.
         /// </summary>
-        public string Username
+        public string? Username
         {
             get { return _username; }
         }
@@ -68,7 +70,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The first MongoIdentity.</param>
         /// <param name="rhs">The other MongoIdentity.</param>
         /// <returns>True if the two MongoIdentity values are equal (or both null).</returns>
-        public static bool operator ==(MongoIdentity lhs, MongoIdentity rhs)
+        public static bool operator ==(MongoIdentity? lhs, MongoIdentity? rhs)
         {
             return object.Equals(lhs, rhs);
         }
@@ -79,7 +81,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The first MongoIdentity.</param>
         /// <param name="rhs">The other MongoIdentity.</param>
         /// <returns>True if the two MongoIdentity values are not equal (or one is null and the other is not).</returns>
-        public static bool operator !=(MongoIdentity lhs, MongoIdentity rhs)
+        public static bool operator !=(MongoIdentity? lhs, MongoIdentity? rhs)
         {
             return !(lhs == rhs);
         }
@@ -91,7 +93,7 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the specified <see cref="System.Object" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as MongoIdentity);
         }
@@ -103,7 +105,7 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the specified instance is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public bool Equals(MongoIdentity rhs)
+        public bool Equals(MongoIdentity? rhs)
         {
             if (object.ReferenceEquals(rhs, null) || GetType() != rhs.GetType()) { return false; }
 

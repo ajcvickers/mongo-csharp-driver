@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Driver
 {
     /// <summary>
@@ -24,7 +26,7 @@ namespace MongoDB.Driver
         /// Initializes a new instance of the <see cref="MongoOidcIdentity" /> class.
         /// </summary>
         /// <param name="username">The username.</param>
-        public MongoOidcIdentity(string username = null)
+        public MongoOidcIdentity(string? username = null)
             : base("$external", username, allowNullUsername: true)
         { }
     }

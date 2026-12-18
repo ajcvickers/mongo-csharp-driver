@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -33,7 +35,7 @@ namespace MongoDB.Driver
     {
         private readonly MongoIdentityEvidence _evidence;
         private readonly MongoIdentity _identity;
-        private readonly string _mechanism;
+        private readonly string? _mechanism;
         private readonly Dictionary<string, object> _mechanismProperties;
 
         /// <summary>
@@ -42,7 +44,7 @@ namespace MongoDB.Driver
         /// <param name="mechanism">Mechanism to authenticate with.</param>
         /// <param name="identity">The identity.</param>
         /// <param name="evidence">The evidence.</param>
-        public MongoCredential(string mechanism, MongoIdentity identity, MongoIdentityEvidence evidence)
+        public MongoCredential(string? mechanism, MongoIdentity identity, MongoIdentityEvidence evidence)
         {
             if (identity == null)
             {
@@ -78,7 +80,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the mechanism to authenticate with.
         /// </summary>
-        public string Mechanism
+        public string? Mechanism
         {
             get { return _mechanism; }
         }
@@ -94,7 +96,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the username.
         /// </summary>
-        public string Username
+        public string? Username
         {
             get { return _identity.Username; }
         }
@@ -105,7 +107,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The first MongoCredential.</param>
         /// <param name="rhs">The other MongoCredential.</param>
         /// <returns>True if the two MongoCredentials are equal (or both null).</returns>
-        public static bool operator ==(MongoCredential lhs, MongoCredential rhs)
+        public static bool operator ==(MongoCredential? lhs, MongoCredential? rhs)
         {
             return object.Equals(lhs, rhs);
         }
@@ -116,7 +118,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The first MongoCredential.</param>
         /// <param name="rhs">The other MongoCredential.</param>
         /// <returns>True if the two MongoCredentials are not equal (or one is null and the other is not).</returns>
-        public static bool operator !=(MongoCredential lhs, MongoCredential rhs)
+        public static bool operator !=(MongoCredential? lhs, MongoCredential? rhs)
         {
             return !(lhs == rhs);
         }
@@ -128,7 +130,7 @@ namespace MongoDB.Driver
         /// <param name="username">The username.</param>
         /// <param name="password">The password.</param>
         /// <returns>A default credential.</returns>
-        public static MongoCredential CreateCredential(string databaseName, string username, string password)
+        public static MongoCredential CreateCredential(string? databaseName, string username, string password)
         {
             return FromComponents(
                 mechanism: null,
@@ -147,7 +149,7 @@ namespace MongoDB.Driver
         /// <param name="username">The username.</param>
         /// <param name="password">The password.</param>
         /// <returns>A default credential.</returns>
-        public static MongoCredential CreateCredential(string databaseName, string username, SecureString password)
+        public static MongoCredential CreateCredential(string? databaseName, string username, SecureString password)
         {
             return FromComponents(
                 mechanism: null,
@@ -211,7 +213,7 @@ namespace MongoDB.Driver
         /// <param name="callback">The OIDC callback.</param>
         /// <param name="principalName">The principal name.</param>
         /// <returns>The OIDC credential.</returns>
-        public static MongoCredential CreateOidcCredential(IOidcCallback callback, string principalName = null)
+        public static MongoCredential CreateOidcCredential(IOidcCallback callback, string? principalName = null)
             => CreateRawOidcCredential(principalName)
                 .WithMechanismProperty(OidcConfiguration.CallbackMechanismPropertyName, callback);
 
@@ -221,7 +223,7 @@ namespace MongoDB.Driver
         /// <param name="environment">The built in environemnt.</param>
         /// <param name="userName">User name.</param>
         /// <returns>The OIDC credential.</returns>
-        public static MongoCredential CreateOidcCredential(string environment, string userName = null)
+        public static MongoCredential CreateOidcCredential(string environment, string? userName = null)
             => CreateRawOidcCredential(userName)
                 .WithMechanismProperty(OidcConfiguration.EnvironmentMechanismPropertyName, environment);
 
@@ -230,7 +232,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="username">The username.</param>
         /// <returns>A credential for MONGODB-X509.</returns>
-        public static MongoCredential CreateMongoX509Credential(string username = null)
+        public static MongoCredential CreateMongoX509Credential(string? username = null)
         {
             return FromComponents(
                 mechanism: "MONGODB-X509",
@@ -247,7 +249,7 @@ namespace MongoDB.Driver
         /// <param name="username">The username.</param>
         /// <param name="password">The password.</param>
         /// <returns>A credential for PLAIN.</returns>
-        public static MongoCredential CreatePlainCredential(string databaseName, string username, string password)
+        public static MongoCredential CreatePlainCredential(string? databaseName, string username, string password)
         {
             return FromComponents(
                 mechanism: "PLAIN",
@@ -264,7 +266,7 @@ namespace MongoDB.Driver
         /// <param name="username">The username.</param>
         /// <param name="password">The password.</param>
         /// <returns>A credential for PLAIN.</returns>
-        public static MongoCredential CreatePlainCredential(string databaseName, string username, SecureString password)
+        public static MongoCredential CreatePlainCredential(string? databaseName, string username, SecureString password)
         {
             return FromComponents(
                 mechanism: "PLAIN",
@@ -283,7 +285,7 @@ namespace MongoDB.Driver
         /// <returns>The mechanism property if one was set; otherwise the default value.</returns>
         public T GetMechanismProperty<T>(string key, T defaultValue)
         {
-            object value;
+            object? value;
             if (_mechanismProperties.TryGetValue(key, out value))
             {
                 return (T)value;
@@ -297,7 +299,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="rhs">The other credential.</param>
         /// <returns>True if the two credentials are equal.</returns>
-        public bool Equals(MongoCredential rhs)
+        public bool Equals(MongoCredential? rhs)
         {
             if (object.ReferenceEquals(rhs, null) || GetType() != rhs.GetType()) { return false; }
             return _identity == rhs._identity &&
@@ -311,7 +313,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="obj">The other credential.</param>
         /// <returns>True if the two credentials are equal.</returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as MongoCredential); // works even if obj is null or of a different type
         }
@@ -354,7 +356,7 @@ namespace MongoDB.Driver
             return copy;
         }
 
-        internal IAuthenticator ToAuthenticator(IReadOnlyList<EndPoint> endPoints, ServerApi serverApi)
+        internal IAuthenticator ToAuthenticator(IReadOnlyList<EndPoint> endPoints, ServerApi? serverApi)
         {
             if (_mechanism == MongoDBX509Authenticator.MechanismName && _identity.Source == "$external" && _evidence is ExternalEvidence)
             {
@@ -374,7 +376,7 @@ namespace MongoDB.Driver
             throw new NotSupportedException("Unable to create an authenticator.");
         }
 
-        internal static MongoCredential CreateRawOidcCredential(string userName)
+        internal static MongoCredential CreateRawOidcCredential(string? userName)
             => FromComponents(
                 mechanism: "MONGODB-OIDC",
                 source: "$external",
@@ -382,18 +384,18 @@ namespace MongoDB.Driver
                 username: userName,
                 evidence: new ExternalEvidence());
 
-        internal static MongoCredential FromComponents(string mechanism, string source, string username, string password)
+        internal static MongoCredential FromComponents(string? mechanism, string? source, string? username, string? password)
         {
             return FromComponents(mechanism, source, databaseName: null, username, password);
         }
 
-        internal static MongoCredential FromComponents(string mechanism, string source, string databaseName, string username, string password)
+        internal static MongoCredential FromComponents(string? mechanism, string? source, string? databaseName, string? username, string? password)
         {
             var evidence = password == null ? (MongoIdentityEvidence)new ExternalEvidence() : new PasswordEvidence(password);
             return FromComponents(mechanism, source, databaseName, username, evidence);
         }
 
-        private static void EnsureNullOrExternalSource(string source)
+        private static void EnsureNullOrExternalSource(string? source)
         {
             if (source != null && source != "$external")
             {
@@ -401,7 +403,7 @@ namespace MongoDB.Driver
             }
         }
 
-        private static MongoCredential FromComponents(string mechanism, string source, string databaseName, string username, MongoIdentityEvidence evidence)
+        private static MongoCredential FromComponents(string? mechanism, string? source, string? databaseName, string? username, MongoIdentityEvidence evidence)
         {
             var defaultedMechanism = (mechanism ?? "DEFAULT").Trim().ToUpperInvariant();
             switch (defaultedMechanism)
@@ -419,7 +421,7 @@ namespace MongoDB.Driver
 
                     return new MongoCredential(
                         mechanism,
-                        new MongoInternalIdentity(source, username),
+                        new MongoInternalIdentity(source, username!), // invariant: none (deliberate, unchanged): a null username reaches the guarded identity constructor, which throws ArgumentNullException("username") as before
                         evidence);
                 case "MONGODB-AWS":
                     // MUST be "$external". Defaults to $external.
@@ -479,7 +481,7 @@ namespace MongoDB.Driver
 
                     return new MongoCredential(
                         mechanism,
-                        new MongoExternalIdentity(username),
+                        new MongoExternalIdentity(username!), // invariant: none (deliberate, unchanged): a null username reaches the guarded identity constructor, which throws ArgumentNullException("username") as before
                         evidence);
                 case "PLAIN":
                     source ??= databaseName ?? "$external";
@@ -493,11 +495,11 @@ namespace MongoDB.Driver
                     MongoIdentity identity;
                     if (source == "$external")
                     {
-                        identity = new MongoExternalIdentity(username);
+                        identity = new MongoExternalIdentity(username!); // invariant: none (deliberate, unchanged): a null username reaches the guarded identity constructor, which throws ArgumentNullException("username") as before
                     }
                     else
                     {
-                        identity = new MongoInternalIdentity(source, username);
+                        identity = new MongoInternalIdentity(source, username!); // invariant: none (deliberate, unchanged): a null username reaches the guarded identity constructor, which throws ArgumentNullException("username") as before
                     }
 
                     return new MongoCredential(
