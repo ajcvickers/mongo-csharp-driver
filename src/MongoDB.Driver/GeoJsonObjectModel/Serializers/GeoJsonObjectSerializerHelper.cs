@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -133,12 +135,12 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
             context.Writer.WriteEndDocument();
         }
 
-        private GeoJsonBoundingBox<TCoordinates> DeserializeBoundingBox(BsonDeserializationContext context)
+        private GeoJsonBoundingBox<TCoordinates>? DeserializeBoundingBox(BsonDeserializationContext context)
         {
             return _boundingBoxSerializer.Deserialize(context);
         }
 
-        private GeoJsonCoordinateReferenceSystem DeserializeCoordinateReferenceSystem(BsonDeserializationContext context)
+        private GeoJsonCoordinateReferenceSystem? DeserializeCoordinateReferenceSystem(BsonDeserializationContext context)
         {
             return _coordinateReferenceSystemSerializer.Deserialize(context);
         }
@@ -163,7 +165,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
             }
         }
 
-        private void SerializeBoundingBox(BsonSerializationContext context, GeoJsonBoundingBox<TCoordinates> boundingBox)
+        private void SerializeBoundingBox(BsonSerializationContext context, GeoJsonBoundingBox<TCoordinates>? boundingBox)
         {
             if (boundingBox != null)
             {
@@ -172,7 +174,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
             }
         }
 
-        private void SerializeCoordinateReferenceSystem(BsonSerializationContext context, GeoJsonCoordinateReferenceSystem coordinateReferenceSystem)
+        private void SerializeCoordinateReferenceSystem(BsonSerializationContext context, GeoJsonCoordinateReferenceSystem? coordinateReferenceSystem)
         {
             if (coordinateReferenceSystem != null)
             {
@@ -181,7 +183,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
             }
         }
 
-        private void SerializeExtraMembers(BsonSerializationContext context, BsonDocument value)
+        private void SerializeExtraMembers(BsonSerializationContext context, BsonDocument? value)
         {
             if (value != null)
             {

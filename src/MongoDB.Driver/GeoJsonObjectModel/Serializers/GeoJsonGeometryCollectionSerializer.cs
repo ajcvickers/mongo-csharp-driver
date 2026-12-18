@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -24,7 +26,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
     /// Represents a serializer for a GeoJsonGeometryCollection value.
     /// </summary>
     /// <typeparam name="TCoordinates">The type of the coordinates.</typeparam>
-    public class GeoJsonGeometryCollectionSerializer<TCoordinates> : ClassSerializerBase<GeoJsonGeometryCollection<TCoordinates>> where TCoordinates : GeoJsonCoordinates
+    public class GeoJsonGeometryCollectionSerializer<TCoordinates> : ClassSerializerBase<GeoJsonGeometryCollection<TCoordinates>?> where TCoordinates : GeoJsonCoordinates
     {
         private static class Flags
         {
@@ -54,7 +56,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -76,7 +78,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
         protected override GeoJsonGeometryCollection<TCoordinates> DeserializeValue(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             var geoJsonObjectArgs = new GeoJsonObjectArgs<TCoordinates>();
-            List<GeoJsonGeometry<TCoordinates>> geometries = null;
+            List<GeoJsonGeometry<TCoordinates>>? geometries = null;
 
             _helper.DeserializeMembers(context, (elementName, flag) =>
             {
@@ -87,7 +89,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
                 }
             });
 
-            return new GeoJsonGeometryCollection<TCoordinates>(geoJsonObjectArgs, geometries);
+            return new GeoJsonGeometryCollection<TCoordinates>(geoJsonObjectArgs, geometries!); // invariant: "geometries" is a required member, so DeserializeMembers threw "Missing element" unless the handler assigned geometries from DeserializeGeometries, which returns a new list (a non-array value throws in ReadStartArray)
         }
 
         /// <summary>

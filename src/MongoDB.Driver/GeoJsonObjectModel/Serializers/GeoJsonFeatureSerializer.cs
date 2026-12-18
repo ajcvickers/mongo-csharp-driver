@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -23,7 +25,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
     /// Represents a serializer for a GeoJsonFeature value.
     /// </summary>
     /// <typeparam name="TCoordinates">The type of the coordinates.</typeparam>
-    public class GeoJsonFeatureSerializer<TCoordinates> : ClassSerializerBase<GeoJsonFeature<TCoordinates>> where TCoordinates : GeoJsonCoordinates
+    public class GeoJsonFeatureSerializer<TCoordinates> : ClassSerializerBase<GeoJsonFeature<TCoordinates>?> where TCoordinates : GeoJsonCoordinates
     {
         private static class Flags
         {
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
             public const long Properties = 64;
         }
 
-        private readonly IBsonSerializer<GeoJsonGeometry<TCoordinates>> _geometrySerializer;
+        private readonly IBsonSerializer<GeoJsonGeometry<TCoordinates>?> _geometrySerializer;
         private readonly GeoJsonObjectSerializerHelper<TCoordinates> _helper;
 
         /// <summary>
@@ -45,7 +47,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
 
         internal GeoJsonFeatureSerializer(IBsonSerializationDomain serializationDomain)
         {
-            _geometrySerializer = serializationDomain.SerializerRegistry.GetSerializer<GeoJsonGeometry<TCoordinates>>();
+            _geometrySerializer = serializationDomain.SerializerRegistry.GetSerializer<GeoJsonGeometry<TCoordinates>?>();
             _helper = new GeoJsonObjectSerializerHelper<TCoordinates>
             (
                 serializationDomain,
@@ -57,7 +59,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -79,7 +81,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
         protected override GeoJsonFeature<TCoordinates> DeserializeValue(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             var geoJsonFeatureArgs = new GeoJsonFeatureArgs<TCoordinates>();
-            GeoJsonGeometry<TCoordinates> geometry = null;
+            GeoJsonGeometry<TCoordinates>? geometry = null;
 
             _helper.DeserializeMembers(context, (elementName, flag) =>
             {
@@ -106,7 +108,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
             _helper.SerializeMembers(context, value, SerializeDerivedMembers);
         }
 
-        private GeoJsonGeometry<TCoordinates> DeserializeGeometry(BsonDeserializationContext context)
+        private GeoJsonGeometry<TCoordinates>? DeserializeGeometry(BsonDeserializationContext context)
         {
             return _geometrySerializer.Deserialize(context);
         }
@@ -128,13 +130,13 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
             SerializeProperties(context, value.Properties);
         }
 
-        private void SerializeGeometry(BsonSerializationContext context, GeoJsonGeometry<TCoordinates> geometry)
+        private void SerializeGeometry(BsonSerializationContext context, GeoJsonGeometry<TCoordinates>? geometry)
         {
             context.Writer.WriteName("geometry");
             _geometrySerializer.Serialize(context, geometry);
         }
 
-        private void SerializeId(BsonSerializationContext context, BsonValue id)
+        private void SerializeId(BsonSerializationContext context, BsonValue? id)
         {
             if (id != null)
             {
@@ -143,7 +145,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
             }
         }
 
-        private void SerializeProperties(BsonSerializationContext context, BsonDocument properties)
+        private void SerializeProperties(BsonSerializationContext context, BsonDocument? properties)
         {
             if (properties != null)
             {

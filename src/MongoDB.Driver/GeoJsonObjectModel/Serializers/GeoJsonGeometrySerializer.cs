@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -24,7 +26,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
     /// Represents a serializer for a GeoJsonGeometry value.
     /// </summary>
     /// <typeparam name="TCoordinates">The type of the coordinates.</typeparam>
-    public class GeoJsonGeometrySerializer<TCoordinates> : ClassSerializerBase<GeoJsonGeometry<TCoordinates>>, IHasSerializationDomain where TCoordinates : GeoJsonCoordinates
+    public class GeoJsonGeometrySerializer<TCoordinates> : ClassSerializerBase<GeoJsonGeometry<TCoordinates>?>, IHasSerializationDomain where TCoordinates : GeoJsonCoordinates
     {
         private readonly IBsonSerializationDomain _serializationDomain;
 

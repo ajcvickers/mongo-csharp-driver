@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 
@@ -22,7 +24,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
     /// Represents a serializer for a GeoJsonMultiLineString value.
     /// </summary>
     /// <typeparam name="TCoordinates">The type of the coordinates.</typeparam>
-    public class GeoJsonMultiLineStringSerializer<TCoordinates> : ClassSerializerBase<GeoJsonMultiLineString<TCoordinates>> where TCoordinates : GeoJsonCoordinates
+    public class GeoJsonMultiLineStringSerializer<TCoordinates> : ClassSerializerBase<GeoJsonMultiLineString<TCoordinates>?> where TCoordinates : GeoJsonCoordinates
     {
         private static class Flags
         {
@@ -52,7 +54,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -74,7 +76,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
         protected override GeoJsonMultiLineString<TCoordinates> DeserializeValue(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             var geoJsonObjectArgs = new GeoJsonObjectArgs<TCoordinates>();
-            GeoJsonMultiLineStringCoordinates<TCoordinates> coordinates = null;
+            GeoJsonMultiLineStringCoordinates<TCoordinates>? coordinates = null;
 
             _helper.DeserializeMembers(context, (elementName, flag) =>
             {
@@ -85,7 +87,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
                 }
             });
 
-            return new GeoJsonMultiLineString<TCoordinates>(geoJsonObjectArgs, coordinates);
+            return new GeoJsonMultiLineString<TCoordinates>(geoJsonObjectArgs, coordinates!); // invariant: "coordinates" is a required member, so DeserializeMembers threw "Missing element" unless the handler assigned coordinates; exception: the coordinates serializer returns null (as the built-in ones do for a BSON null value) and the constructor throws ArgumentNullException as before
         }
 
         /// <summary>
@@ -99,7 +101,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
             _helper.SerializeMembers(context, value, SerializeDerivedMembers);
         }
 
-        private GeoJsonMultiLineStringCoordinates<TCoordinates> DeserializeCoordinates(BsonDeserializationContext context)
+        private GeoJsonMultiLineStringCoordinates<TCoordinates>? DeserializeCoordinates(BsonDeserializationContext context)
         {
             return _coordinatesSerializer.Deserialize(context);
         }
