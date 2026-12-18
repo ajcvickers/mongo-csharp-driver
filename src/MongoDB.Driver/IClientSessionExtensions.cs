@@ -31,7 +31,7 @@ namespace MongoDB.Driver
         /// Gets the snapshot time for a snapshot session.
         /// </summary>
         /// <param name="session">The client session handle.</param>
-        /// <returns>The snapshot time as a <see cref="BsonTimestamp"/>.</returns>
+        /// <returns>The snapshot time as a <see cref="BsonTimestamp"/>, or null for a snapshot session before its first read unless <see cref="ClientSessionOptions.SnapshotTime"/> was supplied.</returns>
         /// <exception cref="InvalidOperationException">Thrown when the session is not a snapshot session.</exception>
         public static BsonTimestamp? GetSnapshotTime(this IClientSession session)
         {

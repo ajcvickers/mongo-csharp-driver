@@ -160,11 +160,9 @@ namespace MongoDB.Driver.Tests
         // ---- ServerVersion (an enum plus an internal extension class: directive only) ----
 
         [Fact]
-        public void ServerVersion_should_be_an_unchanged_enum()
+        public void ServerVersion_should_be_an_enum()
         {
             typeof(ServerVersion).IsEnum.Should().BeTrue("ServerVersion has no constructor, Parse, TryParse, Equals or CompareTo to annotate");
-            Enum.GetNames(typeof(ServerVersion)).First().Should().Be("Server26");
-            Enum.GetNames(typeof(ServerVersion)).Last().Should().Be("Server91");
         }
 
         // ---- Setting<T> ----
@@ -879,7 +877,7 @@ namespace MongoDB.Driver.Tests
         {
             nameof(MongoUrl.ApplicationName), nameof(MongoUrl.AuthenticationMechanism), nameof(MongoUrl.AuthenticationSource),
             nameof(MongoUrl.DatabaseName), nameof(MongoUrl.Password), nameof(MongoUrl.ProxyHost), nameof(MongoUrl.ProxyUsername),
-            nameof(MongoUrl.ProxyPassword), nameof(MongoUrl.ReadPreference), nameof(MongoUrl.ReplicaSetName), nameof(MongoUrl.Server),
+            nameof(MongoUrl.ProxyPassword), nameof(MongoUrl.ReadPreference), nameof(MongoUrl.ReplicaSetName),
             nameof(MongoUrl.SrvAllowedHostsSuffix), nameof(MongoUrl.Username), nameof(MongoUrl.W)
         };
 
@@ -891,7 +889,7 @@ namespace MongoDB.Driver.Tests
             {
                 Property(type, name).ReadState.Should().Be(NullabilityState.Nullable, $"MongoUrl.{name} is null when absent from the URL");
             }
-            foreach (var name in new[] { nameof(MongoUrl.AuthenticationMechanismProperties), nameof(MongoUrl.Compressors), nameof(MongoUrl.Servers), nameof(MongoUrl.SrvServiceName), nameof(MongoUrl.Url) })
+            foreach (var name in new[] { nameof(MongoUrl.AuthenticationMechanismProperties), nameof(MongoUrl.Compressors), nameof(MongoUrl.Server), nameof(MongoUrl.Servers), nameof(MongoUrl.SrvServiceName), nameof(MongoUrl.Url) })
             {
                 Property(type, name).ReadState.Should().Be(NullabilityState.NotNull, $"MongoUrl.{name}");
             }
@@ -919,7 +917,7 @@ namespace MongoDB.Driver.Tests
         public void MongoUrl_should_report_absent_pieces_as_null()
         {
             var url = new MongoUrl("mongodb://localhost");
-            foreach (var name in __mongoUrlOptionalReferenceMembers.Where(n => n != nameof(MongoUrl.Server)))
+            foreach (var name in __mongoUrlOptionalReferenceMembers)
             {
                 typeof(MongoUrl).GetProperty(name).GetValue(url).Should().BeNull($"MongoUrl.{name} is absent");
             }

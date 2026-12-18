@@ -431,9 +431,9 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the address of the server (see also Servers if using more than one address).
         /// </summary>
-        public MongoServerAddress? Server
+        public MongoServerAddress Server
         {
-            get { return (_servers == null) ? null : _servers.Single(); }
+            get { return ((_servers == null) ? null : _servers.Single())!; } // invariant: _servers is never null (assigned only in the internal constructor from builder.Servers!, non-null for every caller), so the null branch is unreachable and Single() returns a non-null element
         }
 
         /// <summary>
@@ -710,7 +710,7 @@ namespace MongoDB.Driver
                 return this;
             }
 
-            var connectionString = new ConnectionString(_originalUrl!); // invariant: none (deliberate, unchanged): null only for an unresolved instance built by the internal constructor (Resolve(resolveHosts: false) of an SRV URL); ConnectionString then throws ArgumentNullException as before
+            var connectionString = new ConnectionString(_originalUrl!); // invariant: none (deliberate, unchanged): null only for an unresolved instance built by the internal constructor (Resolve(resolveHosts: false) or ResolveAsync(resolveHosts: false) of an SRV URL); ConnectionString then throws ArgumentNullException as before
 
             var resolved = connectionString.Resolve(resolveHosts, cancellationToken);
 
@@ -743,7 +743,7 @@ namespace MongoDB.Driver
                 return this;
             }
 
-            var connectionString = new ConnectionString(_originalUrl!); // invariant: none (deliberate, unchanged): null only for an unresolved instance built by the internal constructor (Resolve(resolveHosts: false) of an SRV URL); ConnectionString then throws ArgumentNullException as before
+            var connectionString = new ConnectionString(_originalUrl!); // invariant: none (deliberate, unchanged): null only for an unresolved instance built by the internal constructor (Resolve(resolveHosts: false) or ResolveAsync(resolveHosts: false) of an SRV URL); ConnectionString then throws ArgumentNullException as before
 
             var resolved = await connectionString.ResolveAsync(resolveHosts, cancellationToken).ConfigureAwait(false);
 
