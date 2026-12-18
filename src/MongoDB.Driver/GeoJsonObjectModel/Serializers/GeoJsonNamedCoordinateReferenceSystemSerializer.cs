@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -23,7 +25,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
     /// <summary>
     /// Represents a serializer for a GeoJsonNamedCoordinateReferenceSystem value.
     /// </summary>
-    public class GeoJsonNamedCoordinateReferenceSystemSerializer : ClassSerializerBase<GeoJsonNamedCoordinateReferenceSystem>
+    public class GeoJsonNamedCoordinateReferenceSystemSerializer : ClassSerializerBase<GeoJsonNamedCoordinateReferenceSystem?>
     {
         private static class Flags
         {
@@ -66,7 +68,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
         {
             var bsonReader = context.Reader;
 
-            string type = null, name = null;
+            string? type = null, name = null;
             _helper.DeserializeMembers(context, (elementName, flag) =>
             {
                 switch (flag)
@@ -90,7 +92,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
                 throw new FormatException(message);
             }
 
-            return new GeoJsonNamedCoordinateReferenceSystem(name);
+            return new GeoJsonNamedCoordinateReferenceSystem(name!); // invariant: "properties" and its "name" are required members, so DeserializeMembers threw "Missing element" unless the handler assigned name from ReadString (non-null)
         }
 
         /// <summary>

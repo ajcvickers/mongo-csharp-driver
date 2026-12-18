@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -23,7 +25,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
     /// <summary>
     /// Represents a serializer for a GeoJsonLinkedCoordinateReferenceSystem value.
     /// </summary>
-    public class GeoJsonLinkedCoordinateReferenceSystemSerializer : ClassSerializerBase<GeoJsonLinkedCoordinateReferenceSystem>
+    public class GeoJsonLinkedCoordinateReferenceSystemSerializer : ClassSerializerBase<GeoJsonLinkedCoordinateReferenceSystem?>
     {
         private static class Flags
         {
@@ -68,7 +70,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
         {
             var bsonReader = context.Reader;
 
-            string type = null, href = null, hrefType = null;
+            string? type = null, href = null, hrefType = null;
             _helper.DeserializeMembers(context, (elementName, flag) =>
             {
                 switch (flag)
@@ -93,7 +95,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
                 throw new FormatException(message);
             }
 
-            return new GeoJsonLinkedCoordinateReferenceSystem(href, hrefType);
+            return new GeoJsonLinkedCoordinateReferenceSystem(href!, hrefType); // invariant: "properties" and its "href" are required members, so DeserializeMembers threw "Missing element" unless the handler assigned href from ReadString (non-null)
         }
 
         /// <summary>

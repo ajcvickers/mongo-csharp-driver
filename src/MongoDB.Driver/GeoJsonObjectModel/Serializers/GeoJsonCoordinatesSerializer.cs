@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -22,7 +24,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
     /// <summary>
     /// Represents a serializer for a GeoJsonCoordinates value.
     /// </summary>
-    public class GeoJsonCoordinatesSerializer : ClassSerializerBase<GeoJsonCoordinates>
+    public class GeoJsonCoordinatesSerializer : ClassSerializerBase<GeoJsonCoordinates?>
     {
         /// <summary>
         /// Gets the actual type.

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 
@@ -21,7 +23,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
     /// <summary>
     /// Represents a serializer for a GeoJson2DCoordinates value.
     /// </summary>
-    public class GeoJson2DCoordinatesSerializer : ClassSerializerBase<GeoJson2DCoordinates>
+    public class GeoJson2DCoordinatesSerializer : ClassSerializerBase<GeoJson2DCoordinates?>
     {
         private static readonly IBsonSerializer<double> __doubleSerializer = new DoubleSerializer();
 

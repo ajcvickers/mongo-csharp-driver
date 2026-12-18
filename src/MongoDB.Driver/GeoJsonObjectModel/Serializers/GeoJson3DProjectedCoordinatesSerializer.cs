@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 
@@ -21,7 +23,7 @@ namespace MongoDB.Driver.GeoJsonObjectModel.Serializers
     /// <summary>
     /// Represents a serializer for a GeoJson3DProjectedCoordinates value.
     /// </summary>
-    public class GeoJson3DProjectedCoordinatesSerializer : ClassSerializerBase<GeoJson3DProjectedCoordinates>
+    public class GeoJson3DProjectedCoordinatesSerializer : ClassSerializerBase<GeoJson3DProjectedCoordinates?>
     {
         private static readonly IBsonSerializer<double> __doubleSerializer = new DoubleSerializer();
 

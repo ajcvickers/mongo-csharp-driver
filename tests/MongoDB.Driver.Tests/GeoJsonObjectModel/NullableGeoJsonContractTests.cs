@@ -18,12 +18,16 @@
 #if NET6_0_OR_GREATER
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using FluentAssertions;
 using MongoDB.Bson;
+using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
+using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.GeoJsonObjectModel;
+using MongoDB.Driver.GeoJsonObjectModel.Serializers;
 using Xunit;
 
 namespace MongoDB.Driver.Tests.GeoJsonObjectModel
@@ -817,6 +821,259 @@ namespace MongoDB.Driver.Tests.GeoJsonObjectModel
         {
             var exception = Record.Exception(action);
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be(paramName);
+        }
+
+        // ---- coordinate, bounding-box and CRS serializers ----
+
+        // Reads one flag of the compiler-emitted NullableAttribute on a type (position 0 is the base type itself,
+        // position 1 its first type argument), falling back to NullableContextAttribute (0 = oblivious).
+        private static byte BaseTypeFlag(Type type, int position)
+        {
+            var attribute = type.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableAttribute");
+            if (attribute != null)
+            {
+                var argument = attribute.ConstructorArguments[0];
+                return argument.Value is byte b
+                    ? b
+                    : (byte)((IReadOnlyCollection<CustomAttributeTypedArgument>)argument.Value).ElementAt(position).Value;
+            }
+
+            for (var current = type; current != null; current = current.DeclaringType)
+            {
+                var context = current.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableContextAttribute");
+                if (context != null)
+                {
+                    return (byte)context.ConstructorArguments[0].Value;
+                }
+            }
+
+            return 0;
+        }
+
+        // Every T4 serializer derives from ClassSerializerBase<TValue>; generic serializers are closed over
+        // GeoJson2DGeographicCoordinates (the base-type flag is read on the open definition).
+        public static IEnumerable<object[]> CoordinateBoundingBoxAndCrsSerializerTypes() => new[]
+        {
+            new object[] { typeof(GeoJsonCoordinatesSerializer), typeof(GeoJsonCoordinates) },
+            new object[] { typeof(GeoJson2DCoordinatesSerializer), typeof(GeoJson2DCoordinates) },
+            new object[] { typeof(GeoJson2DGeographicCoordinatesSerializer), typeof(GeoJson2DGeographicCoordinates) },
+            new object[] { typeof(GeoJson2DProjectedCoordinatesSerializer), typeof(GeoJson2DProjectedCoordinates) },
+            new object[] { typeof(GeoJson3DCoordinatesSerializer), typeof(GeoJson3DCoordinates) },
+            new object[] { typeof(GeoJson3DGeographicCoordinatesSerializer), typeof(GeoJson3DGeographicCoordinates) },
+            new object[] { typeof(GeoJson3DProjectedCoordinatesSerializer), typeof(GeoJson3DProjectedCoordinates) },
+            new object[] { typeof(GeoJsonLinearRingCoordinatesSerializer<GeoJson2DGeographicCoordinates>), typeof(GeoJsonLinearRingCoordinates<GeoJson2DGeographicCoordinates>) },
+            new object[] { typeof(GeoJsonLineStringCoordinatesSerializer<GeoJson2DGeographicCoordinates>), typeof(GeoJsonLineStringCoordinates<GeoJson2DGeographicCoordinates>) },
+            new object[] { typeof(GeoJsonMultiLineStringCoordinatesSerializer<GeoJson2DGeographicCoordinates>), typeof(GeoJsonMultiLineStringCoordinates<GeoJson2DGeographicCoordinates>) },
+            new object[] { typeof(GeoJsonMultiPointCoordinatesSerializer<GeoJson2DGeographicCoordinates>), typeof(GeoJsonMultiPointCoordinates<GeoJson2DGeographicCoordinates>) },
+            new object[] { typeof(GeoJsonMultiPolygonCoordinatesSerializer<GeoJson2DGeographicCoordinates>), typeof(GeoJsonMultiPolygonCoordinates<GeoJson2DGeographicCoordinates>) },
+            new object[] { typeof(GeoJsonPolygonCoordinatesSerializer<GeoJson2DGeographicCoordinates>), typeof(GeoJsonPolygonCoordinates<GeoJson2DGeographicCoordinates>) },
+            new object[] { typeof(GeoJsonBoundingBoxSerializer<GeoJson2DGeographicCoordinates>), typeof(GeoJsonBoundingBox<GeoJson2DGeographicCoordinates>) },
+            new object[] { typeof(GeoJsonCoordinateReferenceSystemSerializer), typeof(GeoJsonCoordinateReferenceSystem) },
+            new object[] { typeof(GeoJsonLinkedCoordinateReferenceSystemSerializer), typeof(GeoJsonLinkedCoordinateReferenceSystem) },
+            new object[] { typeof(GeoJsonNamedCoordinateReferenceSystemSerializer), typeof(GeoJsonNamedCoordinateReferenceSystem) },
+        };
+
+        [Theory]
+        [MemberData(nameof(CoordinateBoundingBoxAndCrsSerializerTypes))]
+        public void Coordinate_bounding_box_and_crs_serializers_should_declare_a_nullable_value_type_argument(Type serializerType, Type valueType)
+        {
+            var definition = serializerType.IsGenericType ? serializerType.GetGenericTypeDefinition() : serializerType;
+            definition.BaseType.GetGenericTypeDefinition().Should().Be(typeof(ClassSerializerBase<>));
+            serializerType.BaseType.GenericTypeArguments.Single().Should().Be(valueType);
+            // ClassSerializerBase<TValue> maps BSON null to C# null, so TValue is declared nullable (Bson 1c: StringSerializer : SealedClassSerializerBase<string?>)
+            BaseTypeFlag(definition, 1).Should().Be(2, $"{definition.Name} should derive from ClassSerializerBase<{valueType.Name}?>");
+            if (definition.IsGenericTypeDefinition)
+            {
+                BaseTypeFlag(definition, 2).Should().Be(1, "TCoordinates carries its own (non-null) nullability");
+            }
+
+            Return(Method(serializerType, "Deserialize", typeof(BsonDeserializationContext), typeof(BsonDeserializationArgs))).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Method(serializerType, "Serialize", typeof(BsonSerializationContext), typeof(BsonSerializationArgs), valueType), 2).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(Method(serializerType, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Property(serializerType, nameof(IBsonSerializer.ValueType)).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the protected hooks are only called with (and only return) non-null values
+            var deserializeValue = Method(serializerType, "DeserializeValue", typeof(BsonDeserializationContext), typeof(BsonDeserializationArgs));
+            if (deserializeValue.DeclaringType == serializerType)
+            {
+                Return(deserializeValue).ReadState.Should().Be(NullabilityState.NotNull);
+                Param(Method(serializerType, "SerializeValue", typeof(BsonSerializationContext), typeof(BsonSerializationArgs), valueType), 2).WriteState.Should().Be(NullabilityState.NotNull);
+            }
+
+            var getActualType = Method(serializerType, "GetActualType", typeof(BsonDeserializationContext));
+            if (getActualType.DeclaringType == serializerType)
+            {
+                Return(getActualType).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+
+            // no Instance singletons; a public parameterless constructor (the registry uses it through [BsonSerializer])
+            serializerType.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static).Should().BeNull();
+            serializerType.GetField("Instance", BindingFlags.Public | BindingFlags.Static).Should().BeNull();
+            serializerType.GetConstructor(Type.EmptyTypes).Should().NotBeNull();
+            foreach (var internalCtor in serializerType.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Where(c => c.IsAssembly))
+            {
+                Param(internalCtor, 0).WriteState.Should().Be(NullabilityState.NotNull, "the serialization domain is dereferenced");
+            }
+
+            // the registry resolves the value type to this serializer (through the [BsonSerializer] attribute)
+            BsonSerializer.LookupSerializer(valueType).Should().BeOfType(serializerType);
+
+            // behavior: BSON null <-> C# null, inherited from ClassSerializerBase
+            var serializer = (IBsonSerializer)Activator.CreateInstance(serializerType);
+            serializer.ValueType.Should().Be(valueType);
+            var nullBytes = ToWrappedBson(serializer, null);
+            nullBytes.Should().Equal(new BsonDocument("v", BsonNull.Value).ToBson());
+            FromWrappedBson(serializer, nullBytes).Should().BeNull();
+        }
+
+        public static IEnumerable<object[]> CoordinateBoundingBoxAndCrsSerializerValues()
+        {
+            var lineString = new GeoJsonLineStringCoordinates<GeoJson2DGeographicCoordinates>(new[] { Position(0, 0), Position(1, 1) });
+            var polygon = new GeoJsonPolygonCoordinates<GeoJson2DGeographicCoordinates>(Ring(), new[] { Ring() });
+            const string ring = "[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]]";
+            return new[]
+            {
+                new object[] { new GeoJson2DCoordinatesSerializer(), new GeoJson2DCoordinates(1, 2), "[1.0, 2.0]" },
+                new object[] { new GeoJson2DGeographicCoordinatesSerializer(), new GeoJson2DGeographicCoordinates(1, 2), "[1.0, 2.0]" },
+                new object[] { new GeoJson2DProjectedCoordinatesSerializer(), new GeoJson2DProjectedCoordinates(1, 2), "[1.0, 2.0]" },
+                new object[] { new GeoJson3DCoordinatesSerializer(), new GeoJson3DCoordinates(1, 2, 3), "[1.0, 2.0, 3.0]" },
+                new object[] { new GeoJson3DGeographicCoordinatesSerializer(), new GeoJson3DGeographicCoordinates(1, 2, 3), "[1.0, 2.0, 3.0]" },
+                new object[] { new GeoJson3DProjectedCoordinatesSerializer(), new GeoJson3DProjectedCoordinates(1, 2, 3), "[1.0, 2.0, 3.0]" },
+                new object[] { new GeoJsonLinearRingCoordinatesSerializer<GeoJson2DGeographicCoordinates>(), Ring(), ring },
+                new object[] { new GeoJsonLineStringCoordinatesSerializer<GeoJson2DGeographicCoordinates>(), lineString, "[[0.0, 0.0], [1.0, 1.0]]" },
+                new object[] { new GeoJsonMultiLineStringCoordinatesSerializer<GeoJson2DGeographicCoordinates>(), new GeoJsonMultiLineStringCoordinates<GeoJson2DGeographicCoordinates>(new[] { lineString, lineString }), "[[[0.0, 0.0], [1.0, 1.0]], [[0.0, 0.0], [1.0, 1.0]]]" },
+                new object[] { new GeoJsonMultiPointCoordinatesSerializer<GeoJson2DGeographicCoordinates>(), new GeoJsonMultiPointCoordinates<GeoJson2DGeographicCoordinates>(new[] { Position(0, 0), Position(1, 1) }), "[[0.0, 0.0], [1.0, 1.0]]" },
+                new object[] { new GeoJsonMultiPolygonCoordinatesSerializer<GeoJson2DGeographicCoordinates>(), new GeoJsonMultiPolygonCoordinates<GeoJson2DGeographicCoordinates>(new[] { polygon }), $"[[{ring}, {ring}]]" },
+                new object[] { new GeoJsonPolygonCoordinatesSerializer<GeoJson2DGeographicCoordinates>(), polygon, $"[{ring}, {ring}]" },
+                new object[] { new GeoJsonPolygonCoordinatesSerializer<GeoJson2DGeographicCoordinates>(), new GeoJsonPolygonCoordinates<GeoJson2DGeographicCoordinates>(Ring()), $"[{ring}]" },
+                new object[] { new GeoJsonBoundingBoxSerializer<GeoJson2DGeographicCoordinates>(), new GeoJsonBoundingBox<GeoJson2DGeographicCoordinates>(Position(0, 0), Position(1, 2)), "[0.0, 0.0, 1.0, 2.0]" },
+                new object[] { new GeoJsonLinkedCoordinateReferenceSystemSerializer(), new GeoJsonLinkedCoordinateReferenceSystem("http://example.com/crs", "proj4"), "{ type : 'link', properties : { href : 'http://example.com/crs', type : 'proj4' } }" },
+                new object[] { new GeoJsonLinkedCoordinateReferenceSystemSerializer(), new GeoJsonLinkedCoordinateReferenceSystem("http://example.com/crs"), "{ type : 'link', properties : { href : 'http://example.com/crs' } }" },
+                new object[] { new GeoJsonNamedCoordinateReferenceSystemSerializer(), new GeoJsonNamedCoordinateReferenceSystem("EPSG:4326"), "{ type : 'name', properties : { name : 'EPSG:4326' } }" },
+                // the abstract dispatchers serialize through the actual type's serializer
+                new object[] { new GeoJsonCoordinatesSerializer(), new GeoJson3DCoordinates(1, 2, 3), "[1.0, 2.0, 3.0]" },
+                new object[] { new GeoJsonCoordinateReferenceSystemSerializer(), new GeoJsonNamedCoordinateReferenceSystem("EPSG:4326"), "{ type : 'name', properties : { name : 'EPSG:4326' } }" },
+            };
+        }
+
+        [Theory]
+        [MemberData(nameof(CoordinateBoundingBoxAndCrsSerializerValues))]
+        public void Coordinate_bounding_box_and_crs_serializers_should_round_trip_byte_identical_BSON(IBsonSerializer serializer, object value, string expectedJson)
+        {
+            var expectedBytes = BsonDocument.Parse($"{{ v : {expectedJson} }}").ToBson();
+
+            var bytes = ToWrappedBson(serializer, value);
+            bytes.Should().Equal(expectedBytes);
+
+            if (serializer is GeoJsonCoordinatesSerializer)
+            {
+                // unchanged: there is no way to determine the actual type of a GeoJsonCoordinates
+                Record.Exception(() => FromWrappedBson(serializer, bytes)).Should().BeOfType<NotSupportedException>();
+                return;
+            }
+
+            var rehydrated = FromWrappedBson(serializer, bytes);
+            rehydrated.Should().BeOfType(value.GetType());
+            ToWrappedBson(serializer, rehydrated).Should().Equal(expectedBytes);
+        }
+
+        [Fact]
+        public void Coordinate_reference_systems_should_round_trip_through_the_registry()
+        {
+            foreach (var crs in new GeoJsonCoordinateReferenceSystem[]
+            {
+                new GeoJsonLinkedCoordinateReferenceSystem("http://example.com/crs", "proj4"),
+                new GeoJsonLinkedCoordinateReferenceSystem("http://example.com/crs"),
+                new GeoJsonNamedCoordinateReferenceSystem("EPSG:4326"),
+            })
+            {
+                var document = crs.ToBsonDocument();
+                var bytes = crs.ToBson();
+                bytes.Should().Equal(document.ToBson());
+
+                var fromDocument = BsonSerializer.Deserialize<GeoJsonCoordinateReferenceSystem>(document);
+                var fromBytes = BsonSerializer.Deserialize<GeoJsonCoordinateReferenceSystem>(bytes);
+                fromDocument.Should().BeOfType(crs.GetType());
+                fromBytes.Should().BeOfType(crs.GetType());
+                fromDocument.ToBsonDocument().Should().Be(document);
+                fromBytes.ToBson().Should().Equal(bytes);
+            }
+        }
+
+        [Fact]
+        public void Coordinate_bounding_box_and_crs_serializers_should_keep_their_error_behavior()
+        {
+            // the CRS deserializers require "properties" and "href"/"name": the non-null HRef/Name passed to the constructors
+            AssertDeserializeThrows<BsonSerializationException>(new GeoJsonLinkedCoordinateReferenceSystemSerializer(), "{ type : 'link' }", "Missing element: 'properties'.");
+            AssertDeserializeThrows<BsonSerializationException>(new GeoJsonLinkedCoordinateReferenceSystemSerializer(), "{ type : 'link', properties : { type : 'proj4' } }", "Missing element: 'href'.");
+            AssertDeserializeThrows<BsonSerializationException>(new GeoJsonNamedCoordinateReferenceSystemSerializer(), "{ type : 'name' }", "Missing element: 'properties'.");
+            AssertDeserializeThrows<BsonSerializationException>(new GeoJsonNamedCoordinateReferenceSystemSerializer(), "{ type : 'name', properties : { } }", "Missing element: 'name'.");
+            AssertDeserializeThrows<BsonSerializationException>(new GeoJsonLinkedCoordinateReferenceSystemSerializer(), "{ properties : { href : 'x' } }", "Missing element: 'type'.");
+            AssertDeserializeThrows<FormatException>(new GeoJsonLinkedCoordinateReferenceSystemSerializer(), "{ type : 'name', properties : { href : 'x' } }", "Expected type to be 'link'.");
+            AssertDeserializeThrows<FormatException>(new GeoJsonNamedCoordinateReferenceSystemSerializer(), "{ type : 'link', properties : { name : 'x' } }", "Expected type to be 'name'.");
+
+            // the CRS dispatcher
+            AssertDeserializeThrows<FormatException>(new GeoJsonCoordinateReferenceSystemSerializer(), "{ properties : { name : 'x' } }", "GeoJsonCoordinateReferenceSystem object is missing the type field.");
+            AssertDeserializeThrows<FormatException>(new GeoJsonCoordinateReferenceSystemSerializer(), "{ type : 'other' }", "The type field of the GeoJsonCoordinateReferenceSystem is not valid: 'other'.");
+            var named = FromWrappedBson(new GeoJsonCoordinateReferenceSystemSerializer(), BsonDocument.Parse("{ v : { type : 'name', properties : { name : 'x' } } }").ToBson());
+            named.Should().BeOfType<GeoJsonNamedCoordinateReferenceSystem>().Which.Name.Should().Be("x");
+
+            // the bounding box needs an even number of values
+            AssertDeserializeThrows<FormatException>(new GeoJsonBoundingBoxSerializer<GeoJson2DGeographicCoordinates>(), "[0.0, 0.0, 1.0]", "Bounding box array does not have an even number of values.");
+
+            // serializer equality (unchanged): structural on the item serializer, constant hash code
+            foreach (var type in new[]
+            {
+                typeof(GeoJsonLinearRingCoordinatesSerializer<GeoJson2DGeographicCoordinates>),
+                typeof(GeoJsonLineStringCoordinatesSerializer<GeoJson2DGeographicCoordinates>),
+                typeof(GeoJsonMultiLineStringCoordinatesSerializer<GeoJson2DGeographicCoordinates>),
+                typeof(GeoJsonMultiPointCoordinatesSerializer<GeoJson2DGeographicCoordinates>),
+                typeof(GeoJsonMultiPolygonCoordinatesSerializer<GeoJson2DGeographicCoordinates>),
+                typeof(GeoJsonPolygonCoordinatesSerializer<GeoJson2DGeographicCoordinates>),
+                typeof(GeoJsonBoundingBoxSerializer<GeoJson2DGeographicCoordinates>),
+            })
+            {
+                Method(type, "Equals", typeof(object)).DeclaringType.Should().Be(type);
+                var subject = Activator.CreateInstance(type);
+                subject.Equals(null).Should().BeFalse(type.Name);
+                subject.Equals(subject).Should().BeTrue(type.Name);
+                subject.Equals(Activator.CreateInstance(type)).Should().BeTrue(type.Name);
+                subject.Equals(new GeoJson2DCoordinatesSerializer()).Should().BeFalse(type.Name);
+                subject.GetHashCode().Should().Be(0, type.Name);
+            }
+        }
+
+        private static void AssertDeserializeThrows<TException>(IBsonSerializer serializer, string json, string message)
+            where TException : Exception
+        {
+            var bytes = BsonDocument.Parse($"{{ v : {json} }}").ToBson();
+            var exception = Record.Exception(() => FromWrappedBson(serializer, bytes));
+            exception.Should().BeOfType<TException>().Which.Message.Should().Be(message);
+        }
+
+        // Coordinates and bounding boxes serialize to arrays, so values are wrapped in a { v : ... } document.
+        private static byte[] ToWrappedBson(IBsonSerializer serializer, object value)
+        {
+            using var stream = new MemoryStream();
+            using (var writer = new BsonBinaryWriter(stream))
+            {
+                writer.WriteStartDocument();
+                writer.WriteName("v");
+                serializer.Serialize(BsonSerializationContext.CreateRoot(writer), value);
+                writer.WriteEndDocument();
+            }
+
+            return stream.ToArray();
+        }
+
+        private static object FromWrappedBson(IBsonSerializer serializer, byte[] bytes)
+        {
+            using var reader = new BsonBinaryReader(new MemoryStream(bytes));
+            reader.ReadStartDocument();
+            reader.ReadName("v");
+            var value = serializer.Deserialize(BsonDeserializationContext.CreateRoot(reader));
+            reader.ReadEndDocument();
+            return value;
         }
     }
 }
