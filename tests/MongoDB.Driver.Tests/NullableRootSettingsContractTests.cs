@@ -1139,6 +1139,332 @@ namespace MongoDB.Driver.Tests
             converter.ConvertFrom(null, null, "mongodb://localhost").Should().BeOfType<MongoUrl>().Which.Url.Should().Be("mongodb://localhost");
             Record.Exception(() => converter.ConvertFrom(null, null, 5)).Should().BeOfType<NotSupportedException>();
         }
+
+        // ---- MongoClientSettings ----
+        // (FromUrl is exercised only with mongodb:// URLs, which need no DNS; no MongoClient or cluster is created.)
+
+        private static readonly string[] __mongoClientSettingsOptionalReferenceMembers =
+        {
+            nameof(MongoClientSettings.ApplicationName), nameof(MongoClientSettings.AutoEncryptionOptions), nameof(MongoClientSettings.ClusterConfigurator),
+            nameof(MongoClientSettings.Credential), nameof(MongoClientSettings.LibraryInfo), nameof(MongoClientSettings.LoggingSettings),
+            nameof(MongoClientSettings.ReadEncoding), nameof(MongoClientSettings.ReplicaSetName), nameof(MongoClientSettings.ServerApi),
+            nameof(MongoClientSettings.Socks5ProxySettings), nameof(MongoClientSettings.SrvAllowedHostsSuffix), nameof(MongoClientSettings.SslSettings),
+            nameof(MongoClientSettings.TracingOptions), nameof(MongoClientSettings.TranslationOptions), nameof(MongoClientSettings.WriteEncoding)
+        };
+
+        private static readonly string[] __mongoClientSettingsRequiredReferenceMembers =
+        {
+            nameof(MongoClientSettings.Compressors), nameof(MongoClientSettings.ReadConcern), nameof(MongoClientSettings.ReadPreference),
+            nameof(MongoClientSettings.Server), nameof(MongoClientSettings.Servers), nameof(MongoClientSettings.SrvServiceName),
+            nameof(MongoClientSettings.WriteConcern)
+        };
+
+        [Fact]
+        public void MongoClientSettings_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(MongoClientSettings);
+            foreach (var name in __mongoClientSettingsOptionalReferenceMembers)
+            {
+                var property = Property(type, name);
+                property.ReadState.Should().Be(NullabilityState.Nullable, $"MongoClientSettings.{name} getter");
+                property.WriteState.Should().Be(NullabilityState.Nullable, $"MongoClientSettings.{name} setter");
+            }
+            foreach (var name in __mongoClientSettingsRequiredReferenceMembers)
+            {
+                var property = Property(type, name);
+                property.ReadState.Should().Be(NullabilityState.NotNull, $"MongoClientSettings.{name} getter");
+                property.WriteState.Should().Be(NullabilityState.NotNull, $"MongoClientSettings.{name} setter");
+            }
+            Property(type, nameof(MongoClientSettings.Compressors)).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(MongoClientSettings.Servers)).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "ClusterSource").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "SerializationDomain").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(type, nameof(MongoClientSettings.Extensions)).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var fromConnectionString = Method(type, nameof(MongoClientSettings.FromConnectionString), typeof(string));
+            Param(fromConnectionString, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(fromConnectionString).ReadState.Should().Be(NullabilityState.NotNull);
+            var fromUrl = Method(type, nameof(MongoClientSettings.FromUrl), typeof(MongoUrl));
+            Param(fromUrl, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(fromUrl).ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var name in new[] { nameof(MongoClientSettings.Clone), nameof(MongoClientSettings.Freeze), nameof(MongoClientSettings.FrozenCopy), nameof(object.ToString) })
+            {
+                Return(Method(type, name)).ReadState.Should().Be(NullabilityState.NotNull, $"MongoClientSettings.{name}");
+            }
+            AssertEqualityMembersAcceptNull(type);
+        }
+
+        [Fact]
+        public void MongoClientSettings_should_default_accept_null_and_guard_as_before()
+        {
+            var settings = new MongoClientSettings();
+            foreach (var name in __mongoClientSettingsOptionalReferenceMembers)
+            {
+                typeof(MongoClientSettings).GetProperty(name).GetValue(settings).Should().BeNull($"MongoClientSettings.{name} defaults to null");
+            }
+            settings.Compressors.Should().BeEmpty();
+            settings.ReadConcern.Should().Be(ReadConcern.Default);
+            settings.ReadPreference.Should().Be(ReadPreference.Primary);
+            settings.WriteConcern.Should().Be(WriteConcern.Acknowledged);
+            settings.Server.Should().Be(new MongoServerAddress("localhost"));
+            settings.Servers.Should().Equal(new MongoServerAddress("localhost"));
+            settings.SrvServiceName.Should().Be("mongodb");
+            settings.ToString().Should().NotBeNull();
+
+            // the optional members accept null
+            settings.ApplicationName = "app";
+            settings.ApplicationName = null;
+            settings.Credential = MongoCredential.CreateCredential("admin", "u", "p");
+            settings.Credential = null;
+            settings.SslSettings = new SslSettings();
+            settings.SslSettings = null;
+            settings.SrvAllowedHostsSuffix = null;
+            settings.ClusterConfigurator = null;
+            settings.ServerApi = null;
+            settings.Socks5ProxySettings = null;
+            settings.LoggingSettings = null;
+            settings.TracingOptions = null;
+            settings.ReadEncoding = null;
+            settings.WriteEncoding = null;
+            settings.Equals(new MongoClientSettings()).Should().BeTrue();
+
+            // the required members are guarded
+            AssertThrowsArgumentNull("value", () => settings.ReadConcern = null);
+            AssertThrowsArgumentNull("value", () => settings.ReadPreference = null);
+            AssertThrowsArgumentNull("value", () => settings.WriteConcern = null);
+            AssertThrowsArgumentNull("value", () => settings.Server = null);
+            AssertThrowsArgumentNull("value", () => settings.Servers = null);
+            AssertThrowsArgumentNull("SrvServiceName", () => settings.SrvServiceName = null);
+
+            // Compressors is not guarded, but null is not a supported value: Equals throws (ToString and GetHashCode tolerate it)
+            var withNullCompressors = new MongoClientSettings { Compressors = null };
+            withNullCompressors.Compressors.Should().BeNull();
+            Record.Exception(() => withNullCompressors.Equals(new MongoClientSettings())).Should().BeOfType<ArgumentNullException>();
+            Record.Exception(() => withNullCompressors.GetHashCode()).Should().BeNull();
+            withNullCompressors.ToString().Should().NotContain("Compressors=");
+
+            AssertThrowsArgumentNull("connectionString", () => MongoClientSettings.FromConnectionString(null));
+            Record.Exception(() => MongoClientSettings.FromUrl(null)).Should().BeOfType<NullReferenceException>("FromUrl dereferences the url unguarded (unchanged)");
+        }
+
+        [Fact]
+        public void MongoClientSettings_clone_equality_and_freeze_should_handle_unset_members()
+        {
+            var settings = new MongoClientSettings();
+            var clone = settings.Clone();
+            clone.Should().NotBeSameAs(settings);
+            clone.Equals(settings).Should().BeTrue();
+            clone.GetHashCode().Should().Be(settings.GetHashCode());
+            clone.ToString().Should().Be(settings.ToString());
+            (clone == settings).Should().BeTrue();
+            settings.Equals((object)null).Should().BeFalse();
+            settings.Equals((MongoClientSettings)null).Should().BeFalse();
+            (settings == null).Should().BeFalse();
+            (null == settings).Should().BeFalse();
+            (settings != null).Should().BeTrue();
+            ((MongoClientSettings)null == null).Should().BeTrue();
+
+            clone.Credential = MongoCredential.CreateCredential("admin", "u", "p");
+            clone.Equals(settings).Should().BeFalse("a set credential differs from an unset one");
+            settings.Equals(clone).Should().BeFalse();
+
+            var unfrozenText = settings.ToString();
+            var unfrozenHash = settings.GetHashCode();
+            settings.IsFrozen.Should().BeFalse();
+            settings.Freeze().Should().BeSameAs(settings);
+            settings.IsFrozen.Should().BeTrue();
+            settings.ToString().Should().Be(unfrozenText, "the frozen string representation is computed by Freeze");
+            settings.GetHashCode().Should().Be(unfrozenHash);
+            settings.FrozenCopy().Should().BeSameAs(settings);
+            Record.Exception(() => settings.ApplicationName = "app").Should().BeOfType<InvalidOperationException>();
+            Record.Exception(() => settings.Credential = null).Should().BeOfType<InvalidOperationException>();
+
+            var copy = clone.FrozenCopy();
+            copy.Should().NotBeSameAs(clone);
+            copy.IsFrozen.Should().BeTrue();
+            clone.IsFrozen.Should().BeFalse();
+            copy.Equals(clone).Should().BeTrue();
+        }
+
+        [Fact]
+        public void MongoClientSettings_FromUrl_should_map_absent_pieces_to_null_and_present_pieces_to_values()
+        {
+            var empty = MongoClientSettings.FromConnectionString("mongodb://localhost");
+            empty.ApplicationName.Should().BeNull();
+            empty.Credential.Should().BeNull("no authentication settings");
+            empty.ReplicaSetName.Should().BeNull();
+            empty.Socks5ProxySettings.Should().BeNull();
+            empty.SrvAllowedHostsSuffix.Should().BeNull();
+            empty.SslSettings.Should().NotBeNull("certificate revocation checking is disabled by default");
+            empty.SslSettings.CheckCertificateRevocation.Should().BeFalse();
+            MongoClientSettings.FromConnectionString("mongodb://localhost/?tlsDisableCertificateRevocationCheck=false").SslSettings.Should().BeNull();
+            empty.AutoEncryptionOptions.Should().BeNull();
+            empty.LibraryInfo.Should().BeNull();
+            empty.ReadEncoding.Should().BeNull();
+            empty.WriteEncoding.Should().BeNull();
+            empty.Compressors.Should().BeEmpty();
+            empty.ReadPreference.Should().Be(ReadPreference.Primary);
+            empty.SrvServiceName.Should().Be("mongodb");
+            empty.Equals(MongoClientSettings.FromUrl(new MongoUrl("mongodb://localhost"))).Should().BeTrue();
+
+            const string connectionString = "mongodb://u:p@h1:27018,h2/db?authSource=admin&appname=app&replicaSet=rs&readPreference=secondary&w=2&proxyHost=proxy&proxyUsername=pu&proxyPassword=pp&compressors=zlib&tlsDisableCertificateRevocationCheck=true";
+            var settings = MongoClientSettings.FromConnectionString(connectionString);
+            settings.ApplicationName.Should().Be("app");
+            settings.ReplicaSetName.Should().Be("rs");
+            settings.Credential.Should().NotBeNull();
+            settings.Credential.Username.Should().Be("u");
+            settings.Credential.Source.Should().Be("admin");
+            settings.ReadPreference.ReadPreferenceMode.Should().Be(ReadPreferenceMode.Secondary);
+            settings.WriteConcern.W.Should().Be(new WriteConcern.WCount(2));
+            settings.Servers.Should().Equal(new MongoServerAddress("h1", 27018), new MongoServerAddress("h2"));
+            settings.Socks5ProxySettings.Should().NotBeNull();
+            settings.Socks5ProxySettings.Host.Should().Be("proxy");
+            settings.Socks5ProxySettings.Authentication.Should().NotBeNull();
+            settings.Compressors.Select(c => c.Type).Should().Equal(MongoDB.Driver.Compression.CompressorType.Zlib);
+            settings.SslSettings.Should().NotBeNull();
+            settings.SslSettings.CheckCertificateRevocation.Should().BeFalse();
+            settings.Equals(MongoClientSettings.FromUrl(new MongoUrl(connectionString))).Should().BeTrue();
+            settings.Clone().Equals(settings).Should().BeTrue();
+
+            var proxyWithoutCredentials = MongoClientSettings.FromConnectionString("mongodb://localhost/?proxyHost=proxy");
+            proxyWithoutCredentials.Socks5ProxySettings.Should().NotBeNull();
+            proxyWithoutCredentials.Socks5ProxySettings.Host.Should().Be("proxy");
+        }
+
+        // ---- MongoDatabaseSettings and MongoCollectionSettings ----
+
+        private static void AssertDatabaseOrCollectionSettingsNullability(Type type)
+        {
+            foreach (var name in new[] { nameof(MongoDatabaseSettings.ReadConcern), nameof(MongoDatabaseSettings.ReadPreference), nameof(MongoDatabaseSettings.WriteConcern) })
+            {
+                // null until set or until the defaults are applied, but the setter guards ([DisallowNull])
+                var property = Property(type, name);
+                property.ReadState.Should().Be(NullabilityState.Nullable, $"{type.Name}.{name} getter");
+                property.WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{name} setter");
+            }
+            foreach (var name in new[] { nameof(MongoDatabaseSettings.ReadEncoding), nameof(MongoDatabaseSettings.WriteEncoding) })
+            {
+                var property = Property(type, name);
+                property.ReadState.Should().Be(NullabilityState.Nullable, $"{type.Name}.{name} getter");
+                property.WriteState.Should().Be(NullabilityState.Nullable, $"{type.Name}.{name} setter");
+            }
+            Property(type, nameof(MongoDatabaseSettings.SerializerRegistry)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "SerializationDomain").ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var name in new[] { nameof(MongoDatabaseSettings.Clone), nameof(MongoDatabaseSettings.Freeze), nameof(MongoDatabaseSettings.FrozenCopy), nameof(object.ToString) })
+            {
+                Return(Method(type, name)).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{name}");
+            }
+            Param(Method(type, nameof(object.Equals), typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void MongoDatabaseSettings_and_MongoCollectionSettings_members_should_have_the_expected_nullability()
+        {
+            AssertDatabaseOrCollectionSettingsNullability(typeof(MongoDatabaseSettings));
+            AssertDatabaseOrCollectionSettingsNullability(typeof(MongoCollectionSettings));
+            Param(Method(typeof(MongoDatabaseSettings), "ApplyDefaultValues", typeof(IInheritableMongoClientSettings)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(typeof(MongoCollectionSettings), "ApplyDefaultValues", typeof(MongoDatabaseSettings)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void MongoDatabaseSettings_should_be_null_until_set_and_non_null_after_defaults()
+        {
+            var settings = new MongoDatabaseSettings();
+            settings.ReadConcern.Should().BeNull("unset");
+            settings.ReadPreference.Should().BeNull("unset");
+            settings.WriteConcern.Should().BeNull("unset");
+            settings.ReadEncoding.Should().BeNull();
+            settings.WriteEncoding.Should().BeNull();
+            settings.SerializerRegistry.Should().BeSameAs(BsonSerializer.SerializerRegistry, "an unset domain falls back to the default domain");
+            settings.ToString().Should().NotBeNull();
+            settings.Clone().Equals(settings).Should().BeTrue();
+            settings.Clone().GetHashCode().Should().Be(settings.GetHashCode());
+            settings.Equals(null).Should().BeFalse();
+
+            AssertThrowsArgumentNull("value", () => settings.ReadConcern = null);
+            AssertThrowsArgumentNull("value", () => settings.ReadPreference = null);
+            AssertThrowsArgumentNull("value", () => settings.WriteConcern = null);
+            settings.ReadEncoding = null;
+            settings.WriteEncoding = null;
+
+            settings.ApplyDefaultValues(new MongoClientSettings());
+            settings.ReadConcern.Should().Be(ReadConcern.Default);
+            settings.ReadPreference.Should().Be(ReadPreference.Primary);
+            settings.WriteConcern.Should().Be(WriteConcern.Acknowledged);
+            settings.ReadEncoding.Should().BeNull("the client's encoding is null and was set explicitly");
+
+            var text = settings.ToString();
+            settings.Freeze().Should().BeSameAs(settings);
+            settings.ToString().Should().Be(text);
+            settings.FrozenCopy().Should().BeSameAs(settings);
+            Record.Exception(() => settings.ReadConcern = ReadConcern.Majority).Should().BeOfType<InvalidOperationException>();
+            var frozenClone = settings.Clone();
+            frozenClone.IsFrozen.Should().BeFalse();
+            frozenClone.Freeze().Equals(settings).Should().BeTrue("two frozen settings compare their string representations");
+        }
+
+        [Fact]
+        public void MongoCollectionSettings_should_be_null_until_set_and_non_null_after_defaults()
+        {
+            var settings = new MongoCollectionSettings();
+            settings.ReadConcern.Should().BeNull("unset");
+            settings.ReadPreference.Should().BeNull("unset");
+            settings.WriteConcern.Should().BeNull("unset");
+            settings.ReadEncoding.Should().BeNull();
+            settings.WriteEncoding.Should().BeNull();
+            settings.AssignIdOnInsert.Should().BeFalse("unset");
+            settings.SerializerRegistry.Should().BeSameAs(BsonSerializer.SerializerRegistry, "an unset domain falls back to the default domain");
+            settings.ToString().Should().NotBeNull();
+            settings.Clone().Equals(settings).Should().BeTrue();
+            settings.Clone().GetHashCode().Should().Be(settings.GetHashCode());
+            settings.Equals(null).Should().BeFalse();
+
+            AssertThrowsArgumentNull("value", () => settings.ReadConcern = null);
+            AssertThrowsArgumentNull("value", () => settings.ReadPreference = null);
+            AssertThrowsArgumentNull("value", () => settings.WriteConcern = null);
+            settings.ReadEncoding = null;
+            settings.WriteEncoding = null;
+
+            // the database settings a collection inherits from have had their own defaults applied
+            var databaseSettings = new MongoDatabaseSettings();
+            databaseSettings.ApplyDefaultValues(new MongoClientSettings());
+            databaseSettings.Freeze();
+            settings.ApplyDefaultValues(databaseSettings);
+            settings.ReadConcern.Should().Be(ReadConcern.Default);
+            settings.ReadPreference.Should().Be(ReadPreference.Primary);
+            settings.WriteConcern.Should().Be(WriteConcern.Acknowledged);
+            settings.AssignIdOnInsert.Should().Be(MongoDefaults.AssignIdOnInsert);
+
+            // a direct internal call with database settings whose defaults were never applied throws from the guarded setter (unchanged)
+            AssertThrowsArgumentNull("value", () => new MongoCollectionSettings().ApplyDefaultValues(new MongoDatabaseSettings()));
+
+            var text = settings.ToString();
+            settings.Freeze().Should().BeSameAs(settings);
+            settings.ToString().Should().Be(text);
+            settings.FrozenCopy().Should().BeSameAs(settings);
+            Record.Exception(() => settings.WriteConcern = WriteConcern.W1).Should().BeOfType<InvalidOperationException>();
+            settings.Clone().Freeze().Equals(settings).Should().BeTrue("two frozen settings compare their string representations");
+        }
+
+        // ---- ClusterRegistry ----
+        // (GetOrCreateCluster creates and registers a real cluster in the global registry, so only its annotations are asserted.)
+
+        [Fact]
+        public void ClusterRegistry_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(ClusterRegistry);
+            Property(type, nameof(ClusterRegistry.Instance)).ReadState.Should().Be(NullabilityState.NotNull);
+            ClusterRegistry.Instance.Should().NotBeNull();
+            ClusterRegistry.Instance.Should().BeSameAs(ClusterRegistry.Instance);
+
+            var unregister = Method(type, nameof(ClusterRegistry.UnregisterAndDisposeCluster), typeof(MongoDB.Driver.Core.Clusters.ICluster));
+            Param(unregister, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            AssertThrowsArgumentNull("cluster", () => ClusterRegistry.Instance.UnregisterAndDisposeCluster(null));
+
+            var getOrCreate = Method(type, "GetOrCreateCluster", typeof(ClusterKey));
+            Param(getOrCreate, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(getOrCreate).ReadState.Should().Be(NullabilityState.NotNull);
+        }
     }
 }
 #endif

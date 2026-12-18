@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text;
 using MongoDB.Bson.Serialization;
@@ -28,18 +31,18 @@ namespace MongoDB.Driver
     public class MongoCollectionSettings
     {
         private Setting<bool> _assignIdOnInsert;
-        private Setting<ReadConcern> _readConcern;
-        private Setting<UTF8Encoding> _readEncoding;
-        private Setting<ReadPreference> _readPreference;
+        private Setting<ReadConcern?> _readConcern;
+        private Setting<UTF8Encoding?> _readEncoding;
+        private Setting<ReadPreference?> _readPreference;
         private TimeSpan? _timeout;
-        private Setting<WriteConcern> _writeConcern;
-        private Setting<UTF8Encoding> _writeEncoding;
-        private Setting<IBsonSerializationDomain> _serializationDomain;
+        private Setting<WriteConcern?> _writeConcern;
+        private Setting<UTF8Encoding?> _writeEncoding;
+        private Setting<IBsonSerializationDomain?> _serializationDomain;
 
         // the following fields are set when Freeze is called
         private bool _isFrozen;
         private int _frozenHashCode;
-        private string _frozenStringRepresentation;
+        private string? _frozenStringRepresentation;
 
         /// <summary>
         /// Initializes a new instance of the MongoCollectionSettings class.
@@ -72,7 +75,8 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the read concern.
         /// </summary>
-        public ReadConcern ReadConcern
+        [DisallowNull]
+        public ReadConcern? ReadConcern
         {
             get { return _readConcern.Value; }
             set
@@ -85,7 +89,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the Read Encoding.
         /// </summary>
-        public UTF8Encoding ReadEncoding
+        public UTF8Encoding? ReadEncoding
         {
             get { return _readEncoding.Value; }
             set
@@ -98,7 +102,8 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the read preference to use.
         /// </summary>
-        public ReadPreference ReadPreference
+        [DisallowNull]
+        public ReadPreference? ReadPreference
         {
             get { return _readPreference.Value; }
             set
@@ -151,7 +156,8 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the WriteConcern to use.
         /// </summary>
-        public WriteConcern WriteConcern
+        [DisallowNull]
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern.Value; }
             set
@@ -168,7 +174,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the Write Encoding.
         /// </summary>
-        public UTF8Encoding WriteEncoding
+        public UTF8Encoding? WriteEncoding
         {
             get { return _writeEncoding.Value; }
             set
@@ -201,7 +207,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="obj">The other instance.</param>
         /// <returns>True if the two instances are equal.</returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             var rhs = obj as MongoCollectionSettings;
             if (rhs == null)
@@ -292,7 +298,7 @@ namespace MongoDB.Driver
         {
             if (_isFrozen)
             {
-                return _frozenStringRepresentation;
+                return _frozenStringRepresentation!; // invariant: _isFrozen is set only by Freeze, right after it stores ToString() (declared non-null); exception: a subclass override of ToString returning null is stored and returned here as before
             }
 
             var parts = new List<string>();
@@ -323,7 +329,7 @@ namespace MongoDB.Driver
             }
             if (!_readConcern.HasBeenSet)
             {
-                ReadConcern = databaseSettings.ReadConcern;
+                ReadConcern = databaseSettings.ReadConcern!; // invariant: the only product caller, MongoDatabase.GetCollection, passes its own frozen settings, which MongoClient.GetDatabase defaulted from MongoClientSettings (ReadConcern guarded non-null) and With* replace only through the guarded setter; exception: a direct internal call with database settings whose defaults were never applied throws ArgumentNullException from the setter, as before
             }
             if (!_readEncoding.HasBeenSet)
             {
@@ -331,7 +337,7 @@ namespace MongoDB.Driver
             }
             if (!_readPreference.HasBeenSet)
             {
-                ReadPreference = databaseSettings.ReadPreference;
+                ReadPreference = databaseSettings.ReadPreference!; // invariant: as for ReadConcern above (MongoClientSettings.ReadPreference is guarded non-null); exception: un-defaulted database settings throw ArgumentNullException from the setter, as before
             }
             if (!_serializationDomain.HasBeenSet)
             {
@@ -343,7 +349,7 @@ namespace MongoDB.Driver
             }
             if (!_writeConcern.HasBeenSet)
             {
-                WriteConcern = databaseSettings.WriteConcern;
+                WriteConcern = databaseSettings.WriteConcern!; // invariant: as for ReadConcern above (MongoClientSettings.WriteConcern is guarded non-null); exception: un-defaulted database settings throw ArgumentNullException from the setter, as before
             }
             if (!_writeEncoding.HasBeenSet)
             {

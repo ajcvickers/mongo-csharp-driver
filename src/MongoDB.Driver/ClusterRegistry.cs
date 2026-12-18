@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -111,7 +113,7 @@ namespace MongoDB.Driver
         private ConnectionSettings ConfigureConnection(ConnectionSettings settings, ClusterKey clusterKey)
         {
             var endPoints = clusterKey.Servers.Select(s => new DnsEndPoint(s.Host, s.Port)).ToArray();
-            IAuthenticatorFactory authenticatorFactory = null;
+            IAuthenticatorFactory? authenticatorFactory = null;
 
             if (clusterKey.Credential != null)
             {
@@ -184,7 +186,7 @@ namespace MongoDB.Driver
         {
             lock (_lock)
             {
-                IClusterInternal cluster;
+                IClusterInternal? cluster;
                 if (!_registry.TryGetValue(clusterKey, out cluster))
                 {
                     cluster = CreateCluster(clusterKey);
@@ -196,8 +198,8 @@ namespace MongoDB.Driver
 
         private static bool AcceptAnySslCertificate(
             object sender,
-            X509Certificate certificate,
-            X509Chain chain,
+            X509Certificate? certificate,
+            X509Chain? chain,
             SslPolicyErrors sslPolicyErrors
         )
         {
@@ -214,7 +216,7 @@ namespace MongoDB.Driver
 
             lock (_lock)
             {
-                ClusterKey clusterKey = null;
+                ClusterKey? clusterKey = null;
                 foreach (var keyValuePair in _registry)
                 {
                     if (object.ReferenceEquals(keyValuePair.Value, cluster))

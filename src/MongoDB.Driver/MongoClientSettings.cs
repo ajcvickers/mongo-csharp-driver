@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -40,22 +42,22 @@ namespace MongoDB.Driver
         public static readonly IExtensionManager Extensions = new ExtensionManager();
 
         private bool _allowInsecureTls;
-        private string _applicationName;
-        private AutoEncryptionOptions _autoEncryptionOptions;
-        private Action<ClusterBuilder> _clusterConfigurator;
+        private string? _applicationName;
+        private AutoEncryptionOptions? _autoEncryptionOptions;
+        private Action<ClusterBuilder>? _clusterConfigurator;
         private IClusterSource _clusterSource;
         private IReadOnlyList<CompressorConfiguration> _compressors;
         private TimeSpan _connectTimeout;
-        private MongoCredential _credential;
+        private MongoCredential? _credential;
         private bool _directConnection;
         private bool _enableOverloadRetargeting;
         private TimeSpan _heartbeatInterval;
         private TimeSpan _heartbeatTimeout;
         private bool _ipv6;
-        private LibraryInfo _libraryInfo;
+        private LibraryInfo? _libraryInfo;
         private bool _loadBalanced;
         private TimeSpan _localThreshold;
-        private LoggingSettings _loggingSettings;
+        private LoggingSettings? _loggingSettings;
         private int _maxAdaptiveRetries;
         private int _maxConnecting;
         private TimeSpan _maxConnectionIdleTime;
@@ -63,35 +65,35 @@ namespace MongoDB.Driver
         private int _maxConnectionPoolSize;
         private int _minConnectionPoolSize;
         private ReadConcern _readConcern;
-        private UTF8Encoding _readEncoding;
+        private UTF8Encoding? _readEncoding;
         private ReadPreference _readPreference;
-        private string _replicaSetName;
+        private string? _replicaSetName;
         private bool _retryReads;
         private bool _retryWrites;
         private ConnectionStringScheme _scheme;
         private IBsonSerializationDomain _serializationDomain;
-        private ServerApi _serverApi;
+        private ServerApi? _serverApi;
         private List<MongoServerAddress> _servers;
         private ServerMonitoringMode _serverMonitoringMode;
         private TimeSpan _serverSelectionTimeout;
         private TimeSpan _socketTimeout;
-        private Socks5ProxySettings _socks5ProxySettings;
-        private string _srvAllowedHostsSuffix;
+        private Socks5ProxySettings? _socks5ProxySettings;
+        private string? _srvAllowedHostsSuffix;
         private int _srvMaxHosts;
         private string _srvServiceName;
-        private SslSettings _sslSettings;
+        private SslSettings? _sslSettings;
         private TimeSpan? _timeout;
-        private TracingOptions _tracingOptions;
-        private ExpressionTranslationOptions _translationOptions;
+        private TracingOptions? _tracingOptions;
+        private ExpressionTranslationOptions? _translationOptions;
         private bool _useTls;
         private TimeSpan _waitQueueTimeout;
         private WriteConcern _writeConcern;
-        private UTF8Encoding _writeEncoding;
+        private UTF8Encoding? _writeEncoding;
 
         // the following fields are set when Freeze is called
         private bool _isFrozen;
         private int _frozenHashCode;
-        private string _frozenStringRepresentation;
+        private string? _frozenStringRepresentation;
 
         /// <summary>
         /// Creates a new instance of MongoClientSettings. Usually you would use a connection string instead.
@@ -176,7 +178,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the application name.
         /// </summary>
-        public string ApplicationName
+        public string? ApplicationName
         {
             get { return _applicationName; }
             set
@@ -189,7 +191,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the auto encryption options.
         /// </summary>
-        public AutoEncryptionOptions AutoEncryptionOptions
+        public AutoEncryptionOptions? AutoEncryptionOptions
         {
             get { return _autoEncryptionOptions; }
             set
@@ -215,7 +217,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the cluster configurator.
         /// </summary>
-        public Action<ClusterBuilder> ClusterConfigurator
+        public Action<ClusterBuilder>? ClusterConfigurator
         {
             get { return _clusterConfigurator; }
             set
@@ -241,7 +243,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the credential.
         /// </summary>
-        public MongoCredential Credential
+        public MongoCredential? Credential
         {
             get
             {
@@ -334,7 +336,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets information about a library using the .NET Driver.
         /// </summary>
-        public LibraryInfo LibraryInfo
+        public LibraryInfo? LibraryInfo
         {
             get { return _libraryInfo; }
             set
@@ -373,7 +375,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the logging settings
         /// </summary>
-        public LoggingSettings LoggingSettings
+        public LoggingSettings? LoggingSettings
         {
             get { return _loggingSettings; }
             set
@@ -400,7 +402,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the tracing options for OpenTelemetry instrumentation.
         /// </summary>
-        public TracingOptions TracingOptions
+        public TracingOptions? TracingOptions
         {
             get { return _tracingOptions; }
             set
@@ -478,7 +480,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the SOCKS5 proxy settings.
         /// </summary>
-        public Socks5ProxySettings Socks5ProxySettings
+        public Socks5ProxySettings? Socks5ProxySettings
         {
             get => _socks5ProxySettings;
             set
@@ -504,7 +506,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the Read Encoding.
         /// </summary>
-        public UTF8Encoding ReadEncoding
+        public UTF8Encoding? ReadEncoding
         {
             get { return _readEncoding; }
             set
@@ -546,7 +548,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the name of the replica set.
         /// </summary>
-        public string ReplicaSetName
+        public string? ReplicaSetName
         {
             get { return _replicaSetName; }
             set
@@ -601,7 +603,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the server API.
         /// </summary>
-        public ServerApi ServerApi
+        public ServerApi? ServerApi
         {
             get { return _serverApi; }
             set
@@ -705,7 +707,7 @@ namespace MongoDB.Driver
         /// hosts a forged SRV response could direct the driver to.
         /// </para>
         /// </summary>
-        public string SrvAllowedHostsSuffix
+        public string? SrvAllowedHostsSuffix
         {
             get { return _srvAllowedHostsSuffix; }
             set
@@ -752,7 +754,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the SSL settings.
         /// </summary>
-        public SslSettings SslSettings
+        public SslSettings? SslSettings
         {
             get { return _sslSettings; }
             set
@@ -780,7 +782,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the translation options.
         /// </summary>
-        public ExpressionTranslationOptions TranslationOptions
+        public ExpressionTranslationOptions? TranslationOptions
         {
             get { return _translationOptions; }
             set
@@ -836,7 +838,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the Write Encoding.
         /// </summary>
-        public UTF8Encoding WriteEncoding
+        public UTF8Encoding? WriteEncoding
         {
             get { return _writeEncoding; }
             set
@@ -854,7 +856,7 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the left hand side is equal to the right hand side; otherwise, <c>false</c>.
         /// </returns>
-        public static bool operator ==(MongoClientSettings lhs, MongoClientSettings rhs)
+        public static bool operator ==(MongoClientSettings? lhs, MongoClientSettings? rhs)
         {
             return object.Equals(lhs, rhs); // handles lhs == null correctly
         }
@@ -867,7 +869,7 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the left hand side is not equal to the right hand side; otherwise, <c>false</c>.
         /// </returns>
-        public static bool operator !=(MongoClientSettings lhs, MongoClientSettings rhs)
+        public static bool operator !=(MongoClientSettings? lhs, MongoClientSettings? rhs)
         {
             return !(lhs == rhs);
         }
@@ -949,7 +951,7 @@ namespace MongoDB.Driver
             clientSettings.SocketTimeout = url.SocketTimeout;
             if (!string.IsNullOrEmpty(url.ProxyHost))
             {
-                clientSettings.Socks5ProxySettings = Socks5ProxySettings.Create(url.ProxyHost, url.ProxyPort, url.ProxyUsername, url.ProxyPassword);
+                clientSettings.Socks5ProxySettings = Socks5ProxySettings.Create(url.ProxyHost!, url.ProxyPort, url.ProxyUsername, url.ProxyPassword); // invariant: the enclosing if requires !string.IsNullOrEmpty(url.ProxyHost) (needed only on net472, whose IsNullOrEmpty does not narrow)
             }
             clientSettings.SrvAllowedHostsSuffix = url.SrvAllowedHostsSuffix;
             clientSettings.SrvMaxHosts = url.SrvMaxHosts.GetValueOrDefault(0);
@@ -1032,9 +1034,9 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the specified <see cref="MongoClientSettings" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public bool Equals(MongoClientSettings obj)
+        public bool Equals(MongoClientSettings? obj)
         {
-            return Equals((object)obj); // handles obj == null correctly
+            return Equals((object?)obj); // handles obj == null correctly
         }
 
         /// <summary>
@@ -1044,7 +1046,7 @@ namespace MongoDB.Driver
         /// <returns>
         ///   <c>true</c> if the specified <see cref="System.Object" /> is equal to this instance; otherwise, <c>false</c>.
         /// </returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null) || GetType() != obj.GetType()) { return false; }
             var rhs = (MongoClientSettings)obj;
@@ -1200,7 +1202,7 @@ namespace MongoDB.Driver
         {
             if (_isFrozen)
             {
-                return _frozenStringRepresentation;
+                return _frozenStringRepresentation!; // invariant: _isFrozen is set only by Freeze, right after it stores ToString() (declared non-null); exception: a subclass override of ToString returning null is stored and returned here as before
             }
 
             var sb = new StringBuilder();
