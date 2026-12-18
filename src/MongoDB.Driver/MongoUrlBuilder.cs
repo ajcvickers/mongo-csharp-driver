@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text;
 using MongoDB.Bson.IO;
@@ -35,13 +38,13 @@ namespace MongoDB.Driver
         internal const string RedactedMarker = "<redacted>";
 
         private bool _allowInsecureTls;
-        private string _applicationName;
-        private string _authenticationMechanism;
+        private string? _applicationName;
+        private string? _authenticationMechanism;
         private Dictionary<string, string> _authenticationMechanismProperties;
-        private string _authenticationSource;
-        private IReadOnlyList<CompressorConfiguration> _compressors;
+        private string? _authenticationSource;
+        private IReadOnlyList<CompressorConfiguration>? _compressors;
         private TimeSpan _connectTimeout;
-        private string _databaseName;
+        private string? _databaseName;
         private bool _directConnection;
         private bool? _enableOverloadRetargeting;
         private bool? _fsync;
@@ -57,29 +60,29 @@ namespace MongoDB.Driver
         private int _maxConnecting;
         private int _maxConnectionPoolSize;
         private int _minConnectionPoolSize;
-        private string _password;
+        private string? _password;
         private ReadConcernLevel? _readConcernLevel;
-        private ReadPreference _readPreference;
-        private string _replicaSetName;
+        private ReadPreference? _readPreference;
+        private string? _replicaSetName;
         private bool? _retryReads;
         private bool? _retryWrites;
-        private string _proxyHost;
+        private string? _proxyHost;
         private int? _proxyPort;
-        private string _proxyUsername;
-        private string _proxyPassword;
+        private string? _proxyUsername;
+        private string? _proxyPassword;
         private ConnectionStringScheme _scheme;
-        private IEnumerable<MongoServerAddress> _servers;
+        private IEnumerable<MongoServerAddress>? _servers;
         private ServerMonitoringMode? _serverMonitoringMode;
         private TimeSpan _serverSelectionTimeout;
         private TimeSpan _socketTimeout;
-        private string _srvAllowedHostsSuffix;
+        private string? _srvAllowedHostsSuffix;
         private int? _srvMaxHosts;
         private string _srvServiceName;
         private TimeSpan? _timeout;
         private bool? _tlsDisableCertificateRevocationCheck;
-        private string _username;
+        private string? _username;
         private bool _useTls;
-        private WriteConcern.WValue _w;
+        private WriteConcern.WValue? _w;
         private TimeSpan _waitQueueTimeout;
         private TimeSpan? _wTimeout;
 
@@ -165,7 +168,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the application name.
         /// </summary>
-        public string ApplicationName
+        public string? ApplicationName
         {
             get { return _applicationName; }
             set { _applicationName = ApplicationNameHelper.EnsureApplicationNameIsValid(value, nameof(value)); }
@@ -174,7 +177,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the authentication mechanism.
         /// </summary>
-        public string AuthenticationMechanism
+        public string? AuthenticationMechanism
         {
             get { return _authenticationMechanism; }
             set { _authenticationMechanism = value; }
@@ -200,7 +203,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the authentication source.
         /// </summary>
-        public string AuthenticationSource
+        public string? AuthenticationSource
         {
             get { return _authenticationSource; }
             set { _authenticationSource = value; }
@@ -209,7 +212,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the compressors.
         /// </summary>
-        public IReadOnlyList<CompressorConfiguration> Compressors
+        public IReadOnlyList<CompressorConfiguration>? Compressors
         {
             get { return _compressors; }
             set { _compressors = value; }
@@ -234,7 +237,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the optional database name.
         /// </summary>
-        public string DatabaseName
+        public string? DatabaseName
         {
             get { return _databaseName; }
             set { _databaseName = value; }
@@ -441,7 +444,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the password.
         /// </summary>
-        public string Password
+        public string? Password
         {
             get { return _password; }
             set { _password = value; }
@@ -450,7 +453,8 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the proxy host.
         /// </summary>
-        public string ProxyHost
+        [DisallowNull]
+        public string? ProxyHost
         {
             get => _proxyHost;
             set
@@ -475,7 +479,8 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the proxy username.
         /// </summary>
-        public string ProxyUsername
+        [DisallowNull]
+        public string? ProxyUsername
         {
             get => _proxyUsername;
             set
@@ -487,7 +492,8 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the proxy password.
         /// </summary>
-        public string ProxyPassword
+        [DisallowNull]
+        public string? ProxyPassword
         {
             get => _proxyPassword;
             set
@@ -508,7 +514,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the read preference.
         /// </summary>
-        public ReadPreference ReadPreference
+        public ReadPreference? ReadPreference
         {
             get
             {
@@ -527,7 +533,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the name of the replica set.
         /// </summary>
-        public string ReplicaSetName
+        public string? ReplicaSetName
         {
             get { return _replicaSetName; }
             set { _replicaSetName = value; }
@@ -563,7 +569,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the address of the server (see also Servers if using more than one address).
         /// </summary>
-        public MongoServerAddress Server
+        public MongoServerAddress? Server
         {
             get { return (_servers == null) ? null : _servers.Single(); }
             set { _servers = (value == null) ? null : new[] { value }; }
@@ -572,7 +578,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the list of server addresses (see also Server if using only one address).
         /// </summary>
-        public IEnumerable<MongoServerAddress> Servers
+        public IEnumerable<MongoServerAddress>? Servers
         {
             get { return _servers; }
             set { _servers = value; }
@@ -629,7 +635,7 @@ namespace MongoDB.Driver
         /// hosts a forged SRV response could direct the driver to.
         /// </para>
         /// </summary>
-        public string SrvAllowedHostsSuffix
+        public string? SrvAllowedHostsSuffix
         {
             get { return _srvAllowedHostsSuffix; }
             set
@@ -698,7 +704,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the username.
         /// </summary>
-        public string Username
+        public string? Username
         {
             get { return _username; }
             set { _username = value; }
@@ -716,7 +722,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets or sets the W component of the write concern.
         /// </summary>
-        public WriteConcern.WValue W
+        public WriteConcern.WValue? W
         {
             get { return _w; }
             set
@@ -955,7 +961,7 @@ namespace MongoDB.Driver
             }
             if (_w != null)
             {
-                query.AppendFormat("w={0}&", Uri.EscapeDataString(_w.ToString()));
+                query.AppendFormat("w={0}&", Uri.EscapeDataString(_w.ToString()!)); // invariant: WValue has no ToString override (object.ToString() is string?), but its constructor is internal and its only subclasses, the sealed WCount and WMode, return non-null
             }
             if (_wTimeout != null)
             {

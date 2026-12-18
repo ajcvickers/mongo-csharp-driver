@@ -867,6 +867,278 @@ namespace MongoDB.Driver.Tests
             x509.Equals(MongoCredential.CreateMongoX509Credential(null)).Should().BeTrue("null usernames compare equal");
             x509.GetHashCode().Should().Be(MongoCredential.CreateMongoX509Credential().GetHashCode());
         }
+
+        // ---- MongoUrl ----
+        // (MongoUrl.Create and MongoUrlBuilder.ToMongoUrl populate the static URL cache, so their behavior is not exercised here.)
+
+        private static readonly string[] __mongoUrlOptionalReferenceMembers =
+        {
+            nameof(MongoUrl.ApplicationName), nameof(MongoUrl.AuthenticationMechanism), nameof(MongoUrl.AuthenticationSource),
+            nameof(MongoUrl.DatabaseName), nameof(MongoUrl.Password), nameof(MongoUrl.ProxyHost), nameof(MongoUrl.ProxyUsername),
+            nameof(MongoUrl.ProxyPassword), nameof(MongoUrl.ReadPreference), nameof(MongoUrl.ReplicaSetName), nameof(MongoUrl.Server),
+            nameof(MongoUrl.SrvAllowedHostsSuffix), nameof(MongoUrl.Username), nameof(MongoUrl.W)
+        };
+
+        [Fact]
+        public void MongoUrl_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(MongoUrl);
+            foreach (var name in __mongoUrlOptionalReferenceMembers)
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.Nullable, $"MongoUrl.{name} is null when absent from the URL");
+            }
+            foreach (var name in new[] { nameof(MongoUrl.AuthenticationMechanismProperties), nameof(MongoUrl.Compressors), nameof(MongoUrl.Servers), nameof(MongoUrl.SrvServiceName), nameof(MongoUrl.Url) })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.NotNull, $"MongoUrl.{name}");
+            }
+            var properties = Property(type, nameof(MongoUrl.AuthenticationMechanismProperties));
+            properties.GenericTypeArguments[0].GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            properties.GenericTypeArguments[0].GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(MongoUrl.Servers)).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(MongoUrl.Compressors)).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+
+            Param(Constructor(type, typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            var create = Method(type, nameof(MongoUrl.Create), typeof(string));
+            Param(create, 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(create).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, nameof(MongoUrl.GetCredential))).ReadState.Should().Be(NullabilityState.Nullable, "no credential without authentication settings");
+            Return(Method(type, nameof(MongoUrl.GetWriteConcern), typeof(bool))).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, nameof(MongoUrl.Resolve), typeof(System.Threading.CancellationToken))).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, nameof(MongoUrl.Resolve), typeof(bool), typeof(System.Threading.CancellationToken))).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, nameof(MongoUrl.ResolveAsync), typeof(System.Threading.CancellationToken))).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, nameof(MongoUrl.ResolveAsync), typeof(bool), typeof(System.Threading.CancellationToken))).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, nameof(object.ToString))).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertEqualityMembersAcceptNull(type);
+        }
+
+        [Fact]
+        public void MongoUrl_should_report_absent_pieces_as_null()
+        {
+            var url = new MongoUrl("mongodb://localhost");
+            foreach (var name in __mongoUrlOptionalReferenceMembers.Where(n => n != nameof(MongoUrl.Server)))
+            {
+                typeof(MongoUrl).GetProperty(name).GetValue(url).Should().BeNull($"MongoUrl.{name} is absent");
+            }
+            url.Server.Should().Be(new MongoServerAddress("localhost"));
+            url.Servers.Should().Equal(new MongoServerAddress("localhost"));
+            url.Compressors.Should().BeEmpty();
+            url.AuthenticationMechanismProperties.Should().BeEmpty();
+            url.SrvServiceName.Should().Be("mongodb");
+            url.HasAuthenticationSettings.Should().BeFalse();
+            url.GetCredential().Should().BeNull();
+            url.GetWriteConcern(true).Should().Be(WriteConcern.Acknowledged);
+            url.GetWriteConcern(false).Should().Be(WriteConcern.Unacknowledged);
+            url.IsResolved.Should().BeTrue();
+            url.Resolve().Should().BeSameAs(url);
+            url.ResolveAsync().GetAwaiter().GetResult().Should().BeSameAs(url);
+            url.Url.Should().Be("mongodb://localhost");
+            url.ToString().Should().Be("mongodb://localhost");
+
+            AssertThrowsArgumentNull("connectionString", () => new MongoUrl((string)null));
+            Record.Exception(() => MongoUrl.Create(null)).Should().BeOfType<ArgumentNullException>("the cache lookup rejects a null key before anything is cached");
+        }
+
+        [Fact]
+        public void MongoUrl_should_parse_present_pieces_and_round_trip()
+        {
+            const string connectionString = "mongodb://u:p@h1:27018,h2/db?authMechanism=SCRAM-SHA-256&authSource=admin&appname=app&replicaSet=rs&readPreference=secondary&w=2&proxyHost=proxy&proxyUsername=pu&proxyPassword=pp";
+            var url = new MongoUrl(connectionString);
+            url.Username.Should().Be("u");
+            url.Password.Should().Be("p");
+            url.DatabaseName.Should().Be("db");
+            url.AuthenticationMechanism.Should().Be("SCRAM-SHA-256");
+            url.AuthenticationSource.Should().Be("admin");
+            url.ApplicationName.Should().Be("app");
+            url.ReplicaSetName.Should().Be("rs");
+            url.ReadPreference.ReadPreferenceMode.Should().Be(ReadPreferenceMode.Secondary);
+            url.W.Should().Be(new WriteConcern.WCount(2));
+            url.ProxyHost.Should().Be("proxy");
+            url.ProxyUsername.Should().Be("pu");
+            url.ProxyPassword.Should().Be("pp");
+            url.Servers.Should().Equal(new MongoServerAddress("h1", 27018), new MongoServerAddress("h2"));
+            Record.Exception(() => url.Server).Should().BeOfType<InvalidOperationException>("Server is the single server (Enumerable.Single)");
+            url.HasAuthenticationSettings.Should().BeTrue();
+            var credential = url.GetCredential();
+            credential.Should().NotBeNull();
+            credential.Username.Should().Be("u");
+            credential.Source.Should().Be("admin");
+            url.GetWriteConcern(true).W.Should().Be(new WriteConcern.WCount(2));
+
+            var reparsed = new MongoUrl(url.Url);
+            reparsed.Url.Should().Be(url.Url, "Url is the canonical form");
+            reparsed.Equals(url).Should().BeTrue();
+            reparsed.GetHashCode().Should().Be(url.GetHashCode());
+            url.ToString().Should().NotContain(":p@", "ToString is redacted");
+            var x509 = new MongoUrl("mongodb://localhost/?authMechanism=MONGODB-X509").GetCredential();
+            x509.Should().NotBeNull("a mechanism alone is an authentication setting");
+            x509.Username.Should().BeNull("absent URL pieces reach the credential factory as null");
+        }
+
+        [Fact]
+        public void MongoUrl_equality_should_handle_null()
+        {
+            var url = new MongoUrl("mongodb://localhost/db");
+            MongoUrl nullUrl = null;
+            url.Equals((object)null).Should().BeFalse();
+            url.Equals((MongoUrl)null).Should().BeFalse();
+            (url == null).Should().BeFalse();
+            (null == url).Should().BeFalse();
+            (url != null).Should().BeTrue();
+            (nullUrl == null).Should().BeTrue();
+            url.Equals(new MongoUrl("mongodb://localhost/db")).Should().BeTrue();
+            url.Equals((object)new MongoUrl("mongodb://localhost/db")).Should().BeTrue();
+            url.Equals(new MongoUrl("mongodb://localhost/other")).Should().BeFalse();
+        }
+
+        [Fact]
+        public void MongoUrl_Resolve_of_an_unresolved_url_without_original_text_should_throw_as_before()
+        {
+            // An unresolved instance built by the internal constructor (as Resolve(resolveHosts: false) does for an SRV URL)
+            // has no original URL text: Resolve passes null to ConnectionString, which throws (unchanged, pass-through `!`).
+            var unresolved = new MongoUrl(new MongoUrlBuilder("mongodb+srv://host.example.com"));
+            unresolved.IsResolved.Should().BeFalse();
+            AssertThrowsArgumentNull("connectionString", () => unresolved.Resolve());
+            AssertThrowsArgumentNull("connectionString", () => unresolved.ResolveAsync().GetAwaiter().GetResult());
+            new MongoUrl("mongodb+srv://host.example.com").IsResolved.Should().BeFalse();
+        }
+
+        // ---- MongoUrlBuilder ----
+
+        private static readonly string[] __mongoUrlBuilderOptionalReferenceMembers =
+        {
+            nameof(MongoUrlBuilder.ApplicationName), nameof(MongoUrlBuilder.AuthenticationMechanism), nameof(MongoUrlBuilder.AuthenticationSource),
+            nameof(MongoUrlBuilder.Compressors), nameof(MongoUrlBuilder.DatabaseName), nameof(MongoUrlBuilder.Password),
+            nameof(MongoUrlBuilder.ReadPreference), nameof(MongoUrlBuilder.ReplicaSetName), nameof(MongoUrlBuilder.Server),
+            nameof(MongoUrlBuilder.Servers), nameof(MongoUrlBuilder.SrvAllowedHostsSuffix), nameof(MongoUrlBuilder.Username), nameof(MongoUrlBuilder.W)
+        };
+
+        [Fact]
+        public void MongoUrlBuilder_members_should_have_the_expected_nullability()
+        {
+            var type = typeof(MongoUrlBuilder);
+            foreach (var name in __mongoUrlBuilderOptionalReferenceMembers)
+            {
+                var property = Property(type, name);
+                property.ReadState.Should().Be(NullabilityState.Nullable, $"MongoUrlBuilder.{name} getter");
+                property.WriteState.Should().Be(NullabilityState.Nullable, $"MongoUrlBuilder.{name} setter");
+            }
+            foreach (var name in new[] { nameof(MongoUrlBuilder.ProxyHost), nameof(MongoUrlBuilder.ProxyUsername), nameof(MongoUrlBuilder.ProxyPassword) })
+            {
+                // null until set, but the setter guards ([DisallowNull])
+                var property = Property(type, name);
+                property.ReadState.Should().Be(NullabilityState.Nullable, $"MongoUrlBuilder.{name} getter");
+                property.WriteState.Should().Be(NullabilityState.NotNull, $"MongoUrlBuilder.{name} setter");
+            }
+            foreach (var name in new[] { nameof(MongoUrlBuilder.AuthenticationMechanismProperties), nameof(MongoUrlBuilder.SrvServiceName) })
+            {
+                var property = Property(type, name);
+                property.ReadState.Should().Be(NullabilityState.NotNull, $"MongoUrlBuilder.{name} getter");
+                property.WriteState.Should().Be(NullabilityState.NotNull, $"MongoUrlBuilder.{name} setter");
+            }
+            Property(type, nameof(MongoUrlBuilder.Servers)).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(MongoUrlBuilder.Compressors)).GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
+
+            Param(Constructor(type, typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Param(Method(type, nameof(MongoUrlBuilder.Parse), typeof(string)), 0).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, nameof(MongoUrlBuilder.ToMongoUrl))).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, nameof(MongoUrlBuilder.GetWriteConcern), typeof(bool))).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, nameof(object.ToString))).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void MongoUrlBuilder_should_default_accept_null_and_guard_as_before()
+        {
+            var builder = new MongoUrlBuilder();
+            foreach (var name in __mongoUrlBuilderOptionalReferenceMembers.Where(n => n != nameof(MongoUrlBuilder.AuthenticationMechanism) && n != nameof(MongoUrlBuilder.Compressors) && n != nameof(MongoUrlBuilder.Server) && n != nameof(MongoUrlBuilder.Servers)))
+            {
+                typeof(MongoUrlBuilder).GetProperty(name).GetValue(builder).Should().BeNull($"MongoUrlBuilder.{name} defaults to null");
+            }
+            builder.AuthenticationMechanism.Should().Be(MongoDefaults.AuthenticationMechanism);
+            builder.ProxyHost.Should().BeNull();
+            builder.ProxyUsername.Should().BeNull();
+            builder.ProxyPassword.Should().BeNull();
+            builder.Compressors.Should().BeEmpty();
+            builder.Server.Should().Be(new MongoServerAddress("localhost"));
+            builder.AuthenticationMechanismProperties.Should().BeEmpty();
+            builder.SrvServiceName.Should().Be("mongodb");
+            builder.GetWriteConcern(true).Should().Be(WriteConcern.Acknowledged);
+            builder.ToString().Should().Be("mongodb://localhost");
+
+            // the optional members accept null (and the URL omits them)
+            builder.ApplicationName = "app";
+            builder.ApplicationName = null;
+            builder.DatabaseName = null;
+            builder.ReadPreference = null;
+            builder.W = null;
+            builder.SrvAllowedHostsSuffix = null;
+            builder.Compressors = null;
+            builder.ToString().Should().Be("mongodb://localhost");
+            builder.Server = null;
+            builder.Servers.Should().BeNull("a null Server clears the server list");
+            builder.Server.Should().BeNull();
+            builder.ToString().Should().Be("mongodb://");
+            builder.Servers = new[] { new MongoServerAddress("h1"), new MongoServerAddress("h2", 27018) };
+            builder.ToString().Should().Be("mongodb://h1,h2:27018");
+            builder.Servers = null;
+            builder.Server.Should().BeNull();
+
+            // guarded setters and parse
+            AssertThrowsArgumentNull("value", () => builder.AuthenticationMechanismProperties = null);
+            AssertThrowsArgumentNull("ProxyHost", () => builder.ProxyHost = null);
+            AssertThrowsArgumentNull("ProxyUsername", () => builder.ProxyUsername = null);
+            AssertThrowsArgumentNull("ProxyPassword", () => builder.ProxyPassword = null);
+            AssertThrowsArgumentNull("SrvServiceName", () => builder.SrvServiceName = null);
+            AssertThrowsArgumentNull("connectionString", () => builder.Parse(null));
+            AssertThrowsArgumentNull("connectionString", () => new MongoUrlBuilder((string)null));
+        }
+
+        [Fact]
+        public void MongoUrlBuilder_should_round_trip_parsed_pieces()
+        {
+            const string connectionString = "mongodb://u:p@h1:27018,h2/db?authSource=admin&appname=app&replicaSet=rs&w=majority&proxyHost=proxy";
+            var builder = new MongoUrlBuilder(connectionString);
+            builder.Username.Should().Be("u");
+            builder.Password.Should().Be("p");
+            builder.DatabaseName.Should().Be("db");
+            builder.AuthenticationSource.Should().Be("admin");
+            builder.ApplicationName.Should().Be("app");
+            builder.ReplicaSetName.Should().Be("rs");
+            builder.W.Should().Be(WriteConcern.WValue.Parse("majority"));
+            builder.ProxyHost.Should().Be("proxy");
+            builder.Servers.Should().Equal(new MongoServerAddress("h1", 27018), new MongoServerAddress("h2"));
+            builder.ToUnredactedString().Should().Be(new MongoUrl(connectionString).Url, "MongoUrl.Url is the builder's canonical form");
+            new MongoUrlBuilder(builder.ToUnredactedString()).ToUnredactedString().Should().Be(builder.ToUnredactedString());
+            builder.ToString().Should().NotContain(":p@", "ToString is redacted");
+
+            builder.Parse("mongodb://localhost");
+            builder.Username.Should().BeNull("Parse resets every piece from the new URL");
+            builder.DatabaseName.Should().BeNull();
+            builder.ProxyHost.Should().BeNull();
+            builder.W.Should().BeNull();
+        }
+
+        // ---- MongoUrlTypeConverter ----
+
+        [Fact]
+        public void MongoUrlTypeConverter_should_follow_the_TypeConverter_nullability()
+        {
+            var type = typeof(MongoUrlTypeConverter);
+            var canConvertFrom = Method(type, nameof(MongoUrlTypeConverter.CanConvertFrom), typeof(System.ComponentModel.ITypeDescriptorContext), typeof(Type));
+            Param(canConvertFrom, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(canConvertFrom, 1).WriteState.Should().Be(NullabilityState.NotNull);
+            var convertFrom = Method(type, nameof(MongoUrlTypeConverter.ConvertFrom), typeof(System.ComponentModel.ITypeDescriptorContext), typeof(System.Globalization.CultureInfo), typeof(object));
+            Param(convertFrom, 0).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(convertFrom, 1).WriteState.Should().Be(NullabilityState.Nullable);
+            Param(convertFrom, 2).WriteState.Should().Be(NullabilityState.NotNull);
+            Return(convertFrom).ReadState.Should().Be(NullabilityState.Nullable, "TypeConverter.ConvertFrom returns object?");
+
+            var converter = System.ComponentModel.TypeDescriptor.GetConverter(typeof(MongoUrl));
+            converter.Should().BeOfType<MongoUrlTypeConverter>();
+            converter.CanConvertFrom(null, typeof(string)).Should().BeTrue();
+            converter.CanConvertFrom(null, typeof(int)).Should().BeFalse();
+            converter.ConvertFrom(null, null, "mongodb://localhost").Should().BeOfType<MongoUrl>().Which.Url.Should().Be("mongodb://localhost");
+            Record.Exception(() => converter.ConvertFrom(null, null, 5)).Should().BeOfType<NotSupportedException>();
+        }
     }
 }
 #endif

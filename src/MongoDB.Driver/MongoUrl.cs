@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -35,13 +37,13 @@ namespace MongoDB.Driver
         private static readonly Dictionary<string, MongoUrl> __cache = new Dictionary<string, MongoUrl>();
 
         private readonly bool _allowInsecureTls;
-        private readonly string _applicationName;
-        private readonly string _authenticationMechanism;
+        private readonly string? _applicationName;
+        private readonly string? _authenticationMechanism;
         private readonly IEnumerable<KeyValuePair<string, string>> _authenticationMechanismProperties;
-        private readonly string _authenticationSource;
+        private readonly string? _authenticationSource;
         private readonly IReadOnlyList<CompressorConfiguration> _compressors;
         private readonly TimeSpan _connectTimeout;
-        private readonly string _databaseName;
+        private readonly string? _databaseName;
         private readonly bool _directConnection;
         private readonly bool? _enableOverloadRetargeting;
         private readonly bool? _fsync;
@@ -57,35 +59,35 @@ namespace MongoDB.Driver
         private readonly TimeSpan _maxConnectionLifeTime;
         private readonly int _maxConnectionPoolSize;
         private readonly int _minConnectionPoolSize;
-        private readonly string _password;
+        private readonly string? _password;
         private readonly ReadConcernLevel? _readConcernLevel;
-        private readonly ReadPreference _readPreference;
-        private readonly string _replicaSetName;
+        private readonly ReadPreference? _readPreference;
+        private readonly string? _replicaSetName;
         private readonly bool? _retryReads;
         private readonly bool? _retryWrites;
         private readonly TimeSpan _localThreshold;
-        private readonly string _proxyHost;
+        private readonly string? _proxyHost;
         private readonly int? _proxyPort;
-        private readonly string _proxyUsername;
-        private readonly string _proxyPassword;
+        private readonly string? _proxyUsername;
+        private readonly string? _proxyPassword;
         private readonly ConnectionStringScheme _scheme;
         private readonly IEnumerable<MongoServerAddress> _servers;
         private readonly ServerMonitoringMode? _serverMonitoringMode;
         private readonly TimeSpan _serverSelectionTimeout;
         private readonly TimeSpan _socketTimeout;
-        private readonly string _srvAllowedHostsSuffix;
+        private readonly string? _srvAllowedHostsSuffix;
         private readonly int? _srvMaxHosts;
         private readonly string _srvServiceName;
         private readonly TimeSpan? _timeout;
         private readonly bool _tlsDisableCertificateRevocationCheck;
-        private readonly string _username;
+        private readonly string? _username;
         private readonly bool _useTls;
-        private readonly WriteConcern.WValue _w;
+        private readonly WriteConcern.WValue? _w;
         private readonly TimeSpan _waitQueueTimeout;
         private readonly TimeSpan? _wTimeout;
         private readonly string _url;
         private readonly string _redactedUrl;
-        private readonly string _originalUrl;
+        private readonly string? _originalUrl;
 
         /// <summary>
         /// Creates a new instance of MongoUrl.
@@ -103,7 +105,7 @@ namespace MongoDB.Driver
             _authenticationMechanism = builder.AuthenticationMechanism;
             _authenticationMechanismProperties = builder.AuthenticationMechanismProperties;
             _authenticationSource = builder.AuthenticationSource;
-            _compressors = builder.Compressors;
+            _compressors = builder.Compressors!; // invariant: every caller (MongoUrl(string) via MongoUrlBuilder.Parse, Resolve, ResolveAsync) passes a builder just initialized from a ConnectionString, whose Compressors is non-null
             _directConnection = builder.DirectConnection;
             _enableOverloadRetargeting = builder.EnableOverloadRetargeting;
             _connectTimeout = builder.ConnectTimeout;
@@ -133,7 +135,7 @@ namespace MongoDB.Driver
             _retryReads = builder.RetryReads;
             _retryWrites = builder.RetryWrites;
             _scheme = builder.Scheme;
-            _servers = builder.Servers;
+            _servers = builder.Servers!; // invariant: every caller (MongoUrl(string) via MongoUrlBuilder.Parse, Resolve, ResolveAsync) passes a builder just initialized from a ConnectionString, whose Hosts is non-null
             _serverMonitoringMode = builder.ServerMonitoringMode;
             _serverSelectionTimeout = builder.ServerSelectionTimeout;
             _socketTimeout = builder.SocketTimeout;
@@ -159,7 +161,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the application name.
         /// </summary>
-        public string ApplicationName
+        public string? ApplicationName
         {
             get { return _applicationName; }
         }
@@ -167,7 +169,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the authentication mechanism.
         /// </summary>
-        public string AuthenticationMechanism
+        public string? AuthenticationMechanism
         {
             get { return _authenticationMechanism; }
         }
@@ -183,7 +185,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the authentication source.
         /// </summary>
-        public string AuthenticationSource
+        public string? AuthenticationSource
         {
             get { return _authenticationSource; }
         }
@@ -207,7 +209,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the optional database name.
         /// </summary>
-        public string DatabaseName
+        public string? DatabaseName
         {
             get { return _databaseName; }
         }
@@ -353,7 +355,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the password.
         /// </summary>
-        public string Password
+        public string? Password
         {
             get { return _password; }
         }
@@ -361,7 +363,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the proxy host.
         /// </summary>
-        public string ProxyHost => _proxyHost;
+        public string? ProxyHost => _proxyHost;
 
         /// <summary>
         /// Gets the proxy port.
@@ -371,12 +373,12 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the proxy username.
         /// </summary>
-        public string ProxyUsername => _proxyUsername;
+        public string? ProxyUsername => _proxyUsername;
 
         /// <summary>
         /// Gets the proxy password.
         /// </summary>
-        public string ProxyPassword => _proxyPassword;
+        public string? ProxyPassword => _proxyPassword;
 
         /// <summary>
         /// Gets the read concern level.
@@ -389,7 +391,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the read preference.
         /// </summary>
-        public ReadPreference ReadPreference
+        public ReadPreference? ReadPreference
         {
             get { return _readPreference; }
         }
@@ -397,7 +399,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the name of the replica set.
         /// </summary>
-        public string ReplicaSetName
+        public string? ReplicaSetName
         {
             get { return _replicaSetName; }
         }
@@ -429,7 +431,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the address of the server (see also Servers if using more than one address).
         /// </summary>
-        public MongoServerAddress Server
+        public MongoServerAddress? Server
         {
             get { return (_servers == null) ? null : _servers.Single(); }
         }
@@ -476,7 +478,7 @@ namespace MongoDB.Driver
         /// hosts a forged SRV response could direct the driver to.
         /// </para>
         /// </summary>
-        public string SrvAllowedHostsSuffix => _srvAllowedHostsSuffix;
+        public string? SrvAllowedHostsSuffix => _srvAllowedHostsSuffix;
 
         /// <summary>
         /// Limits the number of SRV records used to populate the seedlist
@@ -517,7 +519,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the username.
         /// </summary>
-        public string Username
+        public string? Username
         {
             get { return _username; }
         }
@@ -530,7 +532,7 @@ namespace MongoDB.Driver
         /// <summary>
         /// Gets the W component of the write concern.
         /// </summary>
-        public WriteConcern.WValue W
+        public WriteConcern.WValue? W
         {
             get { return _w; }
         }
@@ -557,7 +559,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The first URL.</param>
         /// <param name="rhs">The other URL.</param>
         /// <returns>True if the two URLs are equal (or both null).</returns>
-        public static bool operator ==(MongoUrl lhs, MongoUrl rhs)
+        public static bool operator ==(MongoUrl? lhs, MongoUrl? rhs)
         {
             return object.Equals(lhs, rhs);
         }
@@ -568,7 +570,7 @@ namespace MongoDB.Driver
         /// <param name="lhs">The first URL.</param>
         /// <param name="rhs">The other URL.</param>
         /// <returns>True if the two URLs are not equal (or one is null and the other is not).</returns>
-        public static bool operator !=(MongoUrl lhs, MongoUrl rhs)
+        public static bool operator !=(MongoUrl? lhs, MongoUrl? rhs)
         {
             return !(lhs == rhs);
         }
@@ -595,7 +597,7 @@ namespace MongoDB.Driver
             // cache previously seen urls to avoid repeated parsing
             lock (__staticLock)
             {
-                MongoUrl mongoUrl;
+                MongoUrl? mongoUrl;
                 if (!__cache.TryGetValue(url, out mongoUrl))
                 {
                     mongoUrl = new MongoUrl(url);
@@ -622,7 +624,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="rhs">The other URL.</param>
         /// <returns>True if the two URLs are equal.</returns>
-        public bool Equals(MongoUrl rhs)
+        public bool Equals(MongoUrl? rhs)
         {
             if (object.ReferenceEquals(rhs, null) || GetType() != rhs.GetType()) { return false; }
             return _url == rhs._url; // this works because URL is in canonical form
@@ -633,7 +635,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="obj">The other URL.</param>
         /// <returns>True if the two URLs are equal.</returns>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as MongoUrl); // works even if obj is null or of a different type
         }
@@ -642,7 +644,7 @@ namespace MongoDB.Driver
         /// Gets the credential.
         /// </summary>
         /// <returns>The credential (or null if the URL has not authentication settings).</returns>
-        public MongoCredential GetCredential()
+        public MongoCredential? GetCredential()
         {
             if (HasAuthenticationSettings)
             {
@@ -708,7 +710,7 @@ namespace MongoDB.Driver
                 return this;
             }
 
-            var connectionString = new ConnectionString(_originalUrl);
+            var connectionString = new ConnectionString(_originalUrl!); // invariant: none (deliberate, unchanged): null only for an unresolved instance built by the internal constructor (Resolve(resolveHosts: false) of an SRV URL); ConnectionString then throws ArgumentNullException as before
 
             var resolved = connectionString.Resolve(resolveHosts, cancellationToken);
 
@@ -741,7 +743,7 @@ namespace MongoDB.Driver
                 return this;
             }
 
-            var connectionString = new ConnectionString(_originalUrl);
+            var connectionString = new ConnectionString(_originalUrl!); // invariant: none (deliberate, unchanged): null only for an unresolved instance built by the internal constructor (Resolve(resolveHosts: false) of an SRV URL); ConnectionString then throws ArgumentNullException as before
 
             var resolved = await connectionString.ResolveAsync(resolveHosts, cancellationToken).ConfigureAwait(false);
 
