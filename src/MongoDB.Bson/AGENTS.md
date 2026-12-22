@@ -130,7 +130,12 @@ Pass 1c "Depends on 1d" items, all resolved in 1d (Task 2 verified each against 
 
 Driver sites to handle in the Driver pass (recorded, not fixed):
 
-- `OfTypeMongoCollection.cs:63` passes a now-nullable `GetDiscriminator` result (null discriminator) into a `BsonDocument` on upserts, and `DiscriminatorAstExpression.cs:36` passes a null last item to `AstExpression.In`/`Eq` (its filter counterpart `DiscriminatorAstFilter.cs:57-61` throws `NotSupportedException`); both are pre-existing behavior.
+- `OfTypeMongoCollection` reads a now-nullable `GetDiscriminator` result at `OfTypeMongoCollection.cs:65`. It is null for `OfType<TRoot>()` on a class map without a required discriminator, or from a custom convention. On upserts the null reaches two places:
+  - `BsonArray.Add` at `:84` (pipeline upsert). DONE in Driver Pass 1l with a hybrid `invariant; exception` `discriminator!` (row 159).
+  - `SetOnInsert<BsonValue?>` (operator upsert). `TField` infers `BsonValue?`, so no `!` is needed.
+
+  Both pre-existing failures are pinned: `ArgumentNullException("value")` on the pipeline path, and `BsonSerializationException` when the operator update is rendered.
+- `DiscriminatorAstExpression.cs:36` passes a null last item to `AstExpression.In`/`Eq` (its filter counterpart `DiscriminatorAstFilter.cs:57-61` throws `NotSupportedException`); this is pre-existing behavior (Linq3, still pending).
 - About 13 Driver sites pass `BsonSerializationInfo.ElementName` (`string?`) into non-null parameters: `FieldDefinition.cs` (two sites; DONE in Driver Pass 1k with hybrid `invariant; exception` `!` at `FieldDefinition.cs:399/451`), the Linq3 `MemberInitExpressionToAggregationExpressionTranslator.cs:65`/`:95`, `MemberExpressionToAggregationExpressionTranslator.cs:94`, `ExpressionToSetStageTranslator.cs:147`, `SelectMethodToFilterFieldTranslator.cs:49`, `MemberExpressionToFilterFieldTranslator.cs:95`, `DocumentSerializerHelper.cs:87`, `Misc/IBsonSerializerExtensions.cs:147-148` and `WrappedValueSerializer.cs:102` (each needs the "member info has a name" reasoning or an item-info null check).
 - The Driver's `EnumerableSerializerBase`/`ICollectionSerializer`/`DictionaryKeyCollectionSerializer` `AddItem(object, object)` overrides need `object?`.
 - Driver code passing `StringSerializer.Instance` with explicit non-null type arguments warns CS8620.
