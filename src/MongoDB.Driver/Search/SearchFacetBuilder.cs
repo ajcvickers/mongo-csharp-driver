@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,7 +47,7 @@ namespace MongoDB.Driver.Search
             string name,
             SearchPathDefinition<TDocument> path,
             IEnumerable<DateTime> boundaries,
-            string @default = null) =>
+            string? @default = null) =>
                 new DateSearchFacet<TDocument>(name, path, boundaries, @default);
 
         /// <summary>
@@ -81,7 +83,7 @@ namespace MongoDB.Driver.Search
             string name,
             Expression<Func<TDocument, TField>> path,
             IEnumerable<DateTime> boundaries,
-            string @default = null) =>
+            string? @default = null) =>
                 Date(name, new ExpressionFieldDefinition<TDocument>(path), boundaries, @default);
 
         /// <summary>
@@ -118,7 +120,7 @@ namespace MongoDB.Driver.Search
             string name,
             SearchPathDefinition<TDocument> path,
             IEnumerable<BsonValue> boundaries,
-            string @default = null) =>
+            string? @default = null) =>
                 new NumberSearchFacet<TDocument>(name, path, boundaries, @default);
 
         /// <summary>
@@ -156,7 +158,7 @@ namespace MongoDB.Driver.Search
             string name,
             Expression<Func<TDocument, TField>> path,
             IEnumerable<BsonValue> boundaries,
-            string @default = null) =>
+            string? @default = null) =>
                 Number(name, new ExpressionFieldDefinition<TDocument>(path), boundaries, @default);
 
         /// <summary>
@@ -207,10 +209,10 @@ namespace MongoDB.Driver.Search
     internal sealed class DateSearchFacet<TDocument> : SearchFacet<TDocument>
     {
         private readonly DateTime[] _boundaries;
-        private readonly string _default;
+        private readonly string? _default;
         private readonly SearchPathDefinition<TDocument> _path;
 
-        public DateSearchFacet(string name, SearchPathDefinition<TDocument> path, IEnumerable<DateTime> boundaries, string @default)
+        public DateSearchFacet(string name, SearchPathDefinition<TDocument> path, IEnumerable<DateTime> boundaries, string? @default)
             : base(name)
         {
             _path = Ensure.IsNotNull(path, nameof(path));
@@ -231,10 +233,10 @@ namespace MongoDB.Driver.Search
     internal sealed class NumberSearchFacet<TDocument> : SearchFacet<TDocument>
     {
         private readonly BsonValue[] _boundaries;
-        private readonly string _default;
+        private readonly string? _default;
         private readonly SearchPathDefinition<TDocument> _path;
 
-        public NumberSearchFacet(string name, SearchPathDefinition<TDocument> path, IEnumerable<BsonValue> boundaries, string @default)
+        public NumberSearchFacet(string name, SearchPathDefinition<TDocument> path, IEnumerable<BsonValue> boundaries, string? @default)
             : base(name)
         {
             _path = Ensure.IsNotNull(path, nameof(path));

@@ -27,6 +27,7 @@ using FluentAssertions;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
+using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.WireProtocol;
 using MongoDB.Driver.Encryption;
@@ -611,7 +612,8 @@ namespace MongoDB.Driver.Tests
             }
         }
 
-        private static void CheckPosition(NullabilityInfo info, string key, ICollection<string> visited, ICollection<string> failures, bool checkWriteState = false)
+        // nullable: the allow-list (default: the Task 2 list); nestedNullable: keys whose nested positions are checked by the caller instead
+        private static void CheckPosition(NullabilityInfo info, string key, ICollection<string> visited, ICollection<string> failures, bool checkWriteState = false, string[] nullable = null, string[] nestedNullable = null)
         {
             if (info.Type.IsValueType || info.Type.IsGenericParameter)
             {
@@ -619,7 +621,7 @@ namespace MongoDB.Driver.Tests
             }
 
             visited.Add(key);
-            var expected = __searchLeafNullable.Contains(key) ? NullabilityState.Nullable : NullabilityState.NotNull;
+            var expected = (nullable ?? __searchLeafNullable).Contains(key) ? NullabilityState.Nullable : NullabilityState.NotNull;
             if (info.ReadState != expected)
             {
                 failures.Add($"{key} is {info.ReadState}, expected {expected}");
@@ -630,6 +632,11 @@ namespace MongoDB.Driver.Tests
             if (checkWriteState && info.WriteState != expectedWrite)
             {
                 failures.Add($"{key} write state is {info.WriteState}, expected {expectedWrite}");
+            }
+
+            if (nestedNullable != null && nestedNullable.Contains(key))
+            {
+                return;
             }
 
             foreach (var failure in NestedNotNotNull(info, key))
@@ -890,6 +897,336 @@ namespace MongoDB.Driver.Tests
             Record.Exception(() => new GeoWithinGeometry<GeoJson2DGeographicCoordinates>(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("geometry");
             Record.Exception(() => new SingleSearchQueryDefinition(null)).Should().BeOfType<ArgumentNullException>();
             Record.Exception(() => new MultiSearchQueryDefinition(null)).Should().BeOfType<ArgumentNullException>();
+        }
+
+        // ---- Task 3: Search definitions, paths, scores, spans, facets and search options ----
+
+        // every public type declared in the 13 Task 3 files
+        private static readonly Type[] __searchDefinitionTypes =
+        {
+            typeof(SearchDefinition<>), typeof(SearchDefinitionExtensions), typeof(BsonDocumentSearchDefinition<>), typeof(JsonSearchDefinition<>),
+            typeof(SearchPathDefinition<>), typeof(SearchPathDefinitionBuilder<>),
+            typeof(SearchScoreDefinition<>), typeof(SearchScoreDefinitionBuilder<>), typeof(SearchScoreFunction<>), typeof(SearchScoreFunctionBuilder<>),
+            typeof(SearchSpanDefinition<>), typeof(SearchSpanDefinitionBuilder<>), typeof(SearchFacet<>), typeof(SearchFacetBuilder<>),
+            typeof(SearchHighlightOptions<>), typeof(SearchOptions<>)
+        };
+
+        // the only reference-typed public/protected positions that are nullable (keys as in the Task 2 sweep)
+        private static readonly string[] __searchDefinitionNullable =
+        {
+            // U3: null-in/null-out conversions ([return: NotNullIfNotNull])
+            "SearchDefinition`1.op_Implicit(document)", "SearchDefinition`1.op_Implicit(json)", "SearchDefinition`1.op_Implicit()",
+            // optional facet defaults (rendered only when non-null)
+            "SearchFacetBuilder`1.Date(default)", "SearchFacetBuilder`1.Number(default)",
+            // plain settable options (1j options shape)
+            "SearchOptions`1.CountOptions", "SearchOptions`1.Highlight", "SearchOptions`1.IndexName", "SearchOptions`1.Sort", "SearchOptions`1.Tracking",
+            "SearchOptions`1.SearchAfter", "SearchOptions`1.SearchBefore"
+        };
+
+        // U1: the one selector whose nested result type argument is nullable (checked separately)
+        private static readonly string[] __searchDefinitionNestedNullable = { "SearchHighlightOptions`1..ctor(path)" };
+
+        private static bool IsPublicOrProtected(MethodBase method) => method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly;
+
+        [Fact]
+        public void Search_definition_types_reflection_sweep()
+        {
+            var visited = new List<string>();
+            var failures = new List<string>();
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            foreach (var type in __searchDefinitionTypes)
+            {
+                foreach (var property in type.GetProperties(flags).Where(p => p.GetMethod != null && IsPublicOrProtected(p.GetMethod)))
+                {
+                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, checkWriteState: property.SetMethod?.IsPublic == true, nullable: __searchDefinitionNullable);
+                }
+
+                foreach (var field in type.GetFields(flags).Where(f => f.IsPublic || f.IsFamily || f.IsFamilyOrAssembly))
+                {
+                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable: __searchDefinitionNullable);
+                }
+
+                var methods = type.GetMethods(flags).Where(m => IsPublicOrProtected(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
+                foreach (var method in methods.Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Where(IsPublicOrProtected)))
+                {
+                    if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
+                    {
+                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable: __searchDefinitionNullable);
+                    }
+
+                    foreach (var parameter in method.GetParameters())
+                    {
+                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable: __searchDefinitionNullable, nestedNullable: __searchDefinitionNestedNullable);
+                    }
+                }
+            }
+
+            failures.Should().BeEmpty();
+            visited.Should().Contain(__searchDefinitionNullable, "every allow-listed position exists");
+            visited.Should().Contain(__searchDefinitionNestedNullable);
+            // the sweep is not vacuous: the non-null positions it pinned include these
+            visited.Should().Contain(new[]
+            {
+                "SearchDefinition`1.Render()", "SearchPathDefinition`1.Render()", "SearchScoreDefinition`1.Render()", "SearchScoreFunction`1.Render()",
+                "SearchSpanDefinition`1.Render()", "SearchFacet`1.Render()", "SearchHighlightOptions`1.Render()", "BsonDocumentSearchDefinition`1.Render()",
+                "SearchPathDefinition`1.op_Implicit(field)", "SearchPathDefinition`1.op_Implicit(fieldName)", "SearchPathDefinition`1.op_Implicit(fields)",
+                "SearchPathDefinition`1.op_Implicit(fieldNames)", "SearchPathDefinition`1.op_Implicit()", "SearchPathDefinition`1.RenderField(fieldDefinition)",
+                "SearchPathDefinition`1.RenderField()", "SearchDefinitionExtensions.UseConfiguredSerializers(searchDefinition)",
+                "SearchFacet`1.Name", "SearchFacet`1..ctor(name)", "SearchFacetBuilder`1.Date(name)", "SearchFacetBuilder`1.Number(boundaries)",
+                "SearchHighlightOptions`1.Path", "SearchPathDefinitionBuilder`1.Multi(fields)", "SearchScoreFunctionBuilder`1.Add(operands)",
+                "SearchSpanDefinitionBuilder`1.Term(query)", "BsonDocumentSearchDefinition`1.Document", "JsonSearchDefinition`1.Json"
+            });
+
+            // every Render of the public types returns non-null (the abstract/virtual ones are what user subclasses override)
+            foreach (var type in __searchDefinitionTypes)
+            {
+                foreach (var render in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => m.Name == "Render"))
+                {
+                    Return(render).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.Render");
+                }
+            }
+
+            typeof(SearchSpanDefinition<>).GetMethod("Render").IsVirtual.Should().BeTrue();
+            typeof(SearchSpanDefinition<>).GetMethod("Render").IsAbstract.Should().BeFalse();
+        }
+
+        [Fact]
+        public void Search_definition_flow_attributes_and_U1_selector()
+        {
+            // U3: the two SearchDefinition<T> conversions are null-in/null-out
+            var conversions = Methods(typeof(SearchDefinition<>), "op_Implicit");
+            conversions.Should().HaveCount(2);
+            foreach (var conversion in conversions)
+            {
+                var parameter = conversion.GetParameters().Single();
+                conversion.ReturnParameter.CustomAttributes
+                    .Where(a => a.AttributeType.Name == "NotNullIfNotNullAttribute")
+                    .Select(a => (string)a.ConstructorArguments.Single().Value)
+                    .Should().Equal(parameter.Name);
+                Param(conversion, 0).ReadState.Should().Be(NullabilityState.Nullable);
+                Return(conversion).ReadState.Should().Be(NullabilityState.Nullable);
+            }
+
+            // the other conversions and every other public/protected member of the 13 files carry no flow attribute
+            var flowAttributed = new List<string>();
+            foreach (var type in __searchDefinitionTypes)
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Where(IsPublicOrProtected))
+                {
+                    if (method.ReturnParameter.CustomAttributes.Any(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis") || method.GetParameters().Any(p => FlowAttributes(p).Length != 0))
+                    {
+                        flowAttributed.Add($"{type.Name}.{method.Name}({string.Join(", ", method.GetParameters().Select(p => p.Name))})");
+                    }
+                }
+            }
+
+            flowAttributed.Should().BeEquivalentTo("SearchDefinition`1.op_Implicit(document)", "SearchDefinition`1.op_Implicit(json)");
+
+            // U1: exactly one Expression<Func<TDocument, object>> selector in the 13 files, and its result is object?
+            var objectSelectors = new List<string>();
+            foreach (var type in __searchDefinitionTypes)
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors()))
+                {
+                    foreach (var parameter in method.GetParameters())
+                    {
+                        var parameterType = parameter.ParameterType.IsArray ? parameter.ParameterType.GetElementType() : parameter.ParameterType;
+                        if (parameterType.IsGenericType && parameterType.GetGenericTypeDefinition() == typeof(System.Linq.Expressions.Expression<>)
+                            && parameterType.GetGenericArguments()[0].GetGenericArguments().Last() == typeof(object))
+                        {
+                            var info = __context.Create(parameter);
+                            var funcInfo = (parameter.ParameterType.IsArray ? info.ElementType : info).GenericTypeArguments.Single();
+                            objectSelectors.Add($"{type.Name}.{method.Name}({parameter.Name}) => {funcInfo.GenericTypeArguments.Last().ReadState}");
+                        }
+                    }
+                }
+            }
+
+            objectSelectors.Should().Equal("SearchHighlightOptions`1..ctor(path) => Nullable");
+        }
+
+        [Fact]
+        public void Search_definition_internal_members()
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+
+            // RenderedFieldDefinition.FieldSerializer is nullable (1k row 96): the internal out parameters carry it
+            var renderAndGet = typeof(SearchPathDefinition<BsonDocument>).GetMethod("RenderAndGetFieldSerializer", flags);
+            Param(renderAndGet, "fieldSerializer").ReadState.Should().Be(NullabilityState.Nullable);
+            Return(renderAndGet).ReadState.Should().Be(NullabilityState.NotNull);
+            var single = typeof(SearchPathDefinition<BsonDocument>).Assembly.GetType("MongoDB.Driver.Search.SingleSearchPathDefinition`1").MakeGenericType(typeof(BsonDocument));
+            var overrideMethod = single.GetMethod("RenderAndGetFieldSerializer", flags);
+            overrideMethod.GetBaseDefinition().DeclaringType.Should().Be(typeof(SearchPathDefinition<BsonDocument>));
+            Param(overrideMethod, "fieldSerializer").ReadState.Should().Be(NullabilityState.Nullable);
+            var renderField = typeof(SearchPathDefinition<BsonDocument>).GetMethods(flags).Single(m => m.Name == "RenderField" && m.GetParameters().Length == 3);
+            Param(renderField, "fieldSerializer").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(renderField, "fieldDefinition").ReadState.Should().Be(NullabilityState.NotNull);
+            Return(renderField).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // OperatorSearchDefinition<T>: path optional (score-only operators), score optional, RenderArguments takes a nullable serializer
+            var operatorDefinition = typeof(SearchDefinition<BsonDocument>).Assembly.GetType("MongoDB.Driver.Search.OperatorSearchDefinition`1").MakeGenericType(typeof(BsonDocument));
+            Field(operatorDefinition, "_path").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(operatorDefinition, "_score").ReadState.Should().Be(NullabilityState.Nullable);
+            var renderArguments = operatorDefinition.GetMethod("RenderArguments", flags);
+            Param(renderArguments, "fieldSerializer").ReadState.Should().Be(NullabilityState.Nullable);
+            Return(renderArguments).ReadState.Should().Be(NullabilityState.NotNull);
+            var constructors = operatorDefinition.GetConstructors(flags);
+            constructors.Should().HaveCount(3);
+            foreach (var constructor in constructors)
+            {
+                AssertParameters(constructor, constructor.GetParameters().Any(p => p.Name == "score") ? new[] { "score" } : Array.Empty<string>());
+            }
+
+            // the internal facets: the optional default is nullable, path/boundaries non-null
+            foreach (var name in new[] { "DateSearchFacet`1", "NumberSearchFacet`1" })
+            {
+                var facet = typeof(SearchFacet<BsonDocument>).Assembly.GetType("MongoDB.Driver.Search." + name).MakeGenericType(typeof(BsonDocument));
+                Field(facet, "_default").ReadState.Should().Be(NullabilityState.Nullable, name);
+                Field(facet, "_path").ReadState.Should().Be(NullabilityState.NotNull, name);
+                AssertParameters(facet.GetConstructors().Single(), "default");
+            }
+
+            Field(typeof(SearchHighlightOptions<BsonDocument>), "_path").ReadState.Should().Be(NullabilityState.NotNull);
+            Return(typeof(SearchSpanDefinition<BsonDocument>).GetMethod("RenderClause", flags)).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // SearchOptions<T>: the seven reference-typed options are nullable, the two flags are bool
+            var options = typeof(SearchOptions<BsonDocument>);
+            options.GetProperties().Select(p => p.Name).Should().BeEquivalentTo(
+                "CountOptions", "Highlight", "IndexName", "ReturnStoredSource", "ScoreDetails", "Sort", "Tracking", "SearchAfter", "SearchBefore");
+            foreach (var name in new[] { "CountOptions", "Highlight", "IndexName", "Sort", "Tracking", "SearchAfter", "SearchBefore" })
+            {
+                Property(options, name).ReadState.Should().Be(NullabilityState.Nullable, name);
+                Property(options, name).WriteState.Should().Be(NullabilityState.Nullable, name);
+            }
+
+            options.GetProperty("ReturnStoredSource").PropertyType.Should().Be(typeof(bool));
+            options.GetProperty("ScoreDetails").PropertyType.Should().Be(typeof(bool));
+
+            // the 1k Builders<T> properties return the annotated builders (non-null)
+            foreach (var name in new[] { "Search", "SearchPath", "SearchScore", "SearchScoreFunction", "SearchFacet", "SearchSpan" })
+            {
+                Property(typeof(Builders<BsonDocument>), name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+        }
+
+        private sealed class SearchDoc
+        {
+            public string Name { get; set; }
+            public double Rank { get; set; }
+        }
+
+        private static RenderArgs<SearchDoc> CreateSearchDocRenderArgs()
+        {
+            // an unregistered class-map serializer (see DeserializeWithUnregisteredClassMap)
+            var classMap = new BsonClassMap<SearchDoc>(cm => cm.AutoMap());
+            classMap.Freeze();
+            return new RenderArgs<SearchDoc>(new BsonClassMapSerializer<SearchDoc>(classMap), BsonSerializer.SerializerRegistry);
+        }
+
+        private static RenderArgs<BsonDocument> BsonDocumentRenderArgs => new(BsonDocumentSerializer.Instance, BsonSerializer.SerializerRegistry);
+
+        [Fact]
+        public void Search_definition_conversions_behavior()
+        {
+            // U3: SearchDefinition<T> conversions are null-in/null-out
+            SearchDefinition<SearchDoc> fromJson = (string)null;
+            fromJson.Should().BeNull();
+            SearchDefinition<SearchDoc> fromDocument = (BsonDocument)null;
+            fromDocument.Should().BeNull();
+            SearchDefinition<SearchDoc> json = "{ text : { query : 'a', path : 'b' } }";
+            json.Should().BeOfType<JsonSearchDefinition<SearchDoc>>();
+            Record.Exception(() => { SearchDefinition<SearchDoc> empty = ""; }).Should().BeOfType<ArgumentException>();
+
+            // SearchPathDefinition<T> conversions construct guarded definitions: null throws (non-null in and out)
+            Record.Exception(() => { SearchPathDefinition<BsonDocument> p = (string)null; }).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("fieldName");
+            Record.Exception(() => { SearchPathDefinition<BsonDocument> p = (FieldDefinition<BsonDocument>)null; }).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("field");
+            Record.Exception(() => { SearchPathDefinition<BsonDocument> p = (FieldDefinition<BsonDocument>[])null; }).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("fields");
+            Record.Exception(() => { SearchPathDefinition<BsonDocument> p = (List<FieldDefinition<BsonDocument>>)null; }).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("fields");
+            Record.Exception(() => { SearchPathDefinition<BsonDocument> p = (string[])null; }).Should().BeOfType<ArgumentNullException>();
+            Record.Exception(() => { SearchPathDefinition<BsonDocument> p = (List<string>)null; }).Should().BeOfType<ArgumentNullException>();
+            Record.Exception(() => { SearchPathDefinition<BsonDocument> p = new[] { "a", null }; }).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("fieldName");
+            SearchPathDefinition<BsonDocument> path = "a";
+            path.Render(BsonDocumentRenderArgs).Should().Be(new BsonString("a"));
+
+            // the receiver of UseConfiguredSerializers is dereferenced on the throw path
+            Record.Exception(() => SearchDefinitionExtensions.UseConfiguredSerializers<BsonDocument>(null, true)).Should().BeOfType<NullReferenceException>();
+            Record.Exception(() => ((SearchDefinition<BsonDocument>)"{ }").UseConfiguredSerializers(true)).Should().BeOfType<NotSupportedException>();
+        }
+
+        [Fact]
+        public void Search_definition_render_behavior()
+        {
+            var args = BsonDocumentRenderArgs;
+
+            // OperatorSearchDefinition: score rendered only when set; a score-only operator has no path
+            Builders<BsonDocument>.Search.Exists("x").Render(args).Should().Be(BsonDocument.Parse("{ exists : { path : 'x' } }"));
+            Builders<BsonDocument>.Search.Text("p", "q")
+                .Render(args)["text"].AsBsonDocument.Names.Should().NotContain("score");
+            Builders<BsonDocument>.Search.Text("p", "q", score: Builders<BsonDocument>.SearchScore.Constant(2))
+                .Render(args)["text"]["score"].Should().Be(BsonDocument.Parse("{ constant : { value : 2.0 } }"));
+            Builders<BsonDocument>.Search.QueryString("p", "a").Render(args)["queryString"].AsBsonDocument.Names.Should().NotContain("path");
+
+            // RenderAndGetFieldSerializer: the base (non-single paths) and a string field of a BsonDocument have no field serializer
+            Builders<BsonDocument>.SearchPath.Wildcard("a*").RenderAndGetFieldSerializer(args, out var wildcardSerializer).Should().Be(new BsonDocument("wildcard", "a*"));
+            wildcardSerializer.Should().BeNull();
+            Builders<BsonDocument>.SearchPath.Single("a").RenderAndGetFieldSerializer(args, out var stringFieldSerializer).Should().Be(new BsonString("a"));
+            stringFieldSerializer.Should().BeNull();
+
+            // facets: an unset default is omitted; the facet name is unguarded but required (row 80): a null name fails when rendered
+            Builders<BsonDocument>.SearchFacet.Number("n", "age", new BsonValue[] { 0, 10 }, @default: null).Render(args)
+                .Should().Be(BsonDocument.Parse("{ type : 'number', path : 'age', boundaries : [0, 10] }"));
+            Builders<BsonDocument>.SearchFacet.Date("d", "ts", new[] { DateTime.UnixEpoch }, @default: "other").Render(args)["default"].Should().Be(new BsonString("other"));
+            var unnamed = Builders<BsonDocument>.SearchFacet.String(null, "p");
+            unnamed.Name.Should().BeNull();
+            Record.Exception(() => Builders<BsonDocument>.Search.Facet(Builders<BsonDocument>.Search.Exists("x"), unnamed).Render(args))
+                .Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("name");
+
+            // spans, scores and functions render non-null documents
+            Builders<BsonDocument>.SearchSpan.First(Builders<BsonDocument>.SearchSpan.Term("p", "q"), 3).Render(args)
+                .Should().Be(BsonDocument.Parse("{ first : { operator : { term : { query : 'q', path : 'p' } }, endPositionLte : 3 } }"));
+            Builders<BsonDocument>.SearchScore.Boost("rank", 1).Render(args).Should().Be(BsonDocument.Parse("{ boost : { path : 'rank', undefined : 1.0 } }"));
+            Builders<BsonDocument>.SearchScoreFunction.Relevance().Render(args).Should().Be(BsonDocument.Parse("{ score : 'relevance' }"));
+
+            // the U1 selector constructor renders the member path
+            new SearchHighlightOptions<SearchDoc>(x => x.Name).Render(CreateSearchDocRenderArgs()).Should().Be(BsonDocument.Parse("{ path : 'Name' }"));
+            Record.Exception(() => new SearchHighlightOptions<BsonDocument>((SearchPathDefinition<BsonDocument>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("path");
+            Record.Exception(() => new SearchHighlightOptions<BsonDocument>("p").Path = null).Should().BeOfType<ArgumentNullException>();
+        }
+
+        [Fact]
+        public void Search_stage_renders_only_the_set_search_options()
+        {
+            var registry = BsonSerializer.SerializerRegistry;
+            var definition = Builders<BsonDocument>.Search.Exists("x");
+
+            // unset (null) options are omitted (each factory runs only when its option is non-null)
+            var options = new SearchOptions<BsonDocument> { Highlight = null, CountOptions = new SearchCountOptions(), Sort = null, Tracking = null };
+            options.IndexName.Should().BeNull();
+            options.SearchAfter.Should().BeNull();
+            options.SearchBefore.Should().BeNull();
+            var stage = PipelineStageDefinitionBuilder.Search<BsonDocument, BsonDocument>(definition, null, options);
+            var rendered = stage.Render(new(BsonDocumentSerializer.Instance, registry)).Document["$search"].AsBsonDocument;
+            rendered.Names.Should().Equal("exists", "count");
+
+            // set options are rendered
+            options = new SearchOptions<BsonDocument>
+            {
+                Highlight = new SearchHighlightOptions<BsonDocument>("h"),
+                CountOptions = new SearchCountOptions(),
+                Sort = Builders<BsonDocument>.Sort.Ascending("s"),
+                IndexName = "i",
+                Tracking = new SearchTrackingOptions { SearchTerms = "t" },
+                SearchAfter = "after",
+                SearchBefore = "before"
+            };
+            stage = PipelineStageDefinitionBuilder.Search<BsonDocument, BsonDocument>(definition, null, options);
+            rendered = stage.Render(new(BsonDocumentSerializer.Instance, registry)).Document["$search"].AsBsonDocument;
+            rendered.Should().Be(BsonDocument.Parse(
+                "{ exists : { path : 'x' }, highlight : { path : 'h' }, count : { }, sort : { s : 1 }, index : 'i', tracking : { searchTerms : 't' }, searchAfter : 'after', searchBefore : 'before' }"));
+
+            // a null SearchOptions is replaced by an empty one
+            PipelineStageDefinitionBuilder.Search<BsonDocument, BsonDocument>(definition, null, null).Render(new(BsonDocumentSerializer.Instance, registry))
+                .Document.Should().Be(BsonDocument.Parse("{ $search : { exists : { path : 'x' } } }"));
         }
 
         private sealed class FakeKmsConnector : IKmsConnector

@@ -1491,15 +1491,15 @@ namespace MongoDB.Driver
                         renderedSearchDefinition.Add("returnScope", new BsonDocument { { "path", renderedField.FieldName } });
                     }
 
-                    renderedSearchDefinition.Add("highlight", () => searchOptions.Highlight.Render(args), searchOptions.Highlight != null);
-                    renderedSearchDefinition.Add("count", () => searchOptions.CountOptions.Render(), searchOptions.CountOptions != null);
-                    renderedSearchDefinition.Add("sort", () => searchOptions.Sort.Render(args), searchOptions.Sort != null);
+                    renderedSearchDefinition.Add("highlight", () => searchOptions.Highlight!.Render(args), searchOptions.Highlight != null); // invariant: BsonDocument.Add calls the factory only when its condition is true
+                    renderedSearchDefinition.Add("count", () => searchOptions.CountOptions!.Render(), searchOptions.CountOptions != null); // invariant: BsonDocument.Add calls the factory only when its condition is true
+                    renderedSearchDefinition.Add("sort", () => searchOptions.Sort!.Render(args), searchOptions.Sort != null); // invariant: BsonDocument.Add calls the factory only when its condition is true
                     renderedSearchDefinition.Add("index", searchOptions.IndexName, searchOptions.IndexName != null);
                     renderedSearchDefinition.Add("returnStoredSource", searchOptions.ReturnStoredSource, searchOptions.ReturnStoredSource);
                     renderedSearchDefinition.Add("scoreDetails", searchOptions.ScoreDetails, searchOptions.ScoreDetails);
-                    renderedSearchDefinition.Add("tracking", () => searchOptions.Tracking.Render(), searchOptions.Tracking != null);
-                    renderedSearchDefinition.Add("searchAfter", () => searchOptions.SearchAfter, searchOptions.SearchAfter != null);
-                    renderedSearchDefinition.Add("searchBefore", () => searchOptions.SearchBefore, searchOptions.SearchBefore != null);
+                    renderedSearchDefinition.Add("tracking", () => searchOptions.Tracking!.Render(), searchOptions.Tracking != null); // invariant: BsonDocument.Add calls the factory only when its condition is true
+                    renderedSearchDefinition.Add("searchAfter", () => searchOptions.SearchAfter!, searchOptions.SearchAfter != null); // invariant: BsonDocument.Add calls the factory only when its condition is true
+                    renderedSearchDefinition.Add("searchBefore", () => searchOptions.SearchBefore!, searchOptions.SearchBefore != null); // invariant: BsonDocument.Add calls the factory only when its condition is true
 
                     var document = new BsonDocument(operatorName, renderedSearchDefinition);
                     return new RenderedPipelineStageDefinition<TOutput>(operatorName, document, outputSerializer);

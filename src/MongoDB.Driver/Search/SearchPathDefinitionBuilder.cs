@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -146,7 +148,7 @@ namespace MongoDB.Driver.Search
         public override BsonValue Render(RenderArgs<TDocument> args) =>
             RenderField(_field, args);
 
-        internal override BsonValue RenderAndGetFieldSerializer(RenderArgs<TDocument> args, out IBsonSerializer fieldSerializer)
+        internal override BsonValue RenderAndGetFieldSerializer(RenderArgs<TDocument> args, out IBsonSerializer? fieldSerializer)
             => RenderField(_field, args, out fieldSerializer);
     }
 

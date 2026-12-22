@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver.Core.Misc;
@@ -42,7 +45,8 @@ namespace MongoDB.Driver.Search
         /// <returns>
         /// The result of the conversion.
         /// </returns>
-        public static implicit operator SearchDefinition<TDocument>(BsonDocument document) =>
+        [return: NotNullIfNotNull(nameof(document))]
+        public static implicit operator SearchDefinition<TDocument>?(BsonDocument? document) =>
             document != null ? new BsonDocumentSearchDefinition<TDocument>(document) : null;
 
         /// <summary>
@@ -52,7 +56,8 @@ namespace MongoDB.Driver.Search
         /// <returns>
         /// The result of the conversion.
         /// </returns>
-        public static implicit operator SearchDefinition<TDocument>(string json) =>
+        [return: NotNullIfNotNull(nameof(json))]
+        public static implicit operator SearchDefinition<TDocument>?(string? json) =>
             json != null ? new JsonSearchDefinition<TDocument>(json) : null;
     }
 
@@ -161,8 +166,8 @@ namespace MongoDB.Driver.Search
 
         private readonly OperatorType _operatorType;
         // _path and _score used by many but not all subclasses
-        protected readonly SearchPathDefinition<TDocument> _path;
-        protected readonly SearchScoreDefinition<TDocument> _score;
+        protected readonly SearchPathDefinition<TDocument>? _path;
+        protected readonly SearchScoreDefinition<TDocument>? _score;
 
         protected bool _useConfiguredSerializers = true;
 
@@ -171,13 +176,13 @@ namespace MongoDB.Driver.Search
         {
         }
 
-        private protected OperatorSearchDefinition(OperatorType operatorType, SearchScoreDefinition<TDocument> score)
+        private protected OperatorSearchDefinition(OperatorType operatorType, SearchScoreDefinition<TDocument>? score)
         {
             _operatorType = operatorType;
             _score = score;
         }
 
-        private protected OperatorSearchDefinition(OperatorType operatorType, SearchPathDefinition<TDocument> path, SearchScoreDefinition<TDocument> score)
+        private protected OperatorSearchDefinition(OperatorType operatorType, SearchPathDefinition<TDocument> path, SearchScoreDefinition<TDocument>? score)
         {
             _operatorType = operatorType;
             _path = Ensure.IsNotNull(path, nameof(path));
@@ -200,13 +205,13 @@ namespace MongoDB.Driver.Search
                 renderedArgs.Add("path", renderedPath);
             }
 
-            renderedArgs.Add("score", () => _score.Render(args), _score != null);
+            renderedArgs.Add("score", () => _score!.Render(args), _score != null); // invariant: BsonDocument.Add calls the factory only when its condition is true
             return new(_operatorType.ToCamelCase(), renderedArgs);
         }
 
         private protected virtual BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer) => new();
+            IBsonSerializer? fieldSerializer) => new();
 
         internal void SetUseConfiguredSerializers(bool useConfiguredSerializers)
         {

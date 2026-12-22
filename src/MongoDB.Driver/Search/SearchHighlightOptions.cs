@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq.Expressions;
 using MongoDB.Bson;
@@ -57,7 +59,7 @@ namespace MongoDB.Driver.Search
         /// </param>
         /// <returns>Highlighting options.</returns>
         public SearchHighlightOptions(
-            Expression<Func<TDocument, object>> path,
+            Expression<Func<TDocument, object?>> path,
             int? maxCharsToExamine = null,
             int? maxNumPassages = null)
                 : this(new ExpressionFieldDefinition<TDocument>(path), maxCharsToExamine, maxNumPassages)

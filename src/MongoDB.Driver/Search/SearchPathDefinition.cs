@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using MongoDB.Bson;
@@ -109,7 +111,7 @@ namespace MongoDB.Driver.Search
 
         internal virtual BsonValue RenderAndGetFieldSerializer(
             RenderArgs<TDocument> args,
-            out IBsonSerializer fieldSerializer)
+            out IBsonSerializer? fieldSerializer)
         {
             fieldSerializer = null;
             return Render(args);
@@ -118,7 +120,7 @@ namespace MongoDB.Driver.Search
         internal string RenderField(
             FieldDefinition<TDocument> fieldDefinition,
             RenderArgs<TDocument> args,
-            out IBsonSerializer fieldSerializer)
+            out IBsonSerializer? fieldSerializer)
         {
             var renderedField = fieldDefinition.Render(args);
             var prefix = args.PathRenderArgs.PathPrefix;
