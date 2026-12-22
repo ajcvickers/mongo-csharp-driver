@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Driver.Search;
 
 /// <summary>
@@ -24,7 +26,7 @@ public sealed class VectorSearchOperatorOptions<TDocument>
     /// <summary>
     /// Gets or sets the pre-search filter.
     /// </summary>
-    public SearchDefinition<TDocument> Filter { get; set; }
+    public SearchDefinition<TDocument>? Filter { get; set; }
 
     /// <summary>
     /// Gets or sets the number of candidates.

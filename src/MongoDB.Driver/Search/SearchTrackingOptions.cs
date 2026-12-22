@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 
@@ -23,12 +26,13 @@ namespace MongoDB.Driver.Search
     /// </summary>
     public sealed class SearchTrackingOptions
     {
-        private string _searchTerms;
+        private string? _searchTerms;
 
         /// <summary>
         /// Text or term associated with the query to track. You can specify only one term per query.
         /// </summary>
-        public string SearchTerms
+        [DisallowNull]
+        public string? SearchTerms
         {
             get => _searchTerms;
             set => _searchTerms = Ensure.IsNotNullOrEmpty(value, nameof(value));

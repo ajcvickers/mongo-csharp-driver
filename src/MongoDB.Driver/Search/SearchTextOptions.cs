@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Driver.Search
 {
     /// <summary>
@@ -23,7 +25,7 @@ namespace MongoDB.Driver.Search
         /// <summary>
         /// The options for fuzzy search.
         /// </summary>
-        public SearchFuzzyOptions Fuzzy { get; set; }
+        public SearchFuzzyOptions? Fuzzy { get; set; }
 
         /// <summary>
         /// The criteria to use to match the terms in the query. Value can be either "any" or "all".
@@ -34,11 +36,11 @@ namespace MongoDB.Driver.Search
         /// <summary>
         /// The score modifier.
         /// </summary>
-        public SearchScoreDefinition<TDocument> Score { get; set; }
+        public SearchScoreDefinition<TDocument>? Score { get; set; }
 
         /// <summary>
         /// The name of the synonym mapping definition in the index definition. Value can't be an empty string (e.g. "").
         /// </summary>
-        public string Synonyms { get; set; }
+        public string? Synonyms { get; set; }
     }
 }

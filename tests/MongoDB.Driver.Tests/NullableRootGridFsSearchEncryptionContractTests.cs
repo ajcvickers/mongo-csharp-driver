@@ -25,9 +25,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
+using MongoDB.Bson.IO;
+using MongoDB.Bson.Serialization;
 using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.WireProtocol;
 using MongoDB.Driver.Encryption;
+using MongoDB.Driver.GeoJsonObjectModel;
+using MongoDB.Driver.Search;
 using Moq;
 using Xunit;
 
@@ -548,6 +552,344 @@ namespace MongoDB.Driver.Tests
             subject.CreateAutoCryptClientController(null, options).Should().BeSameAs(controller);
             Record.Exception(() => subject.Register((c, o) => controller)).Should().BeOfType<MongoConfigurationException>();
             Record.Exception(() => subject.Register(null)).Should().BeOfType<MongoConfigurationException>();
+        }
+
+        // ---- Task 2: Search leaf types (enums, options, results, ranges, query and geo-within definitions) and IMongoSearchIndexManager ----
+
+        // every public type declared in the 19 Task 2 files
+        private static readonly Type[] __searchLeafTypes =
+        {
+            typeof(GeoShapeRelation), typeof(MatchCriteria), typeof(SearchAutocompleteTokenOrder), typeof(SearchCountType), typeof(HighlightTextType),
+            typeof(SearchCountOptions), typeof(SearchFuzzyOptions), typeof(SearchPhraseOptions<>), typeof(SearchTextOptions<>), typeof(SearchTrackingOptions),
+            typeof(VectorSearchOperatorOptions<>),
+            typeof(SearchHighlight), typeof(SearchHighlightText), typeof(SearchMetaCountResult), typeof(SearchMetaFacetBucketResult), typeof(SearchMetaFacetResult),
+            typeof(SearchMetaResult), typeof(SearchScoreDetails), typeof(RankFusionScoreDetails),
+            typeof(SearchRange<>), typeof(SearchRangeBuilder), typeof(SearchRangeV2<>), typeof(Bound<>), typeof(SearchRangeV2Builder),
+            typeof(SearchQueryDefinition), typeof(SingleSearchQueryDefinition), typeof(MultiSearchQueryDefinition),
+            typeof(GeoWithinArea<>), typeof(GeoWithinBox<>), typeof(GeoWithinCircle<>), typeof(GeoWithinGeometry<>),
+            typeof(IMongoSearchIndexManager)
+        };
+
+        // the only reference-typed positions that are nullable: "Type.Property", "Type.Method(parameter)", "Type.Method()" (return);
+        // every other reference-typed position, and every nested element/type argument, is non-null
+        private static readonly string[] __searchLeafNullable =
+        {
+            "SearchPhraseOptions`1.Score", "SearchPhraseOptions`1.Synonyms",
+            "SearchTextOptions`1.Fuzzy", "SearchTextOptions`1.Score", "SearchTextOptions`1.Synonyms",
+            "SearchTrackingOptions.SearchTerms", // read state only: [DisallowNull] (guarded setter, rows 38/42)
+            "VectorSearchOperatorOptions`1.Filter",
+            "SearchHighlight.Texts", "SearchHighlight..ctor(texts)",
+            "SearchMetaResult.Count", "SearchMetaResult.Facet", "SearchMetaResult..ctor(count)", "SearchMetaResult..ctor(facet)",
+            "SearchScoreDetails.Details", "SearchScoreDetails..ctor(details)",
+            "RankFusionScoreDetails.Details", "RankFusionScoreDetails..ctor(details)",
+            "SearchRangeV2`1.Min", "SearchRangeV2`1.Max", "SearchRangeV2`1..ctor(min)", "SearchRangeV2`1..ctor(max)",
+            "IMongoSearchIndexManager.CreateOne(name)", "IMongoSearchIndexManager.CreateOneAsync(name)",
+            "IMongoSearchIndexManager.List(name)", "IMongoSearchIndexManager.List(aggregateOptions)",
+            "IMongoSearchIndexManager.ListAsync(name)", "IMongoSearchIndexManager.ListAsync(aggregateOptions)"
+        };
+
+        // nested positions (array elements, type arguments) that are not NotNull; bare type parameters are skipped (Unknown, TFM-variable)
+        private static IEnumerable<string> NestedNotNotNull(NullabilityInfo info, string key)
+        {
+            var nested = (info.ElementType != null ? new[] { info.ElementType } : Array.Empty<NullabilityInfo>()).Concat(info.GenericTypeArguments);
+            foreach (var position in nested)
+            {
+                if (position.Type.IsGenericParameter)
+                {
+                    continue;
+                }
+
+                if (position.ReadState != NullabilityState.NotNull && Nullable.GetUnderlyingType(position.Type) == null)
+                {
+                    yield return $"{key} nested {position.Type.Name} is {position.ReadState}";
+                }
+
+                foreach (var failure in NestedNotNotNull(position, key))
+                {
+                    yield return failure;
+                }
+            }
+        }
+
+        private static void CheckPosition(NullabilityInfo info, string key, ICollection<string> visited, ICollection<string> failures, bool checkWriteState = false)
+        {
+            if (info.Type.IsValueType || info.Type.IsGenericParameter)
+            {
+                return;
+            }
+
+            visited.Add(key);
+            var expected = __searchLeafNullable.Contains(key) ? NullabilityState.Nullable : NullabilityState.NotNull;
+            if (info.ReadState != expected)
+            {
+                failures.Add($"{key} is {info.ReadState}, expected {expected}");
+            }
+
+            // [DisallowNull] on SearchTrackingOptions.SearchTerms: the setter is non-null
+            var expectedWrite = key == "SearchTrackingOptions.SearchTerms" ? NullabilityState.NotNull : expected;
+            if (checkWriteState && info.WriteState != expectedWrite)
+            {
+                failures.Add($"{key} write state is {info.WriteState}, expected {expectedWrite}");
+            }
+
+            foreach (var failure in NestedNotNotNull(info, key))
+            {
+                failures.Add(failure);
+            }
+        }
+
+        [Fact]
+        public void Search_leaf_types_reflection_sweep()
+        {
+            var visited = new List<string>();
+            var failures = new List<string>();
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            foreach (var type in __searchLeafTypes)
+            {
+                foreach (var property in type.GetProperties(flags))
+                {
+                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, checkWriteState: property.SetMethod?.IsPublic == true);
+                }
+
+                foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum))
+                {
+                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures);
+                }
+
+                var methods = type.GetMethods(flags).Where(m => !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
+                foreach (var method in methods.Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.Instance)))
+                {
+                    if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
+                    {
+                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures);
+                    }
+
+                    foreach (var parameter in method.GetParameters())
+                    {
+                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures);
+                    }
+                }
+            }
+
+            failures.Should().BeEmpty();
+            visited.Should().Contain(__searchLeafNullable, "every allow-listed position exists");
+            // the sweep is not vacuous: the non-null positions it pinned include these
+            visited.Should().Contain(new[]
+            {
+                "SearchHighlight.Path", "SearchHighlightText.Value", "SearchMetaFacetResult.Buckets", "SearchMetaFacetBucketResult.Id",
+                "SearchScoreDetails.Description", "RankFusionScoreDetails.Description", "SearchQueryDefinition.op_Implicit(query)", "SearchQueryDefinition.op_Implicit(queries)",
+                "SearchQueryDefinition.op_Implicit()",
+                "SearchQueryDefinition.Render()", "SingleSearchQueryDefinition..ctor(query)", "MultiSearchQueryDefinition..ctor(queries)",
+                "GeoWithinBox`1.BottomLeft", "GeoWithinBox`1..ctor(topRight)", "GeoWithinCircle`1.Center", "GeoWithinGeometry`1.Geometry",
+                "IMongoSearchIndexManager.DropOne(name)", "IMongoSearchIndexManager.Update(definition)", "IMongoSearchIndexManager.CreateMany(models)",
+                "IMongoSearchIndexManager.ListAsync()"
+            });
+        }
+
+        [Fact]
+        public void IMongoSearchIndexManager_matches_the_nested_implementation_and_keeps_its_parameter_names()
+        {
+            var @interface = typeof(IMongoSearchIndexManager);
+            var implementation = typeof(MongoCollectionImpl<BsonDocument>.MongoSearchIndexManager);
+            AssertInterfaceParity(implementation, @interface);
+
+            // annotation only: the interface keeps its parameter names and defaults
+            @interface.GetMethods().Select(m => $"{m.Name}({string.Join(", ", m.GetParameters().Select(p => p.Name + (p.HasDefaultValue ? (p.ParameterType.IsValueType ? " = default" : " = " + (p.DefaultValue ?? "null")) : "")))})")
+                .Should().BeEquivalentTo(
+                    "CreateMany(models, cancellationToken = default)",
+                    "CreateManyAsync(models, cancellationToken = default)",
+                    "CreateOne(definition, name = null, cancellationToken = default)",
+                    "CreateOne(model, cancellationToken = default)",
+                    "CreateOneAsync(definition, name = null, cancellationToken = default)",
+                    "CreateOneAsync(model, cancellationToken = default)",
+                    "DropOne(name, cancellationToken = default)",
+                    "DropOneAsync(name, cancellationToken = default)",
+                    "List(name = null, aggregateOptions = null, cancellationToken = default)",
+                    "ListAsync(name = null, aggregateOptions = null, cancellationToken = default)",
+                    "Update(name, definition, cancellationToken = default)",
+                    "UpdateAsync(name, definition, cancellationToken = default)");
+
+            // the implementation's own parameter names (not copied into the interface)
+            var map = implementation.GetInterfaceMap(@interface);
+            var renamed = new List<string>();
+            for (var i = 0; i < map.InterfaceMethods.Length; i++)
+            {
+                var interfaceParameters = map.InterfaceMethods[i].GetParameters();
+                var targetParameters = map.TargetMethods[i].GetParameters();
+                for (var j = 0; j < interfaceParameters.Length; j++)
+                {
+                    if (interfaceParameters[j].Name != targetParameters[j].Name)
+                    {
+                        renamed.Add($"{map.InterfaceMethods[i].Name}: {interfaceParameters[j].Name} -> {targetParameters[j].Name}");
+                    }
+                }
+            }
+
+            renamed.Should().BeEquivalentTo(
+                "DropOne: name -> indexName", "DropOneAsync: name -> indexName", "List: name -> indexName", "ListAsync: name -> indexName",
+                "Update: name -> indexName", "UpdateAsync: name -> indexName");
+        }
+
+        [Fact]
+        public void Search_score_details_mirror_ScoreFusionScoreDetails()
+        {
+            // row 93: Description non-null (required by the class-map creator), Details nullable ([BsonDefaultValue(null)]) with non-null elements
+            var reference = typeof(ScoreFusionScoreDetails);
+            var referenceConstructor = reference.GetConstructors().Single();
+            foreach (var type in new[] { typeof(RankFusionScoreDetails), typeof(SearchScoreDetails) })
+            {
+                var constructor = type.GetConstructors().Single();
+                foreach (var name in new[] { "Description", "Details" })
+                {
+                    Property(type, name).ReadState.Should().Be(Property(reference, name).ReadState, $"{type.Name}.{name}");
+                    var parameterName = char.ToLowerInvariant(name[0]) + name.Substring(1);
+                    Param(constructor, parameterName).WriteState.Should().Be(Param(referenceConstructor, parameterName).WriteState, $"{type.Name} constructor {parameterName}");
+                }
+
+                Property(type, "Description").ReadState.Should().Be(NullabilityState.NotNull);
+                Property(type, "Details").ReadState.Should().Be(NullabilityState.Nullable);
+                Property(type, "Details").ElementType.ReadState.Should().Be(NullabilityState.NotNull);
+                type.GetProperty("Details").GetCustomAttributes(typeof(MongoDB.Bson.Serialization.Attributes.BsonDefaultValueAttribute), false).Should().ContainSingle();
+            }
+        }
+
+        [Fact]
+        public void VectorSearchOperatorOptions_mirrors_VectorSearchOptions()
+        {
+            var operatorOptions = typeof(VectorSearchOperatorOptions<BsonDocument>);
+            var stageOptions = typeof(VectorSearchOptions<BsonDocument>);
+            var shared = operatorOptions.GetProperties().Select(p => p.Name).Intersect(stageOptions.GetProperties().Select(p => p.Name)).ToArray();
+            shared.Should().BeEquivalentTo("Filter", "NumberOfCandidates", "Exact");
+            foreach (var name in shared)
+            {
+                Property(operatorOptions, name).ReadState.Should().Be(Property(stageOptions, name).ReadState, name);
+                Property(operatorOptions, name).WriteState.Should().Be(Property(stageOptions, name).WriteState, name);
+            }
+
+            Property(operatorOptions, "Filter").ReadState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void SearchTrackingOptions_SearchTerms_is_DisallowNull_nullable()
+        {
+            var property = typeof(SearchTrackingOptions).GetProperty(nameof(SearchTrackingOptions.SearchTerms));
+            // the compiler emits a property's [DisallowNull] on the setter's value parameter
+            FlowAttributes(property.SetMethod.GetParameters().Single()).Should().Equal("DisallowNullAttribute()");
+            var info = __context.Create(property);
+            info.ReadState.Should().Be(NullabilityState.Nullable);
+            info.WriteState.Should().Be(NullabilityState.NotNull);
+            Field(typeof(SearchTrackingOptions), "_searchTerms").ReadState.Should().Be(NullabilityState.Nullable);
+
+            // the internal option renderers and the query fields
+            foreach (var type in new[] { typeof(SearchTrackingOptions), typeof(SearchCountOptions), typeof(SearchFuzzyOptions) })
+            {
+                Return(Method(type, "Render")).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+
+            Field(typeof(SingleSearchQueryDefinition), "_query").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(typeof(MultiSearchQueryDefinition), "_queries").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(typeof(MultiSearchQueryDefinition), "_queries").ElementType.ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Search_options_and_ranges_behavior()
+        {
+            // null until set; the setter guards; Render omits an unset value
+            var tracking = new SearchTrackingOptions();
+            tracking.SearchTerms.Should().BeNull();
+            tracking.Render().Should().Be(new BsonDocument());
+            Record.Exception(() => tracking.SearchTerms = null).Should().BeOfType<ArgumentNullException>();
+            Record.Exception(() => tracking.SearchTerms = "").Should().BeOfType<ArgumentException>();
+            tracking.SearchTerms = "t";
+            tracking.Render().Should().Be(new BsonDocument("searchTerms", "t"));
+
+            new SearchCountOptions().Threshold.Should().NotHaveValue();
+            new SearchCountOptions().Render().Should().Be(new BsonDocument());
+            new SearchFuzzyOptions().Render().Should().Be(new BsonDocument());
+            new VectorSearchOperatorOptions<BsonDocument>().Filter.Should().BeNull();
+            var text = new SearchTextOptions<BsonDocument>();
+            (text.Fuzzy, text.Score, text.Synonyms).Should().Be((null, null, null));
+            var phrase = new SearchPhraseOptions<BsonDocument>();
+            (phrase.Score, phrase.Synonyms).Should().Be((null, null));
+
+            // SearchRangeV2: the builders set one bound and copy the other (null when unset)
+            var gt = SearchRangeV2Builder.Gt(5);
+            gt.Min.Value.Should().Be(5);
+            gt.Min.Inclusive.Should().BeFalse();
+            gt.Max.Should().BeNull();
+            var lte = SearchRangeV2Builder.Lte(7);
+            lte.Min.Should().BeNull();
+            lte.Max.Inclusive.Should().BeTrue();
+            var both = SearchRangeV2Builder.Gte(1).Lt(3);
+            (both.Min.Value, both.Min.Inclusive, both.Max.Value, both.Max.Inclusive).Should().Be((1, true, 3, false));
+            var empty = new SearchRangeV2<int>(null, null);
+            (empty.Min, empty.Max).Should().Be((null, null));
+            new Bound<string>(null).Value.Should().BeNull(); // caller-chosen TValue: unguarded
+
+            // SearchRange: Nullable<TValue> bounds
+            SearchRangeBuilder.Gt(5).Max.Should().NotHaveValue();
+            SearchRangeBuilder.Lt(5).Min.Should().NotHaveValue();
+        }
+
+        private static TResult DeserializeWithUnregisteredClassMap<TResult>(string json)
+        {
+            // a class map serializer that is not registered (freezing may register the object class map in the default registry: harmless and repeatable)
+            var classMap = new BsonClassMap<TResult>(cm => cm.AutoMap());
+            classMap.Freeze();
+            var serializer = new BsonClassMapSerializer<TResult>(classMap);
+            using var reader = new BsonDocumentReader(BsonDocument.Parse(json));
+            return serializer.Deserialize(BsonDeserializationContext.CreateRoot(reader));
+        }
+
+        [Fact]
+        public void Search_results_behavior()
+        {
+            var meta = DeserializeWithUnregisteredClassMap<SearchMetaResult>("{ }");
+            meta.Count.Should().BeNull();
+            meta.Facet.Should().BeNull();
+
+            var rankFusion = DeserializeWithUnregisteredClassMap<RankFusionScoreDetails>("{ value : 1, description : 'd' }");
+            rankFusion.Description.Should().Be("d");
+            rankFusion.Details.Should().BeNull();
+            var searchScore = DeserializeWithUnregisteredClassMap<SearchScoreDetails>("{ value : 1, description : 'd' }");
+            searchScore.Description.Should().Be("d");
+            searchScore.Details.Should().BeNull();
+
+            // row 93: a missing required description throws; an explicit BSON null is stored as null (unverified whether Atlas sends either)
+            Record.Exception(() => DeserializeWithUnregisteredClassMap<RankFusionScoreDetails>("{ value : 1 }")).Should().BeOfType<BsonSerializationException>();
+            Record.Exception(() => DeserializeWithUnregisteredClassMap<SearchScoreDetails>("{ value : 1 }")).Should().BeOfType<BsonSerializationException>();
+            DeserializeWithUnregisteredClassMap<RankFusionScoreDetails>("{ value : 1, description : null }").Description.Should().BeNull();
+            DeserializeWithUnregisteredClassMap<SearchScoreDetails>("{ value : 1, description : null }").Description.Should().BeNull();
+
+            var highlight = DeserializeWithUnregisteredClassMap<SearchHighlight>("{ path : 'p', score : 1 }");
+            highlight.Path.Should().Be("p");
+            highlight.Texts.Should().BeNull();
+
+            // a BSON null bucket id arrives as BsonNull.Value (non-null BsonValue)
+            DeserializeWithUnregisteredClassMap<SearchMetaFacetBucketResult>("{ _id : null, count : 2 }").Id.Should().BeSameAs(BsonNull.Value);
+        }
+
+        [Fact]
+        public void Search_query_and_geo_within_behavior()
+        {
+            // the implicit conversions are not null-in/null-out: a null source throws from the guarded constructors
+            Record.Exception(() => { SearchQueryDefinition q = (string)null; }).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("query");
+            Record.Exception(() => { SearchQueryDefinition q = (string[])null; }).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("queries");
+            Record.Exception(() => { SearchQueryDefinition q = (List<string>)null; }).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("queries");
+            SearchQueryDefinition single = "x";
+            single.Render().Should().Be(new BsonString("x"));
+            SearchQueryDefinition multiple = new List<string> { "a", "b" };
+            multiple.Render().Should().Be(new BsonArray { "a", "b" });
+            // elements are unguarded (non-null by convention): a null element renders as BSON null
+            new MultiSearchQueryDefinition(new[] { "a", null }).Render().Should().Be(new BsonArray { "a", BsonNull.Value });
+
+            var point = GeoJson.Point(GeoJson.Geographic(1, 2));
+            Record.Exception(() => new GeoWithinBox<GeoJson2DGeographicCoordinates>(null, point)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("bottomLeft");
+            Record.Exception(() => new GeoWithinBox<GeoJson2DGeographicCoordinates>(point, null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("topRight");
+            Record.Exception(() => new GeoWithinCircle<GeoJson2DGeographicCoordinates>(null, 1)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("center");
+            Record.Exception(() => new GeoWithinGeometry<GeoJson2DGeographicCoordinates>(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("geometry");
+            Record.Exception(() => new SingleSearchQueryDefinition(null)).Should().BeOfType<ArgumentNullException>();
+            Record.Exception(() => new MultiSearchQueryDefinition(null)).Should().BeOfType<ArgumentNullException>();
         }
 
         private sealed class FakeKmsConnector : IKmsConnector

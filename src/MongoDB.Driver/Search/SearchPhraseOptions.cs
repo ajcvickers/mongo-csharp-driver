@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Driver.Search
 {
     /// <summary>
@@ -23,7 +25,7 @@ namespace MongoDB.Driver.Search
         /// <summary>
         /// The score modifier.
         /// </summary>
-        public SearchScoreDefinition<TDocument> Score { get; set; }
+        public SearchScoreDefinition<TDocument>? Score { get; set; }
 
         /// <summary>
         /// The allowable distance between words in the query phrase.
@@ -33,6 +35,6 @@ namespace MongoDB.Driver.Search
         /// <summary>
         /// The name of the synonym mapping definition in the index definition. Value can't be an empty string (e.g. "").
         /// </summary>
-        public string Synonyms { get; set; }
+        public string? Synonyms { get; set; }
     }
 }

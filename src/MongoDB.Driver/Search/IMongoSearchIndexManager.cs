@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -54,7 +56,7 @@ namespace MongoDB.Driver.Search
         /// <returns>
         /// The name of the index that was created.
         /// </returns>
-        string CreateOne(BsonDocument definition, string name = null, CancellationToken cancellationToken = default);
+        string CreateOne(BsonDocument definition, string? name = null, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Creates a search index.
@@ -75,7 +77,7 @@ namespace MongoDB.Driver.Search
         /// <returns>
         /// The name of the index that was created.
         /// </returns>
-        Task<string> CreateOneAsync(BsonDocument definition, string name = null, CancellationToken cancellationToken = default);
+        Task<string> CreateOneAsync(BsonDocument definition, string? name = null, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Creates a search index.
@@ -111,7 +113,7 @@ namespace MongoDB.Driver.Search
         /// <returns>
         /// A cursor.
         /// </returns>
-        IAsyncCursor<BsonDocument> List(string name = null, AggregateOptions aggregateOptions = null, CancellationToken cancellationToken = default);
+        IAsyncCursor<BsonDocument> List(string? name = null, AggregateOptions? aggregateOptions = null, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Lists the search indexes.
@@ -122,7 +124,7 @@ namespace MongoDB.Driver.Search
         /// <returns>
         /// A Task whose result is a cursor.
         /// </returns>
-        Task<IAsyncCursor<BsonDocument>> ListAsync(string name = null, AggregateOptions aggregateOptions = null, CancellationToken cancellationToken = default);
+        Task<IAsyncCursor<BsonDocument>> ListAsync(string? name = null, AggregateOptions? aggregateOptions = null, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Update the search index.

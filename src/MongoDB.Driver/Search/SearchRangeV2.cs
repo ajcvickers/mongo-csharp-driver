@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Driver.Search
 {
     /// <summary>
@@ -31,17 +33,17 @@ namespace MongoDB.Driver.Search
         /// </summary>
         /// <param name="min">The lower bound of the range.</param>
         /// <param name="max">The upper bound of the range.</param>
-        public SearchRangeV2(Bound<TValue> min, Bound<TValue> max)
+        public SearchRangeV2(Bound<TValue>? min, Bound<TValue>? max)
         {
             Min = min;
             Max = max;
         }
 
         /// <summary>Gets the upper bound of the range.</summary>
-        public Bound<TValue> Max { get; }
+        public Bound<TValue>? Max { get; }
 
         /// <summary>Gets the lower bound of the range.</summary>
-        public Bound<TValue> Min { get; }
+        public Bound<TValue>? Min { get; }
     }
 
     /// <summary>

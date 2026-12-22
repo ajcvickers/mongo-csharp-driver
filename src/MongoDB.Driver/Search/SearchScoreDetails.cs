@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 
@@ -29,7 +31,7 @@ namespace MongoDB.Driver.Search
         /// <param name="value">Contribution towards the score by a subset of the scoring formula.</param>
         /// <param name="description">Subset of the scoring formula.</param>
         /// <param name="details">Breakdown of the score for each match in the document.</param>
-        public SearchScoreDetails(double value, string description, SearchScoreDetails[] details)
+        public SearchScoreDetails(double value, string description, SearchScoreDetails[]? details)
         {
             Value = value;
             Description = description;
@@ -55,6 +57,6 @@ namespace MongoDB.Driver.Search
         /// </summary>
         [BsonDefaultValue(null)]
         [BsonElement("details")]
-        public SearchScoreDetails[] Details { get; }
+        public SearchScoreDetails[]? Details { get; }
     }
 }

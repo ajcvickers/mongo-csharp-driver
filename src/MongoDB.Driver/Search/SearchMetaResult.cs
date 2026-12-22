@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
@@ -110,7 +112,7 @@ namespace MongoDB.Driver.Search
         /// </summary>
         /// <param name="count">Count result set.</param>
         /// <param name="facet">Facet result sets.</param>
-        public SearchMetaResult(SearchMetaCountResult count, IReadOnlyDictionary<string, SearchMetaFacetResult> facet)
+        public SearchMetaResult(SearchMetaCountResult? count, IReadOnlyDictionary<string, SearchMetaFacetResult>? facet)
         {
             Count = count;
             Facet = facet;
@@ -121,13 +123,13 @@ namespace MongoDB.Driver.Search
         /// </summary>
         [BsonDefaultValue(null)]
         [BsonElement("count")]
-        public SearchMetaCountResult Count { get; }
+        public SearchMetaCountResult? Count { get; }
 
         /// <summary>
         /// Gets the facet result sets.
         /// </summary>
         [BsonDefaultValue(null)]
         [BsonElement("facet")]
-        public IReadOnlyDictionary<string, SearchMetaFacetResult> Facet { get; }
+        public IReadOnlyDictionary<string, SearchMetaFacetResult>? Facet { get; }
     }
 }

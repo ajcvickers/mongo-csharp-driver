@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 
@@ -29,7 +31,7 @@ namespace MongoDB.Driver.Search
         /// <param name="path">document field which returned a match.</param>
         /// <param name="score">Score assigned to this result.</param>
         /// <param name="texts">Objects containing the matching text and the surrounding text.</param>
-        public SearchHighlight(string path, double score, SearchHighlightText[] texts)
+        public SearchHighlight(string path, double score, SearchHighlightText[]? texts)
         {
             Path = path;
             Score = score;
@@ -54,7 +56,7 @@ namespace MongoDB.Driver.Search
         /// </summary>
         [BsonDefaultValue(null)]
         [BsonElement("texts")]
-        public SearchHighlightText[] Texts { get; }
+        public SearchHighlightText[]? Texts { get; }
     }
 
     /// <summary>
