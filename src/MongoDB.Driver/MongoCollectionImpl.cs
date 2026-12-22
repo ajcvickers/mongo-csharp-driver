@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -88,13 +90,13 @@ namespace MongoDB.Driver
             get { return _settings; }
         }
 
-        public override IAsyncCursor<TResult> Aggregate<TResult>(PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public override IAsyncCursor<TResult> Aggregate<TResult>(PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return Aggregate(session, pipeline, options, cancellationToken: cancellationToken);
         }
 
-        public override IAsyncCursor<TResult> Aggregate<TResult>(IClientSessionHandle session, PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public override IAsyncCursor<TResult> Aggregate<TResult>(IClientSessionHandle session, PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(pipeline, nameof(pipeline));
@@ -115,13 +117,13 @@ namespace MongoDB.Driver
             }
         }
 
-        public override async Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public override async Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await AggregateAsync(session, pipeline, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public override async Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(IClientSessionHandle session, PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public override async Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(IClientSessionHandle session, PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(pipeline, nameof(pipeline));
@@ -142,13 +144,13 @@ namespace MongoDB.Driver
             }
         }
 
-        public override void AggregateToCollection<TResult>(PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public override void AggregateToCollection<TResult>(PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             AggregateToCollection(session, pipeline, options, cancellationToken);
         }
 
-        public override void AggregateToCollection<TResult>(IClientSessionHandle session, PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public override void AggregateToCollection<TResult>(IClientSessionHandle session, PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(pipeline, nameof(pipeline));
@@ -165,13 +167,13 @@ namespace MongoDB.Driver
             ExecuteWriteOperation(session, aggregateOperation, options.Timeout, cancellationToken);
         }
 
-        public override async Task AggregateToCollectionAsync<TResult>(PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public override async Task AggregateToCollectionAsync<TResult>(PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             await AggregateToCollectionAsync(session, pipeline, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public override Task AggregateToCollectionAsync<TResult>(IClientSessionHandle session, PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public override Task AggregateToCollectionAsync<TResult>(IClientSessionHandle session, PipelineDefinition<TDocument, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(pipeline, nameof(pipeline));
@@ -188,13 +190,13 @@ namespace MongoDB.Driver
             return ExecuteWriteOperationAsync(session, aggregateOperation, options.Timeout, cancellationToken);
         }
 
-        public override BulkWriteResult<TDocument> BulkWrite(IEnumerable<WriteModel<TDocument>> requests, BulkWriteOptions options, CancellationToken cancellationToken = default)
+        public override BulkWriteResult<TDocument> BulkWrite(IEnumerable<WriteModel<TDocument>> requests, BulkWriteOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return BulkWrite(session, requests, options, cancellationToken);
         }
 
-        public override BulkWriteResult<TDocument> BulkWrite(IClientSessionHandle session, IEnumerable<WriteModel<TDocument>> requests, BulkWriteOptions options, CancellationToken cancellationToken = default)
+        public override BulkWriteResult<TDocument> BulkWrite(IClientSessionHandle session, IEnumerable<WriteModel<TDocument>> requests, BulkWriteOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(requests, nameof(requests));
@@ -216,13 +218,13 @@ namespace MongoDB.Driver
             }
         }
 
-        public override async Task<BulkWriteResult<TDocument>> BulkWriteAsync(IEnumerable<WriteModel<TDocument>> requests, BulkWriteOptions options, CancellationToken cancellationToken = default)
+        public override async Task<BulkWriteResult<TDocument>> BulkWriteAsync(IEnumerable<WriteModel<TDocument>> requests, BulkWriteOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await BulkWriteAsync(session, requests, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public override async Task<BulkWriteResult<TDocument>> BulkWriteAsync(IClientSessionHandle session, IEnumerable<WriteModel<TDocument>> requests, BulkWriteOptions options, CancellationToken cancellationToken = default)
+        public override async Task<BulkWriteResult<TDocument>> BulkWriteAsync(IClientSessionHandle session, IEnumerable<WriteModel<TDocument>> requests, BulkWriteOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(requests, nameof(requests));
@@ -244,13 +246,13 @@ namespace MongoDB.Driver
             }
         }
 
-        public override long CountDocuments(FilterDefinition<TDocument> filter, CountOptions options, CancellationToken cancellationToken = default)
+        public override long CountDocuments(FilterDefinition<TDocument> filter, CountOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return CountDocuments(session, filter, options, cancellationToken);
         }
 
-        public override long CountDocuments(IClientSessionHandle session, FilterDefinition<TDocument> filter, CountOptions options, CancellationToken cancellationToken = default)
+        public override long CountDocuments(IClientSessionHandle session, FilterDefinition<TDocument> filter, CountOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(filter, nameof(filter));
@@ -259,13 +261,13 @@ namespace MongoDB.Driver
             return ExecuteReadOperation(session, operation, options?.Timeout, cancellationToken);
         }
 
-        public override async Task<long> CountDocumentsAsync(FilterDefinition<TDocument> filter, CountOptions options, CancellationToken cancellationToken = default)
+        public override async Task<long> CountDocumentsAsync(FilterDefinition<TDocument> filter, CountOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await CountDocumentsAsync(session, filter, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public override Task<long> CountDocumentsAsync(IClientSessionHandle session, FilterDefinition<TDocument> filter, CountOptions options, CancellationToken cancellationToken = default)
+        public override Task<long> CountDocumentsAsync(IClientSessionHandle session, FilterDefinition<TDocument> filter, CountOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(filter, nameof(filter));
@@ -274,13 +276,13 @@ namespace MongoDB.Driver
             return ExecuteReadOperationAsync(session, operation, options?.Timeout, cancellationToken);
         }
 
-        public override IAsyncCursor<TField> Distinct<TField>(FieldDefinition<TDocument, TField> field, FilterDefinition<TDocument> filter, DistinctOptions options, CancellationToken cancellationToken = default)
+        public override IAsyncCursor<TField> Distinct<TField>(FieldDefinition<TDocument, TField> field, FilterDefinition<TDocument> filter, DistinctOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return Distinct(session, field, filter, options, cancellationToken);
         }
 
-        public override IAsyncCursor<TField> Distinct<TField>(IClientSessionHandle session, FieldDefinition<TDocument, TField> field, FilterDefinition<TDocument> filter, DistinctOptions options, CancellationToken cancellationToken = default)
+        public override IAsyncCursor<TField> Distinct<TField>(IClientSessionHandle session, FieldDefinition<TDocument, TField> field, FilterDefinition<TDocument> filter, DistinctOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(field, nameof(field));
@@ -290,13 +292,13 @@ namespace MongoDB.Driver
             return ExecuteReadOperation(session, operation, options?.Timeout, cancellationToken);
         }
 
-        public override async Task<IAsyncCursor<TField>> DistinctAsync<TField>(FieldDefinition<TDocument, TField> field, FilterDefinition<TDocument> filter, DistinctOptions options, CancellationToken cancellationToken = default)
+        public override async Task<IAsyncCursor<TField>> DistinctAsync<TField>(FieldDefinition<TDocument, TField> field, FilterDefinition<TDocument> filter, DistinctOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await DistinctAsync(session, field, filter, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public override Task<IAsyncCursor<TField>> DistinctAsync<TField>(IClientSessionHandle session, FieldDefinition<TDocument, TField> field, FilterDefinition<TDocument> filter, DistinctOptions options, CancellationToken cancellationToken = default)
+        public override Task<IAsyncCursor<TField>> DistinctAsync<TField>(IClientSessionHandle session, FieldDefinition<TDocument, TField> field, FilterDefinition<TDocument> filter, DistinctOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(field, nameof(field));
@@ -306,13 +308,13 @@ namespace MongoDB.Driver
             return ExecuteReadOperationAsync(session, operation, options?.Timeout, cancellationToken);
         }
 
-        public override IAsyncCursor<TItem> DistinctMany<TItem>(FieldDefinition<TDocument, IEnumerable<TItem>> field, FilterDefinition<TDocument> filter, DistinctOptions options, CancellationToken cancellationToken = default)
+        public override IAsyncCursor<TItem> DistinctMany<TItem>(FieldDefinition<TDocument, IEnumerable<TItem>> field, FilterDefinition<TDocument> filter, DistinctOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return DistinctMany(session, field, filter, options, cancellationToken);
         }
 
-        public override IAsyncCursor<TItem> DistinctMany<TItem>(IClientSessionHandle session, FieldDefinition<TDocument, IEnumerable<TItem>> field, FilterDefinition<TDocument> filter, DistinctOptions options, CancellationToken cancellationToken = default)
+        public override IAsyncCursor<TItem> DistinctMany<TItem>(IClientSessionHandle session, FieldDefinition<TDocument, IEnumerable<TItem>> field, FilterDefinition<TDocument> filter, DistinctOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(field, nameof(field));
@@ -322,13 +324,13 @@ namespace MongoDB.Driver
             return ExecuteReadOperation(session, operation, options?.Timeout, cancellationToken);
         }
 
-        public override async Task<IAsyncCursor<TItem>> DistinctManyAsync<TItem>(FieldDefinition<TDocument, IEnumerable<TItem>> field, FilterDefinition<TDocument> filter, DistinctOptions options, CancellationToken cancellationToken = default)
+        public override async Task<IAsyncCursor<TItem>> DistinctManyAsync<TItem>(FieldDefinition<TDocument, IEnumerable<TItem>> field, FilterDefinition<TDocument> filter, DistinctOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await DistinctManyAsync(session, field, filter, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public override Task<IAsyncCursor<TItem>> DistinctManyAsync<TItem>(IClientSessionHandle session, FieldDefinition<TDocument, IEnumerable<TItem>> field, FilterDefinition<TDocument> filter, DistinctOptions options, CancellationToken cancellationToken = default)
+        public override Task<IAsyncCursor<TItem>> DistinctManyAsync<TItem>(IClientSessionHandle session, FieldDefinition<TDocument, IEnumerable<TItem>> field, FilterDefinition<TDocument> filter, DistinctOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(field, nameof(field));
@@ -338,27 +340,27 @@ namespace MongoDB.Driver
             return ExecuteReadOperationAsync(session, operation, options?.Timeout, cancellationToken);
         }
 
-        public override long EstimatedDocumentCount(EstimatedDocumentCountOptions options, CancellationToken cancellationToken = default)
+        public override long EstimatedDocumentCount(EstimatedDocumentCountOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             var operation = CreateEstimatedDocumentCountOperation(options);
             return ExecuteReadOperation(session, operation, options?.Timeout, cancellationToken);
         }
 
-        public override async Task<long> EstimatedDocumentCountAsync(EstimatedDocumentCountOptions options, CancellationToken cancellationToken = default)
+        public override async Task<long> EstimatedDocumentCountAsync(EstimatedDocumentCountOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             var operation = CreateEstimatedDocumentCountOperation(options);
             return await ExecuteReadOperationAsync(session, operation, options?.Timeout, cancellationToken).ConfigureAwait(false);
         }
 
-        public override IAsyncCursor<TProjection> FindSync<TProjection>(FilterDefinition<TDocument> filter, FindOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override IAsyncCursor<TProjection> FindSync<TProjection>(FilterDefinition<TDocument> filter, FindOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return FindSync(session, filter, options, cancellationToken);
         }
 
-        public override IAsyncCursor<TProjection> FindSync<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, FindOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override IAsyncCursor<TProjection> FindSync<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, FindOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(filter, nameof(filter));
@@ -367,13 +369,13 @@ namespace MongoDB.Driver
             return ExecuteReadOperation(session, operation, options?.Timeout, cancellationToken);
         }
 
-        public override async Task<IAsyncCursor<TProjection>> FindAsync<TProjection>(FilterDefinition<TDocument> filter, FindOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override async Task<IAsyncCursor<TProjection>> FindAsync<TProjection>(FilterDefinition<TDocument> filter, FindOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await FindAsync(session, filter, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public override Task<IAsyncCursor<TProjection>> FindAsync<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, FindOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override Task<IAsyncCursor<TProjection>> FindAsync<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, FindOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(filter, nameof(filter));
@@ -382,13 +384,13 @@ namespace MongoDB.Driver
             return ExecuteReadOperationAsync(session, operation, options?.Timeout, cancellationToken);
         }
 
-        public override TProjection FindOneAndDelete<TProjection>(FilterDefinition<TDocument> filter, FindOneAndDeleteOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override TProjection? FindOneAndDelete<TProjection>(FilterDefinition<TDocument> filter, FindOneAndDeleteOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
         {
             using var session = _operationExecutor.StartImplicitSession();
             return FindOneAndDelete(session, filter, options, cancellationToken);
         }
 
-        public override TProjection FindOneAndDelete<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, FindOneAndDeleteOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override TProjection? FindOneAndDelete<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, FindOneAndDeleteOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(filter, nameof(filter));
@@ -397,60 +399,60 @@ namespace MongoDB.Driver
             return ExecuteWriteOperation(session, operation, options?.Timeout, cancellationToken);
         }
 
-        public override async Task<TProjection> FindOneAndDeleteAsync<TProjection>(FilterDefinition<TDocument> filter, FindOneAndDeleteOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override async Task<TProjection?> FindOneAndDeleteAsync<TProjection>(FilterDefinition<TDocument> filter, FindOneAndDeleteOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await FindOneAndDeleteAsync(session, filter, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public override Task<TProjection> FindOneAndDeleteAsync<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, FindOneAndDeleteOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override Task<TProjection?> FindOneAndDeleteAsync<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, FindOneAndDeleteOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(filter, nameof(filter));
 
             var operation = CreateFindOneAndDeleteOperation(filter, options);
-            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken);
+            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken)!; // invariant: the Task is non-null; Task<TProjection> to Task<TProjection?> only adds the ? (the result is null when no document matched)
         }
 
-        public override TProjection FindOneAndReplace<TProjection>(FilterDefinition<TDocument> filter, TDocument replacement, FindOneAndReplaceOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override TProjection? FindOneAndReplace<TProjection>(FilterDefinition<TDocument> filter, TDocument replacement, FindOneAndReplaceOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
         {
             using var session = _operationExecutor.StartImplicitSession();
             return FindOneAndReplace(session, filter, replacement, options, cancellationToken);
         }
 
-        public override TProjection FindOneAndReplace<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, TDocument replacement, FindOneAndReplaceOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override TProjection? FindOneAndReplace<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, TDocument replacement, FindOneAndReplaceOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(filter, nameof(filter));
-            var replacementObject = Ensure.IsNotNull((object)replacement, nameof(replacement)); // only box once if it's a struct
+            var replacementObject = Ensure.IsNotNull((object?)replacement, nameof(replacement)); // only box once if it's a struct
 
             var operation = CreateFindOneAndReplaceOperation(filter, replacementObject, options);
             return ExecuteWriteOperation(session, operation, options?.Timeout, cancellationToken);
         }
 
-        public override async Task<TProjection> FindOneAndReplaceAsync<TProjection>(FilterDefinition<TDocument> filter, TDocument replacement, FindOneAndReplaceOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override async Task<TProjection?> FindOneAndReplaceAsync<TProjection>(FilterDefinition<TDocument> filter, TDocument replacement, FindOneAndReplaceOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await FindOneAndReplaceAsync(session, filter, replacement, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public override Task<TProjection> FindOneAndReplaceAsync<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, TDocument replacement, FindOneAndReplaceOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override Task<TProjection?> FindOneAndReplaceAsync<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, TDocument replacement, FindOneAndReplaceOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(filter, nameof(filter));
-            var replacementObject = Ensure.IsNotNull((object)replacement, nameof(replacement)); // only box once if it's a struct
+            var replacementObject = Ensure.IsNotNull((object?)replacement, nameof(replacement)); // only box once if it's a struct
 
             var operation = CreateFindOneAndReplaceOperation(filter, replacementObject, options);
-            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken);
+            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken)!; // invariant: the Task is non-null; Task<TProjection> to Task<TProjection?> only adds the ? (the result is null when no document matched)
         }
 
-        public override TProjection FindOneAndUpdate<TProjection>(FilterDefinition<TDocument> filter, UpdateDefinition<TDocument> update, FindOneAndUpdateOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override TProjection? FindOneAndUpdate<TProjection>(FilterDefinition<TDocument> filter, UpdateDefinition<TDocument> update, FindOneAndUpdateOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
         {
             using var session = _operationExecutor.StartImplicitSession();
             return FindOneAndUpdate(session, filter, update, options, cancellationToken);
         }
 
-        public override TProjection FindOneAndUpdate<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, UpdateDefinition<TDocument> update, FindOneAndUpdateOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override TProjection? FindOneAndUpdate<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, UpdateDefinition<TDocument> update, FindOneAndUpdateOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(filter, nameof(filter));
@@ -466,13 +468,13 @@ namespace MongoDB.Driver
             return ExecuteWriteOperation(session, operation, options?.Timeout, cancellationToken);
         }
 
-        public override async Task<TProjection> FindOneAndUpdateAsync<TProjection>(FilterDefinition<TDocument> filter, UpdateDefinition<TDocument> update, FindOneAndUpdateOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override async Task<TProjection?> FindOneAndUpdateAsync<TProjection>(FilterDefinition<TDocument> filter, UpdateDefinition<TDocument> update, FindOneAndUpdateOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await FindOneAndUpdateAsync(session, filter, update, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public override Task<TProjection> FindOneAndUpdateAsync<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, UpdateDefinition<TDocument> update, FindOneAndUpdateOptions<TDocument, TProjection> options, CancellationToken cancellationToken = default)
+        public override Task<TProjection?> FindOneAndUpdateAsync<TProjection>(IClientSessionHandle session, FilterDefinition<TDocument> filter, UpdateDefinition<TDocument> update, FindOneAndUpdateOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(filter, nameof(filter));
@@ -484,18 +486,18 @@ namespace MongoDB.Driver
             }
 
             var operation = CreateFindOneAndUpdateOperation(filter, update, options);
-            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken);
+            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken)!; // invariant: the Task is non-null; Task<TProjection> to Task<TProjection?> only adds the ? (the result is null when no document matched)
         }
 
         [Obsolete("Use Aggregation pipeline instead.")]
-        public override IAsyncCursor<TResult> MapReduce<TResult>(BsonJavaScript map, BsonJavaScript reduce, MapReduceOptions<TDocument, TResult> options = null, CancellationToken cancellationToken = default)
+        public override IAsyncCursor<TResult> MapReduce<TResult>(BsonJavaScript map, BsonJavaScript reduce, MapReduceOptions<TDocument, TResult>? options = null, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return MapReduce(session, map, reduce, options, cancellationToken: cancellationToken);
         }
 
         [Obsolete("Use Aggregation pipeline instead.")]
-        public override IAsyncCursor<TResult> MapReduce<TResult>(IClientSessionHandle session, BsonJavaScript map, BsonJavaScript reduce, MapReduceOptions<TDocument, TResult> options = null, CancellationToken cancellationToken = default)
+        public override IAsyncCursor<TResult> MapReduce<TResult>(IClientSessionHandle session, BsonJavaScript map, BsonJavaScript reduce, MapReduceOptions<TDocument, TResult>? options = null, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(map, nameof(map));
@@ -520,14 +522,14 @@ namespace MongoDB.Driver
         }
 
         [Obsolete("Use Aggregation pipeline instead.")]
-        public override async Task<IAsyncCursor<TResult>> MapReduceAsync<TResult>(BsonJavaScript map, BsonJavaScript reduce, MapReduceOptions<TDocument, TResult> options = null, CancellationToken cancellationToken = default)
+        public override async Task<IAsyncCursor<TResult>> MapReduceAsync<TResult>(BsonJavaScript map, BsonJavaScript reduce, MapReduceOptions<TDocument, TResult>? options = null, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await MapReduceAsync(session, map, reduce, options, cancellationToken).ConfigureAwait(false);
         }
 
         [Obsolete("Use Aggregation pipeline instead.")]
-        public override async Task<IAsyncCursor<TResult>> MapReduceAsync<TResult>(IClientSessionHandle session, BsonJavaScript map, BsonJavaScript reduce, MapReduceOptions<TDocument, TResult> options = null, CancellationToken cancellationToken = default)
+        public override async Task<IAsyncCursor<TResult>> MapReduceAsync<TResult>(IClientSessionHandle session, BsonJavaScript map, BsonJavaScript reduce, MapReduceOptions<TDocument, TResult>? options = null, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(map, nameof(map));
@@ -567,7 +569,7 @@ namespace MongoDB.Driver
 
         public override IChangeStreamCursor<TResult> Watch<TResult>(
             PipelineDefinition<ChangeStreamDocument<TDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
@@ -577,7 +579,7 @@ namespace MongoDB.Driver
         public override IChangeStreamCursor<TResult> Watch<TResult>(
             IClientSessionHandle session,
             PipelineDefinition<ChangeStreamDocument<TDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
@@ -589,7 +591,7 @@ namespace MongoDB.Driver
 
         public override async Task<IChangeStreamCursor<TResult>> WatchAsync<TResult>(
             PipelineDefinition<ChangeStreamDocument<TDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
@@ -599,7 +601,7 @@ namespace MongoDB.Driver
         public override Task<IChangeStreamCursor<TResult>> WatchAsync<TResult>(
             IClientSessionHandle session,
             PipelineDefinition<ChangeStreamDocument<TDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
@@ -784,7 +786,7 @@ namespace MongoDB.Driver
         private BulkMixedWriteOperation CreateBulkWriteOperation(
             IClientSessionHandle session,
             IReadOnlyList<WriteModel<TDocument>> requests,
-            BulkWriteOptions options)
+            BulkWriteOptions? options)
         {
             options ??= new BulkWriteOptions();
             var renderArgs = GetRenderArgs();
@@ -841,7 +843,7 @@ namespace MongoDB.Driver
 
         private ChangeStreamOperation<TResult> CreateChangeStreamOperation<TResult>(
             PipelineDefinition<ChangeStreamDocument<TDocument>, TResult> pipeline,
-            ChangeStreamOptions options)
+            ChangeStreamOptions? options)
         {
             var translationOptions = _database.Client.Settings.TranslationOptions;
 
@@ -850,7 +852,7 @@ namespace MongoDB.Driver
                 pipeline,
                 _documentSerializer,
                 options,
-                _settings.ReadConcern, messageEncoderSettings: _messageEncoderSettings,
+                _settings.ReadConcern!, messageEncoderSettings: _messageEncoderSettings, // invariant: GetCollection applies defaults and With* clone defaulted settings; exception: a settings subclass whose Clone drops values passes null as before
                 _database.Client.Settings.RetryReads,
                 _database.Client.Settings.MaxAdaptiveRetries,
                 _database.Client.Settings.EnableOverloadRetargeting,
@@ -860,7 +862,7 @@ namespace MongoDB.Driver
 
         private CountDocumentsOperation CreateCountDocumentsOperation(
             FilterDefinition<TDocument> filter,
-            CountOptions options)
+            CountOptions? options)
         {
             options ??= new CountOptions();
             var renderArgs = GetRenderArgs();
@@ -884,7 +886,7 @@ namespace MongoDB.Driver
         private DistinctOperation<TField> CreateDistinctOperation<TField>(
             FieldDefinition<TDocument, TField> field,
             FilterDefinition<TDocument> filter,
-            DistinctOptions options)
+            DistinctOptions? options)
         {
             options ??= new DistinctOptions();
             var renderArgs = GetRenderArgs();
@@ -911,7 +913,7 @@ namespace MongoDB.Driver
         private DistinctOperation<TItem> CreateDistinctManyOperation<TItem>(
             FieldDefinition<TDocument, IEnumerable<TItem>> field,
             FilterDefinition<TDocument> filter,
-            DistinctOptions options)
+            DistinctOptions? options)
         {
             options ??= new DistinctOptions();
             var renderArgs = GetRenderArgs();
@@ -935,7 +937,7 @@ namespace MongoDB.Driver
             };
         }
 
-        private EstimatedDocumentCountOperation CreateEstimatedDocumentCountOperation(EstimatedDocumentCountOptions options)
+        private EstimatedDocumentCountOperation CreateEstimatedDocumentCountOperation(EstimatedDocumentCountOptions? options)
         {
             return new EstimatedDocumentCountOperation(_collectionNamespace, _messageEncoderSettings)
             {
@@ -949,7 +951,7 @@ namespace MongoDB.Driver
 
         private FindOneAndDeleteOperation<TProjection> CreateFindOneAndDeleteOperation<TProjection>(
             FilterDefinition<TDocument> filter,
-            FindOneAndDeleteOptions<TDocument, TProjection> options)
+            FindOneAndDeleteOptions<TDocument, TProjection>? options)
         {
             options ??= new FindOneAndDeleteOptions<TDocument, TProjection>();
             var renderArgs = GetRenderArgs();
@@ -979,7 +981,7 @@ namespace MongoDB.Driver
         private FindOneAndReplaceOperation<TProjection> CreateFindOneAndReplaceOperation<TProjection>(
             FilterDefinition<TDocument> filter,
             object replacement,
-            FindOneAndReplaceOptions<TDocument, TProjection> options)
+            FindOneAndReplaceOptions<TDocument, TProjection>? options)
         {
             options ??= new FindOneAndReplaceOptions<TDocument, TProjection>();
             ReplacementValidator.EnsureIsValidReplacement(replacement, nameof(replacement));
@@ -1048,7 +1050,7 @@ namespace MongoDB.Driver
 
         private FindOperation<TProjection> CreateFindOperation<TProjection>(
             FilterDefinition<TDocument> filter,
-            FindOptions<TDocument, TProjection> options)
+            FindOptions<TDocument, TProjection>? options)
         {
             options ??= new FindOptions<TDocument, TProjection>();
 
@@ -1214,7 +1216,7 @@ namespace MongoDB.Driver
         private TResult ExecuteReadOperation<TResult>(IClientSessionHandle session, IReadOperation<TResult> operation, TimeSpan? timeout, CancellationToken cancellationToken)
             => ExecuteReadOperation(session, operation, null, timeout, cancellationToken);
 
-        private TResult ExecuteReadOperation<TResult>(IClientSessionHandle session, IReadOperation<TResult> operation, ReadPreference explicitReadPreference, TimeSpan? timeout, CancellationToken cancellationToken)
+        private TResult ExecuteReadOperation<TResult>(IClientSessionHandle session, IReadOperation<TResult> operation, ReadPreference? explicitReadPreference, TimeSpan? timeout, CancellationToken cancellationToken)
         {
             var readPreference = explicitReadPreference ?? session.GetEffectiveReadPreference(_settings.ReadPreference);
             using var operationContext = CreateOperationContext(session, timeout, operation.OperationName, cancellationToken);
@@ -1224,7 +1226,7 @@ namespace MongoDB.Driver
         private Task<TResult> ExecuteReadOperationAsync<TResult>(IClientSessionHandle session, IReadOperation<TResult> operation, TimeSpan? timeout, CancellationToken cancellationToken)
             => ExecuteReadOperationAsync(session, operation, null, timeout, cancellationToken);
 
-        private async Task<TResult> ExecuteReadOperationAsync<TResult>(IClientSessionHandle session, IReadOperation<TResult> operation, ReadPreference explicitReadPreference, TimeSpan? timeout, CancellationToken cancellationToken)
+        private async Task<TResult> ExecuteReadOperationAsync<TResult>(IClientSessionHandle session, IReadOperation<TResult> operation, ReadPreference? explicitReadPreference, TimeSpan? timeout, CancellationToken cancellationToken)
         {
             var readPreference = explicitReadPreference ?? session.GetEffectiveReadPreference(_settings.ReadPreference);
             using var operationContext = CreateOperationContext(session, timeout, operation.OperationName, cancellationToken);
@@ -1271,7 +1273,7 @@ namespace MongoDB.Driver
                 var arraySerializer = renderedField.UnderlyingSerializer as IBsonArraySerializer;
                 if (arraySerializer != null)
                 {
-                    BsonSerializationInfo itemSerializationInfo;
+                    BsonSerializationInfo? itemSerializationInfo;
                     if (arraySerializer.TryGetItemSerializationInfo(out itemSerializationInfo))
                     {
                         if (itemSerializationInfo.Serializer.ValueType == typeof(TField))
@@ -1291,7 +1293,7 @@ namespace MongoDB.Driver
             {
                 if (renderedField.UnderlyingSerializer is IBsonArraySerializer arraySerializer)
                 {
-                    BsonSerializationInfo itemSerializationInfo;
+                    BsonSerializationInfo? itemSerializationInfo;
                     if (arraySerializer.TryGetItemSerializationInfo(out itemSerializationInfo))
                     {
                         if (itemSerializationInfo.Serializer.ValueType == typeof(TItem))
@@ -1311,13 +1313,13 @@ namespace MongoDB.Driver
             return new RenderArgs<TDocument>(_documentSerializer, _settings.SerializationDomain, translationOptions: translationOptions);
         }
 
-        private RenderArgs<TDocument> GetRenderArgs(ExpressionTranslationOptions translationOptions)
+        private RenderArgs<TDocument> GetRenderArgs(ExpressionTranslationOptions? translationOptions)
         {
             translationOptions = translationOptions.AddMissingOptionsFrom(_database.Client.Settings.TranslationOptions);
             return new RenderArgs<TDocument>(_documentSerializer, _settings.SerializationDomain, translationOptions: translationOptions);
         }
 
-        private IEnumerable<BsonDocument> RenderArrayFilters(IEnumerable<ArrayFilterDefinition> arrayFilters)
+        private IEnumerable<BsonDocument>? RenderArrayFilters(IEnumerable<ArrayFilterDefinition>? arrayFilters)
         {
             if (arrayFilters == null)
             {
@@ -1334,7 +1336,7 @@ namespace MongoDB.Driver
             return renderedArrayFilters;
         }
 
-        private IBsonSerializer<TResult> ResolveResultSerializer<TResult>(IBsonSerializer<TResult> resultSerializer)
+        private IBsonSerializer<TResult> ResolveResultSerializer<TResult>(IBsonSerializer<TResult>? resultSerializer)
         {
             if (resultSerializer != null)
             {
@@ -1378,7 +1380,7 @@ namespace MongoDB.Driver
 
             public override IEnumerable<string> CreateMany(
                 IEnumerable<CreateIndexModel<TDocument>> models,
-                CreateManyIndexesOptions options,
+                CreateManyIndexesOptions? options,
                 CancellationToken cancellationToken = default)
             {
                 using var session = _collection._operationExecutor.StartImplicitSession();
@@ -1391,7 +1393,7 @@ namespace MongoDB.Driver
             public override IEnumerable<string> CreateMany(
                 IClientSessionHandle session,
                 IEnumerable<CreateIndexModel<TDocument>> models,
-                CreateManyIndexesOptions options,
+                CreateManyIndexesOptions? options,
                 CancellationToken cancellationToken = default)
             {
                 Ensure.IsNotNull(session, nameof(session));
@@ -1407,7 +1409,7 @@ namespace MongoDB.Driver
 
             public override async Task<IEnumerable<string>> CreateManyAsync(
                 IEnumerable<CreateIndexModel<TDocument>> models,
-                CreateManyIndexesOptions options,
+                CreateManyIndexesOptions? options,
                 CancellationToken cancellationToken = default)
             {
                 using var session = _collection._operationExecutor.StartImplicitSession();
@@ -1420,7 +1422,7 @@ namespace MongoDB.Driver
             public override async Task<IEnumerable<string>> CreateManyAsync(
                 IClientSessionHandle session,
                 IEnumerable<CreateIndexModel<TDocument>> models,
-                CreateManyIndexesOptions options,
+                CreateManyIndexesOptions? options,
                 CancellationToken cancellationToken = default)
             {
                 Ensure.IsNotNull(session, nameof(session));
@@ -1434,7 +1436,7 @@ namespace MongoDB.Driver
             public override void DropAll(CancellationToken cancellationToken)
                 => DropAll(options: null, cancellationToken: cancellationToken);
 
-            public override void DropAll(DropIndexOptions options, CancellationToken cancellationToken = default)
+            public override void DropAll(DropIndexOptions? options, CancellationToken cancellationToken = default)
             {
                 using var session = _collection._operationExecutor.StartImplicitSession();
                 DropAll(session, options, cancellationToken);
@@ -1443,7 +1445,7 @@ namespace MongoDB.Driver
             public override void DropAll(IClientSessionHandle session, CancellationToken cancellationToken = default)
                 => DropAll(session, null, cancellationToken);
 
-            public override void DropAll(IClientSessionHandle session, DropIndexOptions options, CancellationToken cancellationToken = default)
+            public override void DropAll(IClientSessionHandle session, DropIndexOptions? options, CancellationToken cancellationToken = default)
             {
                 Ensure.IsNotNull(session, nameof(session));
                 var operation = CreateDropAllOperation(options);
@@ -1453,7 +1455,7 @@ namespace MongoDB.Driver
             public override Task DropAllAsync(CancellationToken cancellationToken)
                 => DropAllAsync(options: null, cancellationToken);
 
-            public override async Task DropAllAsync(DropIndexOptions options, CancellationToken cancellationToken = default)
+            public override async Task DropAllAsync(DropIndexOptions? options, CancellationToken cancellationToken = default)
             {
                 using var session = _collection._operationExecutor.StartImplicitSession();
                 await DropAllAsync(session, options, cancellationToken).ConfigureAwait(false);
@@ -1462,7 +1464,7 @@ namespace MongoDB.Driver
             public override Task DropAllAsync(IClientSessionHandle session, CancellationToken cancellationToken = default)
                 => DropAllAsync(session, null, cancellationToken);
 
-            public override Task DropAllAsync(IClientSessionHandle session, DropIndexOptions options, CancellationToken cancellationToken = default)
+            public override Task DropAllAsync(IClientSessionHandle session, DropIndexOptions? options, CancellationToken cancellationToken = default)
             {
                 Ensure.IsNotNull(session, nameof(session));
                 var operation = CreateDropAllOperation(options);
@@ -1472,7 +1474,7 @@ namespace MongoDB.Driver
             public override void DropOne(string name, CancellationToken cancellationToken = default)
                 => DropOne(name, null, cancellationToken);
 
-            public override void DropOne(string name, DropIndexOptions options, CancellationToken cancellationToken = default)
+            public override void DropOne(string name, DropIndexOptions? options, CancellationToken cancellationToken = default)
             {
                 using var session = _collection._operationExecutor.StartImplicitSession();
                 DropOne(session, name, options, cancellationToken);
@@ -1481,7 +1483,7 @@ namespace MongoDB.Driver
             public override void DropOne(IClientSessionHandle session, string name, CancellationToken cancellationToken = default)
                 => DropOne(session, name, null, cancellationToken);
 
-            public override void DropOne(IClientSessionHandle session, string name, DropIndexOptions options, CancellationToken cancellationToken)
+            public override void DropOne(IClientSessionHandle session, string name, DropIndexOptions? options, CancellationToken cancellationToken)
             {
                 Ensure.IsNotNull(session, nameof(session));
                 Ensure.IsNotNullOrEmpty(name, nameof(name));
@@ -1497,7 +1499,7 @@ namespace MongoDB.Driver
             public override Task DropOneAsync(string name, CancellationToken cancellationToken = default)
                 => DropOneAsync(name, null, cancellationToken);
 
-            public override async Task DropOneAsync(string name, DropIndexOptions options, CancellationToken cancellationToken = default)
+            public override async Task DropOneAsync(string name, DropIndexOptions? options, CancellationToken cancellationToken = default)
             {
                 using var session = _collection._operationExecutor.StartImplicitSession();
                 await DropOneAsync(session, name, options, cancellationToken).ConfigureAwait(false);
@@ -1506,7 +1508,7 @@ namespace MongoDB.Driver
             public override Task DropOneAsync(IClientSessionHandle session, string name, CancellationToken cancellationToken = default)
                 => DropOneAsync(session, name, null, cancellationToken);
 
-            public override Task DropOneAsync(IClientSessionHandle session, string name, DropIndexOptions options, CancellationToken cancellationToken)
+            public override Task DropOneAsync(IClientSessionHandle session, string name, DropIndexOptions? options, CancellationToken cancellationToken)
             {
                 Ensure.IsNotNull(session, nameof(session));
                 Ensure.IsNotNullOrEmpty(name, nameof(name));
@@ -1522,7 +1524,7 @@ namespace MongoDB.Driver
             public override IAsyncCursor<BsonDocument> List(CancellationToken cancellationToken = default)
                 => List(options: null, cancellationToken);
 
-            public override IAsyncCursor<BsonDocument> List(ListIndexesOptions options, CancellationToken cancellationToken = default)
+            public override IAsyncCursor<BsonDocument> List(ListIndexesOptions? options, CancellationToken cancellationToken = default)
             {
                 using var session = _collection._operationExecutor.StartImplicitSession();
                 return List(session, options, cancellationToken);
@@ -1531,7 +1533,7 @@ namespace MongoDB.Driver
             public override IAsyncCursor<BsonDocument> List(IClientSessionHandle session, CancellationToken cancellationToken = default)
                 => List(session, options: null, cancellationToken);
 
-            public override IAsyncCursor<BsonDocument> List(IClientSessionHandle session, ListIndexesOptions options, CancellationToken cancellationToken = default)
+            public override IAsyncCursor<BsonDocument> List(IClientSessionHandle session, ListIndexesOptions? options, CancellationToken cancellationToken = default)
             {
                 Ensure.IsNotNull(session, nameof(session));
                 var operation = CreateListIndexesOperation(options);
@@ -1541,7 +1543,7 @@ namespace MongoDB.Driver
             public override Task<IAsyncCursor<BsonDocument>> ListAsync(CancellationToken cancellationToken = default)
                 => ListAsync(options: null, cancellationToken);
 
-            public override async Task<IAsyncCursor<BsonDocument>> ListAsync(ListIndexesOptions options, CancellationToken cancellationToken = default)
+            public override async Task<IAsyncCursor<BsonDocument>> ListAsync(ListIndexesOptions? options, CancellationToken cancellationToken = default)
             {
                 using var session = _collection._operationExecutor.StartImplicitSession();
                 return await ListAsync(session, options, cancellationToken).ConfigureAwait(false);
@@ -1550,14 +1552,14 @@ namespace MongoDB.Driver
             public override Task<IAsyncCursor<BsonDocument>> ListAsync(IClientSessionHandle session, CancellationToken cancellationToken = default)
                 => ListAsync(session, options: null, cancellationToken);
 
-            public override Task<IAsyncCursor<BsonDocument>> ListAsync(IClientSessionHandle session, ListIndexesOptions options, CancellationToken cancellationToken = default)
+            public override Task<IAsyncCursor<BsonDocument>> ListAsync(IClientSessionHandle session, ListIndexesOptions? options, CancellationToken cancellationToken = default)
             {
                 Ensure.IsNotNull(session, nameof(session));
                 var operation = CreateListIndexesOperation(options);
                 return _collection.ExecuteReadOperationAsync(session, operation, options?.Timeout, cancellationToken);
             }
 
-            private CreateIndexesOperation CreateCreateIndexesOperation(IEnumerable<CreateIndexModel<TDocument>> models, CreateManyIndexesOptions options)
+            private CreateIndexesOperation CreateCreateIndexesOperation(IEnumerable<CreateIndexModel<TDocument>> models, CreateManyIndexesOptions? options)
             {
                 var requests = CreateCreateIndexRequests(models);
 
@@ -1608,7 +1610,7 @@ namespace MongoDB.Driver
                 });
             }
 
-            private DropIndexOperation CreateDropAllOperation(DropIndexOptions options)
+            private DropIndexOperation CreateDropAllOperation(DropIndexOptions? options)
             {
                 return new DropIndexOperation(_collection._collectionNamespace, "*", _collection._messageEncoderSettings)
                 {
@@ -1621,7 +1623,7 @@ namespace MongoDB.Driver
                 };
             }
 
-            private DropIndexOperation CreateDropOneOperation(string name, DropIndexOptions options)
+            private DropIndexOperation CreateDropOneOperation(string name, DropIndexOptions? options)
             {
                 return new DropIndexOperation(_collection._collectionNamespace, name, _collection._messageEncoderSettings)
                 {
@@ -1634,7 +1636,7 @@ namespace MongoDB.Driver
                 };
             }
 
-            private ListIndexesOperation CreateListIndexesOperation(ListIndexesOptions options)
+            private ListIndexesOperation CreateListIndexesOperation(ListIndexesOptions? options)
             {
                 return new ListIndexesOperation(_collection._collectionNamespace, _collection._messageEncoderSettings)
                 {
@@ -1674,7 +1676,7 @@ namespace MongoDB.Driver
                 return GetIndexNames(result);
             }
 
-            public string CreateOne(BsonDocument definition, string name = null, CancellationToken cancellationToken = default) =>
+            public string CreateOne(BsonDocument definition, string? name = null, CancellationToken cancellationToken = default) =>
                 CreateOne(new CreateSearchIndexModel(name, definition), cancellationToken);
 
             public string CreateOne(CreateSearchIndexModel model, CancellationToken cancellationToken = default)
@@ -1683,7 +1685,7 @@ namespace MongoDB.Driver
                 return result.Single();
             }
 
-            public Task<string> CreateOneAsync(BsonDocument definition, string name = null, CancellationToken cancellationToken = default) =>
+            public Task<string> CreateOneAsync(BsonDocument definition, string? name = null, CancellationToken cancellationToken = default) =>
                 CreateOneAsync(new CreateSearchIndexModel(name, definition), cancellationToken);
 
             public async Task<string> CreateOneAsync(CreateSearchIndexModel model, CancellationToken cancellationToken = default)
@@ -1718,12 +1720,12 @@ namespace MongoDB.Driver
                 await _collection.ExecuteWriteOperationAsync(session, operation, null, cancellationToken).ConfigureAwait(false);
             }
 
-            public IAsyncCursor<BsonDocument> List(string indexName, AggregateOptions aggregateOptions = null, CancellationToken cancellationToken = default)
+            public IAsyncCursor<BsonDocument> List(string? indexName, AggregateOptions? aggregateOptions = null, CancellationToken cancellationToken = default)
             {
                 return _collection.WithReadConcern(ReadConcern.Default).Aggregate(CreateListIndexesStage(indexName), aggregateOptions, cancellationToken);
             }
 
-            public Task<IAsyncCursor<BsonDocument>> ListAsync(string indexName, AggregateOptions aggregateOptions = null, CancellationToken cancellationToken = default)
+            public Task<IAsyncCursor<BsonDocument>> ListAsync(string? indexName, AggregateOptions? aggregateOptions = null, CancellationToken cancellationToken = default)
             {
                 return _collection.WithReadConcern(ReadConcern.Default).AggregateAsync(CreateListIndexesStage(indexName), aggregateOptions, cancellationToken);
             }
@@ -1754,7 +1756,7 @@ namespace MongoDB.Driver
                 await _collection.ExecuteWriteOperationAsync(session, operation, null, cancellationToken).ConfigureAwait(false);
             }
 
-            private PipelineDefinition<TDocument, BsonDocument> CreateListIndexesStage(string indexName)
+            private PipelineDefinition<TDocument, BsonDocument> CreateListIndexesStage(string? indexName)
             {
                 var nameDocument = new BsonDocument() { { "name", indexName, indexName != null } };
                 var stage = new BsonDocument("$listSearchIndexes", nameDocument);

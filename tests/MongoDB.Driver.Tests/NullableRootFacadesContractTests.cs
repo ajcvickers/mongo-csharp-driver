@@ -2020,6 +2020,319 @@ namespace MongoDB.Driver.Tests
             var exception = Record.Exception(() => subject.UpdateOne("{ }", new PipelineUpdateDefinition<OfTypeMongoCollectionTests.A>(pipeline), new UpdateOptions<OfTypeMongoCollectionTests.A> { IsUpsert = true }));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
         }
+
+        // ---- Task 6: collection implementation ----
+
+        private static Type IndexManagerType => typeof(MongoCollectionImpl<>).GetNestedType("MongoIndexManager", BindingFlags.NonPublic);
+
+        private static Type SearchIndexManagerType => typeof(MongoCollectionImpl<>).GetNestedType("MongoSearchIndexManager", BindingFlags.Public | BindingFlags.NonPublic);
+
+        // Like SweepNonNotNullPositions, over the declared methods of the given visibility (compiler-generated helpers
+        // excluded): every top-level and nested position that is not NotNull, for the explicit allow-lists below.
+        private static string[] SweepDeclaredNonNotNullPositions(Type type, BindingFlags visibility)
+        {
+            var positions = new List<string>();
+            foreach (var method in type.GetMethods(visibility | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName && !m.Name.StartsWith("<")))
+            {
+                var signature = Signature(method);
+                if (method.ReturnType != typeof(void))
+                {
+                    positions.AddRange(NonNotNullPositions(__context.Create(method.ReturnParameter), signature + " return"));
+                }
+
+                foreach (var parameter in method.GetParameters())
+                {
+                    positions.AddRange(NonNotNullPositions(__context.Create(parameter), $"{signature} {parameter.Name}"));
+                }
+            }
+
+            return positions.OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        }
+
+        // A MongoCollectionImpl created the way MongoClient creates one (MongoDatabase.GetCollection applies the database
+        // defaults), over MockOperationExecutor: operations are captured, never sent.
+        private static IMongoCollection<TDocument> CreateCollectionImpl<TDocument>(out MockOperationExecutor executor)
+        {
+            executor = new MockOperationExecutor { Client = Mock.Of<IMongoClient>(c => c.Settings == new MongoClientSettings()) };
+            var databaseSettings = new MongoDatabaseSettings();
+            databaseSettings.ApplyDefaultValues(executor.Client.Settings);
+            IMongoDatabase database = new MongoDatabase(executor.Client, new DatabaseNamespace("foo"), databaseSettings, Mock.Of<IClusterInternal>(), executor);
+            var collection = database.GetCollection<TDocument>("bar");
+            collection.Should().BeOfType<MongoCollectionImpl<TDocument>>();
+            return collection;
+        }
+
+        private static TValue DeserializeReply<TValue>(IBsonSerializer<TValue> serializer, string json)
+        {
+            using var reader = new MongoDB.Bson.IO.BsonDocumentReader(BsonDocument.Parse(json));
+            return serializer.Deserialize(BsonDeserializationContext.CreateRoot(reader));
+        }
+
+        [Fact]
+        public void MongoCollectionImpl_overrides_match_MongoCollectionBase_and_IMongoCollection()
+        {
+            var type = typeof(MongoCollectionImpl<>);
+
+            // every override carries its MongoCollectionBase definition's nullability (CS8764/CS8765 otherwise): options ?,
+            // sessions and definitions NotNull, the FindOneAnd* results TProjection?/Task<TProjection?> (P1)
+            var overrides = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => m.GetBaseDefinition() != m).ToList();
+            overrides.Where(m => !m.IsSpecialName).Should().HaveCount(54);
+            OverrideShapeMismatches(type).Should().BeEmpty();
+            ShapeParityMismatches(type, type.GetInterfaces().Single(i => i.Name == "IMongoCollection`1")).Should().BeEmpty();
+
+            var findOneAnd = overrides.Where(m => m.Name.StartsWith("FindOneAnd")).ToList();
+            findOneAnd.Should().HaveCount(12);
+            findOneAnd.Should().OnlyContain(m => FindOneAndResultFlag(m) == 2);
+            overrides.SelectMany(m => m.GetParameters()).Where(p => p.ParameterType == typeof(IClientSessionHandle))
+                .Should().HaveCount(24).And.OnlyContain(p => __context.Create(p).ReadState == NullabilityState.NotNull);
+            overrides.SelectMany(m => m.GetParameters()).Where(p => p.Name == "options")
+                .Should().HaveCount(50).And.OnlyContain(p => __context.Create(p).ReadState == NullabilityState.Nullable);
+
+            // the non-generic IMongoCollection.DocumentSerializer (explicit) and the properties are NotNull
+            foreach (var name in new[] { "CollectionNamespace", "Database", "DocumentSerializer", "Indexes", "SearchIndexes", "Settings" })
+            {
+                Property(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            Property(type, "MongoDB.Driver.IMongoCollection.DocumentSerializer").ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var name in new[] { "_cluster", "_collectionNamespace", "_database", "_messageEncoderSettings", "_operationExecutor", "_documentSerializer", "_settings" })
+            {
+                Field(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            // P4: the [DisallowNull] X? settings are read in place (one commented '!' where a non-null value is required),
+            // not through new private accessors
+            type.GetProperties(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Select(p => p.Name).Should().NotContain(new[] { "ReadConcern", "ReadPreference", "WriteConcern" });
+        }
+
+        [Fact]
+        public void MongoCollectionImpl_private_helpers_annotations()
+        {
+            var type = typeof(MongoCollectionImpl<>);
+            foreach (var constructor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                AssertParameters(constructor);
+            }
+
+            // the helpers that coalesce, test or forward a null options object take X? options; the ones whose callers
+            // coalesce first (aggregate, map-reduce, FindOneAndUpdate) take NotNull options; explicitReadPreference is null
+            // for the 4-argument overloads; RenderArrayFilters is null-in/null-out (the 1j ArrayFilters is nullable)
+            SweepDeclaredNonNotNullPositions(type, BindingFlags.NonPublic).Should().Equal(
+                "CreateBulkWriteOperation(IClientSessionHandle,IReadOnlyList`1,BulkWriteOptions) options",
+                "CreateChangeStreamOperation(PipelineDefinition`2,ChangeStreamOptions) options",
+                "CreateCountDocumentsOperation(FilterDefinition`1,CountOptions) options",
+                "CreateDistinctManyOperation(FieldDefinition`2,FilterDefinition`1,DistinctOptions) options",
+                "CreateDistinctOperation(FieldDefinition`2,FilterDefinition`1,DistinctOptions) options",
+                "CreateEstimatedDocumentCountOperation(EstimatedDocumentCountOptions) options",
+                "CreateFindOneAndDeleteOperation(FilterDefinition`1,FindOneAndDeleteOptions`2) options",
+                "CreateFindOneAndReplaceOperation(FilterDefinition`1,Object,FindOneAndReplaceOptions`2) options",
+                "CreateFindOperation(FilterDefinition`1,FindOptions`2) options",
+                "ExecuteReadOperation(IClientSessionHandle,IReadOperation`1,ReadPreference,Nullable`1,CancellationToken) explicitReadPreference",
+                "ExecuteReadOperationAsync(IClientSessionHandle,IReadOperation`1,ReadPreference,Nullable`1,CancellationToken) explicitReadPreference",
+                "GetRenderArgs(ExpressionTranslationOptions) translationOptions",
+                "RenderArrayFilters(IEnumerable`1) arrayFilters",
+                "RenderArrayFilters(IEnumerable`1) return",
+                "ResolveResultSerializer(IBsonSerializer`1) resultSerializer");
+
+            // the nested index manager: its private operation factories take the nullable options of the public overloads
+            AssertParameters(IndexManagerType.GetConstructors().Single());
+            SweepDeclaredNonNotNullPositions(IndexManagerType, BindingFlags.NonPublic).Should().Equal(
+                "CreateCreateIndexesOperation(IEnumerable`1,CreateManyIndexesOptions) options",
+                "CreateDropAllOperation(DropIndexOptions) options",
+                "CreateDropOneOperation(String,DropIndexOptions) options",
+                "CreateListIndexesOperation(ListIndexesOptions) options");
+            Field(IndexManagerType, "_collection").ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void MongoCollectionImpl_index_managers_annotations()
+        {
+            // MongoIndexManager overrides MongoIndexManagerBase identically: its 16 options parameters are nullable (it inherits
+            // the 4 CreateOne(Async) overloads with options, so 16 of the base's 20)
+            OverrideShapeMismatches(IndexManagerType).Should().BeEmpty();
+            var options = IndexManagerType.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .SelectMany(m => m.GetParameters()).Where(p => p.Name == "options").ToList();
+            options.Should().HaveCount(16).And.OnlyContain(p => __context.Create(p).ReadState == NullabilityState.Nullable);
+            SweepDeclaredNonNotNullPositions(IndexManagerType, BindingFlags.Public).Should().Equal(options.Select(p => $"{Signature((MethodInfo)p.Member)} options").OrderBy(p => p, StringComparer.Ordinal));
+
+            // MongoSearchIndexManager implements the still-oblivious IMongoSearchIndexManager (1m): a null name is the
+            // server's default index name (CreateSearchIndexModel.Name, row 87) and a null indexName lists every index
+            var search = SearchIndexManagerType;
+            AssertParameters(search.GetConstructors().Single());
+            SweepDeclaredNonNotNullPositions(search, BindingFlags.Public | BindingFlags.NonPublic).Should().Equal(
+                "CreateListIndexesStage(String) indexName",
+                "CreateOne(BsonDocument,String,CancellationToken) name",
+                "CreateOneAsync(BsonDocument,String,CancellationToken) name",
+                "List(String,AggregateOptions,CancellationToken) aggregateOptions",
+                "List(String,AggregateOptions,CancellationToken) indexName",
+                "ListAsync(String,AggregateOptions,CancellationToken) aggregateOptions",
+                "ListAsync(String,AggregateOptions,CancellationToken) indexName");
+            search.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Select(m => m.Name).Distinct().Should().BeEquivalentTo(
+                "CreateMany", "CreateManyAsync", "CreateOne", "CreateOneAsync", "DropOne", "DropOneAsync", "List", "ListAsync", "Update", "UpdateAsync");
+        }
+
+        [Fact]
+        public void FindAndModifyValueDeserializer_returns_default_when_the_reply_value_is_null_or_missing()
+        {
+            // the P1 evidence: findAndModify replies { value : null } when no document matched (or for ReturnDocument.Before
+            // on an upsert that inserted), and the value deserializer then returns default
+            var documentDeserializer = new FindAndModifyValueDeserializer<BsonDocument>(BsonDocumentSerializer.Instance);
+            DeserializeReply(documentDeserializer, "{ ok : 1, value : null }").Should().BeNull();
+            DeserializeReply(documentDeserializer, "{ ok : 1 }").Should().BeNull();
+            DeserializeReply(documentDeserializer, "{ ok : 1, value : { _id : 1 } }").Should().Be(new BsonDocument("_id", 1));
+            DeserializeReply(new FindAndModifyValueDeserializer<int>(Int32Serializer.Instance), "{ ok : 1, value : null }").Should().Be(0);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void MongoCollectionImpl_FindOneAnd_deserializes_the_reply_value_and_returns_null_when_no_document_matched(bool async)
+        {
+            var collection = CreateCollectionImpl<BsonDocument>(out var executor);
+            FilterDefinition<BsonDocument> filter = "{ x : 1 }";
+            var replacement = new BsonDocument("x", 2);
+            UpdateDefinition<BsonDocument> update = "{ $set : { x : 2 } }";
+
+            var results = async
+                ? new[]
+                {
+                    collection.FindOneAndDeleteAsync(filter).GetAwaiter().GetResult(),
+                    collection.FindOneAndReplaceAsync(filter, replacement).GetAwaiter().GetResult(),
+                    collection.FindOneAndUpdateAsync(filter, update).GetAwaiter().GetResult()
+                }
+                : new[]
+                {
+                    collection.FindOneAndDelete(filter),
+                    collection.FindOneAndReplace(filter, replacement),
+                    collection.FindOneAndUpdate(filter, update)
+                };
+
+            // the executor replies with default (no document); each operation reads the reply's value through the
+            // FindAndModifyValueDeserializer, which turns { value : null } into null, and sends no projection
+            results.Should().OnlyContain(r => r == null);
+            for (var i = 0; i < 3; i++)
+            {
+                var operation = (FindAndModifyOperationBase<BsonDocument>)executor.GetWriteCall<BsonDocument>().Operation;
+                operation.ResultSerializer.Should().BeOfType<FindAndModifyValueDeserializer<BsonDocument>>();
+                DeserializeReply(operation.ResultSerializer, "{ ok : 1, value : null }").Should().BeNull();
+                DeserializeReply(operation.ResultSerializer, "{ ok : 1, value : { _id : 1 } }").Should().Be(new BsonDocument("_id", 1));
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void MongoCollectionImpl_Find_with_a_null_projection_deserializes_client_side(bool async)
+        {
+            // CreateFindOperation substitutes ClientSideDeserializationProjectionDefinition for a null FindOptions.Projection
+            // (what IFindFluent.Project(null) stores): no projection is sent and the registry serializer reads the documents
+            var collection = CreateCollectionImpl<OfTypeMongoCollectionTests.B>(out var executor);
+            var find = collection.Find("{ PropB : 1 }").Project<OfTypeMongoCollectionTests.A>("{ PropA : 1 }").Project<OfTypeMongoCollectionTests.A>(null);
+            find.Options.Projection.Should().BeNull();
+
+            _ = async ? find.ToCursorAsync().GetAwaiter().GetResult() : find.ToCursor();
+
+            var operation = (FindOperation<OfTypeMongoCollectionTests.A>)executor.GetReadCall<IAsyncCursor<OfTypeMongoCollectionTests.A>>().Operation;
+            operation.Projection.Should().BeNull();
+            operation.ResultSerializer.Should().BeSameAs(BsonSerializer.LookupSerializer<OfTypeMongoCollectionTests.A>());
+            operation.Filter.Should().Be(new BsonDocument("PropB", 1));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void MongoCollectionImpl_SearchIndexes_with_a_null_name_use_the_server_default(bool async)
+        {
+            var collection = CreateCollectionImpl<BsonDocument>(out var executor);
+            executor.EnqueueResult(BsonDocument.Parse("{ indexesCreated : [ { id : '1', name : 'default' } ] }"));
+            var definition = new BsonDocument("mappings", new BsonDocument("dynamic", true));
+
+            var name = async ? collection.SearchIndexes.CreateOneAsync(definition, name: null).GetAwaiter().GetResult() : collection.SearchIndexes.CreateOne(definition, name: null);
+
+            name.Should().Be("default");
+            var operation = (CreateSearchIndexesOperation)executor.GetWriteCall<BsonDocument>().Operation;
+            var request = ((IEnumerable<CreateSearchIndexRequest>)typeof(CreateSearchIndexesOperation).GetField("_requests", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(operation)).Single();
+            request.Name.Should().BeNull();
+            request.CreateIndexDocument().Should().Be(new BsonDocument("definition", definition));
+
+            // a null index name lists every search index, with the default read concern
+            _ = async ? collection.SearchIndexes.ListAsync(null).GetAwaiter().GetResult() : collection.SearchIndexes.List(null);
+            var aggregate = (AggregateOperation<BsonDocument>)executor.GetReadCall<IAsyncCursor<BsonDocument>>().Operation;
+            aggregate.Pipeline.Should().Equal(BsonDocument.Parse("{ $listSearchIndexes : { } }"));
+            aggregate.ReadConcern.Should().Be(ReadConcern.Default);
+        }
+
+        [Fact]
+        public void MongoCollectionImpl_settings_concerns_are_non_null_and_With_methods_keep_them_non_null()
+        {
+            // the invariant behind the settings '!': MongoDatabase.GetCollection applies the database defaults before the
+            // collection is created, and With* clone the frozen settings and replace one value through a guarded setter
+            var collection = CreateCollectionImpl<BsonDocument>(out var executor);
+            void AssertConcerns(IMongoCollection<BsonDocument> c, ReadConcern readConcern, ReadPreference readPreference, WriteConcern writeConcern)
+            {
+                c.Should().BeOfType<MongoCollectionImpl<BsonDocument>>();
+                c.Settings.IsFrozen.Should().BeTrue();
+                c.Settings.ReadConcern.Should().Be(readConcern);
+                c.Settings.ReadPreference.Should().Be(readPreference);
+                c.Settings.WriteConcern.Should().Be(writeConcern);
+            }
+
+            AssertConcerns(collection, ReadConcern.Default, ReadPreference.Primary, WriteConcern.Acknowledged);
+            AssertConcerns(collection.WithReadConcern(ReadConcern.Majority), ReadConcern.Majority, ReadPreference.Primary, WriteConcern.Acknowledged);
+            AssertConcerns(collection.WithReadPreference(ReadPreference.Secondary), ReadConcern.Default, ReadPreference.Secondary, WriteConcern.Acknowledged);
+            AssertConcerns(collection.WithWriteConcern(WriteConcern.WMajority), ReadConcern.Default, ReadPreference.Primary, WriteConcern.WMajority);
+            Record.Exception(() => collection.WithReadConcern(null)).Should().BeOfType<ArgumentNullException>();
+            Record.Exception(() => collection.WithReadPreference(null)).Should().BeOfType<ArgumentNullException>();
+            Record.Exception(() => collection.WithWriteConcern(null)).Should().BeOfType<ArgumentNullException>();
+
+            // the change stream factory receives the settings' read concern (the one site that needs a non-null value)
+            collection.WithReadConcern(ReadConcern.Majority).Watch();
+            var changeStream = (ChangeStreamOperation<ChangeStreamDocument<BsonDocument>>)executor.GetReadCall<IChangeStreamCursor<ChangeStreamDocument<BsonDocument>>>().Operation;
+            changeStream.ReadConcern.Should().Be(ReadConcern.Majority);
+
+            // the exception of the hybrid '!': a settings subclass whose Clone override drops the values is defaulted by
+            // GetCollection, but With* then create a collection with a null read concern, which the change stream operation
+            // rejects (ArgumentNullException from its guarded setter), as before
+            var dropping = collection.Database.GetCollection<BsonDocument>("baz", new ValueDroppingCollectionSettings());
+            dropping.Settings.ReadConcern.Should().Be(ReadConcern.Default);
+            var withReadPreference = dropping.WithReadPreference(ReadPreference.Secondary);
+            withReadPreference.Settings.ReadConcern.Should().BeNull();
+            Record.Exception(() => withReadPreference.Watch()).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
+        }
+
+        private sealed class ValueDroppingCollectionSettings : MongoCollectionSettings
+        {
+            public override MongoCollectionSettings Clone() => new ValueDroppingCollectionSettings();
+        }
+
+        [Fact]
+        public void MongoCollectionImpl_BulkWrite_converts_models_with_CorrelationId_set_to_the_index_and_null_ArrayFilters()
+        {
+            // MongoBulkWriteException.FromCore relies on CorrelationId = index (its CorrelationId!.Value); RenderArrayFilters
+            // returns null for a model without array filters
+            var collection = CreateCollectionImpl<BsonDocument>(out var executor);
+            executor.EnqueueException<BulkWriteOperationResult>(new InvalidOperationException("captured"));
+            FilterDefinition<BsonDocument> filter = "{ x : 1 }";
+            UpdateDefinition<BsonDocument> update = "{ $set : { 'a.$[e]' : 1 } }";
+            var models = new WriteModel<BsonDocument>[]
+            {
+                new InsertOneModel<BsonDocument>(new BsonDocument("_id", 1)),
+                new DeleteManyModel<BsonDocument>(filter),
+                new DeleteOneModel<BsonDocument>(filter),
+                new ReplaceOneModel<BsonDocument>(filter, new BsonDocument("x", 2)),
+                new UpdateManyModel<BsonDocument>(filter, update) { ArrayFilters = new ArrayFilterDefinition[] { new BsonDocumentArrayFilterDefinition<BsonDocument>(new BsonDocument("e", 1)) } },
+                new UpdateOneModel<BsonDocument>(filter, update)
+            };
+
+            Record.Exception(() => collection.BulkWrite(models)).Message.Should().Be("captured");
+
+            var requests = ((BulkMixedWriteOperation)executor.GetWriteCall<BulkWriteOperationResult>().Operation).Requests.ToList();
+            requests.Select(r => r.CorrelationId).Should().Equal(0, 1, 2, 3, 4, 5);
+            ((UpdateRequest)requests[4]).ArrayFilters.Should().Equal(new BsonDocument("e", 1));
+            ((UpdateRequest)requests[5]).ArrayFilters.Should().BeNull();
+            ((UpdateRequest)requests[3]).ArrayFilters.Should().BeNull();
+        }
     }
 }
 #endif
