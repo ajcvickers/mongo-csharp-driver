@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Driver.Core.Misc;
 
 namespace MongoDB.Driver.Encryption
@@ -42,7 +45,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        public bool TryCreate(string providerName, out IKmsProvider provider)
+        public bool TryCreate(string providerName, [NotNullWhen(true)] out IKmsProvider? provider)
         {
             Ensure.IsNotNullOrEmpty(providerName, nameof(providerName));
 

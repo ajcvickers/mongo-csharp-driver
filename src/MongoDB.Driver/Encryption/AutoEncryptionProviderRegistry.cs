@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Driver.Encryption
@@ -24,7 +26,7 @@ namespace MongoDB.Driver.Encryption
     {
         internal static AutoEncryptionProviderRegistry CreateDefaultInstance() => new AutoEncryptionProviderRegistry();
 
-        private Func<IMongoClient, AutoEncryptionOptions, IAutoEncryptionLibMongoCryptController> _autoCryptClientControllerFactory;
+        private Func<IMongoClient, AutoEncryptionOptions, IAutoEncryptionLibMongoCryptController>? _autoCryptClientControllerFactory;
 
         public void Register(Func<IMongoClient, AutoEncryptionOptions, IAutoEncryptionLibMongoCryptController> factory)
         {

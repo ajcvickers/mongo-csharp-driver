@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using MongoDB.Bson;
 
@@ -24,7 +27,7 @@ namespace MongoDB.Driver.Encryption
     {
         public static BsonDocument AdditionalCreateIndexDocument { get; } = new BsonDocument("__safeContent__", 1);
 
-        public static void EnsureCollectionsValid(IReadOnlyDictionary<string, BsonDocument> schemaMap, IReadOnlyDictionary<string, BsonDocument> encryptedFieldsMap)
+        public static void EnsureCollectionsValid(IReadOnlyDictionary<string, BsonDocument>? schemaMap, IReadOnlyDictionary<string, BsonDocument>? encryptedFieldsMap)
         {
             if (schemaMap == null || encryptedFieldsMap == null || schemaMap.Count == 0 || encryptedFieldsMap.Count == 0)
             {
@@ -41,12 +44,12 @@ namespace MongoDB.Driver.Encryption
         public static string GetAdditionalCollectionName(BsonDocument encryptedFields, CollectionNamespace mainCollectionNamespace, HelperCollectionForEncryption helperCollection) =>
             helperCollection switch
             {
-                HelperCollectionForEncryption.Esc => encryptedFields.GetValue("escCollection", defaultValue: $"enxcol_.{mainCollectionNamespace.CollectionName}.esc").ToString(),
-                HelperCollectionForEncryption.Ecos => encryptedFields.GetValue("ecocCollection", defaultValue: $"enxcol_.{mainCollectionNamespace.CollectionName}.ecoc").ToString(),
+                HelperCollectionForEncryption.Esc => encryptedFields.GetValue("escCollection", defaultValue: $"enxcol_.{mainCollectionNamespace.CollectionName}.esc").ToString()!, // invariant: none (deliberate, unchanged): BsonValue does not override object.ToString (string?); the Bson subclasses return non-null, and a third-party subclass's null is returned as before
+                HelperCollectionForEncryption.Ecos => encryptedFields.GetValue("ecocCollection", defaultValue: $"enxcol_.{mainCollectionNamespace.CollectionName}.ecoc").ToString()!, // invariant: none (deliberate, unchanged): BsonValue does not override object.ToString (string?); the Bson subclasses return non-null, and a third-party subclass's null is returned as before
                 _ => throw new InvalidOperationException($"Not supported encryption helper collection {helperCollection}."),
             };
 
-        public static bool TryGetEffectiveEncryptedFields(CollectionNamespace collectionNamespace, BsonDocument encryptedFields, IReadOnlyDictionary<string, BsonDocument> encryptedFieldsMap, out BsonDocument effectiveEncryptedFields)
+        public static bool TryGetEffectiveEncryptedFields(CollectionNamespace collectionNamespace, BsonDocument? encryptedFields, IReadOnlyDictionary<string, BsonDocument>? encryptedFieldsMap, [NotNullWhen(true)] out BsonDocument? effectiveEncryptedFields)
         {
             if (encryptedFields != null)
             {
@@ -63,7 +66,7 @@ namespace MongoDB.Driver.Encryption
             return false;
         }
 
-        public static BsonDocument GetEffectiveEncryptedFields(CollectionNamespace collectionNamespace, BsonDocument encryptedFields, IReadOnlyDictionary<string, BsonDocument> encryptedFieldsMap)
+        public static BsonDocument? GetEffectiveEncryptedFields(CollectionNamespace collectionNamespace, BsonDocument? encryptedFields, IReadOnlyDictionary<string, BsonDocument>? encryptedFieldsMap)
         {
             if (TryGetEffectiveEncryptedFields(collectionNamespace, encryptedFields, encryptedFieldsMap, out var effectiveEncryptedFields))
             {

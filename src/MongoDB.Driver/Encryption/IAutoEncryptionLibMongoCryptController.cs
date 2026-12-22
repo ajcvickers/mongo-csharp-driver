@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Core.WireProtocol;
 
@@ -27,6 +29,6 @@ namespace MongoDB.Driver.Encryption
         /// Gets the crypt shared library version.
         /// </summary>
         /// <returns>A crypt shared library version.</returns>
-        string CryptSharedLibraryVersion();
+        string? CryptSharedLibraryVersion();
     }
 }

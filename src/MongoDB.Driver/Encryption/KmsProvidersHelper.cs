@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Driver.Core.Misc;
@@ -37,7 +39,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        public static void EnsureKmsProvidersTlsSettingsAreValid(IReadOnlyDictionary<string, SslSettings> kmsProviderTlsSettings)
+        public static void EnsureKmsProvidersTlsSettingsAreValid(IReadOnlyDictionary<string, SslSettings>? kmsProviderTlsSettings)
         {
             if (kmsProviderTlsSettings == null)
             {

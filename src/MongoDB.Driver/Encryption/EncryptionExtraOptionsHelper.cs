@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -34,7 +36,7 @@ namespace MongoDB.Driver.Encryption
             { "mongocryptdSpawnArgs", new [] { typeof(string), typeof(IEnumerable<string>) } }
         };
 
-        public static void EnsureThatExtraOptionsAreValid(IReadOnlyDictionary<string, object> extraOptions)
+        public static void EnsureThatExtraOptionsAreValid(IReadOnlyDictionary<string, object>? extraOptions)
         {
             if (extraOptions == null)
             {
@@ -60,10 +62,10 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        public static string ExtractCryptSharedLibPath(IReadOnlyDictionary<string, object> dict) =>
+        public static string? ExtractCryptSharedLibPath(IReadOnlyDictionary<string, object>? dict) =>
             dict.GetValueOrDefault<string, string, object>("cryptSharedLibPath");
 
-        public static bool? ExtractCryptSharedLibRequired(IReadOnlyDictionary<string, object> dict) =>
+        public static bool? ExtractCryptSharedLibRequired(IReadOnlyDictionary<string, object>? dict) =>
             dict.GetValueOrDefault<bool?, string, object>("cryptSharedLibRequired");
 
     }

@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MongoDB.Driver.Encryption
 {
@@ -35,7 +38,7 @@ namespace MongoDB.Driver.Encryption
         /// <param name="providerName">The requested provider name.</param>
         /// <param name="provider">When this method succeeds contains the created provider, otherwise <value>null</value>.</param>
         /// <returns><value>true</value> if the requested provider was created, otherwise <value>false</value>.</returns>
-        bool TryCreate(string providerName, out IKmsProvider provider);
+        bool TryCreate(string providerName, [NotNullWhen(true)] out IKmsProvider? provider);
     }
 }
 

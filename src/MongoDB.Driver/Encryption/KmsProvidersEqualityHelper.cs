@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using MongoDB.Driver.Core;
@@ -21,17 +23,17 @@ namespace MongoDB.Driver.Encryption
 {
     internal static class KmsProvidersEqualityHelper
     {
-        public static bool Equals(IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> x, IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> y)
+        public static bool Equals(IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? x, IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? y)
         {
             return x.IsEquivalentTo(y, KmsProviderIsEquivalentTo);
         }
 
-        private static bool KmsProviderIsEquivalentTo(IReadOnlyDictionary<string, object> x, IReadOnlyDictionary<string, object> y)
+        private static bool KmsProviderIsEquivalentTo(IReadOnlyDictionary<string, object>? x, IReadOnlyDictionary<string, object>? y)
         {
             return x.IsEquivalentTo(y, KmsProviderOptionEquals);
         }
 
-        private static bool KmsProviderOptionEquals(object x, object y)
+        private static bool KmsProviderOptionEquals(object? x, object? y)
         {
             if (x is byte[] xBytes && y is byte[] yBytes)
             {

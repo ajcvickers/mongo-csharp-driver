@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -35,14 +37,14 @@ namespace MongoDB.Driver
         private readonly bool _bypassAutoEncryption;
         private readonly bool? _bypassQueryAnalysis;
         private TimeSpan? _keyExpiration;
-        private readonly IReadOnlyDictionary<string, BsonDocument> _encryptedFieldsMap;
-        private readonly IReadOnlyDictionary<string, object> _extraOptions;
-        private readonly IKmsConnector _kmsConnector;
-        private readonly IMongoClient _keyVaultClient;
+        private readonly IReadOnlyDictionary<string, BsonDocument>? _encryptedFieldsMap;
+        private readonly IReadOnlyDictionary<string, object>? _extraOptions;
+        private readonly IKmsConnector? _kmsConnector;
+        private readonly IMongoClient? _keyVaultClient;
         private readonly CollectionNamespace _keyVaultNamespace;
         private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> _kmsProviders;
         private readonly IReadOnlyDictionary<string, SslSettings> _tlsOptions;
-        private readonly IReadOnlyDictionary<string, BsonDocument> _schemaMap;
+        private readonly IReadOnlyDictionary<string, BsonDocument>? _schemaMap;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="AutoEncryptionOptions"/> class.
@@ -61,13 +63,13 @@ namespace MongoDB.Driver
             CollectionNamespace keyVaultNamespace,
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> kmsProviders,
             Optional<bool> bypassAutoEncryption = default,
-            Optional<IReadOnlyDictionary<string, object>> extraOptions = default,
-            Optional<IMongoClient> keyVaultClient = default,
-            Optional<IReadOnlyDictionary<string, BsonDocument>> schemaMap = default,
+            Optional<IReadOnlyDictionary<string, object>?> extraOptions = default,
+            Optional<IMongoClient?> keyVaultClient = default,
+            Optional<IReadOnlyDictionary<string, BsonDocument>?> schemaMap = default,
             Optional<IReadOnlyDictionary<string, SslSettings>> tlsOptions = default,
-            Optional<IReadOnlyDictionary<string, BsonDocument>> encryptedFieldsMap = default,
+            Optional<IReadOnlyDictionary<string, BsonDocument>?> encryptedFieldsMap = default,
             Optional<bool?> bypassQueryAnalysis = default,
-            Optional<IKmsConnector> kmsConnector = default)
+            Optional<IKmsConnector?> kmsConnector = default)
             : this(keyVaultNamespace, kmsProviders, bypassAutoEncryption, extraOptions, keyVaultClient, schemaMap, tlsOptions, encryptedFieldsMap, bypassQueryAnalysis, kmsConnector, keyExpiration: null)
         {
         }
@@ -76,13 +78,13 @@ namespace MongoDB.Driver
             CollectionNamespace keyVaultNamespace,
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> kmsProviders,
             Optional<bool> bypassAutoEncryption,
-            Optional<IReadOnlyDictionary<string, object>> extraOptions,
-            Optional<IMongoClient> keyVaultClient,
-            Optional<IReadOnlyDictionary<string, BsonDocument>> schemaMap,
+            Optional<IReadOnlyDictionary<string, object>?> extraOptions,
+            Optional<IMongoClient?> keyVaultClient,
+            Optional<IReadOnlyDictionary<string, BsonDocument>?> schemaMap,
             Optional<IReadOnlyDictionary<string, SslSettings>> tlsOptions,
-            Optional<IReadOnlyDictionary<string, BsonDocument>> encryptedFieldsMap,
+            Optional<IReadOnlyDictionary<string, BsonDocument>?> encryptedFieldsMap,
             Optional<bool?> bypassQueryAnalysis,
-            Optional<IKmsConnector> kmsConnector,
+            Optional<IKmsConnector?> kmsConnector,
             Optional<TimeSpan?> keyExpiration)
         {
             _keyVaultNamespace = Ensure.IsNotNull(keyVaultNamespace, nameof(keyVaultNamespace));
@@ -125,7 +127,7 @@ namespace MongoDB.Driver
         /// Gets the encrypted fields map.
         /// Supplying an encryptedFieldsMap provides more security than relying on an encryptedFields obtained from the server. It protects against a malicious server advertising a false encryptedFields.
         /// </summary>
-        public IReadOnlyDictionary<string, BsonDocument> EncryptedFieldsMap => _encryptedFieldsMap;
+        public IReadOnlyDictionary<string, BsonDocument>? EncryptedFieldsMap => _encryptedFieldsMap;
 
         /// <summary>
         /// Gets the extra options.
@@ -137,7 +139,7 @@ namespace MongoDB.Driver
         /// All MongoClient objects in the same process should use the same setting for extraOptions.cryptSharedLibPath,
         /// as it is an error to load more that one crypt_shared dynamic library simultaneously in a single operating system process.
         /// </remarks>
-        public IReadOnlyDictionary<string, object> ExtraOptions => _extraOptions;
+        public IReadOnlyDictionary<string, object>? ExtraOptions => _extraOptions;
 
         /// <summary>
         /// Gets the KMS connector used to open connections to KMS hosts.
@@ -145,7 +147,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The KMS connector used to open connections to KMS hosts.
         /// </value>
-        public IKmsConnector KmsConnector => _kmsConnector;
+        public IKmsConnector? KmsConnector => _kmsConnector;
 
         /// <summary>
         /// Gets the key vault client.
@@ -153,7 +155,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The key vault client.
         /// </value>
-        public IMongoClient KeyVaultClient => _keyVaultClient;
+        public IMongoClient? KeyVaultClient => _keyVaultClient;
 
         /// <summary>
         /// Gets the key vault namespace.
@@ -185,7 +187,7 @@ namespace MongoDB.Driver
         /// <value>
         /// The schema map.
         /// </value>
-        public IReadOnlyDictionary<string, BsonDocument> SchemaMap => _schemaMap;
+        public IReadOnlyDictionary<string, BsonDocument>? SchemaMap => _schemaMap;
 
         /// <summary>
         /// Sets the data encryption key cache expiration time. If not set, it defaults to 60 seconds.
@@ -216,12 +218,12 @@ namespace MongoDB.Driver
             Optional<IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>> kmsProviders = default,
             Optional<bool> bypassAutoEncryption = default,
             Optional<bool?> bypassQueryAnalysis = default,
-            Optional<IReadOnlyDictionary<string, object>> extraOptions = default,
-            Optional<IMongoClient> keyVaultClient = default,
-            Optional<IReadOnlyDictionary<string, BsonDocument>> schemaMap = default,
+            Optional<IReadOnlyDictionary<string, object>?> extraOptions = default,
+            Optional<IMongoClient?> keyVaultClient = default,
+            Optional<IReadOnlyDictionary<string, BsonDocument>?> schemaMap = default,
             Optional<IReadOnlyDictionary<string, SslSettings>> tlsOptions = default,
-            Optional<IReadOnlyDictionary<string, BsonDocument>> encryptedFieldsMap = default,
-            Optional<IKmsConnector> kmsConnector = default)
+            Optional<IReadOnlyDictionary<string, BsonDocument>?> encryptedFieldsMap = default,
+            Optional<IKmsConnector?> kmsConnector = default)
         {
             return new AutoEncryptionOptions(
                 keyVaultNamespace.WithDefault(_keyVaultNamespace),
@@ -238,7 +240,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null) || GetType() != obj.GetType()) { return false; }
             var rhs = (AutoEncryptionOptions)obj;
@@ -329,12 +331,12 @@ namespace MongoDB.Driver
                 _schemaMap,
                 _keyExpiration);
 
-        private bool ExtraOptionsEquals(IReadOnlyDictionary<string, object> x, IReadOnlyDictionary<string, object> y)
+        private bool ExtraOptionsEquals(IReadOnlyDictionary<string, object>? x, IReadOnlyDictionary<string, object>? y)
         {
             return x.IsEquivalentTo(y, ExtraOptionEquals);
         }
 
-        private bool ExtraOptionEquals(object x, object y)
+        private bool ExtraOptionEquals(object? x, object? y)
         {
             if (object.ReferenceEquals(x, y))
             {
