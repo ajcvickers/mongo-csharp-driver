@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -22,7 +24,7 @@ namespace MongoDB.Driver.GridFS
     /// <summary>
     /// Represents a serializer for GridFSFileInfo.
     /// </summary>
-    public class GridFSFileInfoSerializer : BsonDocumentBackedClassSerializer<GridFSFileInfo>
+    public class GridFSFileInfoSerializer : BsonDocumentBackedClassSerializer<GridFSFileInfo?>
     {
         private static readonly GridFSFileInfoSerializer __instance = new GridFSFileInfoSerializer();
 

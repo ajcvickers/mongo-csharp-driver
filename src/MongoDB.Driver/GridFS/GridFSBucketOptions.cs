@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver.Core.Misc;
 
@@ -25,9 +27,9 @@ namespace MongoDB.Driver.GridFS
     {
         private string _bucketName;
         private int _chunkSizeBytes;
-        private ReadConcern _readConcern;
-        private ReadPreference _readPreference;
-        private WriteConcern _writeConcern;
+        private ReadConcern? _readConcern;
+        private ReadPreference? _readPreference;
+        private WriteConcern? _writeConcern;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="GridFSBucketOptions"/> class.
@@ -103,7 +105,7 @@ namespace MongoDB.Driver.GridFS
         /// <value>
         /// The read concern.
         /// </value>
-        public ReadConcern ReadConcern
+        public ReadConcern? ReadConcern
         {
             get { return _readConcern; }
             set { _readConcern = value; }
@@ -115,7 +117,7 @@ namespace MongoDB.Driver.GridFS
         /// <value>
         /// The read preference.
         /// </value>
-        public ReadPreference ReadPreference
+        public ReadPreference? ReadPreference
         {
             get { return _readPreference; }
             set { _readPreference = value; }
@@ -127,7 +129,7 @@ namespace MongoDB.Driver.GridFS
         /// <value>
         /// The write concern.
         /// </value>
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }
@@ -156,9 +158,9 @@ namespace MongoDB.Driver.GridFS
 
         private readonly string _bucketName;
         private readonly int _chunkSizeBytes;
-        private readonly ReadConcern _readConcern;
-        private readonly ReadPreference _readPreference;
-        private readonly WriteConcern _writeConcern;
+        private readonly ReadConcern? _readConcern;
+        private readonly ReadPreference? _readPreference;
+        private readonly WriteConcern? _writeConcern;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ImmutableGridFSBucketOptions"/> class.
@@ -211,7 +213,7 @@ namespace MongoDB.Driver.GridFS
         /// <value>
         /// The read concern.
         /// </value>
-        public ReadConcern ReadConcern
+        public ReadConcern? ReadConcern
         {
             get { return _readConcern; }
         }
@@ -222,7 +224,7 @@ namespace MongoDB.Driver.GridFS
         /// <value>
         /// The read preference.
         /// </value>
-        public ReadPreference ReadPreference
+        public ReadPreference? ReadPreference
         {
             get { return _readPreference; }
         }
@@ -247,7 +249,7 @@ namespace MongoDB.Driver.GridFS
         /// <value>
         /// The write concern.
         /// </value>
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
         }

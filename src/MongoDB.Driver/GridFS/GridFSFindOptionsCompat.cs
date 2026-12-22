@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -24,7 +26,7 @@ namespace MongoDB.Driver.GridFS
     /// </summary>
     public class GridFSFindOptions : GridFSFindOptions<ObjectId>
     {
-        private SortDefinition<GridFSFileInfo> _sort;
+        private SortDefinition<GridFSFileInfo>? _sort;
 
         /// <summary>
         /// Gets or sets the sort order.
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.GridFS
         /// <value>
         /// The sort order.
         /// </value>
-        public new SortDefinition<GridFSFileInfo> Sort
+        public new SortDefinition<GridFSFileInfo>? Sort
         {
             get { return _sort; }
             set { _sort = value; }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -98,9 +100,9 @@ namespace MongoDB.Driver.GridFS
         /// <value>
         /// The metadata.
         /// </value>
-        public BsonDocument Metadata
+        public BsonDocument? Metadata
         {
-            get { return GetValue<BsonDocument>("Metadata", null); }
+            get { return GetValue<BsonDocument?>("Metadata", null); }
         }
 
         /// <summary>

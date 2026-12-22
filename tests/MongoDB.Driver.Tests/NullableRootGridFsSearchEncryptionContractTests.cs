@@ -32,6 +32,7 @@ using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.WireProtocol;
 using MongoDB.Driver.Encryption;
 using MongoDB.Driver.GeoJsonObjectModel;
+using MongoDB.Driver.GridFS;
 using MongoDB.Driver.Search;
 using Moq;
 using Xunit;
@@ -1589,6 +1590,327 @@ namespace MongoDB.Driver.Tests
             Record.Exception(() => nullClause.Render(BsonDocumentRenderArgs)).Should().BeOfType<NullReferenceException>();
             // a null compound builder: the conversion dereferences it
             Record.Exception(() => { SearchDefinition<BsonDocument> d = (CompoundSearchDefinitionBuilder<BsonDocument>)null; }).Should().BeOfType<NullReferenceException>();
+        }
+
+        // ---- Task 5: GridFS options, exceptions, file info and serializers ----
+
+        // every public type declared in the 15 Task 5 files (GridFSIdFilter is internal: pinned separately)
+        private static readonly Type[] __gridFsLeafTypes =
+        {
+            typeof(GridFSBucketOptions), typeof(ImmutableGridFSBucketOptions), typeof(GridFSDownloadOptions), typeof(GridFSDownloadByNameOptions),
+            typeof(GridFSUploadOptions), typeof(GridFSFindOptions<>), typeof(GridFSFindOptions),
+            typeof(GridFSException), typeof(GridFSChunkException), typeof(GridFSFileNotFoundException),
+            typeof(GridFSFileInfo<>), typeof(GridFSFileInfo),
+            typeof(IGridFSFileInfoSerializer<>), typeof(GridFSFileInfoSerializer<>), typeof(GridFSFileInfoSerializer)
+        };
+
+        // the only reference-typed public/protected positions that are nullable (keys as in the Task 2 sweep; a key covers every
+        // overload with that parameter name): the bucket-option concerns (null means "inherit the database setting"), the
+        // optional upload metadata and the absent file metadata, the optional find sorts, and the 1e exception shapes
+        private static readonly string[] __gridFsLeafNullable =
+        {
+            "GridFSBucketOptions.ReadConcern", "GridFSBucketOptions.ReadPreference", "GridFSBucketOptions.WriteConcern",
+            "ImmutableGridFSBucketOptions.ReadConcern", "ImmutableGridFSBucketOptions.ReadPreference", "ImmutableGridFSBucketOptions.WriteConcern",
+            "GridFSUploadOptions.Metadata", "GridFSFileInfo`1.Metadata", "GridFSFileInfo.Metadata",
+            "GridFSFindOptions`1.Sort", "GridFSFindOptions.Sort",
+            "GridFSException..ctor(message)", "GridFSException..ctor(innerException)"
+        };
+
+        private static bool IsPublicOrProtectedMember(MethodBase method) => method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly;
+
+        [Fact]
+        public void GridFS_leaf_types_reflection_sweep()
+        {
+            var visited = new List<string>();
+            var failures = new List<string>();
+            var nullableParameters = 0;
+            var nullableProperties = 0;
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            foreach (var type in __gridFsLeafTypes)
+            {
+                foreach (var property in type.GetProperties(flags).Where(p => (p.GetMethod ?? p.SetMethod) is var accessor && IsPublicOrProtectedMember(accessor)))
+                {
+                    var info = __context.Create(property);
+                    CheckPosition(info, $"{type.Name}.{property.Name}", visited, failures, checkWriteState: property.SetMethod?.IsPublic == true, nullable: __gridFsLeafNullable);
+                    nullableProperties += !info.Type.IsValueType && !info.Type.IsGenericParameter && info.ReadState == NullabilityState.Nullable ? 1 : 0;
+                }
+
+                var methods = type.GetMethods(flags).Where(m => IsPublicOrProtectedMember(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
+                foreach (var method in methods.Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Where(IsPublicOrProtectedMember)))
+                {
+                    if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
+                    {
+                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable: __gridFsLeafNullable);
+                    }
+
+                    foreach (var parameter in method.GetParameters())
+                    {
+                        var info = __context.Create(parameter);
+                        CheckPosition(info, $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable: __gridFsLeafNullable);
+                        var isReference = !info.Type.IsValueType && !info.Type.IsGenericParameter;
+                        nullableParameters += isReference && info.ReadState == NullabilityState.Nullable ? 1 : 0;
+                    }
+                }
+            }
+
+            failures.Should().BeEmpty();
+            visited.Should().Contain(__gridFsLeafNullable, "every allow-listed position exists");
+            nullableProperties.Should().Be(11);
+            nullableParameters.Should().Be(3); // GridFSException message x2 and innerException
+            // the sweep is not vacuous: the non-null positions it pinned include these
+            visited.Should().Contain(new[]
+            {
+                "GridFSBucketOptions.BucketName", "ImmutableGridFSBucketOptions.BucketName", "ImmutableGridFSBucketOptions.SerializerRegistry",
+                "ImmutableGridFSBucketOptions.Defaults", "GridFSBucketOptions..ctor(other)", "ImmutableGridFSBucketOptions..ctor(other)",
+                "GridFSChunkException..ctor(id)", "GridFSChunkException..ctor(reason)", "GridFSFileNotFoundException..ctor(id)", "GridFSFileNotFoundException..ctor(filename)",
+                "GridFSFileInfo`1.Filename", "GridFSFileInfo`1.BackingDocument", "GridFSFileInfo`1..ctor(backingDocument)", "GridFSFileInfo`1..ctor(fileInfoSerializer)",
+                "GridFSFileInfo.Filename", "GridFSFileInfo.BackingDocument", "GridFSFileInfo..ctor(backingDocument)",
+                "GridFSFileInfoSerializer`1..ctor(idSerializer)", "GridFSFileInfoSerializer`1.CreateInstance()", "GridFSFileInfoSerializer`1.CreateInstance(backingDocument)",
+                "GridFSFileInfoSerializer.Instance", "GridFSFileInfoSerializer.CreateInstance()", "GridFSFileInfoSerializer.CreateInstance(backingDocument)"
+            });
+
+            // the concerns are plain nullable (no [DisallowNull]: no guarding setter); BucketName's guarded setter is non-null
+            foreach (var name in new[] { "ReadConcern", "ReadPreference", "WriteConcern" })
+            {
+                Property(typeof(GridFSBucketOptions), name).WriteState.Should().Be(NullabilityState.Nullable, name);
+                typeof(GridFSBucketOptions).GetProperty(name).CustomAttributes.Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis").Should().BeEmpty(name);
+            }
+
+            Property(typeof(GridFSBucketOptions), "BucketName").WriteState.Should().Be(NullabilityState.NotNull);
+        }
+
+        // The nullable flags stored on the InterfaceImpl metadata row of `type` for its implementation of the generic interface
+        // `interfaceDefinition` (System.Reflection does not expose them; position 0 is the interface itself, position 1 its first
+        // type argument, ...), falling back to the type's NullableContextAttribute (0 = oblivious) when the row has no NullableAttribute.
+        private static byte InterfaceImplNullableFlag(Type type, Type interfaceDefinition, int position)
+        {
+            using var peReader = new System.Reflection.PortableExecutable.PEReader(File.OpenRead(type.Assembly.Location));
+            var reader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
+            var definition = reader.GetTypeDefinition(System.Reflection.Metadata.Ecma335.MetadataTokens.TypeDefinitionHandle(type.MetadataToken));
+            string Name(System.Reflection.Metadata.EntityHandle handle) => handle.Kind == System.Reflection.Metadata.HandleKind.TypeDefinition
+                ? reader.GetString(reader.GetTypeDefinition((System.Reflection.Metadata.TypeDefinitionHandle)handle).Name)
+                : reader.GetString(reader.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)handle).Name);
+            foreach (var implementation in definition.GetInterfaceImplementations().Select(reader.GetInterfaceImplementation))
+            {
+                if (implementation.Interface.Kind != System.Reflection.Metadata.HandleKind.TypeSpecification)
+                {
+                    continue;
+                }
+
+                var signature = reader.GetBlobReader(reader.GetTypeSpecification((System.Reflection.Metadata.TypeSpecificationHandle)implementation.Interface).Signature);
+                signature.ReadSignatureTypeCode().Should().Be(System.Reflection.Metadata.SignatureTypeCode.GenericTypeInstance);
+                signature.ReadSignatureTypeCode();
+                if (Name(signature.ReadTypeHandle()) != interfaceDefinition.Name)
+                {
+                    continue;
+                }
+
+                foreach (var attribute in implementation.GetCustomAttributes().Select(reader.GetCustomAttribute))
+                {
+                    var constructor = attribute.Constructor;
+                    var attributeType = constructor.Kind == System.Reflection.Metadata.HandleKind.MethodDefinition
+                        ? reader.GetTypeDefinition(reader.GetMethodDefinition((System.Reflection.Metadata.MethodDefinitionHandle)constructor).GetDeclaringType()).Name
+                        : reader.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)reader.GetMemberReference((System.Reflection.Metadata.MemberReferenceHandle)constructor).Parent).Name;
+                    if (reader.GetString(attributeType) != "NullableAttribute")
+                    {
+                        continue;
+                    }
+
+                    var blob = reader.GetBlobReader(attribute.Value);
+                    blob.ReadUInt16(); // prolog
+                    if (blob.Length == 5)
+                    {
+                        return blob.ReadByte(); // NullableAttribute(byte): one flag for every position
+                    }
+
+                    var count = blob.ReadInt32(); // NullableAttribute(byte[])
+                    var flags = Enumerable.Range(0, count).Select(_ => blob.ReadByte()).ToArray();
+                    return flags[position];
+                }
+
+                return NullableFlag(Array.Empty<CustomAttributeData>(), type, position);
+            }
+
+            throw new InvalidOperationException($"{type.Name} does not implement {interfaceDefinition.Name}");
+        }
+
+        [Fact]
+        public void GridFS_file_info_serializers_declare_a_nullable_file_info_type_argument()
+        {
+            // M3 (row 3 / 1e ChangeStreamDocumentSerializer precedent): BsonDocumentBackedClassSerializer maps BSON null to a null
+            // file info, so the serializers, and therefore the public interface, carry GridFSFileInfo<TFileId>? (position 1)
+            NullableFlag(typeof(GridFSFileInfoSerializer<>).CustomAttributes, typeof(GridFSFileInfoSerializer<>), 1).Should().Be(2, "BsonDocumentBackedClassSerializer<GridFSFileInfo<TFileId>?>");
+            NullableFlag(typeof(GridFSFileInfoSerializer).CustomAttributes, typeof(GridFSFileInfoSerializer), 1).Should().Be(2, "BsonDocumentBackedClassSerializer<GridFSFileInfo?>");
+            typeof(GridFSFileInfoSerializer<>).BaseType.GetGenericTypeDefinition().Should().Be(typeof(BsonDocumentBackedClassSerializer<>));
+            typeof(GridFSFileInfoSerializer).BaseType.Should().Be(typeof(BsonDocumentBackedClassSerializer<GridFSFileInfo>));
+
+            InterfaceImplNullableFlag(typeof(IGridFSFileInfoSerializer<>), typeof(IBsonSerializer<>), 1).Should().Be(2, "IGridFSFileInfoSerializer<TFileId> : IBsonSerializer<GridFSFileInfo<TFileId>?>");
+            // parity: the single implementer agrees with the interface (CS8644 otherwise) and with its base type
+            InterfaceImplNullableFlag(typeof(GridFSFileInfoSerializer<>), typeof(IBsonSerializer<>), 1).Should().Be(2, "GridFSFileInfoSerializer<TFileId> implements IBsonSerializer<GridFSFileInfo<TFileId>?>");
+            // (the compat GridFSFileInfoSerializer declares no interface of its own: IBsonSerializer<GridFSFileInfo?> comes from its base type)
+            typeof(GridFSFileInfoSerializer).GetInterfaces().Should().Contain(typeof(IBsonSerializer<GridFSFileInfo>));
+            typeof(IGridFSFileInfoSerializer<>).GetInterfaces().Select(i => i.Name).Should().BeEquivalentTo("IBsonSerializer`1", "IBsonSerializer", "IBsonDocumentSerializer");
+            typeof(IGridFSFileInfoSerializer<>).GetMembers().Should().BeEmpty();
+            typeof(GridFSFileInfoSerializer<ObjectId>).GetInterfaces().Should().Contain(typeof(IGridFSFileInfoSerializer<ObjectId>));
+        }
+
+        [Fact]
+        public void GridFS_leaf_types_internal_members()
+        {
+            foreach (var type in new[] { typeof(GridFSBucketOptions), typeof(ImmutableGridFSBucketOptions) })
+            {
+                Field(type, "_bucketName").ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                foreach (var name in new[] { "_readConcern", "_readPreference", "_writeConcern" })
+                {
+                    Field(type, name).ReadState.Should().Be(NullabilityState.Nullable, $"{type.Name}.{name}");
+                }
+            }
+
+            Field(typeof(GridFSUploadOptions), "_metadata").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(GridFSFindOptions<>), "_sort").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(GridFSFindOptions), "_sort").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(GridFSFileInfoSerializer), "__instance").ReadState.Should().Be(NullabilityState.NotNull);
+
+            var domainConstructor = typeof(GridFSFileInfoSerializer<>).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single(c => c.IsAssembly);
+            AssertParameters(domainConstructor);
+            Param(domainConstructor, "domain").ReadState.Should().Be(NullabilityState.NotNull);
+
+            var create = Method(typeof(GridFSFileInfo).Assembly.GetType("MongoDB.Driver.GridFS.GridFSIdFilter"), "Create", typeof(string), typeof(BsonValue));
+            AssertParameters(create);
+            Return(create).ReadState.Should().Be(NullabilityState.NotNull);
+
+            foreach (var type in new[] { typeof(GridFSChunkException), typeof(GridFSFileNotFoundException) })
+            {
+                foreach (var formatMessage in Methods(type, "FormatMessage"))
+                {
+                    AssertParameters(formatMessage);
+                    Return(formatMessage).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                }
+            }
+        }
+
+        [Fact]
+        public void GridFS_options_behavior()
+        {
+            var options = new GridFSBucketOptions();
+            options.BucketName.Should().Be("fs");
+            options.ChunkSizeBytes.Should().Be(255 * 1024);
+            options.ReadConcern.Should().BeNull();
+            options.ReadPreference.Should().BeNull();
+            options.WriteConcern.Should().BeNull();
+            ImmutableGridFSBucketOptions.Defaults.ReadConcern.Should().BeNull();
+            ImmutableGridFSBucketOptions.Defaults.ReadPreference.Should().BeNull();
+            ImmutableGridFSBucketOptions.Defaults.WriteConcern.Should().BeNull();
+            ImmutableGridFSBucketOptions.Defaults.BucketName.Should().Be("fs");
+            ImmutableGridFSBucketOptions.Defaults.SerializerRegistry.Should().BeSameAs(BsonSerializer.SerializerRegistry);
+
+            // the concerns are plain settable: null resets to "inherit the database setting" and is copied both ways
+            var set = new GridFSBucketOptions { ReadConcern = ReadConcern.Majority, ReadPreference = ReadPreference.Secondary, WriteConcern = WriteConcern.WMajority };
+            set.ReadConcern = null;
+            set.ReadConcern.Should().BeNull();
+            var immutable = new ImmutableGridFSBucketOptions(set);
+            immutable.ReadConcern.Should().BeNull();
+            immutable.ReadPreference.Should().Be(ReadPreference.Secondary);
+            new GridFSBucketOptions(immutable).WriteConcern.Should().Be(WriteConcern.WMajority);
+            new GridFSBucketOptions(set).ReadConcern.Should().BeNull();
+
+            // guards: BucketName and the copy constructors
+            Record.Exception(() => new GridFSBucketOptions { BucketName = null }).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
+            Record.Exception(() => new GridFSBucketOptions { BucketName = "" }).Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("value");
+            Record.Exception(() => new GridFSBucketOptions((GridFSBucketOptions)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("other");
+            Record.Exception(() => new GridFSBucketOptions((ImmutableGridFSBucketOptions)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("other");
+            Record.Exception(() => new ImmutableGridFSBucketOptions(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("other");
+
+            new GridFSUploadOptions().Metadata.Should().BeNull();
+            new GridFSUploadOptions { Metadata = null }.Metadata.Should().BeNull();
+            new GridFSFindOptions<ObjectId>().Sort.Should().BeNull();
+            new GridFSFindOptions<ObjectId> { Sort = null }.Sort.Should().BeNull();
+            new GridFSFindOptions().Sort.Should().BeNull();
+            new GridFSDownloadOptions().Seekable.Should().NotHaveValue();
+            new GridFSDownloadByNameOptions().Revision.Should().Be(-1);
+        }
+
+        [Fact]
+        public void GridFS_exceptions_behavior()
+        {
+            // 1e shapes: a null message or inner exception is tolerated (System.Exception supplies its default message)
+            new GridFSException(null).Message.Should().NotBeNullOrEmpty();
+            new GridFSException("m", null).InnerException.Should().BeNull();
+            new GridFSException("m", new InvalidOperationException()).InnerException.Should().BeOfType<InvalidOperationException>();
+            typeof(GridFSException).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Should().BeEmpty("there is no serialization constructor");
+
+            new GridFSChunkException(1, 2, "missing").Message.Should().Be("GridFS chunk 2 of file id 1 is missing.");
+            new GridFSFileNotFoundException(1).Message.Should().Be("GridFS file not found: file id 1.");
+            new GridFSFileNotFoundException("f", 3).Message.Should().Be("GridFS file not found: revision 3 of filename \"f\".");
+            Record.Exception(() => new GridFSChunkException(null, 0, "missing")).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("id");
+            Record.Exception(() => new GridFSChunkException(1, 0, null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("reason");
+            Record.Exception(() => new GridFSFileNotFoundException((BsonValue)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("id");
+            Record.Exception(() => new GridFSFileNotFoundException(null, 1)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("filename");
+        }
+
+        [Fact]
+        public void GridFS_file_info_and_serializers_behavior()
+        {
+            var id = ObjectId.GenerateNewId();
+            var uploadDate = new DateTime(2026, 12, 22, 0, 0, 0, DateTimeKind.Utc);
+            var document = new BsonDocument { { "_id", id }, { "filename", "f" }, { "length", 0L }, { "chunkSize", 1 }, { "uploadDate", uploadDate } };
+            var serializer = new GridFSFileInfoSerializer<ObjectId>();
+            var fileInfo = new GridFSFileInfo<ObjectId>(document, serializer);
+            fileInfo.Metadata.Should().BeNull(); // absent: the GetValue default
+            fileInfo.Filename.Should().Be("f");
+            fileInfo.Id.Should().Be(id);
+            fileInfo.Length.Should().Be(0);
+            fileInfo.ChunkSizeBytes.Should().Be(1);
+            fileInfo.UploadDateTime.Should().Be(uploadDate);
+            fileInfo.BackingDocument.Should().BeSameAs(document);
+            var compat = new GridFSFileInfo(document);
+            compat.Metadata.Should().BeNull();
+            compat.Filename.Should().Be("f");
+            compat.Id.Should().Be(id);
+
+            var metadata = new BsonDocument("a", 1);
+            new GridFSFileInfo<ObjectId>(document.DeepClone().AsBsonDocument.Add("metadata", metadata), serializer).Metadata.Should().Be(metadata);
+            new GridFSFileInfo(document.DeepClone().AsBsonDocument.Add("metadata", metadata)).Metadata.Should().Be(metadata);
+
+            // Filename is non-null by the GridFS spec (every upload path writes it): a file document without one throws, and only a
+            // third-party document storing BSON null reads null (unflagged, unchanged)
+            var noFilename = new BsonDocument(document);
+            noFilename.Remove("filename");
+            Record.Exception(() => new GridFSFileInfo<ObjectId>(noFilename, serializer).Filename).Should().BeOfType<KeyNotFoundException>();
+            Record.Exception(() => new GridFSFileInfo(noFilename).Filename).Should().BeOfType<KeyNotFoundException>();
+            new GridFSFileInfo<ObjectId>(new BsonDocument(document).Set("filename", BsonNull.Value), serializer).Filename.Should().BeNull();
+
+            // guards
+            Record.Exception(() => new GridFSFileInfo<ObjectId>(null, serializer)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("backingDocument");
+            Record.Exception(() => new GridFSFileInfo<ObjectId>(document, null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("serializer");
+            Record.Exception(() => new GridFSFileInfo(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("backingDocument");
+            Record.Exception(() => new GridFSFileInfoSerializer<ObjectId>((IBsonSerializer<ObjectId>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("idSerializer");
+
+            // M3: the serializers map BSON null to a null file info (and back), which is why their type argument is nullable
+            foreach (var fileInfoSerializer in new IBsonSerializer[] { serializer, GridFSFileInfoSerializer.Instance })
+            {
+                using (var reader = new BsonDocumentReader(new BsonDocument("v", BsonNull.Value)))
+                {
+                    reader.ReadStartDocument();
+                    reader.ReadName("v");
+                    fileInfoSerializer.Deserialize(BsonDeserializationContext.CreateRoot(reader)).Should().BeNull();
+                }
+
+                var output = new BsonDocument();
+                using (var writer = new BsonDocumentWriter(output))
+                {
+                    writer.WriteStartDocument();
+                    writer.WriteName("v");
+                    fileInfoSerializer.Serialize(BsonSerializationContext.CreateRoot(writer), null);
+                    writer.WriteEndDocument();
+                }
+
+                output["v"].Should().Be(BsonNull.Value);
+            }
+
+            var createFilter = typeof(GridFSFileInfo).Assembly.GetType("MongoDB.Driver.GridFS.GridFSIdFilter").GetMethod("Create");
+            createFilter.Invoke(null, new object[] { "_id", new BsonDocument("a", 1) }).Should().Be(BsonDocument.Parse("{ _id : { $eq : { a : 1 } } }"));
+            Record.Exception(() => createFilter.Invoke(null, new object[] { "_id", null })).InnerException.Should().BeOfType<ArgumentNullException>();
         }
 
         private sealed class FakeKmsConnector : IKmsConnector

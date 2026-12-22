@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Driver.GridFS
@@ -26,7 +28,7 @@ namespace MongoDB.Driver.GridFS
         /// Initializes a new instance of the <see cref="GridFSException"/> class.
         /// </summary>
         /// <param name="message">The error message.</param>
-        public GridFSException(string message)
+        public GridFSException(string? message)
             : base(message)
         {
         }
@@ -36,7 +38,7 @@ namespace MongoDB.Driver.GridFS
         /// </summary>
         /// <param name="message">The error message.</param>
         /// <param name="innerException">The inner exception.</param>
-        public GridFSException(string message, Exception innerException)
+        public GridFSException(string? message, Exception? innerException)
             : base(message, innerException)
         {
         }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -24,7 +26,7 @@ namespace MongoDB.Driver.GridFS
     /// Represents a serializer for GridFSFileInfo.
     /// </summary>
     /// <typeparam name="TFileId">The type of the file identifier.</typeparam>
-    public class GridFSFileInfoSerializer<TFileId> : BsonDocumentBackedClassSerializer<GridFSFileInfo<TFileId>>, IGridFSFileInfoSerializer<TFileId>
+    public class GridFSFileInfoSerializer<TFileId> : BsonDocumentBackedClassSerializer<GridFSFileInfo<TFileId>?>, IGridFSFileInfoSerializer<TFileId>
     {
         //DOMAIN-API Remove in 4.0: this parameterless ctor resolves TFileId through the global registry.
         //Attribute-driven lookups under a custom domain are handled by the internal (IBsonSerializationDomain) ctor.

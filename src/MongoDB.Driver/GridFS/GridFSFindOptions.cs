@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Core.Misc;
 
@@ -30,7 +32,7 @@ namespace MongoDB.Driver.GridFS
         private TimeSpan? _maxTime;
         private bool? _noCursorTimeout;
         private int? _skip;
-        private SortDefinition<GridFSFileInfo<TFileId>> _sort;
+        private SortDefinition<GridFSFileInfo<TFileId>>? _sort;
 
         /// <summary>
         /// Gets or sets a value indicating whether the server is allowed to write to disk while executing the Find operation.
@@ -107,7 +109,7 @@ namespace MongoDB.Driver.GridFS
         /// <value>
         /// The sort order.
         /// </value>
-        public SortDefinition<GridFSFileInfo<TFileId>> Sort
+        public SortDefinition<GridFSFileInfo<TFileId>>? Sort
         {
             get { return _sort; }
             set { _sort = value; }

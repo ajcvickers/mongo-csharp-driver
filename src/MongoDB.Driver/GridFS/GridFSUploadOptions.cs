@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson;
@@ -27,7 +29,7 @@ namespace MongoDB.Driver.GridFS
     {
         private int? _batchSize;
         private int? _chunkSizeBytes;
-        private BsonDocument _metadata;
+        private BsonDocument? _metadata;
 
         /// <summary>
         /// Gets or sets the batch size.
@@ -62,7 +64,7 @@ namespace MongoDB.Driver.GridFS
         /// <value>
         /// The metadata.
         /// </value>
-        public BsonDocument Metadata
+        public BsonDocument? Metadata
         {
             get { return _metadata; }
             set { _metadata = value; }

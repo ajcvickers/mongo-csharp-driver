@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson.Serialization;
 
 namespace MongoDB.Driver.GridFS
@@ -21,7 +23,7 @@ namespace MongoDB.Driver.GridFS
     /// Represents a serializer for a GridFSFileInfo.
     /// </summary>
     /// <typeparam name="TFileId">The type of the file identifier.</typeparam>
-    public interface IGridFSFileInfoSerializer<TFileId> : IBsonSerializer<GridFSFileInfo<TFileId>>, IBsonDocumentSerializer
+    public interface IGridFSFileInfoSerializer<TFileId> : IBsonSerializer<GridFSFileInfo<TFileId>?>, IBsonDocumentSerializer
     {
     }
 }
