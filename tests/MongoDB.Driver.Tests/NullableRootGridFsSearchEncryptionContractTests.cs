@@ -1229,6 +1229,368 @@ namespace MongoDB.Driver.Tests
                 .Document.Should().Be(BsonDocument.Parse("{ $search : { exists : { path : 'x' } } }"));
         }
 
+        // ---- Task 4: Search operator builder ----
+
+        // every public type declared in the 3 Task 4 files
+        private static readonly Type[] __searchOperatorTypes =
+        {
+            typeof(SearchDefinitionBuilder<>), typeof(CompoundSearchDefinitionBuilder<>),
+            typeof(EqualsSearchOperatorOptions<>), typeof(InSearchOperatorOptions<>), typeof(RangeSearchOperatorOptions<>)
+        };
+
+        // the only reference-typed public positions that are nullable (keys as in the Task 2 sweep; a key covers every overload
+        // with that parameter name): the optional score modifiers and options, and the null-tolerant non-defaulted Phrase/Text
+        // options and Text synonyms (P3, row 130); the option structs' members (default(struct) leaves them null)
+        private static readonly string[] __searchOperatorNullable =
+        {
+            "SearchDefinitionBuilder`1.Autocomplete(score)", "SearchDefinitionBuilder`1.Compound(score)", "SearchDefinitionBuilder`1.EmbeddedDocument(score)",
+            "SearchDefinitionBuilder`1.Equals(score)", "SearchDefinitionBuilder`1.GeoShape(score)", "SearchDefinitionBuilder`1.GeoWithin(score)",
+            "SearchDefinitionBuilder`1.HasAncestor(score)", "SearchDefinitionBuilder`1.HasRoot(score)", "SearchDefinitionBuilder`1.In(score)",
+            "SearchDefinitionBuilder`1.Near(score)", "SearchDefinitionBuilder`1.Phrase(score)", "SearchDefinitionBuilder`1.QueryString(score)",
+            "SearchDefinitionBuilder`1.Range(score)", "SearchDefinitionBuilder`1.Regex(score)", "SearchDefinitionBuilder`1.Text(score)",
+            "SearchDefinitionBuilder`1.Wildcard(score)", "SearchDefinitionBuilder`1.VectorSearch(score)",
+            "SearchDefinitionBuilder`1.Autocomplete(fuzzy)", "SearchDefinitionBuilder`1.Text(fuzzy)",
+            "SearchDefinitionBuilder`1.Phrase(options)", "SearchDefinitionBuilder`1.Text(options)", "SearchDefinitionBuilder`1.VectorSearch(options)",
+            "SearchDefinitionBuilder`1.Text(synonyms)",
+            "CompoundSearchDefinitionBuilder`1..ctor(score)",
+            "EqualsSearchOperatorOptions`1.DoesNotAffect", "EqualsSearchOperatorOptions`1.Score",
+            "InSearchOperatorOptions`1.DoesNotAffect", "InSearchOperatorOptions`1.Score",
+            "RangeSearchOperatorOptions`1.DoesNotAffect", "RangeSearchOperatorOptions`1.Score"
+        };
+
+        private static bool IsSelector(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(System.Linq.Expressions.Expression<>);
+
+        [Fact]
+        public void Search_operator_builder_reflection_sweep()
+        {
+            var visited = new List<string>();
+            var failures = new List<string>();
+            var nullableParameters = 0;
+            var nullableProperties = 0;
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            foreach (var type in __searchOperatorTypes)
+            {
+                foreach (var property in type.GetProperties(flags))
+                {
+                    var info = __context.Create(property);
+                    CheckPosition(info, $"{type.Name}.{property.Name}", visited, failures, checkWriteState: true, nullable: __searchOperatorNullable);
+                    nullableProperties += info.ReadState == NullabilityState.Nullable ? 1 : 0;
+                }
+
+                var methods = type.GetMethods(flags).Where(m => !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
+                foreach (var method in methods.Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.Instance)))
+                {
+                    if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
+                    {
+                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable: __searchOperatorNullable);
+                    }
+
+                    foreach (var parameter in method.GetParameters())
+                    {
+                        var key = $"{type.Name}.{method.Name}({parameter.Name})";
+                        var info = __context.Create(parameter);
+                        if (IsSelector(parameter.ParameterType))
+                        {
+                            // the expression and its Func are non-null; the selector result is checked by Search_operator_builder_selectors
+                            visited.Add(key);
+                            info.ReadState.Should().Be(NullabilityState.NotNull, key);
+                            info.GenericTypeArguments.Single().ReadState.Should().Be(NullabilityState.NotNull, key);
+                            continue;
+                        }
+
+                        CheckPosition(info, key, visited, failures, nullable: __searchOperatorNullable);
+                        var isReference = !info.Type.IsValueType && !info.Type.IsGenericParameter;
+                        nullableParameters += isReference && info.ReadState == NullabilityState.Nullable ? 1 : 0;
+                    }
+                }
+            }
+
+            failures.Should().BeEmpty();
+            visited.Should().Contain(__searchOperatorNullable, "every allow-listed position exists");
+            // 50 score (incl. Compound) + 4 fuzzy + 2 VectorSearch options + 2 Phrase options + 2 Text options + 2 Text synonyms
+            // in SearchDefinitionBuilder, and the CompoundSearchDefinitionBuilder constructor's score
+            nullableParameters.Should().Be(63);
+            nullableProperties.Should().Be(6);
+            // the sweep is not vacuous: the non-null positions it pinned include these
+            visited.Should().Contain(new[]
+            {
+                "SearchDefinitionBuilder`1.Autocomplete(query)", "SearchDefinitionBuilder`1.Autocomplete()", "SearchDefinitionBuilder`1.Compound()",
+                "SearchDefinitionBuilder`1.EmbeddedDocument(operator)", "SearchDefinitionBuilder`1.Facet(operator)", "SearchDefinitionBuilder`1.Facet(facets)",
+                "SearchDefinitionBuilder`1.GeoShape(geometry)", "SearchDefinitionBuilder`1.GeoWithin(area)", "SearchDefinitionBuilder`1.GeoWithin(geometry)",
+                "SearchDefinitionBuilder`1.In(values)", "SearchDefinitionBuilder`1.MoreLikeThis(like)", "SearchDefinitionBuilder`1.Near(origin)",
+                "SearchDefinitionBuilder`1.QueryString(defaultPath)", "SearchDefinitionBuilder`1.QueryString(query)", "SearchDefinitionBuilder`1.Span(clause)",
+                "SearchDefinitionBuilder`1.VectorSearch(queryVector)", "SearchDefinitionBuilder`1.Equals(path)", "SearchDefinitionBuilder`1.Range(path)",
+                "CompoundSearchDefinitionBuilder`1.Must(clauses)", "CompoundSearchDefinitionBuilder`1.Filter()", "CompoundSearchDefinitionBuilder`1.DoesNotAffect(facetName)",
+                "CompoundSearchDefinitionBuilder`1.ToSearchDefinition()", "CompoundSearchDefinitionBuilder`1.op_Implicit(builder)", "CompoundSearchDefinitionBuilder`1.op_Implicit()"
+            });
+
+            // annotation only: the 58 '= null' defaults of SearchDefinitionBuilder (and the compound constructor's) are unchanged
+            typeof(SearchDefinitionBuilder<>).GetMethods(flags).SelectMany(m => m.GetParameters()).Count(p => p.HasDefaultValue && p.DefaultValue == null).Should().Be(58);
+            typeof(SearchDefinitionBuilder<>).GetMethods(flags).Should().HaveCount(75);
+        }
+
+        [Fact]
+        public void Search_operator_builder_selectors()
+        {
+            // the 27 Expression<Func<TDocument, TField>> selectors are bare (TField carries the caller's nullability); the 10
+            // Expression<Func<TDocument, IEnumerable<TField>>> selectors have a nullable result (U2); no object selectors
+            var bare = new List<string>();
+            var enumerable = new List<string>();
+            var other = new List<string>();
+            foreach (var type in new[] { typeof(SearchDefinitionBuilder<>), typeof(CompoundSearchDefinitionBuilder<>) })
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors()))
+                {
+                    foreach (var parameter in method.GetParameters().Where(p => IsSelector(p.ParameterType)))
+                    {
+                        var resultType = parameter.ParameterType.GetGenericArguments()[0].GetGenericArguments().Last();
+                        var result = __context.Create(parameter).GenericTypeArguments.Single().GenericTypeArguments.Last();
+                        var entry = $"{type.Name}.{method.Name}({parameter.Name}) => {resultType.Name}";
+                        if (resultType.IsGenericParameter)
+                        {
+                            bare.Add(entry);
+                        }
+                        else if (resultType.IsGenericType && resultType.GetGenericTypeDefinition() == typeof(IEnumerable<>) && resultType.GetGenericArguments()[0].IsGenericParameter)
+                        {
+                            enumerable.Add($"{entry} {result.ReadState}");
+                        }
+                        else
+                        {
+                            other.Add($"{entry} {result.ReadState}");
+                        }
+                    }
+                }
+            }
+
+            bare.Should().HaveCount(27);
+            other.Should().BeEmpty("there are no object (U1) or other fixed-type selectors");
+            enumerable.Should().HaveCount(10);
+            enumerable.Should().OnlyContain(e => e.EndsWith("IEnumerable`1 Nullable"));
+            enumerable.Select(e => e.Split('(')[0]).Should().BeEquivalentTo(
+                "SearchDefinitionBuilder`1.EmbeddedDocument", "SearchDefinitionBuilder`1.Equals", "SearchDefinitionBuilder`1.Equals", "SearchDefinitionBuilder`1.HasAncestor",
+                "SearchDefinitionBuilder`1.In", "SearchDefinitionBuilder`1.In",
+                "SearchDefinitionBuilder`1.Range", "SearchDefinitionBuilder`1.Range", "SearchDefinitionBuilder`1.Range", "SearchDefinitionBuilder`1.Range");
+
+            // the FieldDefinition twins keep non-null type arguments (row 115/167: the typed sites forward with path!)
+            foreach (var name in new[] { "EmbeddedDocument", "HasAncestor" })
+            {
+                var twin = typeof(SearchDefinitionBuilder<>).GetMethods().Single(m => m.Name == name && !IsSelector(m.GetParameters()[0].ParameterType));
+                Param(twin, "path").GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+        }
+
+        [Fact]
+        public void Search_operator_definitions_internal_members()
+        {
+            var assembly = typeof(SearchDefinition<>).Assembly;
+            var operatorBase = assembly.GetType("MongoDB.Driver.Search.OperatorSearchDefinition`1");
+            var operatorTypes = assembly.GetTypes()
+                .Where(t => t.BaseType is { IsGenericType: true } b && b.GetGenericTypeDefinition() == operatorBase)
+                .ToArray();
+            operatorTypes.Should().HaveCount(21);
+
+            var nullableFields = new[]
+            {
+                "AutocompleteSearchDefinition`1._fuzzy",
+                "CompoundSearchDefinition`1._must", "CompoundSearchDefinition`1._mustNot", "CompoundSearchDefinition`1._should", "CompoundSearchDefinition`1._filter",
+                "CompoundSearchDefinition`1._doesNotAffect", "EqualsSearchDefinition`2._doesNotAffect", "InSearchDefinition`2._doesNotAffect", "RangeSearchDefinition`2._doesNotAffect",
+                "FacetSearchDefinition`1._operator", "PhraseSearchDefinition`1._synonyms",
+                "TextSearchDefinition`1._fuzzy", "TextSearchDefinition`1._matchCriteria", "TextSearchDefinition`1._synonyms",
+                "VectorSearchDefinition`1._options"
+            };
+            var nullableConstructorParameters = new[]
+            {
+                "AutocompleteSearchDefinition`1..ctor(fuzzy)",
+                "CompoundSearchDefinition`1..ctor(must)", "CompoundSearchDefinition`1..ctor(mustNot)", "CompoundSearchDefinition`1..ctor(should)",
+                "CompoundSearchDefinition`1..ctor(filter)", "CompoundSearchDefinition`1..ctor(doesNotAffect)",
+                "FacetSearchDefinition`1..ctor(operator)", "PhraseSearchDefinition`1..ctor(options)", "TextSearchDefinition`1..ctor(options)",
+                "VectorSearchDefinition`1..ctor(options)"
+            };
+
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+            var visited = new List<string>();
+            var failures = new List<string>();
+            var renderArgumentsOverrides = 0;
+            foreach (var type in operatorTypes)
+            {
+                var renderArguments = type.GetMethod("RenderArguments", flags);
+                if (renderArguments != null)
+                {
+                    renderArgumentsOverrides++;
+                    renderArguments.GetBaseDefinition().DeclaringType.GetGenericTypeDefinition().Should().Be(operatorBase);
+                    Param(renderArguments, "fieldSerializer").ReadState.Should().Be(NullabilityState.Nullable, $"{type.Name}.RenderArguments");
+                    Return(renderArguments).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.RenderArguments");
+                }
+
+                foreach (var field in type.GetFields(flags))
+                {
+                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable: nullableFields);
+                }
+
+                foreach (var constructor in type.GetConstructors(flags))
+                {
+                    foreach (var parameter in constructor.GetParameters())
+                    {
+                        var key = $"{type.Name}..ctor({parameter.Name})";
+                        CheckPosition(__context.Create(parameter), key, visited, failures,
+                            nullable: parameter.Name == "score" ? new[] { key } : nullableConstructorParameters);
+                    }
+                }
+            }
+
+            renderArgumentsOverrides.Should().Be(20, "every operator except exists renders arguments");
+            failures.Should().BeEmpty();
+            visited.Should().Contain(nullableFields).And.Contain(nullableConstructorParameters);
+            visited.Should().Contain(new[]
+            {
+                "EmbeddedDocumentSearchDefinition`2._operator", "FacetSearchDefinition`1._facets", "GeoShapeSearchDefinition`2._geometry", "GeoWithinSearchDefinition`2._area",
+                "HasAncestorSearchDefinition`1._ancestorPath", "MoreLikeThisSearchDefinition`2._like", "NearSearchDefinition`1._origin", "QueryStringSearchDefinition`1._defaultPath",
+                "SpanSearchDefinition`1._clause", "VectorSearchDefinition`1._queryVector", "TextSearchDefinition`1._query", "InSearchDefinition`2._values",
+                "EmbeddedDocumentSearchDefinition`2..ctor(path)", "FacetSearchDefinition`1..ctor(facets)", "NearSearchDefinition`1..ctor(origin)"
+            });
+
+            // CompoundSearchDefinitionBuilder: the clause lists are null until a clause is added
+            var builder = typeof(CompoundSearchDefinitionBuilder<>);
+            foreach (var name in new[] { "_must", "_mustNot", "_should", "_filter", "_doesNotAffect", "_score" })
+            {
+                Field(builder, name).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+        }
+
+        private sealed class OperatorItem
+        {
+            public string A { get; set; }
+        }
+
+        private sealed class OperatorDoc
+        {
+            public string Name { get; set; }
+            public List<string> Tags { get; set; }
+            public string[] Labels { get; set; }
+            public List<OperatorItem> Items { get; set; }
+            public double[] Emb { get; set; }
+            public int Age { get; set; }
+        }
+
+        // unregistered class-map serializers and a private registry (EmbeddedDocument looks up the item serializer in
+        // args.SerializerRegistry), so that no class map is registered globally
+        private static RenderArgs<OperatorDoc> CreateOperatorDocRenderArgs()
+        {
+            var itemClassMap = new BsonClassMap<OperatorItem>(cm => cm.AutoMap());
+            itemClassMap.Freeze();
+            var itemSerializer = new BsonClassMapSerializer<OperatorItem>(itemClassMap);
+            var documentClassMap = new BsonClassMap<OperatorDoc>(cm =>
+            {
+                cm.AutoMap();
+                cm.GetMemberMap(x => x.Items).SetSerializer(new EnumerableInterfaceImplementerSerializer<List<OperatorItem>, OperatorItem>(itemSerializer));
+            });
+            documentClassMap.Freeze();
+            var registry = new BsonSerializerRegistry();
+            registry.RegisterSerializer(typeof(OperatorItem), itemSerializer);
+            return new RenderArgs<OperatorDoc>(new BsonClassMapSerializer<OperatorDoc>(documentClassMap), registry);
+        }
+
+        [Fact]
+        public void Search_operator_builder_render_behavior()
+        {
+            var args = CreateOperatorDocRenderArgs();
+            var search = Builders<OperatorDoc>.Search;
+
+            // optional score/options/fuzzy are omitted when null
+            search.Text(x => x.Name, "a", score: null).Render(args).Should().Be(BsonDocument.Parse("{ text : { query : 'a', path : 'Name' } }"));
+            search.Autocomplete(x => x.Name, "a", fuzzy: null).Render(args).Should().Be(BsonDocument.Parse("{ autocomplete : { query : 'a', path : 'Name' } }"));
+            search.Autocomplete(x => x.Name, "a", fuzzy: new SearchFuzzyOptions { MaxEdits = 1 }).Render(args)["autocomplete"]["fuzzy"]
+                .Should().Be(BsonDocument.Parse("{ maxEdits : 1 }"));
+            search.Text(x => x.Name, "a", fuzzy: new SearchFuzzyOptions { MaxEdits = 1 }).Render(args)["text"]["fuzzy"].Should().Be(BsonDocument.Parse("{ maxEdits : 1 }"));
+
+            // P3: the non-defaulted Text/Phrase options and Text synonyms tolerate null (rendered as not set)
+            search.Text(x => x.Name, "a", (SearchTextOptions<OperatorDoc>)null).Render(args).Should().Be(BsonDocument.Parse("{ text : { query : 'a', path : 'Name' } }"));
+            search.Text("Name", "a", (string)null).Render(args).Should().Be(BsonDocument.Parse("{ text : { query : 'a', path : 'Name' } }"));
+            search.Text("Name", "a", "syn").Render(args).Should().Be(BsonDocument.Parse("{ text : { query : 'a', synonyms : 'syn', path : 'Name' } }"));
+            search.Phrase(x => x.Name, "a", (SearchPhraseOptions<OperatorDoc>)null).Render(args).Should().Be(BsonDocument.Parse("{ phrase : { query : 'a', path : 'Name' } }"));
+
+            // U2 selectors render the member path
+            search.Equals(x => x.Tags, "t").Render(args).Should().Be(BsonDocument.Parse("{ equals : { value : 't', path : 'Tags' } }"));
+            search.In(x => x.Labels, new[] { "a", "b" }).Render(args).Should().Be(BsonDocument.Parse("{ in : { value : ['a', 'b'], path : 'Labels' } }"));
+            search.EmbeddedDocument(x => x.Items, Builders<OperatorItem>.Search.Exists(i => i.A)).Render(args)
+                .Should().Be(BsonDocument.Parse("{ embeddedDocument : { operator : { exists : { path : 'Items.A' } }, path : 'Items' } }"));
+            search.HasAncestor(x => x.Items, search.Exists(x => x.Name)).Render(args)
+                .Should().Be(BsonDocument.Parse("{ hasAncestor : { ancestorPath : 'Items', operator : { exists : { path : 'Name' } } } }"));
+
+            // option structs: default(struct) leaves DoesNotAffect and Score null (omitted)
+            search.Equals(x => x.Name, "n", default(EqualsSearchOperatorOptions<OperatorDoc>)).Render(args).Should().Be(BsonDocument.Parse("{ equals : { value : 'n', path : 'Name' } }"));
+            search.Equals(x => x.Name, "n", new EqualsSearchOperatorOptions<OperatorDoc> { DoesNotAffect = new[] { "f" }, Score = Builders<OperatorDoc>.SearchScore.Constant(1) }).Render(args)
+                .Should().Be(BsonDocument.Parse("{ equals : { value : 'n', doesNotAffect : ['f'], path : 'Name', score : { constant : { value : 1.0 } } } }"));
+            search.In(x => x.Name, new[] { "a" }, new InSearchOperatorOptions<OperatorDoc> { DoesNotAffect = new[] { "f" } }).Render(args)["in"]["doesNotAffect"].Should().Be(new BsonArray { "f" });
+            search.Range(x => x.Age, SearchRangeBuilder.Gt(1)).Render(args).Should().Be(BsonDocument.Parse("{ range : { gt : 1, path : 'Age' } }"));
+            search.Range(x => x.Age, SearchRangeBuilder.Gt(1), new RangeSearchOperatorOptions<OperatorDoc> { DoesNotAffect = new[] { "f" } }).Render(args)["range"]["doesNotAffect"]
+                .Should().Be(new BsonArray { "f" });
+            Record.Exception(() => search.Equals(x => x.Name, "n", new EqualsSearchOperatorOptions<OperatorDoc> { DoesNotAffect = new[] { (string)null } }))
+                .Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("DoesNotAffect");
+
+            // compound: clauses that were never added are omitted, a null score is not rendered
+            search.Compound().Must(search.Exists(x => x.Name)).ToSearchDefinition().Render(args)
+                .Should().Be(BsonDocument.Parse("{ compound : { must : [{ exists : { path : 'Name' } }] } }"));
+            search.Compound(score: null).ToSearchDefinition().Render(args).Should().Be(BsonDocument.Parse("{ compound : { } }"));
+            SearchDefinition<OperatorDoc> compound = search.Compound().MustNot(search.Exists(x => x.Name)).Should(search.Text(x => x.Name, "a")).Filter(search.Exists(x => x.Age))
+                .MinimumShouldMatch(1).DoesNotAffect("f");
+            compound.Render(args).Should().Be(BsonDocument.Parse(
+                "{ compound : { mustNot : [{ exists : { path : 'Name' } }], should : [{ text : { query : 'a', path : 'Name' } }], filter : [{ exists : { path : 'Age' } }], minimumShouldMatch : 1, doesNotAffect : ['f'] } }"));
+
+            // facet: the facets-only overload has no operator
+            search.Facet(Builders<OperatorDoc>.SearchFacet.String("s", x => x.Name)).Render(args)
+                .Should().Be(BsonDocument.Parse("{ facet : { facets : { s : { type : 'string', path : 'Name' } } } }"));
+            search.Facet(search.Exists(x => x.Name), Builders<OperatorDoc>.SearchFacet.String("s", x => x.Name)).Render(args)["facet"]["operator"]
+                .Should().Be(BsonDocument.Parse("{ exists : { path : 'Name' } }"));
+
+            // vector search: no options means no filter
+            search.VectorSearch(x => x.Emb, new[] { 1.0, 2.0 }, 10, null).Render(args)
+                .Should().Be(BsonDocument.Parse("{ vectorSearch : { queryVector : [1.0, 2.0], limit : 10, numCandidates : 100, path : 'Emb' } }"));
+            search.VectorSearch(x => x.Emb, new[] { 1.0, 2.0 }, 10, new VectorSearchOperatorOptions<OperatorDoc>()).Render(args)["vectorSearch"].AsBsonDocument.Names.Should().NotContain("filter");
+            search.VectorSearch(x => x.Emb, new[] { 1.0, 2.0 }, 10, new VectorSearchOperatorOptions<OperatorDoc> { Filter = new BsonDocument("Age", 1) }).Render(args)["vectorSearch"]["filter"]
+                .Should().Be(new BsonDocument("Age", 1));
+        }
+
+        [Fact]
+        public void Search_operator_builder_guards()
+        {
+            var search = Builders<BsonDocument>.Search;
+            var exists = search.Exists("x");
+
+            Record.Exception(() => search.Compound().Must((IEnumerable<SearchDefinition<BsonDocument>>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("newClauses");
+            Record.Exception(() => search.Compound().Should((SearchDefinition<BsonDocument>[])null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("newClauses");
+            Record.Exception(() => search.Compound().DoesNotAffect(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("facetName");
+            Record.Exception(() => search.Facet((SearchDefinition<BsonDocument>)null, Builders<BsonDocument>.SearchFacet.String("s", "p"))).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("operator");
+            Record.Exception(() => search.Facet(exists, (IEnumerable<SearchFacet<BsonDocument>>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("facets");
+            Record.Exception(() => search.EmbeddedDocument<BsonDocument>("p", null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("operator");
+            Record.Exception(() => search.HasAncestor<BsonDocument>("p", null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("operator");
+            Record.Exception(() => search.HasRoot(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("operator");
+            Record.Exception(() => search.GeoShape("p", GeoShapeRelation.Within, (GeoJsonGeometry<GeoJson2DGeographicCoordinates>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("geometry");
+            Record.Exception(() => search.GeoWithin("p", (GeoWithinArea<GeoJson2DGeographicCoordinates>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("area");
+            Record.Exception(() => search.GeoWithin("p", (GeoJsonGeometry<GeoJson2DGeographicCoordinates>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("geometry");
+            Record.Exception(() => search.In("p", (IEnumerable<string>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("values");
+            Record.Exception(() => search.MoreLikeThis((IEnumerable<BsonDocument>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("like");
+            Record.Exception(() => search.QueryString("p", null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("query");
+            Record.Exception(() => search.QueryString(null, "q")).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("field");
+            Record.Exception(() => search.Text("p", (SearchQueryDefinition)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("query");
+            Record.Exception(() => search.Span(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("clause");
+            Record.Exception(() => search.VectorSearch("p", null, 1)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("queryVector");
+            Record.Exception(() => search.Exists((FieldDefinition<BsonDocument>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("field");
+
+            // Near's GeoJSON origin is unguarded but required (row 80): a null origin fails when rendered
+            var near = search.Near("p", (GeoJsonPoint<GeoJson2DGeographicCoordinates>)null, 1.0);
+            Record.Exception(() => near.Render(BsonDocumentRenderArgs)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
+            // a null like element (bare TLike) serializes to null and fails in BsonArray.Add when rendered (the hybrid ! in MoreLikeThis)
+            var likeNull = search.MoreLikeThis(new BsonDocument[] { null });
+            Record.Exception(() => likeNull.Render(BsonDocumentRenderArgs)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
+            search.MoreLikeThis(new BsonDocument("a", 1)).Render(BsonDocumentRenderArgs).Should().Be(BsonDocument.Parse("{ moreLikeThis : { like : [{ a : 1 }] } }"));
+            // a null clause element is stored and fails when rendered (elements are non-null by convention, row 108)
+            var nullClause = search.Compound().Must(new SearchDefinition<BsonDocument>[] { null }).ToSearchDefinition();
+            Record.Exception(() => nullClause.Render(BsonDocumentRenderArgs)).Should().BeOfType<NullReferenceException>();
+            // a null compound builder: the conversion dereferences it
+            Record.Exception(() => { SearchDefinition<BsonDocument> d = (CompoundSearchDefinitionBuilder<BsonDocument>)null; }).Should().BeOfType<NullReferenceException>();
+        }
+
         private sealed class FakeKmsConnector : IKmsConnector
         {
             public Stream Connect(KmsConnectionContext context, CancellationToken cancellationToken) => throw new NotSupportedException();

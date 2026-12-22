@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
@@ -42,8 +44,8 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             SearchQueryDefinition query,
             SearchAutocompleteTokenOrder tokenOrder = SearchAutocompleteTokenOrder.Any,
-            SearchFuzzyOptions fuzzy = null,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchFuzzyOptions? fuzzy = null,
+            SearchScoreDefinition<TDocument>? score = null) =>
                 new AutocompleteSearchDefinition<TDocument>(path, query, tokenOrder, fuzzy, score);
 
         /// <summary>
@@ -61,8 +63,8 @@ namespace MongoDB.Driver.Search
             Expression<Func<TDocument, TField>> path,
             SearchQueryDefinition query,
             SearchAutocompleteTokenOrder tokenOrder = SearchAutocompleteTokenOrder.Any,
-            SearchFuzzyOptions fuzzy = null,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchFuzzyOptions? fuzzy = null,
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Autocomplete(new ExpressionFieldDefinition<TDocument>(path), query, tokenOrder, fuzzy, score);
 
         /// <summary>
@@ -70,7 +72,7 @@ namespace MongoDB.Driver.Search
         /// </summary>
         /// <param name="score">The score modifier.</param>
         /// <returns>A compound search definition builder.</returns>
-        public CompoundSearchDefinitionBuilder<TDocument> Compound(SearchScoreDefinition<TDocument> score = null) =>
+        public CompoundSearchDefinitionBuilder<TDocument> Compound(SearchScoreDefinition<TDocument>? score = null) =>
             new CompoundSearchDefinitionBuilder<TDocument>(score);
 
         /// <summary>
@@ -88,7 +90,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> EmbeddedDocument<TField>(
             FieldDefinition<TDocument, IEnumerable<TField>> path,
             SearchDefinition<TField> @operator,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 new EmbeddedDocumentSearchDefinition<TDocument, TField>(path, @operator, score);
 
         /// <summary>
@@ -104,10 +106,10 @@ namespace MongoDB.Driver.Search
         /// An embeddedDocument search definition.
         /// </returns>
         public SearchDefinition<TDocument> EmbeddedDocument<TField>(
-            Expression<Func<TDocument, IEnumerable<TField>>> path,
+            Expression<Func<TDocument, IEnumerable<TField>?>> path,
             SearchDefinition<TField> @operator,
-            SearchScoreDefinition<TDocument> score = null) =>
-                EmbeddedDocument(new ExpressionFieldDefinition<TDocument, IEnumerable<TField>>(path), @operator, score);
+            SearchScoreDefinition<TDocument>? score = null) =>
+                EmbeddedDocument(new ExpressionFieldDefinition<TDocument, IEnumerable<TField>>(path!), @operator, score); // invariant: annotations are erased at runtime, so the field renders the same path and serializers whether or not the selector's result is declared nullable
 
         /// <summary>
         /// Creates a search definition that queries for documents where an indexed field is equal
@@ -122,7 +124,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Equals<TField>(
             FieldDefinition<TDocument, TField> path,
             TField value,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Equals(path, value, new EqualsSearchOperatorOptions<TDocument> { Score = score });
 
         /// <summary>
@@ -154,7 +156,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Equals<TField>(
             Expression<Func<TDocument, TField>> path,
             TField value,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Equals(path, value, new EqualsSearchOperatorOptions<TDocument> { Score = score });
 
         /// <summary>
@@ -184,9 +186,9 @@ namespace MongoDB.Driver.Search
         /// <param name="score">The score modifier.</param>
         /// <returns>An equality search definition.</returns>
         public SearchDefinition<TDocument> Equals<TField>(
-            Expression<Func<TDocument, IEnumerable<TField>>> path,
+            Expression<Func<TDocument, IEnumerable<TField>?>> path,
             TField value,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Equals(path, value, new EqualsSearchOperatorOptions<TDocument> { Score = score });
 
         /// <summary>
@@ -200,11 +202,11 @@ namespace MongoDB.Driver.Search
         /// <param name="options">The operator options.</param>
         /// <returns>An equality search definition.</returns>
         public SearchDefinition<TDocument> Equals<TField>(
-            Expression<Func<TDocument, IEnumerable<TField>>> path,
+            Expression<Func<TDocument, IEnumerable<TField>?>> path,
             TField value,
             EqualsSearchOperatorOptions<TDocument> options) =>
                 new EqualsSearchDefinition<TDocument, TField>(
-                    new ExpressionFieldDefinition<TDocument, IEnumerable<TField>>(path), value, options);
+                    new ExpressionFieldDefinition<TDocument, IEnumerable<TField>>(path!), value, options); // invariant: annotations are erased at runtime, so the field renders the same path and serializers whether or not the selector's result is declared nullable
 
         /// <summary>
         /// Creates a search definition that tests if a path to a specified indexed field name
@@ -289,7 +291,7 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             GeoShapeRelation relation,
             GeoJsonGeometry<TCoordinates> geometry,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
             where TCoordinates : GeoJsonCoordinates =>
                 new GeoShapeSearchDefinition<TDocument, TCoordinates>(path, relation, geometry, score);
 
@@ -310,7 +312,7 @@ namespace MongoDB.Driver.Search
             Expression<Func<TDocument, TField>> path,
             GeoShapeRelation relation,
             GeoJsonGeometry<TCoordinates> geometry,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
             where TCoordinates : GeoJsonCoordinates =>
                 GeoShape(
                     new ExpressionFieldDefinition<TDocument>(path),
@@ -332,7 +334,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> GeoWithin<TCoordinates>(
             SearchPathDefinition<TDocument> path,
             GeoJsonGeometry<TCoordinates> geometry,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
             where TCoordinates : GeoJsonCoordinates =>
                 GeoWithin(path, new GeoWithinGeometry<TCoordinates>(geometry), score);
 
@@ -351,7 +353,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> GeoWithin<TCoordinates, TField>(
             Expression<Func<TDocument, TField>> path,
             GeoJsonGeometry<TCoordinates> geometry,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
             where TCoordinates : GeoJsonCoordinates =>
                 GeoWithin(path, new GeoWithinGeometry<TCoordinates>(geometry), score);
 
@@ -367,7 +369,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> GeoWithin<TCoordinates, TField>(
             Expression<Func<TDocument, TField>> path,
             GeoWithinArea<TCoordinates> area,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
             where TCoordinates : GeoJsonCoordinates =>
                 GeoWithin(new ExpressionFieldDefinition<TDocument>(path), area, score);
 
@@ -382,7 +384,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> GeoWithin<TCoordinates>(
             SearchPathDefinition<TDocument> path,
             GeoWithinArea<TCoordinates> area,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
             where TCoordinates : GeoJsonCoordinates =>
                 new GeoWithinSearchDefinition<TDocument, TCoordinates>(path, area, score);
 
@@ -399,7 +401,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> HasAncestor<TField>(
             FieldDefinition<TDocument, IEnumerable<TField>> path,
             SearchDefinition<TDocument> @operator,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
             => new HasAncestorSearchDefinition<TDocument>(path, @operator, score);
 
         /// <summary>
@@ -413,10 +415,10 @@ namespace MongoDB.Driver.Search
         /// <param name="score">The score modifier.</param>
         /// <returns>A search definition for the ancestor.</returns>
         public SearchDefinition<TDocument> HasAncestor<TField>(
-            Expression<Func<TDocument, IEnumerable<TField>>> path,
+            Expression<Func<TDocument, IEnumerable<TField>?>> path,
             SearchDefinition<TDocument> @operator,
-            SearchScoreDefinition<TDocument> score = null)
-            => HasAncestor(new ExpressionFieldDefinition<TDocument, IEnumerable<TField>>(path), @operator, score);
+            SearchScoreDefinition<TDocument>? score = null)
+            => HasAncestor(new ExpressionFieldDefinition<TDocument, IEnumerable<TField>>(path!), @operator, score); // invariant: annotations are erased at runtime, so the field renders the same path and serializers whether or not the selector's result is declared nullable
 
         /// <summary>
         /// Creates a search definition that moves the context back up the tree of embedded documents
@@ -427,7 +429,7 @@ namespace MongoDB.Driver.Search
         /// <returns>A search definition for the root.</returns>
         public SearchDefinition<TDocument> HasRoot(
             SearchDefinition<TDocument> @operator,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
             => new HasRootSearchDefinition<TDocument>(@operator, score);
 
         /// <summary>
@@ -441,7 +443,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> In<TField>(
             SearchPathDefinition<TDocument> path,
             IEnumerable<TField> values,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 In(path, values, new InSearchOperatorOptions<TDocument> { Score = score });
 
         /// <summary>
@@ -469,7 +471,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> In<TField>(
             Expression<Func<TDocument, TField>> path,
             IEnumerable<TField> values,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 In(new ExpressionFieldDefinition<TDocument>(path), values, new InSearchOperatorOptions<TDocument> { Score = score });
 
         /// <summary>
@@ -495,9 +497,9 @@ namespace MongoDB.Driver.Search
         /// <param name="score">The score modifier.</param>
         /// <returns>An In search definition.</returns>
         public SearchDefinition<TDocument> In<TField>(
-            Expression<Func<TDocument, IEnumerable<TField>>> path,
+            Expression<Func<TDocument, IEnumerable<TField>?>> path,
             IEnumerable<TField> values,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 In(new ExpressionFieldDefinition<TDocument>(path), values, new InSearchOperatorOptions<TDocument> { Score = score });
 
         /// <summary>
@@ -509,7 +511,7 @@ namespace MongoDB.Driver.Search
         /// <param name="options">The operator options.</param>
         /// <returns>An In search definition.</returns>
         public SearchDefinition<TDocument> In<TField>(
-            Expression<Func<TDocument, IEnumerable<TField>>> path,
+            Expression<Func<TDocument, IEnumerable<TField>?>> path,
             IEnumerable<TField> values,
             InSearchOperatorOptions<TDocument> options) =>
                 In(new ExpressionFieldDefinition<TDocument>(path), values, options);
@@ -548,7 +550,7 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             double origin,
             double pivot,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 new NearSearchDefinition<TDocument>(path, origin, pivot, score);
 
         /// <summary>
@@ -564,7 +566,7 @@ namespace MongoDB.Driver.Search
             Expression<Func<TDocument, TField>> path,
             double origin,
             double pivot,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Near(new ExpressionFieldDefinition<TDocument>(path), origin, pivot, score);
 
         /// <summary>
@@ -579,7 +581,7 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             int origin,
             int pivot,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 new NearSearchDefinition<TDocument>(path, new BsonInt32(origin), new BsonInt32(pivot), score);
 
         /// <summary>
@@ -595,7 +597,7 @@ namespace MongoDB.Driver.Search
             Expression<Func<TDocument, TField>> path,
             int origin,
             int pivot,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Near(new ExpressionFieldDefinition<TDocument>(path), origin, pivot, score);
 
         /// <summary>
@@ -610,7 +612,7 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             long origin,
             long pivot,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 new NearSearchDefinition<TDocument>(path, new BsonInt64(origin), new BsonInt64(pivot), score);
 
         /// <summary>
@@ -626,7 +628,7 @@ namespace MongoDB.Driver.Search
             Expression<Func<TDocument, TField>> path,
             long origin,
             long pivot,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Near(new ExpressionFieldDefinition<TDocument>(path), origin, pivot, score);
 
         /// <summary>
@@ -641,7 +643,7 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             DateTime origin,
             long pivot,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 new NearSearchDefinition<TDocument>(path, new BsonDateTime(origin), new BsonInt64(pivot), score);
 
         /// <summary>
@@ -657,7 +659,7 @@ namespace MongoDB.Driver.Search
             Expression<Func<TDocument, TField>> path,
             DateTime origin,
             long pivot,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Near(new ExpressionFieldDefinition<TDocument>(path), origin, pivot, score);
 
         /// <summary>
@@ -673,7 +675,7 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             GeoJsonPoint<TCoordinates> origin,
             double pivot,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
             where TCoordinates : GeoJsonCoordinates =>
                 new NearSearchDefinition<TDocument>(path, origin.ToBsonDocument(), pivot, score);
 
@@ -691,7 +693,7 @@ namespace MongoDB.Driver.Search
             Expression<Func<TDocument, TField>> path,
             GeoJsonPoint<TCoordinates> origin,
             double pivot,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
             where TCoordinates : GeoJsonCoordinates =>
                 Near(new ExpressionFieldDefinition<TDocument>(path), origin, pivot, score);
 
@@ -708,7 +710,7 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             SearchQueryDefinition query,
             int? slop = null,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 new PhraseSearchDefinition<TDocument>(path, query, new SearchPhraseOptions<TDocument> { Slop = slop, Score = score });
 
         /// <summary>
@@ -722,7 +724,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Phrase(
             SearchPathDefinition<TDocument> path,
             SearchQueryDefinition query,
-            SearchPhraseOptions<TDocument> options) =>
+            SearchPhraseOptions<TDocument>? options) =>
                 new PhraseSearchDefinition<TDocument>(path, query, options);
 
         /// <summary>
@@ -739,7 +741,7 @@ namespace MongoDB.Driver.Search
             Expression<Func<TDocument, TField>> path,
             SearchQueryDefinition query,
             int? slop = null,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Phrase(new ExpressionFieldDefinition<TDocument>(path), query, slop, score);
 
         /// <summary>
@@ -754,7 +756,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Phrase<TField>(
             Expression<Func<TDocument, TField>> path,
             SearchQueryDefinition query,
-            SearchPhraseOptions<TDocument> options) =>
+            SearchPhraseOptions<TDocument>? options) =>
                 Phrase(new ExpressionFieldDefinition<TDocument>(path), query, options);
 
         /// <summary>
@@ -767,7 +769,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> QueryString(
             FieldDefinition<TDocument> defaultPath,
             string query,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 new QueryStringSearchDefinition<TDocument>(defaultPath, query, score);
 
         /// <summary>
@@ -781,7 +783,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> QueryString<TField>(
             Expression<Func<TDocument, TField>> defaultPath,
             string query,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 QueryString(new ExpressionFieldDefinition<TDocument>(defaultPath), query, score);
 
         /// <summary>
@@ -795,7 +797,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Range<TField>(
             Expression<Func<TDocument, TField>> path,
             SearchRange<TField> range,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
             where TField : struct, IComparable<TField> =>
                 Range(new ExpressionFieldDefinition<TDocument>(path), range, new RangeSearchOperatorOptions<TDocument> { Score = score });
 
@@ -823,9 +825,9 @@ namespace MongoDB.Driver.Search
         /// <param name="score">The score modifier.</param>
         /// <returns>A range search definition.</returns>
         public SearchDefinition<TDocument> Range<TField>(
-            Expression<Func<TDocument, IEnumerable<TField>>> path,
+            Expression<Func<TDocument, IEnumerable<TField>?>> path,
             SearchRange<TField> range,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
             where TField : struct, IComparable<TField> =>
                 Range(new ExpressionFieldDefinition<TDocument>(path), range, new RangeSearchOperatorOptions<TDocument> { Score = score });
 
@@ -838,7 +840,7 @@ namespace MongoDB.Driver.Search
         /// <param name="options">The operator options.</param>
         /// <returns>A range search definition.</returns>
         public SearchDefinition<TDocument> Range<TField>(
-            Expression<Func<TDocument, IEnumerable<TField>>> path,
+            Expression<Func<TDocument, IEnumerable<TField>?>> path,
             SearchRange<TField> range,
             RangeSearchOperatorOptions<TDocument> options)
             where TField : struct, IComparable<TField> =>
@@ -855,7 +857,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Range<TField>(
             SearchPathDefinition<TDocument> path,
             SearchRange<TField> range,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
             where TField : struct, IComparable<TField> =>
                 Range(path, range, new RangeSearchOperatorOptions<TDocument> { Score = score });
 
@@ -890,7 +892,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Range<TField>(
             Expression<Func<TDocument, TField>> path,
             SearchRangeV2<TField> range,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Range(new ExpressionFieldDefinition<TDocument>(path), range, new RangeSearchOperatorOptions<TDocument> { Score = score });
 
         /// <summary>
@@ -916,9 +918,9 @@ namespace MongoDB.Driver.Search
         /// <param name="score">The score modifier.</param>
         /// <returns>A range search definition.</returns>
         public SearchDefinition<TDocument> Range<TField>(
-            Expression<Func<TDocument, IEnumerable<TField>>> path,
+            Expression<Func<TDocument, IEnumerable<TField>?>> path,
             SearchRangeV2<TField> range,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Range(new ExpressionFieldDefinition<TDocument>(path), range, new RangeSearchOperatorOptions<TDocument> { Score = score });
 
         /// <summary>
@@ -930,7 +932,7 @@ namespace MongoDB.Driver.Search
         /// <param name="options">The operator options.</param>
         /// <returns>A range search definition.</returns>
         public SearchDefinition<TDocument> Range<TField>(
-            Expression<Func<TDocument, IEnumerable<TField>>> path,
+            Expression<Func<TDocument, IEnumerable<TField>?>> path,
             SearchRangeV2<TField> range,
             RangeSearchOperatorOptions<TDocument> options) =>
                 Range(new ExpressionFieldDefinition<TDocument>(path), range, options);
@@ -946,7 +948,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Range<TField>(
             SearchPathDefinition<TDocument> path,
             SearchRangeV2<TField> range,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Range(path, range, new RangeSearchOperatorOptions<TDocument> { Score = score });
 
         /// <summary>
@@ -977,7 +979,7 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             SearchQueryDefinition query,
             bool allowAnalyzedField = false,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 new RegexSearchDefinition<TDocument>(path, query, allowAnalyzedField, score);
 
         /// <summary>
@@ -995,7 +997,7 @@ namespace MongoDB.Driver.Search
             Expression<Func<TDocument, TField>> path,
             SearchQueryDefinition query,
             bool allowAnalyzedField = false,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Regex(new ExpressionFieldDefinition<TDocument>(path), query, allowAnalyzedField, score);
 
         /// <summary>
@@ -1018,7 +1020,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Text(
             SearchPathDefinition<TDocument> path,
             SearchQueryDefinition query,
-            SearchTextOptions<TDocument> options) =>
+            SearchTextOptions<TDocument>? options) =>
                 new TextSearchDefinition<TDocument>(path, query, options);
 
         /// <summary>
@@ -1033,8 +1035,8 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Text(
             SearchPathDefinition<TDocument> path,
             SearchQueryDefinition query,
-            SearchFuzzyOptions fuzzy = null,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchFuzzyOptions? fuzzy = null,
+            SearchScoreDefinition<TDocument>? score = null) =>
                 new TextSearchDefinition<TDocument>(path, query, new SearchTextOptions<TDocument> { Fuzzy = fuzzy, Score = score });
 
         /// <summary>
@@ -1049,8 +1051,8 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Text(
             SearchPathDefinition<TDocument> path,
             SearchQueryDefinition query,
-            string synonyms,
-            SearchScoreDefinition<TDocument> score = null) =>
+            string? synonyms,
+            SearchScoreDefinition<TDocument>? score = null) =>
                 new TextSearchDefinition<TDocument>(path, query, new SearchTextOptions<TDocument> { Score = score, Synonyms = synonyms });
 
         /// <summary>
@@ -1065,7 +1067,7 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Text<TField>(
             Expression<Func<TDocument, TField>> path,
             SearchQueryDefinition query,
-            SearchTextOptions<TDocument> options) =>
+            SearchTextOptions<TDocument>? options) =>
                 Text(new ExpressionFieldDefinition<TDocument>(path), query, options);
 
         /// <summary>
@@ -1081,8 +1083,8 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Text<TField>(
             Expression<Func<TDocument, TField>> path,
             SearchQueryDefinition query,
-            SearchFuzzyOptions fuzzy = null,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchFuzzyOptions? fuzzy = null,
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Text(new ExpressionFieldDefinition<TDocument>(path), query, fuzzy, score);
 
         /// <summary>
@@ -1098,8 +1100,8 @@ namespace MongoDB.Driver.Search
         public SearchDefinition<TDocument> Text<TField>(
             Expression<Func<TDocument, TField>> path,
             SearchQueryDefinition query,
-            string synonyms,
-            SearchScoreDefinition<TDocument> score = null) =>
+            string? synonyms,
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Text(new ExpressionFieldDefinition<TDocument>(path), query, synonyms, score);
 
         /// <summary>
@@ -1117,7 +1119,7 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             SearchQueryDefinition query,
             bool allowAnalyzedField = false,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 new WildcardSearchDefinition<TDocument>(path, query, allowAnalyzedField, score);
 
         /// <summary>
@@ -1136,7 +1138,7 @@ namespace MongoDB.Driver.Search
             Expression<Func<TDocument, TField>> path,
             SearchQueryDefinition query,
             bool allowAnalyzedField = false,
-            SearchScoreDefinition<TDocument> score = null) =>
+            SearchScoreDefinition<TDocument>? score = null) =>
                 Wildcard(new ExpressionFieldDefinition<TDocument>(path), query, allowAnalyzedField, score);
 
         /// <summary>
@@ -1152,8 +1154,8 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             QueryVector queryVector,
             int limit,
-            VectorSearchOperatorOptions<TDocument> options = null,
-            SearchScoreDefinition<TDocument> score = null) =>
+            VectorSearchOperatorOptions<TDocument>? options = null,
+            SearchScoreDefinition<TDocument>? score = null) =>
                 new VectorSearchDefinition<TDocument>(path, queryVector, limit, options, score);
 
         /// <summary>
@@ -1169,8 +1171,8 @@ namespace MongoDB.Driver.Search
             Expression<Func<TDocument, TField>> path,
             QueryVector queryVector,
             int limit,
-            VectorSearchOperatorOptions<TDocument> options = null,
-            SearchScoreDefinition<TDocument> score = null) =>
+            VectorSearchOperatorOptions<TDocument>? options = null,
+            SearchScoreDefinition<TDocument>? score = null) =>
                 VectorSearch(new ExpressionFieldDefinition<TDocument>(path), queryVector, limit, options, score);
     }
 }

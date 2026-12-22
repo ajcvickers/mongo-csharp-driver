@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,7 +29,7 @@ namespace MongoDB.Driver.Search
 {
     internal sealed class AutocompleteSearchDefinition<TDocument> : OperatorSearchDefinition<TDocument>
     {
-        private readonly SearchFuzzyOptions _fuzzy;
+        private readonly SearchFuzzyOptions? _fuzzy;
         private readonly SearchQueryDefinition _query;
         private readonly SearchAutocompleteTokenOrder _tokenOrder;
 
@@ -35,8 +37,8 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             SearchQueryDefinition query,
             SearchAutocompleteTokenOrder tokenOrder,
-            SearchFuzzyOptions fuzzy,
-            SearchScoreDefinition<TDocument> score)
+            SearchFuzzyOptions? fuzzy,
+            SearchScoreDefinition<TDocument>? score)
                 : base(OperatorType.Autocomplete, path, score)
         {
             _query = Ensure.IsNotNull(query, nameof(query));
@@ -46,31 +48,31 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer) => new()
+            IBsonSerializer? fieldSerializer) => new()
            {
                 { "query", _query.Render() },
                 { "tokenOrder", _tokenOrder.ToCamelCase(), _tokenOrder != SearchAutocompleteTokenOrder.Any },
-                { "fuzzy", () => _fuzzy.Render(), _fuzzy != null },
+                { "fuzzy", () => _fuzzy!.Render(), _fuzzy != null }, // invariant: BsonDocument.Add calls the factory only when its condition is true
            };
     }
 
     internal sealed class CompoundSearchDefinition<TDocument> : OperatorSearchDefinition<TDocument>
     {
-        private readonly List<SearchDefinition<TDocument>> _filter;
+        private readonly List<SearchDefinition<TDocument>>? _filter;
         private readonly int _minimumShouldMatch;
-        private readonly List<SearchDefinition<TDocument>> _must;
-        private readonly List<SearchDefinition<TDocument>> _mustNot;
-        private readonly List<SearchDefinition<TDocument>> _should;
-        private readonly string[] _doesNotAffect;
+        private readonly List<SearchDefinition<TDocument>>? _must;
+        private readonly List<SearchDefinition<TDocument>>? _mustNot;
+        private readonly List<SearchDefinition<TDocument>>? _should;
+        private readonly string[]? _doesNotAffect;
 
         public CompoundSearchDefinition(
-            List<SearchDefinition<TDocument>> must,
-            List<SearchDefinition<TDocument>> mustNot,
-            List<SearchDefinition<TDocument>> should,
-            List<SearchDefinition<TDocument>> filter,
+            List<SearchDefinition<TDocument>>? must,
+            List<SearchDefinition<TDocument>>? mustNot,
+            List<SearchDefinition<TDocument>>? should,
+            List<SearchDefinition<TDocument>>? filter,
             int minimumShouldMatch,
-            IEnumerable<string> doesNotAffect,
-            SearchScoreDefinition<TDocument> score)
+            IEnumerable<string>? doesNotAffect,
+            SearchScoreDefinition<TDocument>? score)
                 : base(OperatorType.Compound, score)
         {
             // This constructor should always be called from the compound search definition builder that ensures the arguments are valid.
@@ -84,7 +86,7 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer)
+            IBsonSerializer? fieldSerializer)
         {
             return new()
             {
@@ -93,11 +95,11 @@ namespace MongoDB.Driver.Search
                 { "should", Render(_should), _should != null },
                 { "filter", Render(_filter), _filter != null },
                 { "minimumShouldMatch", _minimumShouldMatch, _minimumShouldMatch > 0 },
-                { "doesNotAffect", () => new BsonArray(_doesNotAffect), _doesNotAffect is { Length: > 0 } }
+                { "doesNotAffect", () => new BsonArray(_doesNotAffect!), _doesNotAffect is { Length: > 0 } } // invariant: BsonDocument.Add calls the factory only when its condition is true
             };
 
-            Func<BsonArray> Render(List<SearchDefinition<TDocument>> searchDefinitions) =>
-                () => new BsonArray(searchDefinitions.Select(clause => clause.Render(args)));
+            Func<BsonArray> Render(List<SearchDefinition<TDocument>>? searchDefinitions) =>
+                () => new BsonArray(searchDefinitions!.Select(clause => clause.Render(args))); // invariant: BsonDocument.Add calls the factory only when its condition (the list is non-null) is true
         }
     }
 
@@ -105,7 +107,7 @@ namespace MongoDB.Driver.Search
     {
         private readonly SearchDefinition<TField> _operator;
 
-        public EmbeddedDocumentSearchDefinition(FieldDefinition<TDocument, IEnumerable<TField>> path, SearchDefinition<TField> @operator, SearchScoreDefinition<TDocument> score)
+        public EmbeddedDocumentSearchDefinition(FieldDefinition<TDocument, IEnumerable<TField>> path, SearchDefinition<TField> @operator, SearchScoreDefinition<TDocument>? score)
             : base(OperatorType.EmbeddedDocument,
                   new SingleSearchPathDefinition<TDocument>(path),
                   score)
@@ -115,10 +117,10 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer)
+            IBsonSerializer? fieldSerializer)
         {
             // Add base path to all nested operator paths
-            var pathPrefix = _path.Render(args).AsString;
+            var pathPrefix = _path!.Render(args).AsString; // invariant: the constructor passes a non-null path to the base constructor, which stores it in _path
             var newArgs = args
                 .WithNewDocumentType(args.SerializerRegistry.GetSerializer<TField>())
                 with
@@ -138,18 +140,18 @@ namespace MongoDB.Driver.Search
         /// Gets or sets the names of the facets whose counts this operator should not restrict.
         /// Those facets reflect the full result set regardless of the operator's filter.
         /// </summary>
-        public IEnumerable<string> DoesNotAffect { get; set; }
+        public IEnumerable<string>? DoesNotAffect { get; set; }
 
         /// <summary>
         /// Gets or sets the score modifier.
         /// </summary>
-        public SearchScoreDefinition<TDocument> Score { get; set; }
+        public SearchScoreDefinition<TDocument>? Score { get; set; }
     }
 
     internal sealed class EqualsSearchDefinition<TDocument, TField> : OperatorSearchDefinition<TDocument>
     {
         private readonly TField _value;
-        private readonly string[] _doesNotAffect;
+        private readonly string[]? _doesNotAffect;
 
         public EqualsSearchDefinition(FieldDefinition<TDocument> path, TField value, EqualsSearchOperatorOptions<TDocument> options)
             : base(OperatorType.Equals, path, options.Score)
@@ -160,7 +162,7 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer)
+            IBsonSerializer? fieldSerializer)
         {
             BsonValue serializedValue;
             if (_useConfiguredSerializers)
@@ -182,7 +184,7 @@ namespace MongoDB.Driver.Search
             return new BsonDocument
             {
                 { "value", serializedValue },
-                { "doesNotAffect", () => new BsonArray(_doesNotAffect), _doesNotAffect is { Length: > 0 } }
+                { "doesNotAffect", () => new BsonArray(_doesNotAffect!), _doesNotAffect is { Length: > 0 } } // invariant: BsonDocument.Add calls the factory only when its condition is true
             };
         }
     }
@@ -198,9 +200,9 @@ namespace MongoDB.Driver.Search
     internal sealed class FacetSearchDefinition<TDocument> : OperatorSearchDefinition<TDocument>
     {
         private readonly SearchFacet<TDocument>[] _facets;
-        private readonly SearchDefinition<TDocument> _operator;
+        private readonly SearchDefinition<TDocument>? _operator;
 
-        public FacetSearchDefinition(SearchDefinition<TDocument> @operator, IEnumerable<SearchFacet<TDocument>> facets)
+        public FacetSearchDefinition(SearchDefinition<TDocument>? @operator, IEnumerable<SearchFacet<TDocument>> facets)
             : base(OperatorType.Facet)
         {
             _operator = @operator;
@@ -209,10 +211,10 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer) =>
+            IBsonSerializer? fieldSerializer) =>
             new()
             {
-                { "operator", () => _operator.Render(args), _operator != null },
+                { "operator", () => _operator!.Render(args), _operator != null }, // invariant: BsonDocument.Add calls the factory only when its condition is true
                 { "facets", new BsonDocument(_facets.Select(f => new BsonElement(f.Name, f.Render(args)))) }
             };
     }
@@ -227,7 +229,7 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             GeoShapeRelation relation,
             GeoJsonGeometry<TCoordinates> geometry,
-            SearchScoreDefinition<TDocument> score)
+            SearchScoreDefinition<TDocument>? score)
                 : base(OperatorType.GeoShape, path, score)
         {
             _geometry = Ensure.IsNotNull(geometry, nameof(geometry));
@@ -236,7 +238,7 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer) =>
+            IBsonSerializer? fieldSerializer) =>
             new()
             {
                 { "geometry", _geometry.ToBsonDocument() },
@@ -252,7 +254,7 @@ namespace MongoDB.Driver.Search
         public GeoWithinSearchDefinition(
             SearchPathDefinition<TDocument> path,
             GeoWithinArea<TCoordinates> area,
-            SearchScoreDefinition<TDocument> score)
+            SearchScoreDefinition<TDocument>? score)
                 : base(OperatorType.GeoWithin, path, score)
         {
             _area = Ensure.IsNotNull(area, nameof(area));
@@ -260,7 +262,7 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer) =>
+            IBsonSerializer? fieldSerializer) =>
             new(_area.Render());
     }
 
@@ -272,7 +274,7 @@ namespace MongoDB.Driver.Search
         public HasAncestorSearchDefinition(
             FieldDefinition<TDocument> ancestorPath,
             SearchDefinition<TDocument> @operator,
-            SearchScoreDefinition<TDocument> score)
+            SearchScoreDefinition<TDocument>? score)
             : base(OperatorType.HasAncestor, score)
         {
             _ancestorPath = Ensure.IsNotNull(ancestorPath, nameof(ancestorPath));
@@ -281,7 +283,7 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer)
+            IBsonSerializer? fieldSerializer)
             => new()
             {
                 { "ancestorPath", _ancestorPath.Render(args).FieldName },
@@ -295,7 +297,7 @@ namespace MongoDB.Driver.Search
 
         public HasRootSearchDefinition(
             SearchDefinition<TDocument> @operator,
-            SearchScoreDefinition<TDocument> score)
+            SearchScoreDefinition<TDocument>? score)
             : base(OperatorType.HasRoot, score)
         {
             _operator = Ensure.IsNotNull(@operator, nameof(@operator));
@@ -303,7 +305,7 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer)
+            IBsonSerializer? fieldSerializer)
             => new()
             {
                 { "operator", _operator.Render(args with { PathRenderArgs = args.PathRenderArgs with { PathPrefix = null } }) }
@@ -320,18 +322,18 @@ namespace MongoDB.Driver.Search
         /// Gets or sets the names of the facets whose counts this operator should not restrict.
         /// Those facets reflect the full result set regardless of the operator's filter.
         /// </summary>
-        public IEnumerable<string> DoesNotAffect { get; set; }
+        public IEnumerable<string>? DoesNotAffect { get; set; }
 
         /// <summary>
         /// Gets or sets the score modifier.
         /// </summary>
-        public SearchScoreDefinition<TDocument> Score { get; set; }
+        public SearchScoreDefinition<TDocument>? Score { get; set; }
     }
 
     internal sealed class InSearchDefinition<TDocument, TField> : OperatorSearchDefinition<TDocument>
     {
         private readonly TField[] _values;
-        private readonly string[] _doesNotAffect;
+        private readonly string[]? _doesNotAffect;
 
         public InSearchDefinition(
            SearchPathDefinition<TDocument> path,
@@ -346,7 +348,7 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer)
+            IBsonSerializer? fieldSerializer)
         {
             BsonValue serializedValues;
             if (_useConfiguredSerializers)
@@ -368,7 +370,7 @@ namespace MongoDB.Driver.Search
             return new BsonDocument
             {
                 { "value", serializedValues },
-                { "doesNotAffect", () => new BsonArray(_doesNotAffect), _doesNotAffect is { Length: > 0 } }
+                { "doesNotAffect", () => new BsonArray(_doesNotAffect!), _doesNotAffect is { Length: > 0 } } // invariant: BsonDocument.Add calls the factory only when its condition is true
             };
         }
     }
@@ -385,7 +387,7 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer)
+            IBsonSerializer? fieldSerializer)
         {
             var likeSerializer = typeof(TLike) switch
             {
@@ -394,7 +396,7 @@ namespace MongoDB.Driver.Search
                 _ => args.SerializerRegistry.GetSerializer<TLike>()
             };
 
-            return new("like", new BsonArray(_like.Select(document => document.ToBsonDocument(likeSerializer))));
+            return new("like", new BsonArray(_like.Select(document => document.ToBsonDocument(likeSerializer)!))); // invariant: a non-null like document serializes to a non-null BsonDocument; exception: a null element still reaches BsonArray.Add, which throws ArgumentNullException as before
         }
     }
 
@@ -407,7 +409,7 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             BsonValue origin,
             BsonValue pivot,
-            SearchScoreDefinition<TDocument> score = null)
+            SearchScoreDefinition<TDocument>? score = null)
                 : base(OperatorType.Near, path, score)
         {
             _origin = origin;
@@ -416,7 +418,7 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer) => new()
+            IBsonSerializer? fieldSerializer) => new()
            {
                 { "origin", _origin },
                 { "pivot", _pivot }
@@ -427,12 +429,12 @@ namespace MongoDB.Driver.Search
     {
         private readonly SearchQueryDefinition _query;
         private readonly int? _slop;
-        private readonly string _synonyms;
+        private readonly string? _synonyms;
 
         public PhraseSearchDefinition(
             SearchPathDefinition<TDocument> path,
             SearchQueryDefinition query,
-            SearchPhraseOptions<TDocument> options)
+            SearchPhraseOptions<TDocument>? options)
                 : base(OperatorType.Phrase, path, options?.Score)
         {
             _query = Ensure.IsNotNull(query, nameof(query));
@@ -442,7 +444,7 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer) => new()
+            IBsonSerializer? fieldSerializer) => new()
             {
                 { "query", _query.Render() },
                 { "slop", _slop, _slop != null },
@@ -455,7 +457,7 @@ namespace MongoDB.Driver.Search
         private readonly SingleSearchPathDefinition<TDocument> _defaultPath;
         private readonly string _query;
 
-        public QueryStringSearchDefinition(FieldDefinition<TDocument> defaultPath, string query, SearchScoreDefinition<TDocument> score)
+        public QueryStringSearchDefinition(FieldDefinition<TDocument> defaultPath, string query, SearchScoreDefinition<TDocument>? score)
             : base(OperatorType.QueryString, score)
         {
             _defaultPath = new SingleSearchPathDefinition<TDocument>(defaultPath);
@@ -464,7 +466,7 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer) => new()
+            IBsonSerializer? fieldSerializer) => new()
             {
                 { "defaultPath", _defaultPath.Render(args) },
                 { "query", _query }
@@ -481,18 +483,18 @@ namespace MongoDB.Driver.Search
         /// Gets or sets the names of the facets whose counts this operator should not restrict.
         /// Those facets reflect the full result set regardless of the operator's filter.
         /// </summary>
-        public IEnumerable<string> DoesNotAffect { get; set; }
+        public IEnumerable<string>? DoesNotAffect { get; set; }
 
         /// <summary>
         /// Gets or sets the score modifier.
         /// </summary>
-        public SearchScoreDefinition<TDocument> Score { get; set; }
+        public SearchScoreDefinition<TDocument>? Score { get; set; }
     }
 
     internal sealed class RangeSearchDefinition<TDocument, TField> : OperatorSearchDefinition<TDocument>
     {
         private readonly SearchRangeV2<TField> _range;
-        private readonly string[] _doesNotAffect;
+        private readonly string[]? _doesNotAffect;
 
         public RangeSearchDefinition(
             SearchPathDefinition<TDocument> path,
@@ -506,10 +508,10 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer)
+            IBsonSerializer? fieldSerializer)
         {
-            BsonValue serializedMin;
-            BsonValue serializedMax;
+            BsonValue? serializedMin;
+            BsonValue? serializedMax;
             if (_useConfiguredSerializers)
             {
                 var valueSerializer = fieldSerializer switch
@@ -535,7 +537,7 @@ namespace MongoDB.Driver.Search
             {
                 { minInclusive ? "gte" : "gt", serializedMin, serializedMin != null },
                 { maxInclusive ? "lte" : "lt", serializedMax, serializedMax != null },
-                { "doesNotAffect", () => new BsonArray(_doesNotAffect), _doesNotAffect is { Length: > 0 } }
+                { "doesNotAffect", () => new BsonArray(_doesNotAffect!), _doesNotAffect is { Length: > 0 } } // invariant: BsonDocument.Add calls the factory only when its condition is true
             };
         }
     }
@@ -549,7 +551,7 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             SearchQueryDefinition query,
             bool allowAnalyzedField,
-            SearchScoreDefinition<TDocument> score)
+            SearchScoreDefinition<TDocument>? score)
                 : base(OperatorType.Regex, path, score)
         {
             _query = Ensure.IsNotNull(query, nameof(query));
@@ -558,7 +560,7 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer) => new()
+            IBsonSerializer? fieldSerializer) => new()
             {
                 { "query", _query.Render() },
                 { "allowAnalyzedField", _allowAnalyzedField, _allowAnalyzedField },
@@ -577,20 +579,20 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer) => _clause.Render(args);
+            IBsonSerializer? fieldSerializer) => _clause.Render(args);
     }
 
     internal sealed class TextSearchDefinition<TDocument> : OperatorSearchDefinition<TDocument>
     {
-        private readonly SearchFuzzyOptions _fuzzy;
-        private readonly string _matchCriteria;
+        private readonly SearchFuzzyOptions? _fuzzy;
+        private readonly string? _matchCriteria;
         private readonly SearchQueryDefinition _query;
-        private readonly string _synonyms;
+        private readonly string? _synonyms;
 
         public TextSearchDefinition(
             SearchPathDefinition<TDocument> path,
             SearchQueryDefinition query,
-            SearchTextOptions<TDocument> options)
+            SearchTextOptions<TDocument>? options)
                 : base(OperatorType.Text, path, options?.Score)
         {
             _query = Ensure.IsNotNull(query, nameof(query));
@@ -607,12 +609,12 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer)
+            IBsonSerializer? fieldSerializer)
         {
             return new BsonDocument
             {
                 { "query", _query.Render() },
-                { "fuzzy", () => _fuzzy.Render(), _fuzzy != null },
+                { "fuzzy", () => _fuzzy!.Render(), _fuzzy != null }, // invariant: BsonDocument.Add calls the factory only when its condition is true
                 { "synonyms", _synonyms, _synonyms != null },
                 { "matchCriteria", _matchCriteria, _matchCriteria != null }
             };
@@ -623,14 +625,14 @@ namespace MongoDB.Driver.Search
     {
         private readonly QueryVector _queryVector;
         private readonly int _limit;
-        private readonly VectorSearchOperatorOptions<TDocument> _options;
+        private readonly VectorSearchOperatorOptions<TDocument>? _options;
 
         public VectorSearchDefinition(
             SearchPathDefinition<TDocument> path,
             QueryVector queryVector,
             int limit,
-            VectorSearchOperatorOptions<TDocument> options,
-            SearchScoreDefinition<TDocument> score)
+            VectorSearchOperatorOptions<TDocument>? options,
+            SearchScoreDefinition<TDocument>? score)
             : base(OperatorType.VectorSearch, path, score)
         {
             Ensure.IsNotNull(path, nameof(path));
@@ -645,13 +647,13 @@ namespace MongoDB.Driver.Search
 
         private protected override BsonDocument RenderArguments(
             RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer) =>
+            IBsonSerializer? fieldSerializer) =>
             new()
             {
                 { "queryVector", _queryVector.Vector },
                 { "limit", _limit },
                 { "numCandidates", _options?.NumberOfCandidates ?? _limit * 10, _options?.Exact != true },
-                { "filter", () => _options?.Filter.Render(args), _options?.Filter != null },
+                { "filter", () => (_options?.Filter!.Render(args))!, _options?.Filter != null }, // invariant: BsonDocument.Add calls the factory only when its condition (_options?.Filter != null) is true
                 { "exact", true, _options?.Exact == true }
             };
     }
@@ -665,7 +667,7 @@ namespace MongoDB.Driver.Search
             SearchPathDefinition<TDocument> path,
             SearchQueryDefinition query,
             bool allowAnalyzedField,
-            SearchScoreDefinition<TDocument> score)
+            SearchScoreDefinition<TDocument>? score)
                 : base(OperatorType.Wildcard, path, score)
         {
             _query = Ensure.IsNotNull(query, nameof(query));
@@ -673,7 +675,7 @@ namespace MongoDB.Driver.Search
         }
 
         private protected override BsonDocument RenderArguments(RenderArgs<TDocument> args,
-            IBsonSerializer fieldSerializer) => new()
+            IBsonSerializer? fieldSerializer) => new()
            {
                 { "query", _query.Render() },
                 { "allowAnalyzedField", _allowAnalyzedField, _allowAnalyzedField },

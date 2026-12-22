@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using MongoDB.Driver.Core.Misc;
 
@@ -24,19 +26,19 @@ namespace MongoDB.Driver.Search
     /// <typeparam name="TDocument">The type of the document.</typeparam>
     public sealed class CompoundSearchDefinitionBuilder<TDocument>
     {
-        private List<SearchDefinition<TDocument>> _must;
-        private List<SearchDefinition<TDocument>> _mustNot;
-        private List<SearchDefinition<TDocument>> _should;
-        private List<SearchDefinition<TDocument>> _filter;
+        private List<SearchDefinition<TDocument>>? _must;
+        private List<SearchDefinition<TDocument>>? _mustNot;
+        private List<SearchDefinition<TDocument>>? _should;
+        private List<SearchDefinition<TDocument>>? _filter;
         private int _minimumShouldMatch = 0;
-        private readonly SearchScoreDefinition<TDocument> _score;
-        private List<string> _doesNotAffect;
+        private readonly SearchScoreDefinition<TDocument>? _score;
+        private List<string>? _doesNotAffect;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="CompoundSearchDefinitionBuilder{TDocument}"/> class.
         /// </summary>
         /// <param name="score"></param>
-        public CompoundSearchDefinitionBuilder(SearchScoreDefinition<TDocument> score = null)
+        public CompoundSearchDefinitionBuilder(SearchScoreDefinition<TDocument>? score = null)
         {
             _score = score;
         }
@@ -156,7 +158,7 @@ namespace MongoDB.Driver.Search
         public static implicit operator SearchDefinition<TDocument>(CompoundSearchDefinitionBuilder<TDocument> builder) =>
             builder.ToSearchDefinition();
 
-        private CompoundSearchDefinitionBuilder<TDocument> AddClauses(ref List<SearchDefinition<TDocument>> clauses, IEnumerable<SearchDefinition<TDocument>> newClauses)
+        private CompoundSearchDefinitionBuilder<TDocument> AddClauses(ref List<SearchDefinition<TDocument>>? clauses, IEnumerable<SearchDefinition<TDocument>> newClauses)
         {
             Ensure.IsNotNull(newClauses, nameof(newClauses));
             (clauses ??= new()).AddRange(newClauses);
