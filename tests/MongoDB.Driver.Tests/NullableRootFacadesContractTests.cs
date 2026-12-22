@@ -1,0 +1,457 @@
+/* Copyright 2010-present MongoDB Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// NullabilityInfoContext does not exist on net472, so these contract tests are compiled out there;
+// net472 relies on the four-TFM library build (zero warnings) for annotation coverage.
+#if NET6_0_OR_GREATER
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using FluentAssertions;
+using MongoDB.Bson;
+using MongoDB.Bson.Serialization;
+using MongoDB.Bson.Serialization.Serializers;
+using MongoDB.Driver.Compression;
+using MongoDB.Driver.Configuration;
+using MongoDB.Driver.Core.Clusters;
+using MongoDB.Driver.Core.WireProtocol.Messages.Encoders;
+using Xunit;
+
+namespace MongoDB.Driver.Tests
+{
+    // Contract tests for the nullable rollout of the MongoDB.Driver client facades and fluent APIs (Pass 1l):
+    // annotations that encode a deliberate decision must be visible to consumers through reflection. These tests
+    // never connect to a server (constructing settings or a ClusterKey does not connect) and do not register
+    // anything in the global serializer registry.
+    public class NullableRootFacadesContractTests
+    {
+        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+
+        private static NullabilityInfo Param(MethodBase method, int index) =>
+            __context.Create(method.GetParameters()[index]);
+
+        private static NullabilityInfo Return(MethodInfo method) =>
+            __context.Create(method.ReturnParameter);
+
+        private static NullabilityInfo Property(Type type, string name)
+        {
+            var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                ?? type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
+            property.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return __context.Create(property);
+        }
+
+        private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
+        {
+            var method = type.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static, parameterTypes);
+            method.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return method;
+        }
+
+        private static MethodInfo[] Methods(Type type, string name)
+        {
+            var methods = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(m => m.Name == name)
+                .ToArray();
+            methods.Should().NotBeEmpty($"{type.Name}.{name} should exist");
+            return methods;
+        }
+
+        // Every reference-typed parameter of the method is NotNull except the named ones, which are Nullable. Value types
+        // and bare generic type parameters are skipped (reflection reports a bare type parameter as Unknown/TFM-variable).
+        private static void AssertParameters(MethodBase method, params string[] nullable)
+        {
+            foreach (var parameter in method.GetParameters())
+            {
+                var type = parameter.ParameterType.IsByRef ? parameter.ParameterType.GetElementType() : parameter.ParameterType;
+                if (type.IsValueType || type.IsGenericParameter)
+                {
+                    continue;
+                }
+
+                var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
+                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+            }
+
+            foreach (var name in nullable)
+            {
+                method.GetParameters().Should().Contain(p => p.Name == name, $"{method.DeclaringType.Name}.{method.Name} should have a parameter {name}");
+            }
+        }
+
+        // The implementer's members must carry the interface's nullability (CS8766/CS8767 otherwise).
+        private static void AssertInterfaceParity(Type implementer, Type @interface)
+        {
+            var map = implementer.GetInterfaceMap(@interface);
+            for (var i = 0; i < map.InterfaceMethods.Length; i++)
+            {
+                var interfaceMethod = map.InterfaceMethods[i];
+                var targetMethod = map.TargetMethods[i];
+                if (!interfaceMethod.ReturnType.IsValueType && interfaceMethod.ReturnType != typeof(void))
+                {
+                    Return(targetMethod).ReadState.Should().Be(Return(interfaceMethod).ReadState, $"{implementer.Name}.{targetMethod.Name} return vs {@interface.Name}");
+                }
+
+                var interfaceParameters = interfaceMethod.GetParameters();
+                var targetParameters = targetMethod.GetParameters();
+                for (var j = 0; j < interfaceParameters.Length; j++)
+                {
+                    var type = interfaceParameters[j].ParameterType;
+                    if (type.IsValueType || type.IsGenericParameter)
+                    {
+                        continue;
+                    }
+
+                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                }
+            }
+        }
+
+        // The compiler's nullable flag for one position of a member's type (0 oblivious, 1 not annotated, 2 annotated
+        // with '?'), falling back to NullableContextAttribute on the member and its declaring types when the per-position
+        // NullableAttribute was compressed away. Needed for unconstrained generic positions, where NullabilityInfoContext
+        // reports Unknown or Nullable whether or not '?' was written (copied from Core/NullableCoreContractTests.cs).
+        private static byte NullableFlag(IEnumerable<CustomAttributeData> attributes, MemberInfo member, int position)
+        {
+            var attribute = attributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableAttribute");
+            if (attribute != null)
+            {
+                var argument = attribute.ConstructorArguments[0];
+                return argument.Value is byte b
+                    ? b
+                    : (byte)((IReadOnlyCollection<CustomAttributeTypedArgument>)argument.Value).ElementAt(position).Value;
+            }
+
+            for (var current = member; current != null; current = current.DeclaringType)
+            {
+                var context = current.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableContextAttribute");
+                if (context != null)
+                {
+                    return (byte)context.ConstructorArguments[0].Value;
+                }
+            }
+
+            return 0;
+        }
+
+        private static byte NullableFlag(ParameterInfo parameter, int position) =>
+            NullableFlag(parameter.CustomAttributes, parameter.Member, position);
+
+        // The nullability of a where-clause constraint type is stored as a NullableAttribute on the GenericParamConstraint
+        // metadata row, which System.Reflection does not expose (NullabilityInfoContext does not cover constraints), so it
+        // is read with System.Reflection.Metadata. Returns the top-level flag: 1 = not annotated, 2 = annotated (nullable).
+        // Copied from NullableRootDefinitionsContractTests.cs for the fluent constraints of later tasks.
+        private static byte ConstraintNullableFlag(MethodInfo method, string typeParameterName)
+        {
+            using var peReader = new System.Reflection.PortableExecutable.PEReader(System.IO.File.OpenRead(method.Module.Assembly.Location));
+            var reader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
+            var definition = reader.GetMethodDefinition(System.Reflection.Metadata.Ecma335.MetadataTokens.MethodDefinitionHandle(method.MetadataToken));
+            var typeParameter = definition.GetGenericParameters().Select(reader.GetGenericParameter).Single(p => reader.GetString(p.Name) == typeParameterName);
+            var constraint = reader.GetGenericParameterConstraint(typeParameter.GetConstraints().Single());
+            foreach (var attribute in constraint.GetCustomAttributes().Select(reader.GetCustomAttribute))
+            {
+                var attributeTypeName = attribute.Constructor.Kind == System.Reflection.Metadata.HandleKind.MethodDefinition
+                    ? reader.GetString(reader.GetTypeDefinition(reader.GetMethodDefinition((System.Reflection.Metadata.MethodDefinitionHandle)attribute.Constructor).GetDeclaringType()).Name)
+                    : reader.GetMemberReference((System.Reflection.Metadata.MemberReferenceHandle)attribute.Constructor).Parent is var parent && parent.Kind == System.Reflection.Metadata.HandleKind.TypeReference
+                        ? reader.GetString(reader.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)parent).Name)
+                        : null;
+                if (attributeTypeName != "NullableAttribute")
+                {
+                    continue;
+                }
+
+                var blob = reader.GetBlobReader(attribute.Value);
+                blob.ReadUInt16(); // prolog
+                if (blob.Length == 5)
+                {
+                    return blob.ReadByte(); // NullableAttribute(byte)
+                }
+
+                blob.ReadInt32(); // NullableAttribute(byte[]): the length, then the top-level flag first
+                return blob.ReadByte();
+            }
+
+            // no NullableAttribute on the constraint: the nearest NullableContextAttribute applies
+            for (MemberInfo scope = method; scope != null; scope = scope.DeclaringType)
+            {
+                var context = scope.CustomAttributes.SingleOrDefault(a => a.AttributeType.Name == "NullableContextAttribute");
+                if (context != null)
+                {
+                    return (byte)context.ConstructorArguments[0].Value;
+                }
+            }
+
+            return 0;
+        }
+
+        // ---- Task 1: client plumbing, leftover settings type and facade helpers ----
+
+        [Fact]
+        public void CompressorConfiguration_annotations()
+        {
+            var type = typeof(CompressorConfiguration);
+            Param(Method(type, nameof(object.Equals), typeof(object)), 0).ReadState.Should().Be(NullabilityState.Nullable);
+
+            var properties = Property(type, nameof(CompressorConfiguration.Properties));
+            properties.ReadState.Should().Be(NullabilityState.NotNull);
+            properties.GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull, "keys");
+            properties.GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.NotNull, "values (every product creator stores a non-null value, the zlib level is an int)");
+
+            // the private equality helper tolerates null operands (ReferenceEquals checks)
+            AssertParameters(Method(type, "IsEquivalentTo", typeof(IDictionary<string, object>), typeof(IDictionary<string, object>)), "x", "y");
+        }
+
+        [Fact]
+        public void CompressorConfiguration_behavior()
+        {
+            var subject = new CompressorConfiguration(CompressorType.Zlib);
+
+            subject.Equals(null).Should().BeFalse();
+            subject.Properties.Should().NotBeNull().And.BeEmpty();
+            subject.Properties["Level"] = 6;
+            subject.Equals(new CompressorConfiguration(CompressorType.Zlib)).Should().BeFalse();
+            MongoClientSettings.FromConnectionString("mongodb://localhost/?compressors=zlib&zlibCompressionLevel=6").Compressors[0].Properties["Level"].Should().Be(6);
+        }
+
+        private static readonly string[] __clusterKeyNullable =
+        [
+            "ApplicationName", "ClusterConfigurator", "Credential", "CryptClientSettings", "LibraryInfo", "LoggingSettings",
+            "ReplicaSetName", "ServerApi", "Socks5ProxySettings", "SrvAllowedHostsSuffix", "SslSettings", "TracingOptions"
+        ];
+
+        [Fact]
+        public void ClusterKey_annotations_match_ToClusterKey()
+        {
+            var type = typeof(ClusterKey);
+            var referenceProperties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Where(p => !p.PropertyType.IsValueType)
+                .ToList();
+            referenceProperties.Select(p => p.Name).Should().Contain(__clusterKeyNullable);
+            referenceProperties.Should().HaveCount(15, "12 nullable members plus Compressors, Servers and SrvServiceName");
+
+            foreach (var property in referenceProperties)
+            {
+                var expected = __clusterKeyNullable.Contains(property.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
+                __context.Create(property).ReadState.Should().Be(expected, $"ClusterKey.{property.Name}");
+
+                // ToClusterKey fills each member from the same-named MongoClientSettings member (CryptClientSettings comes
+                // from the nullable AutoEncryptionOptions)
+                var settingsProperty = typeof(MongoClientSettings).GetProperty(property.Name, BindingFlags.Public | BindingFlags.Instance);
+                if (settingsProperty != null)
+                {
+                    __context.Create(settingsProperty).ReadState.Should().Be(expected, $"MongoClientSettings.{property.Name} feeds ClusterKey.{property.Name}");
+                }
+            }
+
+            var constructor = type.GetConstructors().Single();
+            AssertParameters(constructor, __clusterKeyNullable.Select(n => char.ToLowerInvariant(n[0]) + n.Substring(1)).ToArray());
+
+            Param(Method(type, nameof(object.Equals), typeof(object)), 0).ReadState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void ClusterKey_behavior()
+        {
+            var subject = new MongoClientSettings().ToClusterKey();
+
+            subject.Credential.Should().BeNull();
+            subject.ApplicationName.Should().BeNull();
+            subject.ServerApi.Should().BeNull();
+            subject.SslSettings.Should().BeNull();
+            subject.CryptClientSettings.Should().BeNull();
+            subject.Compressors.Should().NotBeNull().And.BeEmpty();
+            subject.Servers.Should().NotBeNull().And.ContainSingle();
+            subject.SrvServiceName.Should().Be("mongodb");
+            subject.Equals(null).Should().BeFalse();
+            subject.Equals(new MongoClientSettings().ToClusterKey()).Should().BeTrue();
+        }
+
+        [Fact]
+        public void IInheritableMongoClientSettings_annotations_and_parity()
+        {
+            var type = typeof(IInheritableMongoClientSettings);
+            Property(type, "ReadEncoding").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, "WriteEncoding").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, "ReadConcern").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "ReadPreference").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "WriteConcern").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "SerializationDomain").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the only implementer (annotated in 1i) must match
+            AssertInterfaceParity(typeof(MongoClientSettings), type);
+        }
+
+        [Fact]
+        public void IClusterSource_annotations_and_parity()
+        {
+            var type = typeof(IClusterSource);
+            var get = Method(type, "Get", typeof(ClusterKey));
+            Return(get).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(get);
+            AssertParameters(Method(type, "Return", typeof(IClusterInternal)));
+
+            AssertInterfaceParity(typeof(DefaultClusterSource), type);
+            AssertInterfaceParity(typeof(DisposingClusterSource), type);
+            Property(typeof(DefaultClusterSource), "Instance").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(DisposingClusterSource), "Instance").ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void ExtensionManager_annotations_and_parity()
+        {
+            var type = typeof(ExtensionManager);
+            Property(type, nameof(ExtensionManager.SaslMechanisms)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(ExtensionManager.KmsProviders)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(ExtensionManager.AutoEncryptionProvider)).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertInterfaceParity(type, typeof(IExtensionManager));
+
+            var subject = new ExtensionManager();
+            subject.SaslMechanisms.Should().NotBeNull();
+            subject.KmsProviders.Should().NotBeNull();
+            subject.AutoEncryptionProvider.Should().NotBeNull();
+        }
+
+        [Fact]
+        public void IBulkWriteModelRenderer_parameters_are_non_null()
+        {
+            // the interface carries whole models (serialization context and model non-null); the optional model parts
+            // (Collation?, Hint?, ArrayFilters?, Sort?) are read by the implementer from the 1j models
+            var methods = typeof(IBulkWriteModelRenderer).GetMethods();
+            methods.Should().HaveCount(6);
+            foreach (var method in methods)
+            {
+                AssertParameters(method);
+            }
+        }
+
+        [Fact]
+        public void BsonSerializerExtensions_annotations()
+        {
+            var type = typeof(BsonSerializerExtensions);
+
+            var getDocumentId = Methods(type, nameof(BsonSerializerExtensions.GetDocumentId)).Single();
+            Return(getDocumentId).ReadState.Should().Be(NullabilityState.Nullable, "null when the serializer is not an IBsonIdProvider");
+            AssertParameters(getDocumentId);
+            NullableFlag(getDocumentId.GetParameters()[1], 0).Should().Be(1, "document stays a bare TDocument");
+
+            var setDocumentIdIfMissing = Methods(type, nameof(BsonSerializerExtensions.SetDocumentIdIfMissing)).Single();
+            Return(setDocumentIdIfMissing).ReadState.Should().Be(NullabilityState.Nullable, "null when the serializer is not an IBsonIdProvider");
+            AssertParameters(setDocumentIdIfMissing, "container");
+            NullableFlag(setDocumentIdIfMissing.GetParameters()[2], 0).Should().Be(1, "document stays a bare TDocument");
+        }
+
+        [Fact]
+        public void BsonSerializerExtensions_behavior()
+        {
+            Int32Serializer.Instance.GetDocumentId(1).Should().BeNull();
+            Int32Serializer.Instance.SetDocumentIdIfMissing(null, 1).Should().BeNull();
+
+            var document = new BsonDocument("x", 1);
+            BsonDocumentSerializer.Instance.GetDocumentId(document).Should().BeNull("the document has no _id yet");
+
+            // ClientBulkWriteOpsSectionFormatter passes a null container
+            var id = BsonDocumentSerializer.Instance.SetDocumentIdIfMissing(null, document);
+            id.Should().BeOfType<BsonObjectId>();
+            ((object)document["_id"]).Should().Be(id);
+            BsonDocumentSerializer.Instance.GetDocumentId(document).Should().Be(id);
+
+            // a null document (InsertOneModel does not guard it) still reaches the id provider (pass-through `!`)
+            Record.Exception(() => BsonDocumentSerializer.Instance.GetDocumentId((BsonDocument)null)).Should().BeOfType<NullReferenceException>();
+            Record.Exception(() => BsonDocumentSerializer.Instance.SetDocumentIdIfMissing(null, (BsonDocument)null)).Should().BeOfType<NullReferenceException>();
+        }
+
+        [Fact]
+        public void AggregateHelper_annotations()
+        {
+            var type = typeof(AggregateHelper);
+
+            var render = Methods(type, nameof(AggregateHelper.RenderAggregatePipeline)).Single();
+            Return(render).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(render);
+
+            var getOutCollection = Method(type, nameof(AggregateHelper.GetOutCollection), typeof(BsonDocument), typeof(DatabaseNamespace));
+            Return(getOutCollection).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(getOutCollection);
+        }
+
+        [Fact]
+        public void AggregateHelper_behavior()
+        {
+            var args = new RenderArgs<BsonDocument>(BsonDocumentSerializer.Instance, BsonSerializer.SerializerRegistry);
+
+            var rendered = AggregateHelper.RenderAggregatePipeline(new EmptyPipelineDefinition<BsonDocument>(), args, out var isAggregateToCollection);
+            rendered.Documents.Should().BeEmpty();
+            isAggregateToCollection.Should().BeFalse();
+
+            AggregateHelper.RenderAggregatePipeline(PipelineDefinition<BsonDocument, BsonDocument>.Create(new[] { BsonDocument.Parse("{ $out : 'c' }") }), args, out isAggregateToCollection);
+            isAggregateToCollection.Should().BeTrue();
+
+            var defaultDatabase = new DatabaseNamespace("d");
+            AggregateHelper.GetOutCollection(BsonDocument.Parse("{ $out : 'c' }"), defaultDatabase).FullName.Should().Be("d.c");
+            AggregateHelper.GetOutCollection(BsonDocument.Parse("{ $merge : { into : { coll : 'c' } } }"), defaultDatabase).FullName.Should().Be("d.c");
+        }
+
+        [Fact]
+        public void ChangeStreamHelper_annotations()
+        {
+            var type = typeof(ChangeStreamHelper);
+
+            var overloads = Methods(type, nameof(ChangeStreamHelper.CreateChangeStreamOperation));
+            overloads.Should().HaveCount(3);
+            foreach (var overload in overloads)
+            {
+                Return(overload).ReadState.Should().Be(NullabilityState.NotNull);
+                // options: the callers forward the public `ChangeStreamOptions options = null`, and SetOperationOptions does
+                // `options ??= new ChangeStreamOptions()`; translationOptions: the callers pass the nullable
+                // MongoClientSettings.TranslationOptions
+                AssertParameters(overload, "options", "translationOptions");
+            }
+
+            AssertParameters(Methods(type, "RenderPipeline").Single(), "translationOptions");
+            AssertParameters(Methods(type, "SetOperationOptions").Single(), "options");
+        }
+
+        [Fact]
+        public void ChangeStreamHelper_behavior()
+        {
+            var pipeline = new EmptyPipelineDefinition<ChangeStreamDocument<BsonDocument>>();
+            var readConcern = ReadConcern.Majority;
+
+            var operation = ChangeStreamHelper.CreateChangeStreamOperation(
+                pipeline,
+                options: null,
+                readConcern,
+                new MessageEncoderSettings(),
+                retryRequested: false,
+                maxAdaptiveRetries: 0,
+                enableOverloadRetargeting: false,
+                translationOptions: null,
+                BsonSerializer.DefaultSerializationDomain);
+
+            operation.ReadConcern.Should().BeSameAs(readConcern);
+            operation.ResumeAfter.Should().BeNull();
+            operation.StartAfter.Should().BeNull();
+            operation.StartAtOperationTime.Should().BeNull();
+            operation.Collation.Should().BeNull();
+            operation.Comment.Should().BeNull();
+            operation.BatchSize.Should().NotHaveValue();
+            operation.FullDocument.Should().Be(ChangeStreamFullDocumentOption.Default);
+            operation.Pipeline.Should().BeEmpty();
+            operation.ResultSerializer.Should().BeOfType<ChangeStreamDocumentSerializer<BsonDocument>>();
+        }
+    }
+}
+#endif

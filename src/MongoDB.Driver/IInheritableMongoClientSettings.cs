@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Text;
 using MongoDB.Bson.Serialization;
@@ -22,11 +24,11 @@ namespace MongoDB.Driver
     internal interface IInheritableMongoClientSettings
     {
         ReadConcern ReadConcern { get; }
-        UTF8Encoding ReadEncoding { get; }
+        UTF8Encoding? ReadEncoding { get; }
         ReadPreference ReadPreference { get; }
         TimeSpan? Timeout { get; }
         IBsonSerializationDomain SerializationDomain { get; }
         WriteConcern WriteConcern { get; }
-        UTF8Encoding WriteEncoding { get; }
+        UTF8Encoding? WriteEncoding { get; }
     }
 }

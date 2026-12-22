@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,80 +29,80 @@ namespace MongoDB.Driver
     internal sealed class ClusterKey
     {
         private readonly bool _allowInsecureTls;
-        private readonly string _applicationName;
-        private readonly Action<ClusterBuilder> _clusterConfigurator;
+        private readonly string? _applicationName;
+        private readonly Action<ClusterBuilder>? _clusterConfigurator;
         private readonly IReadOnlyList<CompressorConfiguration> _compressors;
         private readonly TimeSpan _connectTimeout;
-        private readonly MongoCredential _credential;
-        private readonly CryptClientSettings _cryptClientSettings;
+        private readonly MongoCredential? _credential;
+        private readonly CryptClientSettings? _cryptClientSettings;
         private readonly bool _directConnection;
         private readonly int _hashCode;
         private readonly TimeSpan _heartbeatInterval;
         private readonly TimeSpan _heartbeatTimeout;
         private readonly bool _ipv6;
-        private readonly LibraryInfo _libraryInfo;
+        private readonly LibraryInfo? _libraryInfo;
         private readonly bool _loadBalanced;
         private readonly TimeSpan _localThreshold;
-        private readonly LoggingSettings _loggingSettings;
+        private readonly LoggingSettings? _loggingSettings;
         private readonly int _maxConnecting;
         private readonly TimeSpan _maxConnectionIdleTime;
         private readonly TimeSpan _maxConnectionLifeTime;
         private readonly int _maxConnectionPoolSize;
         private readonly int _minConnectionPoolSize;
         private readonly int _receiveBufferSize;
-        private readonly string _replicaSetName;
+        private readonly string? _replicaSetName;
         private readonly ConnectionStringScheme _scheme;
         private readonly int _sendBufferSize;
-        private readonly ServerApi _serverApi;
+        private readonly ServerApi? _serverApi;
         private readonly IReadOnlyList<MongoServerAddress> _servers;
         private readonly ServerMonitoringMode _serverMonitoringMode;
         private readonly TimeSpan _serverSelectionTimeout;
         private readonly TimeSpan _socketTimeout;
-        private readonly Socks5ProxySettings _socks5ProxySettings;
-        private readonly string _srvAllowedHostsSuffix;
+        private readonly Socks5ProxySettings? _socks5ProxySettings;
+        private readonly string? _srvAllowedHostsSuffix;
         private readonly int _srvMaxHosts;
         private readonly string _srvServiceName;
-        private readonly SslSettings _sslSettings;
-        private readonly TracingOptions _tracingOptions;
+        private readonly SslSettings? _sslSettings;
+        private readonly TracingOptions? _tracingOptions;
         private readonly bool _useTls;
         private readonly TimeSpan _waitQueueTimeout;
 
         public ClusterKey(
             bool allowInsecureTls,
-            string applicationName,
-            Action<ClusterBuilder> clusterConfigurator,
+            string? applicationName,
+            Action<ClusterBuilder>? clusterConfigurator,
             IReadOnlyList<CompressorConfiguration> compressors,
             TimeSpan connectTimeout,
-            MongoCredential credential,
-            CryptClientSettings cryptClientSettings,
+            MongoCredential? credential,
+            CryptClientSettings? cryptClientSettings,
             bool directConnection,
             TimeSpan heartbeatInterval,
             TimeSpan heartbeatTimeout,
             bool ipv6,
-            LibraryInfo libraryInfo,
+            LibraryInfo? libraryInfo,
             bool loadBalanced,
             TimeSpan localThreshold,
-            LoggingSettings loggingSettings,
+            LoggingSettings? loggingSettings,
             int maxConnecting,
             TimeSpan maxConnectionIdleTime,
             TimeSpan maxConnectionLifeTime,
             int maxConnectionPoolSize,
             int minConnectionPoolSize,
             int receiveBufferSize,
-            string replicaSetName,
+            string? replicaSetName,
             ConnectionStringScheme scheme,
             int sendBufferSize,
-            ServerApi serverApi,
+            ServerApi? serverApi,
             IReadOnlyList<MongoServerAddress> servers,
             ServerMonitoringMode serverMonitoringMode,
             TimeSpan serverSelectionTimeout,
             TimeSpan socketTimeout,
-            Socks5ProxySettings socks5ProxySettings,
-            string srvAllowedHostsSuffix,
+            Socks5ProxySettings? socks5ProxySettings,
+            string? srvAllowedHostsSuffix,
             int srvMaxHosts,
             string srvServiceName,
-            SslSettings sslSettings,
-            TracingOptions tracingOptions,
+            SslSettings? sslSettings,
+            TracingOptions? tracingOptions,
             bool useTls,
             TimeSpan waitQueueTimeout)
         {
@@ -146,40 +148,40 @@ namespace MongoDB.Driver
         }
 
         public bool AllowInsecureTls => _allowInsecureTls;
-        public string ApplicationName { get { return _applicationName; } }
-        public Action<ClusterBuilder> ClusterConfigurator { get { return _clusterConfigurator; } }
+        public string? ApplicationName { get { return _applicationName; } }
+        public Action<ClusterBuilder>? ClusterConfigurator { get { return _clusterConfigurator; } }
         public IReadOnlyList<CompressorConfiguration> Compressors { get { return _compressors; } }
         public TimeSpan ConnectTimeout { get { return _connectTimeout; } }
-        public MongoCredential Credential { get { return _credential; } }
-        public CryptClientSettings CryptClientSettings { get { return _cryptClientSettings; } }
+        public MongoCredential? Credential { get { return _credential; } }
+        public CryptClientSettings? CryptClientSettings { get { return _cryptClientSettings; } }
         public bool DirectConnection { get { return _directConnection; } }
         public TimeSpan HeartbeatInterval { get { return _heartbeatInterval; } }
         public TimeSpan HeartbeatTimeout { get { return _heartbeatTimeout; } }
         public bool IPv6 { get { return _ipv6; } }
-        public LibraryInfo LibraryInfo { get { return _libraryInfo; } }
+        public LibraryInfo? LibraryInfo { get { return _libraryInfo; } }
         public bool LoadBalanced => _loadBalanced;
         public TimeSpan LocalThreshold { get { return _localThreshold; } }
-        public LoggingSettings LoggingSettings { get { return _loggingSettings; } }
+        public LoggingSettings? LoggingSettings { get { return _loggingSettings; } }
         public int MaxConnecting { get { return _maxConnecting; } }
         public TimeSpan MaxConnectionIdleTime { get { return _maxConnectionIdleTime; } }
         public TimeSpan MaxConnectionLifeTime { get { return _maxConnectionLifeTime; } }
         public int MaxConnectionPoolSize { get { return _maxConnectionPoolSize; } }
         public int MinConnectionPoolSize { get { return _minConnectionPoolSize; } }
         public int ReceiveBufferSize { get { return _receiveBufferSize; } }
-        public string ReplicaSetName { get { return _replicaSetName; } }
+        public string? ReplicaSetName { get { return _replicaSetName; } }
         public ConnectionStringScheme Scheme { get { return _scheme; } }
         public int SendBufferSize { get { return _sendBufferSize; } }
-        public ServerApi ServerApi { get { return _serverApi; } }
+        public ServerApi? ServerApi { get { return _serverApi; } }
         public IReadOnlyList<MongoServerAddress> Servers { get { return _servers; } }
         public ServerMonitoringMode ServerMonitoringMode { get { return _serverMonitoringMode; } }
         public TimeSpan ServerSelectionTimeout { get { return _serverSelectionTimeout; } }
         public TimeSpan SocketTimeout { get { return _socketTimeout; } }
-        public Socks5ProxySettings Socks5ProxySettings { get { return _socks5ProxySettings; } }
-        public string SrvAllowedHostsSuffix { get { return _srvAllowedHostsSuffix; } }
+        public Socks5ProxySettings? Socks5ProxySettings { get { return _socks5ProxySettings; } }
+        public string? SrvAllowedHostsSuffix { get { return _srvAllowedHostsSuffix; } }
         public int SrvMaxHosts { get { return _srvMaxHosts; } }
         public string SrvServiceName { get { return _srvServiceName; } }
-        public SslSettings SslSettings { get { return _sslSettings; } }
-        public TracingOptions TracingOptions { get { return _tracingOptions; } }
+        public SslSettings? SslSettings { get { return _sslSettings; } }
+        public TracingOptions? TracingOptions { get { return _tracingOptions; } }
         public bool UseTls => _useTls;
         public TimeSpan WaitQueueTimeout { get { return _waitQueueTimeout; } }
 
@@ -192,7 +194,7 @@ namespace MongoDB.Driver
                 .GetHashCode();
         }
 
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (obj == null || obj.GetType() != typeof(ClusterKey))
             {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -25,13 +27,13 @@ namespace MongoDB.Driver
     {
         public static ChangeStreamOperation<TResult> CreateChangeStreamOperation<TResult>(
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options,
+            ChangeStreamOptions? options,
             ReadConcern readConcern,
             MessageEncoderSettings messageEncoderSettings,
             bool retryRequested,
             int maxAdaptiveRetries,
             bool enableOverloadRetargeting,
-            ExpressionTranslationOptions translationOptions,
+            ExpressionTranslationOptions? translationOptions,
             IBsonSerializationDomain serializationDomain)
         {
             var renderedPipeline = RenderPipeline(pipeline, BsonDocumentSerializer.Instance, translationOptions, serializationDomain);
@@ -53,13 +55,13 @@ namespace MongoDB.Driver
         public static ChangeStreamOperation<TResult> CreateChangeStreamOperation<TResult>(
             IMongoDatabase database,
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options,
+            ChangeStreamOptions? options,
             ReadConcern readConcern,
             MessageEncoderSettings messageEncoderSettings,
             bool retryRequested,
             int maxAdaptiveRetries,
             bool enableOverloadRetargeting,
-            ExpressionTranslationOptions translationOptions,
+            ExpressionTranslationOptions? translationOptions,
             IBsonSerializationDomain serializationDomain)
         {
             var renderedPipeline = RenderPipeline(pipeline, BsonDocumentSerializer.Instance, translationOptions, serializationDomain);
@@ -83,13 +85,13 @@ namespace MongoDB.Driver
             IMongoCollection<TDocument> collection,
             PipelineDefinition<ChangeStreamDocument<TDocument>, TResult> pipeline,
             IBsonSerializer<TDocument> documentSerializer,
-            ChangeStreamOptions options,
+            ChangeStreamOptions? options,
             ReadConcern readConcern,
             MessageEncoderSettings messageEncoderSettings,
             bool retryRequested,
             int maxAdaptiveRetries,
             bool enableOverloadRetargeting,
-            ExpressionTranslationOptions translationOptions,
+            ExpressionTranslationOptions? translationOptions,
             IBsonSerializationDomain serializationDomain)
         {
             var renderedPipeline = RenderPipeline(pipeline, documentSerializer, translationOptions, serializationDomain);
@@ -112,16 +114,17 @@ namespace MongoDB.Driver
         private static RenderedPipelineDefinition<TResult> RenderPipeline<TResult, TDocument>(
             PipelineDefinition<ChangeStreamDocument<TDocument>, TResult> pipeline,
             IBsonSerializer<TDocument> documentSerializer,
-            ExpressionTranslationOptions translationOptions,
+            ExpressionTranslationOptions? translationOptions,
             IBsonSerializationDomain serializationDomain)
         {
             var changeStreamDocumentSerializer = new ChangeStreamDocumentSerializer<TDocument>(documentSerializer);
-            return pipeline.Render(new(changeStreamDocumentSerializer, serializationDomain, translationOptions: translationOptions));
+            // the serializer is an IBsonSerializer<ChangeStreamDocument<TDocument>?> (it maps BSON null to null); the pipeline input is change events
+            return pipeline.Render(new((IBsonSerializer<ChangeStreamDocument<TDocument>>)changeStreamDocumentSerializer, serializationDomain, translationOptions: translationOptions));
         }
 
         private static void SetOperationOptions<TResult>(
             ChangeStreamOperation<TResult> operation,
-            ChangeStreamOptions options,
+            ChangeStreamOptions? options,
             ReadConcern readConcern)
         {
             options ??= new ChangeStreamOptions();

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using MongoDB.Driver.Compression;
 using MongoDB.Shared;
@@ -48,7 +50,7 @@ public sealed class CompressorConfiguration
     public CompressorType Type => _type;
 
     /// <inheritdoc/>
-    public override bool Equals(object obj)
+    public override bool Equals(object? obj)
     {
         if (object.ReferenceEquals(obj, this))
         {
@@ -75,7 +77,7 @@ public sealed class CompressorConfiguration
             .GetHashCode();
     }
 
-    private bool IsEquivalentTo(IDictionary<string, object> x, IDictionary<string, object> y)
+    private bool IsEquivalentTo(IDictionary<string, object>? x, IDictionary<string, object>? y)
     {
         if (object.ReferenceEquals(x, y))
         {
