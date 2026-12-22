@@ -24,7 +24,7 @@ namespace MongoDB.Driver
         public static object? GetDocumentId<TDocument>(this IBsonSerializer<TDocument> serializer, TDocument document)
         {
             if (serializer is IBsonIdProvider idProvider &&
-                idProvider.GetDocumentId(document!, out var id, out _, out _)) // invariant: none (deliberate, unchanged): TDocument is caller-chosen and InsertOneModel does not guard its document (BulkWrite and InsertMany pass one through), so a null document reaches the id provider as before (BsonDocumentSerializer throws NullReferenceException)
+                idProvider.GetDocumentId(document!, out var id, out _, out _)) // invariant: none (deliberate, unchanged): InsertOne guards its document and a null InsertMany element already failed at SetDocumentIdIfMissing, unless a third-party id provider tolerates null there
             {
                 return id;
             }
@@ -39,7 +39,7 @@ namespace MongoDB.Driver
             {
                 object? id;
                 IIdGenerator? idGenerator;
-                if (idProvider.GetDocumentId(document!, out id, out _, out idGenerator)) // invariant: none (deliberate, unchanged): TDocument is caller-chosen and InsertOneModel does not guard its document (BulkWrite and InsertMany pass one through), so a null document reaches the id provider as before (BsonDocumentSerializer throws NullReferenceException)
+                if (idProvider.GetDocumentId(document!, out id, out _, out idGenerator)) // invariant: none (deliberate, unchanged): InsertOneModel does not guard its document (BulkWrite, InsertMany and client bulk write pass one through), so null reaches the id provider as before (NullReferenceException)
                 {
                     if (idGenerator != null && idGenerator.IsEmpty(id))
                     {

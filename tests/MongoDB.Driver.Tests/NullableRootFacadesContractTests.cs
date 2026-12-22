@@ -25,6 +25,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
+using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Compression;
 using MongoDB.Driver.Configuration;
@@ -69,6 +70,12 @@ namespace MongoDB.Driver.Tests
             return method;
         }
 
+        private class CreateCollectionPoco
+        {
+            [BsonElement("a")]
+            public int Value { get; set; }
+        }
+
         private static MethodInfo[] Methods(Type type, string name)
         {
             var methods = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
@@ -79,7 +86,8 @@ namespace MongoDB.Driver.Tests
         }
 
         // Every reference-typed parameter of the method is NotNull except the named ones, which are Nullable. Value types
-        // and bare generic type parameters are skipped (reflection reports a bare type parameter as Unknown/TFM-variable).
+        // and bare generic type parameters are skipped (an unconstrained type parameter reads as maybe-null on all TFMs, so there
+        // is nothing to pin here).
         private static void AssertParameters(MethodBase method, params string[] nullable)
         {
             foreach (var parameter in method.GetParameters())
@@ -2842,7 +2850,14 @@ namespace MongoDB.Driver.Tests
 
             // CreateCollection: null options, non-generic options (CoercedFrom) and generic options (the generic helper is
             // invoked by reflection by name)
-            var options = new CreateCollectionOptions[] { null, new CreateCollectionOptions { MaxDocuments = 1 }, new CreateCollectionOptions<BsonDocument> { Validator = "{ a : 1 }" } };
+            // The POCO case is the only one that cannot be satisfied by skipping reflection (CoercedFrom to BsonDocument is a cast).
+            var options = new CreateCollectionOptions[]
+            {
+                null,
+                new CreateCollectionOptions { MaxDocuments = 1 },
+                new CreateCollectionOptions<BsonDocument> { Validator = "{ a : 1 }" },
+                new CreateCollectionOptions<CreateCollectionPoco> { Validator = new ExpressionFilterDefinition<CreateCollectionPoco>(x => x.Value == 1) }
+            };
             foreach (var option in options)
             {
                 if (async)
@@ -2857,8 +2872,8 @@ namespace MongoDB.Driver.Tests
                 var create = (CreateCollectionOperation)executor.GetWriteCall<BsonDocument>().Operation;
                 create.CollectionNamespace.FullName.Should().Be("d.c");
                 create.WriteConcern.Should().Be(database.Settings.WriteConcern);
-                create.MaxDocuments.Should().Be(option is null || option is CreateCollectionOptions<BsonDocument> ? null : (long?)1);
-                create.Validator.Should().Be(option is CreateCollectionOptions<BsonDocument> ? new BsonDocument("a", 1) : null);
+                create.MaxDocuments.Should().Be(option is CreateCollectionOptions && option.GetType() == typeof(CreateCollectionOptions) ? (long?)1 : null);
+                create.Validator.Should().Be(option is CreateCollectionOptions<BsonDocument> || option is CreateCollectionOptions<CreateCollectionPoco> ? new BsonDocument("a", 1) : null);
             }
 
             // DropCollection with null options (no encrypted fields: GetEffectiveEncryptedFields returns null)

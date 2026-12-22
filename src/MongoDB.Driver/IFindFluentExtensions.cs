@@ -114,7 +114,7 @@ namespace MongoDB.Driver
             Ensure.IsNotNull(field, nameof(field));
 
             find.Options.Sort = new SortDefinitionBuilder<TDocument>().Combine(
-                find.Options.Sort!, // invariant: an IOrderedFindFluent comes from SortBy/SortByDescending, which store a non-null sort through Sort (FindFluent keeps it in Options.Sort); exception: a sort cleared afterwards (Sort(null) or Options.Sort = null) or a third-party implementation without one is combined as null and rendering throws NullReferenceException as before
+                find.Options.Sort!, // invariant: SortBy/SortByDescending set a sort; exception: a cleared sort or an ordered find that never had one (cast of an unsorted find, FindFluentBase reference) combines null and render throws NRE as before
                 new DirectionalSortDefinition<TDocument>(new ExpressionFieldDefinition<TDocument>(field), SortDirection.Ascending));
 
             return find;
@@ -134,7 +134,7 @@ namespace MongoDB.Driver
             Ensure.IsNotNull(field, nameof(field));
 
             find.Options.Sort = new SortDefinitionBuilder<TDocument>().Combine(
-                find.Options.Sort!, // invariant: an IOrderedFindFluent comes from SortBy/SortByDescending, which store a non-null sort through Sort (FindFluent keeps it in Options.Sort); exception: a sort cleared afterwards (Sort(null) or Options.Sort = null) or a third-party implementation without one is combined as null and rendering throws NullReferenceException as before
+                find.Options.Sort!, // invariant: SortBy/SortByDescending set a sort; exception: a cleared sort or an ordered find that never had one (cast of an unsorted find, FindFluentBase reference) combines null and render throws NRE as before
                 new DirectionalSortDefinition<TDocument>(new ExpressionFieldDefinition<TDocument>(field), SortDirection.Descending));
 
             return find;

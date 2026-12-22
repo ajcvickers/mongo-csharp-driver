@@ -411,7 +411,7 @@ namespace MongoDB.Driver
             Ensure.IsNotNull(filter, nameof(filter));
 
             var operation = CreateFindOneAndDeleteOperation(filter, options);
-            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken)!; // invariant: the Task is non-null; Task<TProjection> to Task<TProjection?> only adds the ? (the result is null when no document matched)
+            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken)!; // invariant: nullability-only conversion Task<TProjection> to Task<TProjection?>; no runtime effect
         }
 
         public override TProjection? FindOneAndReplace<TProjection>(FilterDefinition<TDocument> filter, TDocument replacement, FindOneAndReplaceOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
@@ -443,7 +443,7 @@ namespace MongoDB.Driver
             var replacementObject = Ensure.IsNotNull((object?)replacement, nameof(replacement)); // only box once if it's a struct
 
             var operation = CreateFindOneAndReplaceOperation(filter, replacementObject, options);
-            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken)!; // invariant: the Task is non-null; Task<TProjection> to Task<TProjection?> only adds the ? (the result is null when no document matched)
+            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken)!; // invariant: nullability-only conversion Task<TProjection> to Task<TProjection?>; no runtime effect
         }
 
         public override TProjection? FindOneAndUpdate<TProjection>(FilterDefinition<TDocument> filter, UpdateDefinition<TDocument> update, FindOneAndUpdateOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
@@ -486,7 +486,7 @@ namespace MongoDB.Driver
             }
 
             var operation = CreateFindOneAndUpdateOperation(filter, update, options);
-            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken)!; // invariant: the Task is non-null; Task<TProjection> to Task<TProjection?> only adds the ? (the result is null when no document matched)
+            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken)!; // invariant: nullability-only conversion Task<TProjection> to Task<TProjection?>; no runtime effect
         }
 
         [Obsolete("Use Aggregation pipeline instead.")]
@@ -790,7 +790,7 @@ namespace MongoDB.Driver
         {
             options ??= new BulkWriteOptions();
             var renderArgs = GetRenderArgs();
-            var effectiveWriteConcern = session.IsInTransaction ? WriteConcern.Acknowledged : _settings.WriteConcern;
+            var effectiveWriteConcern = session.IsInTransaction ? WriteConcern.Acknowledged : _settings.WriteConcern; // settings are defaulted; a settings subclass whose Clone drops values could still give null (same exposure as ReadConcern in CreateChangeStreamOperation)
 
             var firstType = requests[0].ModelType;
             var allSameType = true;
@@ -852,7 +852,8 @@ namespace MongoDB.Driver
                 pipeline,
                 _documentSerializer,
                 options,
-                _settings.ReadConcern!, messageEncoderSettings: _messageEncoderSettings, // invariant: GetCollection applies defaults and With* clone defaulted settings; exception: a settings subclass whose Clone drops values passes null as before
+                _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
+                messageEncoderSettings: _messageEncoderSettings,
                 _database.Client.Settings.RetryReads,
                 _database.Client.Settings.MaxAdaptiveRetries,
                 _database.Client.Settings.EnableOverloadRetargeting,

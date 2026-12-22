@@ -37,7 +37,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public BsonDocument Id => _coreServerSession.Id!; // invariant: the only creator, ClientSessionHandle.ServerSession, wraps its core session's ServerSession, which on every product path is a pooled CoreServerSession (Id generated in its constructor) behind CoreServerSessionPool's forwarding ReleaseOnDisposeCoreServerSession; NoCoreServerSession (null Id) belongs to NoCoreSession, which no product code wraps in a ClientSessionHandle
+        public BsonDocument Id => _coreServerSession.Id!; // invariant: product code only wraps pooled CoreServerSession (Id set in its constructor); only NoCoreSession's NoCoreServerSession has a null Id, reachable only from InternalsVisibleTo tests
 
         /// <inheritdoc />
         public DateTime? LastUsedAt => _coreServerSession.LastUsedAt;

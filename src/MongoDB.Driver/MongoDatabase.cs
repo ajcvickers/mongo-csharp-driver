@@ -224,7 +224,7 @@ namespace MongoDB.Driver
             }
             catch (TargetInvocationException exception)
             {
-                throw exception.InnerException!; // invariant: Invoke wraps the exception the invoked helper threw
+                throw exception.InnerException!; // invariant: a TargetInvocationException comes from Invoke or the faulted helper Task and wraps the thrown exception; null only for a hand-built new TargetInvocationException(null), as before
             }
         }
 

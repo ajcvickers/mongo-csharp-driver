@@ -81,7 +81,7 @@ namespace MongoDB.Driver
                                             new BsonArray
                                             {
                                                 new BsonDocument("$eq", new BsonArray { new BsonDocument("$type", "$_id"), "missing" }), // if "_id" is missed
-                                                discriminator!, // then set targetField to discriminatorValue // invariant: class maps give one for a derived or required type; exception: OfType<TRoot>() without one (or a custom convention) passes null and BsonArray.Add throws as before
+                                                discriminator!, // invariant: the then-branch (targetField = discriminatorValue); class maps give one for a derived or required type; exception: OfType<TRoot>() without one (or a custom convention) passes null and BsonArray.Add throws as before
                                                 $"${discriminatorConventionElementName}" // else set targetField from the value in the document
                                             }
                                         }

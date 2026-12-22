@@ -747,7 +747,7 @@ namespace MongoDB.Driver
             Ensure.IsNotNull(filter, nameof(filter));
 
             return collection.DistinctMany(
-                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and serializers whether or not the selector's result is nullable
+                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and value serializer whether or not the selector's result is nullable
                 filter,
                 options,
                 cancellationToken);
@@ -799,7 +799,7 @@ namespace MongoDB.Driver
             Ensure.IsNotNull(filter, nameof(filter));
 
             return collection.DistinctMany(
-                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and serializers whether or not the selector's result is nullable
+                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and value serializer whether or not the selector's result is nullable
                 new ExpressionFilterDefinition<TDocument>(filter),
                 options,
                 cancellationToken);
@@ -828,7 +828,7 @@ namespace MongoDB.Driver
 
             return collection.DistinctMany(
                 session,
-                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and serializers whether or not the selector's result is nullable
+                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and value serializer whether or not the selector's result is nullable
                 filter,
                 options,
                 cancellationToken);
@@ -886,7 +886,7 @@ namespace MongoDB.Driver
 
             return collection.DistinctMany(
                 session,
-                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and serializers whether or not the selector's result is nullable
+                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and value serializer whether or not the selector's result is nullable
                 new ExpressionFilterDefinition<TDocument>(filter),
                 options,
                 cancellationToken);
@@ -912,7 +912,7 @@ namespace MongoDB.Driver
             Ensure.IsNotNull(filter, nameof(filter));
 
             return collection.DistinctManyAsync(
-                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and serializers whether or not the selector's result is nullable
+                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and value serializer whether or not the selector's result is nullable
                 filter,
                 options,
                 cancellationToken);
@@ -964,7 +964,7 @@ namespace MongoDB.Driver
             Ensure.IsNotNull(filter, nameof(filter));
 
             return collection.DistinctManyAsync(
-                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and serializers whether or not the selector's result is nullable
+                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and value serializer whether or not the selector's result is nullable
                 new ExpressionFilterDefinition<TDocument>(filter),
                 options,
                 cancellationToken);
@@ -993,7 +993,7 @@ namespace MongoDB.Driver
 
             return collection.DistinctManyAsync(
                 session,
-                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and serializers whether or not the selector's result is nullable
+                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and value serializer whether or not the selector's result is nullable
                 filter,
                 options,
                 cancellationToken);
@@ -1051,7 +1051,7 @@ namespace MongoDB.Driver
 
             return collection.DistinctManyAsync(
                 session,
-                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and serializers whether or not the selector's result is nullable
+                new ExpressionFieldDefinition<TDocument, IEnumerable<TItem>>(field!), // invariant: annotations are erased at runtime, so the field renders the same path and value serializer whether or not the selector's result is nullable
                 new ExpressionFilterDefinition<TDocument>(filter),
                 options,
                 cancellationToken);

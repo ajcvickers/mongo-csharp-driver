@@ -801,7 +801,7 @@ namespace MongoDB.Driver
             => Search(
                 aggregate,
                 searchDefinition,
-                new ExpressionFieldDefinition<TResult, IEnumerable<TNewResult>>(returnScope!), // invariant: annotations are erased at runtime, so the field renders the same path and value serializer whether or not the result is nullable
+                new ExpressionFieldDefinition<TResult, IEnumerable<TNewResult>>(returnScope!), // invariant: only suppresses the type-argument variance mismatch Expression<Func<..,IEnumerable<T>?>> vs ExpressionFieldDefinition<..,IEnumerable<T>> (invariant, no alternative); returnScope is non-null and renders the same
                 searchOptions);
 
         /// <summary>
