@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -34,7 +36,7 @@ namespace MongoDB.Driver
         public abstract FindOptions<TDocument, TProjection> Options { get; }
 
         /// <inheritdoc />
-        public abstract IFindFluent<TDocument, TResult> As<TResult>(IBsonSerializer<TResult> resultSerializer);
+        public abstract IFindFluent<TDocument, TResult> As<TResult>(IBsonSerializer<TResult>? resultSerializer);
 
         /// <inheritdoc />
         public virtual long CountDocuments(CancellationToken cancellationToken = default(CancellationToken))
@@ -52,13 +54,13 @@ namespace MongoDB.Driver
         public abstract IFindFluent<TDocument, TProjection> Limit(int? limit);
 
         /// <inheritdoc />
-        public abstract IFindFluent<TDocument, TNewProjection> Project<TNewProjection>(ProjectionDefinition<TDocument, TNewProjection> projection);
+        public abstract IFindFluent<TDocument, TNewProjection> Project<TNewProjection>(ProjectionDefinition<TDocument, TNewProjection>? projection);
 
         /// <inheritdoc />
         public abstract IFindFluent<TDocument, TProjection> Skip(int? skip);
 
         /// <inheritdoc />
-        public abstract IFindFluent<TDocument, TProjection> Sort(SortDefinition<TDocument> sort);
+        public abstract IFindFluent<TDocument, TProjection> Sort(SortDefinition<TDocument>? sort);
 
         /// <inheritdoc />
         public virtual IAsyncCursor<TProjection> ToCursor(CancellationToken cancellationToken)
@@ -70,7 +72,7 @@ namespace MongoDB.Driver
         public abstract Task<IAsyncCursor<TProjection>> ToCursorAsync(CancellationToken cancellationToken);
 
         /// <inheritdoc />
-        public virtual string ToString(ExpressionTranslationOptions translationOptions)
+        public virtual string ToString(ExpressionTranslationOptions? translationOptions)
         {
             throw new NotImplementedException();
         }

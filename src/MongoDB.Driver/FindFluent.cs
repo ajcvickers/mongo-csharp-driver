@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Text;
 using System.Threading;
@@ -27,9 +29,9 @@ namespace MongoDB.Driver
         private readonly IMongoCollection<TDocument> _collection;
         private FilterDefinition<TDocument> _filter;
         private readonly FindOptions<TDocument, TProjection> _options;
-        private readonly IClientSessionHandle _session;
+        private readonly IClientSessionHandle? _session;
 
-        public FindFluent(IClientSessionHandle session, IMongoCollection<TDocument> collection, FilterDefinition<TDocument> filter, FindOptions<TDocument, TProjection> options)
+        public FindFluent(IClientSessionHandle? session, IMongoCollection<TDocument> collection, FilterDefinition<TDocument> filter, FindOptions<TDocument, TProjection> options)
         {
             _session = session; // can be null
             _collection = Ensure.IsNotNull(collection, nameof(collection));
@@ -48,7 +50,7 @@ namespace MongoDB.Driver
             get { return _options; }
         }
 
-        public override IFindFluent<TDocument, TResult> As<TResult>(IBsonSerializer<TResult> resultSerializer)
+        public override IFindFluent<TDocument, TResult> As<TResult>(IBsonSerializer<TResult>? resultSerializer)
         {
             var projection = Builders<TDocument>.Projection.As<TResult>(resultSerializer);
             return Project(projection);
@@ -86,7 +88,7 @@ namespace MongoDB.Driver
             return this;
         }
 
-        public override IFindFluent<TDocument, TNewProjection> Project<TNewProjection>(ProjectionDefinition<TDocument, TNewProjection> projection)
+        public override IFindFluent<TDocument, TNewProjection> Project<TNewProjection>(ProjectionDefinition<TDocument, TNewProjection>? projection)
         {
             var newOptions = new FindOptions<TDocument, TNewProjection>
             {
@@ -121,7 +123,7 @@ namespace MongoDB.Driver
             return this;
         }
 
-        public override IFindFluent<TDocument, TProjection> Sort(SortDefinition<TDocument> sort)
+        public override IFindFluent<TDocument, TProjection> Sort(SortDefinition<TDocument>? sort)
         {
             _options.Sort = sort;
             return this;
@@ -156,7 +158,7 @@ namespace MongoDB.Driver
             return ToString(translationOptions: null);
         }
 
-        public override string ToString(ExpressionTranslationOptions translationOptions)
+        public override string ToString(ExpressionTranslationOptions? translationOptions)
         {
             var sb = new StringBuilder("find(");
             var renderedFilter = Render(_filter.Render, translationOptions);
@@ -244,7 +246,7 @@ namespace MongoDB.Driver
             };
         }
 
-        private TRendered Render<TRendered>(Func<RenderArgs<TDocument>, TRendered> renderer, ExpressionTranslationOptions translationOptions, bool renderForFind = false)
+        private TRendered Render<TRendered>(Func<RenderArgs<TDocument>, TRendered> renderer, ExpressionTranslationOptions? translationOptions, bool renderForFind = false)
         {
             var args = new RenderArgs<TDocument>(
                 _collection.DocumentSerializer,

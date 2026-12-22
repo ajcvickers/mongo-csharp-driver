@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq.Expressions;
 using System.Threading;
@@ -68,7 +70,7 @@ namespace MongoDB.Driver
         /// <param name="find">The fluent find.</param>
         /// <param name="field">The field.</param>
         /// <returns>The fluent find interface.</returns>
-        public static IOrderedFindFluent<TDocument, TProjection> SortBy<TDocument, TProjection>(this IFindFluent<TDocument, TProjection> find, Expression<Func<TDocument, object>> field)
+        public static IOrderedFindFluent<TDocument, TProjection> SortBy<TDocument, TProjection>(this IFindFluent<TDocument, TProjection> find, Expression<Func<TDocument, object?>> field)
         {
             Ensure.IsNotNull(find, nameof(find));
             Ensure.IsNotNull(field, nameof(field));
@@ -87,7 +89,7 @@ namespace MongoDB.Driver
         /// <param name="find">The fluent find.</param>
         /// <param name="field">The field.</param>
         /// <returns>The fluent find interface.</returns>
-        public static IOrderedFindFluent<TDocument, TProjection> SortByDescending<TDocument, TProjection>(this IFindFluent<TDocument, TProjection> find, Expression<Func<TDocument, object>> field)
+        public static IOrderedFindFluent<TDocument, TProjection> SortByDescending<TDocument, TProjection>(this IFindFluent<TDocument, TProjection> find, Expression<Func<TDocument, object?>> field)
         {
             Ensure.IsNotNull(find, nameof(find));
             Ensure.IsNotNull(field, nameof(field));
@@ -106,13 +108,13 @@ namespace MongoDB.Driver
         /// <param name="find">The fluent find.</param>
         /// <param name="field">The field.</param>
         /// <returns>The fluent find interface.</returns>
-        public static IOrderedFindFluent<TDocument, TProjection> ThenBy<TDocument, TProjection>(this IOrderedFindFluent<TDocument, TProjection> find, Expression<Func<TDocument, object>> field)
+        public static IOrderedFindFluent<TDocument, TProjection> ThenBy<TDocument, TProjection>(this IOrderedFindFluent<TDocument, TProjection> find, Expression<Func<TDocument, object?>> field)
         {
             Ensure.IsNotNull(find, nameof(find));
             Ensure.IsNotNull(field, nameof(field));
 
             find.Options.Sort = new SortDefinitionBuilder<TDocument>().Combine(
-                find.Options.Sort,
+                find.Options.Sort!, // invariant: an IOrderedFindFluent comes from SortBy/SortByDescending, which store a non-null sort through Sort (FindFluent keeps it in Options.Sort); exception: a sort cleared afterwards (Sort(null) or Options.Sort = null) or a third-party implementation without one is combined as null and rendering throws NullReferenceException as before
                 new DirectionalSortDefinition<TDocument>(new ExpressionFieldDefinition<TDocument>(field), SortDirection.Ascending));
 
             return find;
@@ -126,13 +128,13 @@ namespace MongoDB.Driver
         /// <param name="find">The fluent find.</param>
         /// <param name="field">The field.</param>
         /// <returns>The fluent find interface.</returns>
-        public static IOrderedFindFluent<TDocument, TProjection> ThenByDescending<TDocument, TProjection>(this IOrderedFindFluent<TDocument, TProjection> find, Expression<Func<TDocument, object>> field)
+        public static IOrderedFindFluent<TDocument, TProjection> ThenByDescending<TDocument, TProjection>(this IOrderedFindFluent<TDocument, TProjection> find, Expression<Func<TDocument, object?>> field)
         {
             Ensure.IsNotNull(find, nameof(find));
             Ensure.IsNotNull(field, nameof(field));
 
             find.Options.Sort = new SortDefinitionBuilder<TDocument>().Combine(
-                find.Options.Sort,
+                find.Options.Sort!, // invariant: an IOrderedFindFluent comes from SortBy/SortByDescending, which store a non-null sort through Sort (FindFluent keeps it in Options.Sort); exception: a sort cleared afterwards (Sort(null) or Options.Sort = null) or a third-party implementation without one is combined as null and rendering throws NullReferenceException as before
                 new DirectionalSortDefinition<TDocument>(new ExpressionFieldDefinition<TDocument>(field), SortDirection.Descending));
 
             return find;
@@ -208,7 +210,7 @@ namespace MongoDB.Driver
         /// <param name="find">The fluent find.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is the first result or null.</returns>
-        public static TProjection FirstOrDefault<TDocument, TProjection>(this IFindFluent<TDocument, TProjection> find, CancellationToken cancellationToken = default(CancellationToken))
+        public static TProjection? FirstOrDefault<TDocument, TProjection>(this IFindFluent<TDocument, TProjection> find, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(find, nameof(find));
 
@@ -223,7 +225,7 @@ namespace MongoDB.Driver
         /// <param name="find">The fluent find.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is the first result or null.</returns>
-        public static Task<TProjection> FirstOrDefaultAsync<TDocument, TProjection>(this IFindFluent<TDocument, TProjection> find, CancellationToken cancellationToken = default(CancellationToken))
+        public static Task<TProjection?> FirstOrDefaultAsync<TDocument, TProjection>(this IFindFluent<TDocument, TProjection> find, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(find, nameof(find));
 
@@ -276,7 +278,7 @@ namespace MongoDB.Driver
         /// <param name="find">The fluent find.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is the single result or null.</returns>
-        public static TProjection SingleOrDefault<TDocument, TProjection>(this IFindFluent<TDocument, TProjection> find, CancellationToken cancellationToken = default(CancellationToken))
+        public static TProjection? SingleOrDefault<TDocument, TProjection>(this IFindFluent<TDocument, TProjection> find, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(find, nameof(find));
 
@@ -295,7 +297,7 @@ namespace MongoDB.Driver
         /// <param name="find">The fluent find.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is the single result or null.</returns>
-        public static Task<TProjection> SingleOrDefaultAsync<TDocument, TProjection>(this IFindFluent<TDocument, TProjection> find, CancellationToken cancellationToken = default(CancellationToken))
+        public static Task<TProjection?> SingleOrDefaultAsync<TDocument, TProjection>(this IFindFluent<TDocument, TProjection> find, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(find, nameof(find));
 

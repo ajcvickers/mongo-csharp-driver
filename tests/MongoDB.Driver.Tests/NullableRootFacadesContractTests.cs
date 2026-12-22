@@ -681,9 +681,20 @@ namespace MongoDB.Driver.Tests
             {
                 // operation context, operation and read preference are guarded by the implementation
                 AssertParameters(method);
-                if (!method.ReturnType.IsGenericParameter) // a bare TResult is reported Unknown/TFM-variable
+                if (method.ReturnType.IsGenericParameter)
+                {
+                    // NullabilityInfoContext reads an unconstrained type parameter as maybe-null (Nullable on every TFM)
+                    // whether or not '?' was written, so the bare TResult is pinned through the compiler flag
+                    // (1 = not annotated): a TResult? here would be a stricter-looking return nothing else would catch.
+                    NullableFlag(method.ReturnParameter.CustomAttributes, method, 0).Should().Be(1, method.Name);
+                }
+                else
                 {
                     Return(method).ReadState.Should().Be(NullabilityState.NotNull, method.Name);
+                    if (method.ReturnType.IsGenericType && method.ReturnType.GetGenericArguments()[0].IsGenericParameter)
+                    {
+                        NullableFlag(method.ReturnParameter.CustomAttributes, method, 1).Should().Be(1, method.Name); // Task<TResult>
+                    }
                 }
             }
 
@@ -717,6 +728,414 @@ namespace MongoDB.Driver.Tests
 
             subject.Dispose();
             Record.Exception(() => subject.StartImplicitSession()).Should().BeOfType<ObjectDisposedException>();
+        }
+
+        // ---- Task 3: find fluent and index manager ----
+
+        // The positions of a signature that are not NotNull (Nullable, or Unknown while the file is oblivious): the top
+        // level, array elements and generic type arguments, recursively. Value types and bare type parameters are skipped
+        // (an unconstrained type parameter always reads as maybe-null; those positions are pinned through NullableFlag).
+        private static IEnumerable<string> NonNotNullPositions(NullabilityInfo info, string path)
+        {
+            if (info.Type.IsGenericParameter)
+            {
+                yield break;
+            }
+
+            if (!info.Type.IsValueType && info.ReadState != NullabilityState.NotNull)
+            {
+                yield return path;
+            }
+
+            if (info.ElementType != null)
+            {
+                foreach (var position in NonNotNullPositions(info.ElementType, path + "[]"))
+                {
+                    yield return position;
+                }
+            }
+
+            for (var i = 0; i < info.GenericTypeArguments.Length; i++)
+            {
+                foreach (var position in NonNotNullPositions(info.GenericTypeArguments[i], $"{path}<{i}>"))
+                {
+                    yield return position;
+                }
+            }
+        }
+
+        private static string Signature(MethodInfo method) =>
+            $"{method.Name}({string.Join(",", method.GetParameters().Select(p => p.ParameterType.Name))})";
+
+        // Reflection sweep over the declared public methods (not accessors) and properties of a type: every position of every
+        // parameter and return that is not a bare type parameter or a value type, returned when it is not NotNull. Keys are
+        // "Signature parameterName<i>..." or "Signature return<i>..." and "Property" for properties.
+        private static string[] SweepNonNotNullPositions(Type type)
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            var positions = new List<string>();
+            foreach (var method in type.GetMethods(flags).Where(m => !m.IsSpecialName))
+            {
+                var signature = Signature(method);
+                if (method.ReturnType != typeof(void))
+                {
+                    positions.AddRange(NonNotNullPositions(__context.Create(method.ReturnParameter), signature + " return"));
+                }
+
+                foreach (var parameter in method.GetParameters())
+                {
+                    positions.AddRange(NonNotNullPositions(__context.Create(parameter), $"{signature} {parameter.Name}"));
+                }
+            }
+
+            foreach (var property in type.GetProperties(flags))
+            {
+                positions.AddRange(NonNotNullPositions(__context.Create(property), property.Name));
+            }
+
+            return positions.OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        }
+
+        // A full nullability shape (top level, array elements and type arguments, recursively) for parity comparisons.
+        private static string Shape(NullabilityInfo info) =>
+            info.ReadState + "/" + info.WriteState
+            + (info.ElementType != null ? "[" + Shape(info.ElementType) + "]" : "")
+            + (info.GenericTypeArguments.Length > 0 ? "<" + string.Join(",", info.GenericTypeArguments.Select(Shape)) + ">" : "");
+
+        // Interface-vs-base parity over the whole shape of every parameter and return (plus the raw compiler flag at a bare
+        // type-parameter position, which NullabilityInfoContext reads as maybe-null either way); returns the mismatches.
+        private static List<string> ShapeParityMismatches(Type implementer, Type @interface)
+        {
+            var mismatches = new List<string>();
+            var map = implementer.GetInterfaceMap(@interface);
+            for (var i = 0; i < map.InterfaceMethods.Length; i++)
+            {
+                var interfaceMethod = map.InterfaceMethods[i];
+                var targetMethod = map.TargetMethods[i];
+                var pairs = new List<(string Name, ParameterInfo Interface, ParameterInfo Target)> { ("return", interfaceMethod.ReturnParameter, targetMethod.ReturnParameter) };
+                pairs.AddRange(interfaceMethod.GetParameters().Zip(targetMethod.GetParameters(), (a, b) => (a.Name, a, b)));
+                foreach (var (name, interfaceParameter, targetParameter) in pairs)
+                {
+                    if (interfaceParameter.ParameterType == typeof(void))
+                    {
+                        continue;
+                    }
+
+                    var bare = interfaceParameter.ParameterType.IsGenericParameter;
+                    var expected = Shape(__context.Create(interfaceParameter)) + (bare ? " flag " + NullableFlag(interfaceParameter, 0) : "");
+                    var actual = Shape(__context.Create(targetParameter)) + (bare ? " flag " + NullableFlag(targetParameter, 0) : "");
+                    if (expected != actual)
+                    {
+                        mismatches.Add($"{implementer.Name}.{Signature(targetMethod)} {name}: {actual} vs {@interface.Name} {expected}");
+                    }
+                }
+            }
+
+            return mismatches;
+        }
+
+        private static readonly string[] __findFluentNullablePositions =
+        {
+            "As(IBsonSerializer`1) resultSerializer",
+            "Project(ProjectionDefinition`2) projection",
+            "Sort(SortDefinition`1) sort",
+            "ToString(ExpressionTranslationOptions) translationOptions"
+        };
+
+        [Fact]
+        public void IFindFluent_and_FindFluentBase_annotations()
+        {
+            SweepNonNotNullPositions(typeof(IFindFluent<,>)).Should().Equal(__findFluentNullablePositions);
+            SweepNonNotNullPositions(typeof(IOrderedFindFluent<,>)).Should().BeEmpty();
+            typeof(IOrderedFindFluent<,>).GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Should().BeEmpty();
+            SweepNonNotNullPositions(typeof(FindFluentBase<,>)).Should().Equal(__findFluentNullablePositions);
+
+            Property(typeof(IFindFluent<,>), "Filter").WriteState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(FindFluentBase<,>), "Filter").WriteState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void FindFluentBase_matches_IFindFluent_and_IAsyncCursorSource()
+        {
+            var implementer = typeof(FindFluentBase<,>);
+            var mismatches = new List<string>();
+            foreach (var @interface in implementer.GetInterfaces())
+            {
+                mismatches.AddRange(ShapeParityMismatches(implementer, @interface));
+            }
+
+            implementer.GetInterfaces().Select(i => i.Name).Should().BeEquivalentTo("IOrderedFindFluent`2", "IFindFluent`2", "IAsyncCursorSource`1");
+            mismatches.Should().BeEmpty();
+
+            // the internal implementation overrides with the same shapes
+            var findFluent = typeof(FindFluent<,>);
+            foreach (var @interface in findFluent.GetInterfaces())
+            {
+                mismatches.AddRange(ShapeParityMismatches(findFluent, @interface));
+            }
+
+            mismatches.Should().BeEmpty();
+        }
+
+        [Fact]
+        public void FindFluent_annotations()
+        {
+            var type = typeof(FindFluent<,>);
+            var constructor = type.GetConstructors().Single();
+            AssertParameters(constructor, "session");
+            Field(type, "_session").ReadState.Should().Be(NullabilityState.Nullable);
+            foreach (var name in new[] { "_collection", "_filter", "_options" })
+            {
+                Field(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            AssertParameters(Methods(type, "Render").Single(), "translationOptions");
+            Return(Methods(type, "CreateCountOptions").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, "ToString", Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void IFindFluentExtensions_annotations()
+        {
+            var type = typeof(IFindFluentExtensions);
+
+            // the only non-NotNull positions are the result types of the four object? sort selectors (U1); every receiver,
+            // projection and selector shell is NotNull (guarded)
+            SweepNonNotNullPositions(type).Should().Equal(
+                "SortBy(IFindFluent`2,Expression`1) field<0><1>",
+                "SortByDescending(IFindFluent`2,Expression`1) field<0><1>",
+                "ThenBy(IOrderedFindFluent`2,Expression`1) field<0><1>",
+                "ThenByDescending(IOrderedFindFluent`2,Expression`1) field<0><1>");
+
+            var objectSelectors = type.GetMethods()
+                .SelectMany(m => m.GetParameters())
+                .Where(p => p.ParameterType.IsGenericType && p.ParameterType.GetGenericTypeDefinition() == typeof(System.Linq.Expressions.Expression<>))
+                .Where(p => p.ParameterType.GetGenericArguments()[0].GetGenericArguments().Last() == typeof(object))
+                .ToList();
+            objectSelectors.Should().HaveCount(4);
+            objectSelectors.Should().OnlyContain(p => __context.Create(p).GenericTypeArguments[0].GenericTypeArguments[1].ReadState == NullabilityState.Nullable);
+
+            // *OrDefault results are TProjection? (1e; no document is a null result); First/Single keep a bare TProjection
+            foreach (var name in new[] { "FirstOrDefault", "SingleOrDefault" })
+            {
+                var method = Methods(type, name).Single();
+                NullableFlag(method.ReturnParameter.CustomAttributes, method, 0).Should().Be(2, name);
+                var asyncMethod = Methods(type, name + "Async").Single();
+                Return(asyncMethod).ReadState.Should().Be(NullabilityState.NotNull, name + "Async");
+                NullableFlag(asyncMethod.ReturnParameter.CustomAttributes, asyncMethod, 1).Should().Be(2, name + "Async");
+            }
+
+            foreach (var name in new[] { "First", "Single" })
+            {
+                var method = Methods(type, name).Single();
+                NullableFlag(method.ReturnParameter.CustomAttributes, method, 0).Should().Be(1, name);
+                var asyncMethod = Methods(type, name + "Async").Single();
+                NullableFlag(asyncMethod.ReturnParameter.CustomAttributes, asyncMethod, 1).Should().Be(1, name + "Async");
+            }
+        }
+
+        [Fact]
+        public void IMongoIndexManager_and_MongoIndexManagerBase_annotations()
+        {
+            foreach (var type in new[] { typeof(IMongoIndexManager<>), typeof(MongoIndexManagerBase<>) })
+            {
+                // every options parameter is nullable (= null, or forwarded as null by the shorter overloads); sessions,
+                // models (shell and elements), names, properties and results are NotNull
+                var expected = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                    .SelectMany(m => m.GetParameters().Where(p => p.Name == "options").Select(p => $"{Signature(m)} options"))
+                    .OrderBy(p => p, StringComparer.Ordinal)
+                    .ToArray();
+                expected.Should().HaveCount(20, type.Name);
+                SweepNonNotNullPositions(type).Should().Equal(expected, type.Name);
+            }
+
+            var toCreateManyIndexesOptions = Methods(typeof(MongoIndexManagerBase<>), "ToCreateManyIndexesOptions").Single();
+            AssertParameters(toCreateManyIndexesOptions, "options");
+            Return(toCreateManyIndexesOptions).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void MongoIndexManagerBase_matches_IMongoIndexManager()
+        {
+            var implementer = typeof(MongoIndexManagerBase<>);
+            var @interface = implementer.GetInterfaces().Single();
+            @interface.Name.Should().Be("IMongoIndexManager`1");
+            implementer.GetInterfaceMap(@interface).InterfaceMethods.Should().HaveCount(39);
+
+            ShapeParityMismatches(implementer, @interface).Should().BeEmpty();
+        }
+
+        private static FindFluent<BsonDocument, BsonDocument> CreateFindFluent(out Mock<IMongoCollection<BsonDocument>> mockCollection, FindOptions<BsonDocument, BsonDocument> options = null)
+        {
+            mockCollection = new Mock<IMongoCollection<BsonDocument>>();
+            mockCollection.SetupGet(c => c.DocumentSerializer).Returns(BsonDocumentSerializer.Instance);
+            mockCollection.SetupGet(c => c.Settings).Returns(new MongoCollectionSettings());
+            return new FindFluent<BsonDocument, BsonDocument>(session: null, mockCollection.Object, new BsonDocument("x", 1), options ?? new FindOptions<BsonDocument, BsonDocument>());
+        }
+
+        [Fact]
+        public void FindFluent_Sort_null_clears_the_sort()
+        {
+            var subject = CreateFindFluent(out var mockCollection);
+
+            subject.Sort(new BsonDocument("a", 1)).Should().BeSameAs(subject);
+            subject.ToString().Should().Be("find({ \"x\" : 1 }).sort({ \"a\" : 1 })");
+            subject.Sort(null).Should().BeSameAs(subject);
+
+            subject.Options.Sort.Should().BeNull();
+            subject.ToString().Should().Be("find({ \"x\" : 1 })");
+            subject.ToCursor();
+            mockCollection.Verify(c => c.FindSync<BsonDocument>(subject.Filter, It.Is<FindOptions<BsonDocument, BsonDocument>>(o => o.Sort == null), CancellationToken.None), Times.Once);
+        }
+
+        [Fact]
+        public void FindFluent_ThenBy_after_the_sort_was_cleared_stores_a_null_sort_and_throws_at_render()
+        {
+            // the hybrid '!' in IFindFluentExtensions.ThenBy/ThenByDescending: an ordered find whose sort was cleared still
+            // combines a null sort, which throws NullReferenceException when rendered (unchanged)
+            var subject = CreateFindFluent(out _);
+            var ordered = subject.SortBy(x => x["a"]);
+            ordered.ToString().Should().Be("find({ \"x\" : 1 }).sort({ \"a\" : 1 })");
+            ordered.ThenByDescending(x => x["b"]).ToString().Should().Be("find({ \"x\" : 1 }).sort({ \"a\" : 1, \"b\" : -1 })");
+
+            ordered.Sort(null);
+            ordered.ThenBy(x => x["c"]);
+
+            ordered.Options.Sort.Should().NotBeNull();
+            Record.Exception(() => ordered.ToString()).Should().BeOfType<NullReferenceException>();
+        }
+
+        [Fact]
+        public void FindFluent_As_without_a_serializer_uses_the_registry_serializer()
+        {
+            IFindFluent<BsonDocument, BsonDocument> subject = CreateFindFluent(out _);
+
+            var result = subject.As<BsonDocument>();
+
+            var projection = result.Options.Projection.Should().BeOfType<ClientSideDeserializationProjectionDefinition<BsonDocument, BsonDocument>>().Subject;
+            projection.ResultSerializer.Should().BeNull();
+            var rendered = projection.Render(new RenderArgs<BsonDocument>(BsonDocumentSerializer.Instance, BsonSerializer.SerializerRegistry));
+            rendered.Document.Should().BeNull();
+            rendered.ProjectionSerializer.Should().BeOfType<BsonDocumentSerializer>();
+            result.ToString().Should().Be("find({ \"x\" : 1 })");
+        }
+
+        [Fact]
+        public void FindFluent_Project_copies_every_option()
+        {
+            var options = new FindOptions<BsonDocument, BsonDocument>
+            {
+                AllowDiskUse = true,
+                AllowPartialResults = true,
+                BatchSize = 2,
+                Collation = new Collation("en_US"),
+                Comment = "c",
+                CursorType = CursorType.Tailable,
+                Hint = "h_1",
+                Let = new BsonDocument("v", 1),
+                Limit = 3,
+                Max = new BsonDocument("m", 9),
+                MaxAwaitTime = TimeSpan.FromSeconds(1),
+                MaxTime = TimeSpan.FromSeconds(2),
+                Min = new BsonDocument("m", 1),
+                NoCursorTimeout = true,
+                Projection = new BsonDocument("p", 1),
+                ReturnKey = true,
+                ShowRecordId = true,
+                Skip = 4,
+                Sort = new BsonDocument("s", 1),
+                Timeout = TimeSpan.FromSeconds(3),
+                TranslationOptions = new ExpressionTranslationOptions()
+            };
+            var subject = CreateFindFluent(out var mockCollection, options);
+            var projection = new BsonDocumentProjectionDefinition<BsonDocument, BsonDocument>(new BsonDocument("q", 1));
+
+            var result = subject.Project(projection);
+
+            var properties = typeof(FindOptions<BsonDocument, BsonDocument>).GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .Where(p => p.Name != "Projection")
+                .ToList();
+            properties.Should().HaveCount(20);
+            foreach (var property in properties)
+            {
+                property.GetValue(result.Options).Should().Be(property.GetValue(options), property.Name);
+            }
+
+            result.Options.Projection.Should().BeSameAs(projection);
+            result.Filter.Should().BeSameAs(subject.Filter);
+            result.ToCursor();
+            mockCollection.Verify(c => c.FindSync<BsonDocument>(subject.Filter, It.Is<FindOptions<BsonDocument, BsonDocument>>(o => o.Projection == projection), CancellationToken.None), Times.Once);
+        }
+
+        [Fact]
+        public void FindFluent_Project_with_a_null_projection_deserializes_client_side()
+        {
+            // the body tolerates a null projection: it is stored into the nullable FindOptions.Projection and the collection
+            // falls back to client-side deserialization with the registry serializer, as As<TNewProjection>() does
+            var subject = CreateFindFluent(out var mockCollection, new FindOptions<BsonDocument, BsonDocument> { Projection = new BsonDocument("p", 1) });
+
+            var result = subject.Project<BsonDocument>(null);
+
+            result.Options.Projection.Should().BeNull();
+            result.ToString().Should().Be("find({ \"x\" : 1 })");
+            result.ToString(translationOptions: null).Should().Be("find({ \"x\" : 1 })");
+            result.ToCursor();
+            mockCollection.Verify(c => c.FindSync<BsonDocument>(subject.Filter, It.Is<FindOptions<BsonDocument, BsonDocument>>(o => o.Projection == null), CancellationToken.None), Times.Once);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void IFindFluentExtensions_OrDefault_returns_null_when_there_is_no_result(bool async)
+        {
+            var mockCursor = new Mock<IAsyncCursor<BsonDocument>>();
+            mockCursor.Setup(c => c.MoveNext(It.IsAny<CancellationToken>())).Returns(false);
+            mockCursor.Setup(c => c.MoveNextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
+            var mockFind = new Mock<IFindFluent<BsonDocument, BsonDocument>>();
+            mockFind.SetupGet(f => f.Options).Returns(new FindOptions<BsonDocument, BsonDocument>());
+            mockFind.Setup(f => f.Limit(It.IsAny<int?>())).Returns(mockFind.Object);
+            mockFind.Setup(f => f.ToCursor(It.IsAny<CancellationToken>())).Returns(mockCursor.Object);
+            mockFind.Setup(f => f.ToCursorAsync(It.IsAny<CancellationToken>())).ReturnsAsync(mockCursor.Object);
+
+            if (async)
+            {
+                mockFind.Object.FirstOrDefaultAsync().GetAwaiter().GetResult().Should().BeNull();
+                mockFind.Object.SingleOrDefaultAsync().GetAwaiter().GetResult().Should().BeNull();
+            }
+            else
+            {
+                mockFind.Object.FirstOrDefault().Should().BeNull();
+                mockFind.Object.SingleOrDefault().Should().BeNull();
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void MongoIndexManagerBase_CreateOne_with_null_options_forwards_empty_CreateManyIndexesOptions(bool async)
+        {
+            var mockManager = new Mock<MongoIndexManagerBase<BsonDocument>> { CallBase = true };
+            CreateManyIndexesOptions captured = null;
+            mockManager
+                .Setup(m => m.CreateMany(It.IsAny<IEnumerable<CreateIndexModel<BsonDocument>>>(), It.IsAny<CreateManyIndexesOptions>(), It.IsAny<CancellationToken>()))
+                .Callback((IEnumerable<CreateIndexModel<BsonDocument>> _, CreateManyIndexesOptions o, CancellationToken _) => captured = o)
+                .Returns(new[] { "x_1" });
+            mockManager
+                .Setup(m => m.CreateManyAsync(It.IsAny<IEnumerable<CreateIndexModel<BsonDocument>>>(), It.IsAny<CreateManyIndexesOptions>(), It.IsAny<CancellationToken>()))
+                .Callback((IEnumerable<CreateIndexModel<BsonDocument>> _, CreateManyIndexesOptions o, CancellationToken _) => captured = o)
+                .ReturnsAsync(new[] { "x_1" });
+            var model = new CreateIndexModel<BsonDocument>(new BsonDocument("x", 1));
+
+            var result = async
+                ? mockManager.Object.CreateOneAsync(model, options: null).GetAwaiter().GetResult()
+                : mockManager.Object.CreateOne(model, options: null);
+
+            result.Should().Be("x_1");
+            captured.Should().NotBeNull();
+            captured.CommitQuorum.Should().BeNull();
+            captured.MaxTime.Should().NotHaveValue();
+            captured.Timeout.Should().NotHaveValue();
+            captured.Comment.Should().BeNull();
         }
     }
 }

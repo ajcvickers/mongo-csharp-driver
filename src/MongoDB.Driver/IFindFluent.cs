@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -47,7 +49,7 @@ namespace MongoDB.Driver
         /// <typeparam name="TResult">The type of the result.</typeparam>
         /// <param name="resultSerializer">The result serializer.</param>
         /// <returns>The fluent find interface.</returns>
-        IFindFluent<TDocument, TResult> As<TResult>(IBsonSerializer<TResult> resultSerializer = null);
+        IFindFluent<TDocument, TResult> As<TResult>(IBsonSerializer<TResult>? resultSerializer = null);
 
         /// <summary>
         /// Counts the number of documents.
@@ -109,7 +111,7 @@ namespace MongoDB.Driver
         /// <typeparam name="TNewProjection">The type of the projection.</typeparam>
         /// <param name="projection">The projection.</param>
         /// <returns>The fluent find interface.</returns>
-        IFindFluent<TDocument, TNewProjection> Project<TNewProjection>(ProjectionDefinition<TDocument, TNewProjection> projection);
+        IFindFluent<TDocument, TNewProjection> Project<TNewProjection>(ProjectionDefinition<TDocument, TNewProjection>? projection);
 
         /// <summary>
         /// Skips the specified number of documents.
@@ -123,14 +125,14 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="sort">The sort.</param>
         /// <returns>The fluent find interface.</returns>
-        IFindFluent<TDocument, TProjection> Sort(SortDefinition<TDocument> sort);
+        IFindFluent<TDocument, TProjection> Sort(SortDefinition<TDocument>? sort);
 
         /// <summary>
         /// Returns a string representation of an IFindFluent instance.
         /// </summary>
         /// <param name="translationOptions">The translation options.</param>
         /// <returns>The string representation.</returns>
-        string ToString(ExpressionTranslationOptions translationOptions);
+        string ToString(ExpressionTranslationOptions? translationOptions);
     }
 
     /// <summary>

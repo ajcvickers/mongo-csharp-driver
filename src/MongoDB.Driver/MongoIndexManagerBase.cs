@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,7 +43,7 @@ namespace MongoDB.Driver
         /// <inheritdoc />
         public virtual string CreateOne(
             CreateIndexModel<TDocument> model,
-            CreateOneIndexOptions options = null,
+            CreateOneIndexOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             var createManyIndexOptions = ToCreateManyIndexesOptions(options);
@@ -53,7 +55,7 @@ namespace MongoDB.Driver
         public virtual string CreateOne(
             IClientSessionHandle session,
             CreateIndexModel<TDocument> model,
-            CreateOneIndexOptions options = null,
+            CreateOneIndexOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             var createManyIndexOptions = ToCreateManyIndexesOptions(options);
@@ -64,7 +66,7 @@ namespace MongoDB.Driver
         /// <inheritdoc />
         public virtual async Task<string> CreateOneAsync(
             CreateIndexModel<TDocument> model,
-            CreateOneIndexOptions options = null,
+            CreateOneIndexOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             var createManyIndexOptions = ToCreateManyIndexesOptions(options);
@@ -76,7 +78,7 @@ namespace MongoDB.Driver
         public virtual async Task<string> CreateOneAsync(
             IClientSessionHandle session,
             CreateIndexModel<TDocument> model,
-            CreateOneIndexOptions options = null,
+            CreateOneIndexOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             var createManyIndexOptions = ToCreateManyIndexesOptions(options);
@@ -93,7 +95,7 @@ namespace MongoDB.Driver
         /// <inheritdoc />
         public virtual IEnumerable<string> CreateMany(
             IEnumerable<CreateIndexModel<TDocument>> models,
-            CreateManyIndexesOptions options,
+            CreateManyIndexesOptions? options,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             throw new NotImplementedException();
@@ -106,7 +108,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public virtual IEnumerable<string> CreateMany(IClientSessionHandle session, IEnumerable<CreateIndexModel<TDocument>> models, CreateManyIndexesOptions options,
+        public virtual IEnumerable<string> CreateMany(IClientSessionHandle session, IEnumerable<CreateIndexModel<TDocument>> models, CreateManyIndexesOptions? options,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             throw new NotImplementedException();
@@ -119,7 +121,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public virtual Task<IEnumerable<string>> CreateManyAsync(IEnumerable<CreateIndexModel<TDocument>> models, CreateManyIndexesOptions options,
+        public virtual Task<IEnumerable<string>> CreateManyAsync(IEnumerable<CreateIndexModel<TDocument>> models, CreateManyIndexesOptions? options,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             throw new NotImplementedException();
@@ -135,14 +137,14 @@ namespace MongoDB.Driver
         public virtual Task<IEnumerable<string>> CreateManyAsync(
             IClientSessionHandle session,
             IEnumerable<CreateIndexModel<TDocument>> models,
-            CreateManyIndexesOptions options,
+            CreateManyIndexesOptions? options,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             throw new NotImplementedException();
         }
 
         /// <inheritdoc />
-        public virtual void DropAll(DropIndexOptions options, CancellationToken cancellationToken = default(CancellationToken))
+        public virtual void DropAll(DropIndexOptions? options, CancellationToken cancellationToken = default(CancellationToken))
         {
             throw new NotImplementedException();
         }
@@ -160,13 +162,13 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public virtual void DropAll(IClientSessionHandle session, DropIndexOptions options, CancellationToken cancellationToken = default(CancellationToken))
+        public virtual void DropAll(IClientSessionHandle session, DropIndexOptions? options, CancellationToken cancellationToken = default(CancellationToken))
         {
             throw new NotImplementedException();
         }
 
         /// <inheritdoc />
-        public virtual Task DropAllAsync(DropIndexOptions options, CancellationToken cancellationToken)
+        public virtual Task DropAllAsync(DropIndexOptions? options, CancellationToken cancellationToken)
         {
             throw new NotImplementedException();
         }
@@ -181,7 +183,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public virtual Task DropAllAsync(IClientSessionHandle session, DropIndexOptions options, CancellationToken cancellationToken)
+        public virtual Task DropAllAsync(IClientSessionHandle session, DropIndexOptions? options, CancellationToken cancellationToken)
         {
             throw new NotImplementedException();
         }
@@ -193,7 +195,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public virtual void DropOne(string name, DropIndexOptions options, CancellationToken cancellationToken = default(CancellationToken))
+        public virtual void DropOne(string name, DropIndexOptions? options, CancellationToken cancellationToken = default(CancellationToken))
         {
             throw new NotImplementedException();
         }
@@ -205,7 +207,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public virtual void DropOne(IClientSessionHandle session, string name, DropIndexOptions options, CancellationToken cancellationToken)
+        public virtual void DropOne(IClientSessionHandle session, string name, DropIndexOptions? options, CancellationToken cancellationToken)
         {
             throw new NotImplementedException();
         }
@@ -214,7 +216,7 @@ namespace MongoDB.Driver
         public abstract Task DropOneAsync(string name, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <inheritdoc />
-        public virtual Task DropOneAsync(string name, DropIndexOptions options, CancellationToken cancellationToken = default(CancellationToken))
+        public virtual Task DropOneAsync(string name, DropIndexOptions? options, CancellationToken cancellationToken = default(CancellationToken))
         {
             throw new NotImplementedException();
         }
@@ -226,7 +228,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public virtual Task DropOneAsync(IClientSessionHandle session, string name, DropIndexOptions options, CancellationToken cancellationToken)
+        public virtual Task DropOneAsync(IClientSessionHandle session, string name, DropIndexOptions? options, CancellationToken cancellationToken)
         {
             throw new NotImplementedException();
         }
@@ -238,7 +240,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public virtual IAsyncCursor<BsonDocument> List(ListIndexesOptions options, CancellationToken cancellationToken = default(CancellationToken))
+        public virtual IAsyncCursor<BsonDocument> List(ListIndexesOptions? options, CancellationToken cancellationToken = default(CancellationToken))
         {
             throw new NotImplementedException();
         }
@@ -250,7 +252,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public virtual IAsyncCursor<BsonDocument> List(IClientSessionHandle session, ListIndexesOptions options, CancellationToken cancellationToken = default(CancellationToken))
+        public virtual IAsyncCursor<BsonDocument> List(IClientSessionHandle session, ListIndexesOptions? options, CancellationToken cancellationToken = default(CancellationToken))
         {
             throw new NotImplementedException();
         }
@@ -259,7 +261,7 @@ namespace MongoDB.Driver
         public abstract Task<IAsyncCursor<BsonDocument>> ListAsync(CancellationToken cancellationToken = default(CancellationToken));
 
         /// <inheritdoc />
-        public virtual Task<IAsyncCursor<BsonDocument>> ListAsync(ListIndexesOptions options, CancellationToken cancellationToken = default(CancellationToken))
+        public virtual Task<IAsyncCursor<BsonDocument>> ListAsync(ListIndexesOptions? options, CancellationToken cancellationToken = default(CancellationToken))
         {
             throw new NotImplementedException();
         }
@@ -271,12 +273,12 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public virtual Task<IAsyncCursor<BsonDocument>> ListAsync(IClientSessionHandle session, ListIndexesOptions options, CancellationToken cancellationToken = default(CancellationToken))
+        public virtual Task<IAsyncCursor<BsonDocument>> ListAsync(IClientSessionHandle session, ListIndexesOptions? options, CancellationToken cancellationToken = default(CancellationToken))
         {
             throw new NotImplementedException();
         }
 
-        private CreateManyIndexesOptions ToCreateManyIndexesOptions(CreateOneIndexOptions options)
+        private CreateManyIndexesOptions ToCreateManyIndexesOptions(CreateOneIndexOptions? options)
         {
             return new CreateManyIndexesOptions
             {

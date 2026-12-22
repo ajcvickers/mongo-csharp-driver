@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -68,7 +70,7 @@ namespace MongoDB.Driver
         /// </returns>
         IEnumerable<string> CreateMany(
             IEnumerable<CreateIndexModel<TDocument>> models,
-            CreateManyIndexesOptions options,
+            CreateManyIndexesOptions? options,
             CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
@@ -95,7 +97,7 @@ namespace MongoDB.Driver
         IEnumerable<string> CreateMany(
             IClientSessionHandle session,
             IEnumerable<CreateIndexModel<TDocument>> models,
-            CreateManyIndexesOptions options,
+            CreateManyIndexesOptions? options,
             CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
@@ -119,7 +121,7 @@ namespace MongoDB.Driver
         /// </returns>
         Task<IEnumerable<string>> CreateManyAsync(
             IEnumerable<CreateIndexModel<TDocument>> models,
-            CreateManyIndexesOptions options,
+            CreateManyIndexesOptions? options,
             CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
@@ -146,7 +148,7 @@ namespace MongoDB.Driver
         Task<IEnumerable<string>> CreateManyAsync(
             IClientSessionHandle session,
             IEnumerable<CreateIndexModel<TDocument>> models,
-            CreateManyIndexesOptions options,
+            CreateManyIndexesOptions? options,
             CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
@@ -160,7 +162,7 @@ namespace MongoDB.Driver
         /// </returns>
         string CreateOne(
             CreateIndexModel<TDocument> model,
-            CreateOneIndexOptions options = null,
+            CreateOneIndexOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
@@ -176,7 +178,7 @@ namespace MongoDB.Driver
         string CreateOne(
             IClientSessionHandle session,
             CreateIndexModel<TDocument> model,
-            CreateOneIndexOptions options = null,
+            CreateOneIndexOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken));
 
 
@@ -191,7 +193,7 @@ namespace MongoDB.Driver
         /// </returns>
         Task<string> CreateOneAsync(
             CreateIndexModel<TDocument> model,
-            CreateOneIndexOptions options = null,
+            CreateOneIndexOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
@@ -207,7 +209,7 @@ namespace MongoDB.Driver
         Task<string> CreateOneAsync(
             IClientSessionHandle session,
             CreateIndexModel<TDocument> model,
-            CreateOneIndexOptions options = null,
+            CreateOneIndexOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
@@ -215,7 +217,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void DropAll(DropIndexOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        void DropAll(DropIndexOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Drops all the indexes.
@@ -236,7 +238,7 @@ namespace MongoDB.Driver
         /// <param name="session">The session.</param>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void DropAll(IClientSessionHandle session, DropIndexOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        void DropAll(IClientSessionHandle session, DropIndexOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Drops all the indexes.
@@ -246,7 +248,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A task.
         /// </returns>
-        Task DropAllAsync(DropIndexOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        Task DropAllAsync(DropIndexOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Drops all the indexes.
@@ -274,7 +276,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A task.
         /// </returns>
-        Task DropAllAsync(IClientSessionHandle session, DropIndexOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        Task DropAllAsync(IClientSessionHandle session, DropIndexOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Drops an index by its name.
@@ -289,7 +291,7 @@ namespace MongoDB.Driver
         /// <param name="name">The name.</param>
         /// <param name="options">The options. </param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void DropOne(string name, DropIndexOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        void DropOne(string name, DropIndexOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Drops an index by its name.
@@ -306,7 +308,7 @@ namespace MongoDB.Driver
         /// <param name="name">The name.</param>
         /// <param name="options">The options. </param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void DropOne(IClientSessionHandle session, string name, DropIndexOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        void DropOne(IClientSessionHandle session, string name, DropIndexOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Drops an index by its name.
@@ -323,7 +325,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options. </param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A task.</returns>
-        Task DropOneAsync(string name, DropIndexOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        Task DropOneAsync(string name, DropIndexOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Drops an index by its name.
@@ -346,7 +348,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A task.
         /// </returns>
-        Task DropOneAsync(IClientSessionHandle session, string name, DropIndexOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        Task DropOneAsync(IClientSessionHandle session, string name, DropIndexOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Lists the indexes.
@@ -361,7 +363,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A cursor.</returns>
-        IAsyncCursor<BsonDocument> List(ListIndexesOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        IAsyncCursor<BsonDocument> List(ListIndexesOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Lists the indexes.
@@ -382,7 +384,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A cursor.
         /// </returns>
-        IAsyncCursor<BsonDocument> List(IClientSessionHandle session, ListIndexesOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        IAsyncCursor<BsonDocument> List(IClientSessionHandle session, ListIndexesOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Lists the indexes.
@@ -397,7 +399,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is a cursor.</returns>
-        Task<IAsyncCursor<BsonDocument>> ListAsync(ListIndexesOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        Task<IAsyncCursor<BsonDocument>> ListAsync(ListIndexesOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Lists the indexes.
@@ -418,6 +420,6 @@ namespace MongoDB.Driver
         /// <returns>
         /// A Task whose result is a cursor.
         /// </returns>
-        Task<IAsyncCursor<BsonDocument>> ListAsync(IClientSessionHandle session, ListIndexesOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task<IAsyncCursor<BsonDocument>> ListAsync(IClientSessionHandle session, ListIndexesOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
     }
 }
