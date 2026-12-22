@@ -2333,6 +2333,214 @@ namespace MongoDB.Driver.Tests
             ((UpdateRequest)requests[5]).ArrayFilters.Should().BeNull();
             ((UpdateRequest)requests[3]).ArrayFilters.Should().BeNull();
         }
+
+        // ---- Task 7: collection extension methods ----
+
+        public sealed class ExtensionsDocument
+        {
+            public int Id { get; set; }
+            public string Name { get; set; }
+            public List<string> Tags { get; set; }
+        }
+
+        private static bool IsExpression(Type type) =>
+            type.IsGenericType && type.GetGenericTypeDefinition() == typeof(System.Linq.Expressions.Expression<>);
+
+        [Fact]
+        public void IMongoCollectionExtensions_annotations()
+        {
+            var type = typeof(IMongoCollectionExtensions);
+            var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+            methods.Should().HaveCount(108); // the plan said 109 (it counted the class declaration line)
+            var parameters = methods.SelectMany(m => m.GetParameters()).ToList();
+
+            // options: the 100 "= null" (98 options + the 2 AsQueryable aggregateOptions; the plan's 101 counted an "== null") and the 4 non-defaulted
+            // DeleteMany/DeleteOne(Async)(filter, DeleteOptions options), which forward null to the nullable interface parameter (P3)
+            var options = parameters.Where(p => p.Name == "options" || p.Name == "aggregateOptions").ToList();
+            options.Should().HaveCount(104);
+            options.Count(p => p.HasDefaultValue).Should().Be(100);
+            options.Count(p => p.Name == "aggregateOptions").Should().Be(2);
+            options.Where(p => !p.HasDefaultValue).Select(p => $"{p.Member.Name}({p.ParameterType.Name})").Should().BeEquivalentTo(
+                "DeleteMany(DeleteOptions)", "DeleteManyAsync(DeleteOptions)", "DeleteOne(DeleteOptions)", "DeleteOneAsync(DeleteOptions)");
+
+            // U2: the 8 DistinctMany(Async) Expression<Func<TDocument, IEnumerable<TItem>?>> selectors
+            var distinctManySelectors = parameters.Where(p => p.Member.Name.StartsWith("DistinctMany") && p.Name == "field" && IsExpression(p.ParameterType)).ToList();
+            distinctManySelectors.Should().HaveCount(8);
+
+            // the only non-NotNull positions are the options and those selector results: receivers, sessions, filters (expression
+            // and definition), updates, fields, cursors, fluents, queryables and change-stream cursors are NotNull
+            var expected = options.Select(p => $"{Signature((MethodInfo)p.Member)} {p.Name}")
+                .Concat(distinctManySelectors.Select(p => $"{Signature((MethodInfo)p.Member)} field<0><1>"))
+                .OrderBy(p => p, StringComparer.Ordinal);
+            SweepNonNotNullPositions(type).Should().Equal(expected);
+            distinctManySelectors.Should().OnlyContain(p => __context.Create(p).GenericTypeArguments[0].GenericTypeArguments[1].ReadState == NullabilityState.Nullable);
+
+            // every other selector is a filter (Func<TDocument, bool>) or the bare-generic Distinct field (Func<TDocument, TField>)
+            var otherSelectors = parameters.Where(p => IsExpression(p.ParameterType)).Except(distinctManySelectors).ToList();
+            otherSelectors.Should().OnlyContain(p => (p.Name == "filter" && p.ParameterType.GetGenericArguments()[0].GetGenericArguments()[1] == typeof(bool))
+                || (p.Name == "field" && p.Member.Name.StartsWith("Distinct") && p.ParameterType.GetGenericArguments()[0].GetGenericArguments()[1].IsGenericParameter));
+
+            // receivers and sessions are NotNull (P5: the 52 public sessions are guarded; session-less overloads exist)
+            methods.Should().OnlyContain(m => m.GetParameters()[0].Name == "collection" && __context.Create(m.GetParameters()[0]).ReadState == NullabilityState.NotNull);
+            var sessions = parameters.Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
+            sessions.Should().HaveCount(52);
+            sessions.Should().OnlyContain(p => p.Name == "session" && __context.Create(p).ReadState == NullabilityState.NotNull);
+            var filters = parameters.Where(p => p.Name == "filter").ToList();
+            filters.Should().HaveCount(100);
+            filters.Should().OnlyContain(p => __context.Create(p).ReadState == NullabilityState.NotNull);
+
+            // P1: the 36 FindOneAndDelete/Replace/Update(Async) results are TProjection?/TDocument? and Task<…?> (no document matched)
+            var findOneAnd = methods.Where(m => m.Name.StartsWith("FindOneAnd")).ToList();
+            findOneAnd.Should().HaveCount(36);
+            foreach (var method in findOneAnd)
+            {
+                FindOneAndResultFlag(method).Should().Be(2, Signature(method));
+                if (method.Name.EndsWith("Async"))
+                {
+                    Return(method).ReadState.Should().Be(NullabilityState.NotNull, Signature(method));
+                }
+            }
+
+            // caller-chosen generics stay bare: the replacement documents
+            var replacements = parameters.Where(p => p.ParameterType.IsGenericParameter).ToList();
+            replacements.Select(p => p.Name).Distinct().Should().Equal("replacement");
+            replacements.Should().HaveCount(16).And.OnlyContain(p => NullableFlag(p, 0) == 1);
+
+            // the private helpers take the null session of the session-less overloads (P5) and the optional options
+            var findHelper = Methods(type, "FindHelper").Single();
+            AssertParameters(findHelper, "session", "options");
+            Return(findHelper).ReadState.Should().Be(NullabilityState.NotNull);
+            var asQueryableHelper = Methods(type, "AsQueryableHelper").Single();
+            AssertParameters(asQueryableHelper, "session", "aggregateOptions");
+            Return(asQueryableHelper).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        private static Mock<IMongoCollection<ExtensionsDocument>> CreateExtensionsMockCollection()
+        {
+            var mockCollection = new Mock<IMongoCollection<ExtensionsDocument>>();
+            var settings = new MongoCollectionSettings();
+            mockCollection.SetupGet(c => c.DocumentSerializer).Returns(settings.SerializerRegistry.GetSerializer<ExtensionsDocument>());
+            mockCollection.SetupGet(c => c.Settings).Returns(settings);
+            return mockCollection;
+        }
+
+        private static RenderArgs<ExtensionsDocument> ExtensionsRenderArgs(IMongoCollection<ExtensionsDocument> collection) =>
+            new RenderArgs<ExtensionsDocument>(collection.DocumentSerializer, collection.Settings.SerializerRegistry);
+
+        [Fact]
+        public void IMongoCollectionExtensions_Find_with_a_null_comparison_renders_a_null_filter()
+        {
+            var collection = CreateExtensionsMockCollection().Object;
+            var session = new Mock<IClientSessionHandle>().Object;
+
+            var find = collection.Find(x => x.Name == null);
+            find.Filter.Render(ExtensionsRenderArgs(collection)).Should().Be(new BsonDocument("Name", BsonNull.Value));
+            var fluent = find.Should().BeOfType<FindFluent<ExtensionsDocument, ExtensionsDocument>>().Subject;
+            fluent._session().Should().BeNull(); // the session-less overload passes a null session (FindFluent takes IClientSessionHandle?)
+            fluent._options().Should().NotBeNull(); // options: null becomes new FindOptions<TDocument>()
+
+            var findWithSession = collection.Find(session, x => x.Name == null, options: null);
+            findWithSession.Filter.Render(ExtensionsRenderArgs(collection)).Should().Be(new BsonDocument("Name", BsonNull.Value));
+            var fluentWithSession = findWithSession.Should().BeOfType<FindFluent<ExtensionsDocument, ExtensionsDocument>>().Subject;
+            fluentWithSession._session().Should().BeSameAs(session);
+            fluentWithSession._options().Should().NotBeNull();
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void IMongoCollectionExtensions_DistinctMany_forwards_an_expression_field_rendering_the_member_path(bool async)
+        {
+            var mockCollection = CreateExtensionsMockCollection();
+            var collection = mockCollection.Object;
+            FilterDefinition<ExtensionsDocument> filter = "{ Id : 1 }";
+            FieldDefinition<ExtensionsDocument, IEnumerable<string>> captured = null;
+            var cursor = new Mock<IAsyncCursor<string>>().Object;
+            if (async)
+            {
+                mockCollection
+                    .Setup(c => c.DistinctManyAsync(It.IsAny<FieldDefinition<ExtensionsDocument, IEnumerable<string>>>(), filter, It.IsAny<DistinctOptions>(), It.IsAny<CancellationToken>()))
+                    .Callback((FieldDefinition<ExtensionsDocument, IEnumerable<string>> f, FilterDefinition<ExtensionsDocument> _, DistinctOptions _, CancellationToken _) => captured = f)
+                    .ReturnsAsync(cursor);
+                collection.DistinctManyAsync(x => x.Tags, filter).GetAwaiter().GetResult().Should().BeSameAs(cursor);
+            }
+            else
+            {
+                mockCollection
+                    .Setup(c => c.DistinctMany(It.IsAny<FieldDefinition<ExtensionsDocument, IEnumerable<string>>>(), filter, It.IsAny<DistinctOptions>(), It.IsAny<CancellationToken>()))
+                    .Callback((FieldDefinition<ExtensionsDocument, IEnumerable<string>> f, FilterDefinition<ExtensionsDocument> _, DistinctOptions _, CancellationToken _) => captured = f)
+                    .Returns(cursor);
+                collection.DistinctMany(x => x.Tags, filter).Should().BeSameAs(cursor);
+            }
+
+            captured.Should().BeOfType<ExpressionFieldDefinition<ExtensionsDocument, IEnumerable<string>>>();
+            var rendered = captured.Render(ExtensionsRenderArgs(collection));
+            rendered.FieldName.Should().Be("Tags");
+            rendered.ValueSerializer.Should().NotBeNull();
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void IMongoCollectionExtensions_FindOneAnd_returns_null_when_no_document_matched(bool async)
+        {
+            // P1: the collection returns null (the server replied value: null) and the extension methods pass it on
+            var mockCollection = CreateExtensionsMockCollection();
+            var collection = mockCollection.Object;
+            var replacement = new ExtensionsDocument();
+            UpdateDefinition<ExtensionsDocument> update = "{ $set : { Name : 'a' } }";
+            var projectionOptions = new FindOneAndUpdateOptions<ExtensionsDocument, BsonDocument>();
+            if (async)
+            {
+                mockCollection.Setup(c => c.FindOneAndDeleteAsync(It.IsAny<FilterDefinition<ExtensionsDocument>>(), It.IsAny<FindOneAndDeleteOptions<ExtensionsDocument, ExtensionsDocument>>(), It.IsAny<CancellationToken>())).ReturnsAsync((ExtensionsDocument)null);
+                mockCollection.Setup(c => c.FindOneAndReplaceAsync(It.IsAny<FilterDefinition<ExtensionsDocument>>(), replacement, It.IsAny<FindOneAndReplaceOptions<ExtensionsDocument, ExtensionsDocument>>(), It.IsAny<CancellationToken>())).ReturnsAsync((ExtensionsDocument)null);
+                mockCollection.Setup(c => c.FindOneAndUpdateAsync(It.IsAny<FilterDefinition<ExtensionsDocument>>(), update, It.IsAny<FindOneAndUpdateOptions<ExtensionsDocument, ExtensionsDocument>>(), It.IsAny<CancellationToken>())).ReturnsAsync((ExtensionsDocument)null);
+                mockCollection.Setup(c => c.FindOneAndUpdateAsync(It.IsAny<FilterDefinition<ExtensionsDocument>>(), update, projectionOptions, It.IsAny<CancellationToken>())).ReturnsAsync((BsonDocument)null);
+
+                collection.FindOneAndDeleteAsync(x => x.Id == 1).GetAwaiter().GetResult().Should().BeNull();
+                collection.FindOneAndReplaceAsync(x => x.Id == 1, replacement).GetAwaiter().GetResult().Should().BeNull();
+                collection.FindOneAndUpdateAsync(x => x.Id == 1, update).GetAwaiter().GetResult().Should().BeNull();
+                collection.FindOneAndUpdateAsync(x => x.Id == 1, update, projectionOptions).GetAwaiter().GetResult().Should().BeNull();
+            }
+            else
+            {
+                mockCollection.Setup(c => c.FindOneAndDelete(It.IsAny<FilterDefinition<ExtensionsDocument>>(), It.IsAny<FindOneAndDeleteOptions<ExtensionsDocument, ExtensionsDocument>>(), It.IsAny<CancellationToken>())).Returns((ExtensionsDocument)null);
+                mockCollection.Setup(c => c.FindOneAndReplace(It.IsAny<FilterDefinition<ExtensionsDocument>>(), replacement, It.IsAny<FindOneAndReplaceOptions<ExtensionsDocument, ExtensionsDocument>>(), It.IsAny<CancellationToken>())).Returns((ExtensionsDocument)null);
+                mockCollection.Setup(c => c.FindOneAndUpdate(It.IsAny<FilterDefinition<ExtensionsDocument>>(), update, It.IsAny<FindOneAndUpdateOptions<ExtensionsDocument, ExtensionsDocument>>(), It.IsAny<CancellationToken>())).Returns((ExtensionsDocument)null);
+                mockCollection.Setup(c => c.FindOneAndUpdate(It.IsAny<FilterDefinition<ExtensionsDocument>>(), update, projectionOptions, It.IsAny<CancellationToken>())).Returns((BsonDocument)null);
+
+                collection.FindOneAndDelete(x => x.Id == 1).Should().BeNull();
+                collection.FindOneAndReplace(x => x.Id == 1, replacement).Should().BeNull();
+                collection.FindOneAndUpdate(x => x.Id == 1, update).Should().BeNull();
+                collection.FindOneAndUpdate(x => x.Id == 1, update, projectionOptions).Should().BeNull();
+            }
+
+            mockCollection.Verify(c => c.FindOneAndUpdate(It.IsAny<ExpressionFilterDefinition<ExtensionsDocument>>(), update, projectionOptions, It.IsAny<CancellationToken>()), async ? Times.Never() : Times.Once());
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void IMongoCollectionExtensions_DeleteMany_and_DeleteOne_forward_null_options(bool async)
+        {
+            // P3: the non-defaulted DeleteOptions parameter accepts null and forwards it to the nullable interface parameter
+            var mockCollection = CreateExtensionsMockCollection();
+            var collection = mockCollection.Object;
+            if (async)
+            {
+                collection.DeleteManyAsync(x => x.Id == 1, (DeleteOptions)null).GetAwaiter().GetResult();
+                collection.DeleteOneAsync(x => x.Id == 1, (DeleteOptions)null).GetAwaiter().GetResult();
+                mockCollection.Verify(c => c.DeleteManyAsync(It.IsAny<ExpressionFilterDefinition<ExtensionsDocument>>(), null, default), Times.Once);
+                mockCollection.Verify(c => c.DeleteOneAsync(It.IsAny<ExpressionFilterDefinition<ExtensionsDocument>>(), null, default), Times.Once);
+            }
+            else
+            {
+                collection.DeleteMany(x => x.Id == 1, (DeleteOptions)null);
+                collection.DeleteOne(x => x.Id == 1, (DeleteOptions)null);
+                mockCollection.Verify(c => c.DeleteMany(It.IsAny<ExpressionFilterDefinition<ExtensionsDocument>>(), null, default), Times.Once);
+                mockCollection.Verify(c => c.DeleteOne(It.IsAny<ExpressionFilterDefinition<ExtensionsDocument>>(), null, default), Times.Once);
+            }
+        }
     }
 }
 #endif
