@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -34,7 +36,7 @@ namespace MongoDB.Driver
         private bool _disposed;
         private readonly ClientSessionOptions _options;
         private readonly IRandom _random;
-        private IServerSession _serverSession;
+        private IServerSession? _serverSession;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ClientSessionHandle" /> class.
@@ -60,7 +62,7 @@ namespace MongoDB.Driver
         public IMongoClient Client => _client;
 
         /// <inheritdoc />
-        public BsonDocument ClusterTime => _coreSession.ClusterTime;
+        public BsonDocument? ClusterTime => _coreSession.ClusterTime;
 
         /// <inheritdoc />
         public bool IsImplicit => _coreSession.IsImplicit;
@@ -69,7 +71,7 @@ namespace MongoDB.Driver
         public bool IsInTransaction => _coreSession.IsInTransaction;
 
         /// <inheritdoc />
-        public BsonTimestamp OperationTime => _coreSession.OperationTime;
+        public BsonTimestamp? OperationTime => _coreSession.OperationTime;
 
         /// <inheritdoc />
         public ClientSessionOptions Options => _options;
@@ -88,7 +90,7 @@ namespace MongoDB.Driver
             }
         }
 
-        public BsonTimestamp SnapshotTime => _coreSession.SnapshotTime;
+        public BsonTimestamp? SnapshotTime => _coreSession.SnapshotTime;
 
         /// <inheritdoc />
         public ICoreSessionHandle WrappedCoreSession => _coreSession;
@@ -98,7 +100,7 @@ namespace MongoDB.Driver
             => _coreSession.AbortTransaction(cancellationToken);
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        void IClientSessionInternal.AbortTransaction(AbortTransactionOptions options, CancellationToken cancellationToken)
+        void IClientSessionInternal.AbortTransaction(AbortTransactionOptions? options, CancellationToken cancellationToken)
             => _coreSession.AbortTransaction(options, cancellationToken);
 
         /// <inheritdoc />
@@ -106,7 +108,7 @@ namespace MongoDB.Driver
             => _coreSession.AbortTransactionAsync(cancellationToken);
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        Task IClientSessionInternal.AbortTransactionAsync(AbortTransactionOptions options, CancellationToken cancellationToken)
+        Task IClientSessionInternal.AbortTransactionAsync(AbortTransactionOptions? options, CancellationToken cancellationToken)
             => _coreSession.AbortTransactionAsync(options, cancellationToken);
 
         /// <inheritdoc />
@@ -126,7 +128,7 @@ namespace MongoDB.Driver
             => _coreSession.CommitTransaction(cancellationToken);
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        void IClientSessionInternal.CommitTransaction(CommitTransactionOptions options, CancellationToken cancellationToken)
+        void IClientSessionInternal.CommitTransaction(CommitTransactionOptions? options, CancellationToken cancellationToken)
             => _coreSession.CommitTransaction(options, cancellationToken);
 
         /// <inheritdoc />
@@ -134,7 +136,7 @@ namespace MongoDB.Driver
             => _coreSession.CommitTransactionAsync(cancellationToken);
 
         // TODO: CSOT: Make it public when CSOT will be ready for GA and add default value to cancellationToken parameter.
-        Task IClientSessionInternal.CommitTransactionAsync(CommitTransactionOptions options, CancellationToken cancellationToken)
+        Task IClientSessionInternal.CommitTransactionAsync(CommitTransactionOptions? options, CancellationToken cancellationToken)
             => _coreSession.CommitTransactionAsync(options, cancellationToken);
 
         /// <inheritdoc />
@@ -155,7 +157,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public void StartTransaction(TransactionOptions transactionOptions = null)
+        public void StartTransaction(TransactionOptions? transactionOptions = null)
         {
             var effectiveTransactionOptions = GetEffectiveTransactionOptions(transactionOptions);
 
@@ -166,7 +168,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public TResult WithTransaction<TResult>(Func<IClientSessionHandle, CancellationToken, TResult> callback, TransactionOptions transactionOptions = null, CancellationToken cancellationToken = default(CancellationToken))
+        public TResult WithTransaction<TResult>(Func<IClientSessionHandle, CancellationToken, TResult> callback, TransactionOptions? transactionOptions = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(callback, nameof(callback));
 
@@ -174,14 +176,14 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public Task<TResult> WithTransactionAsync<TResult>(Func<IClientSessionHandle, CancellationToken, Task<TResult>> callbackAsync, TransactionOptions transactionOptions = null, CancellationToken cancellationToken = default(CancellationToken))
+        public Task<TResult> WithTransactionAsync<TResult>(Func<IClientSessionHandle, CancellationToken, Task<TResult>> callbackAsync, TransactionOptions? transactionOptions = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(callbackAsync, nameof(callbackAsync));
 
             return TransactionExecutor.ExecuteWithRetriesAsync(this, callbackAsync, transactionOptions, _clock, _random, cancellationToken);
         }
 
-        private TransactionOptions GetEffectiveTransactionOptions(TransactionOptions transactionOptions)
+        private TransactionOptions GetEffectiveTransactionOptions(TransactionOptions? transactionOptions)
         {
             var defaultTransactionOptions = _options?.DefaultTransactionOptions;
             var readConcern = transactionOptions?.ReadConcern ?? defaultTransactionOptions?.ReadConcern ?? _client.Settings?.ReadConcern ?? ReadConcern.Default;

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,8 +23,8 @@ namespace MongoDB.Driver;
 // TODO: Merge this interface into ICoreSession on major release
 internal interface IClientSessionInternal
 {
-    void AbortTransaction(AbortTransactionOptions options, CancellationToken cancellationToken = default);
-    Task AbortTransactionAsync(AbortTransactionOptions options, CancellationToken cancellationToken = default);
-    void CommitTransaction(CommitTransactionOptions options, CancellationToken cancellationToken = default);
-    Task CommitTransactionAsync(CommitTransactionOptions options, CancellationToken cancellationToken = default);
+    void AbortTransaction(AbortTransactionOptions? options, CancellationToken cancellationToken = default);
+    Task AbortTransactionAsync(AbortTransactionOptions? options, CancellationToken cancellationToken = default);
+    void CommitTransaction(CommitTransactionOptions? options, CancellationToken cancellationToken = default);
+    Task CommitTransactionAsync(CommitTransactionOptions? options, CancellationToken cancellationToken = default);
 }

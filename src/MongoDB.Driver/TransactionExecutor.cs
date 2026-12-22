@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -31,7 +33,7 @@ namespace MongoDB.Driver
         public static TResult ExecuteWithRetries<TResult>(
             IClientSessionHandle clientSession,
             Func<IClientSessionHandle, CancellationToken, TResult> callback,
-            TransactionOptions transactionOptions,
+            TransactionOptions? transactionOptions,
             IClock clock,
             IRandom random,
             CancellationToken cancellationToken)
@@ -44,7 +46,7 @@ namespace MongoDB.Driver
             {
                 attempt++;
                 clientSession.StartTransaction(transactionOptions);
-                clientSession.WrappedCoreSession.CurrentTransaction.OperationContext = operationContext;
+                clientSession.WrappedCoreSession.CurrentTransaction!.OperationContext = operationContext; // invariant: StartTransaction just returned without throwing; the only caller, ClientSessionHandle.WithTransaction(Async), passes itself, and its StartTransaction forwards to the wrapped core session, where CoreSession sets CurrentTransaction to a new CoreTransaction (through the forwarding handle wrappers, which also forward CurrentTransaction) and NoCoreSession throws NotSupportedException
 
                 try
                 {
@@ -77,7 +79,7 @@ namespace MongoDB.Driver
         public static async Task<TResult> ExecuteWithRetriesAsync<TResult>(
             IClientSessionHandle clientSession,
             Func<IClientSessionHandle, CancellationToken, Task<TResult>> callbackAsync,
-            TransactionOptions transactionOptions,
+            TransactionOptions? transactionOptions,
             IClock clock,
             IRandom random,
             CancellationToken cancellationToken)
@@ -90,7 +92,7 @@ namespace MongoDB.Driver
             {
                 attempt++;
                 clientSession.StartTransaction(transactionOptions);
-                clientSession.WrappedCoreSession.CurrentTransaction.OperationContext = operationContext;
+                clientSession.WrappedCoreSession.CurrentTransaction!.OperationContext = operationContext; // invariant: StartTransaction just returned without throwing; the only caller, ClientSessionHandle.WithTransaction(Async), passes itself, and its StartTransaction forwards to the wrapped core session, where CoreSession sets CurrentTransaction to a new CoreTransaction (through the forwarding handle wrappers, which also forward CurrentTransaction) and NoCoreSession throws NotSupportedException
 
                 try
                 {
@@ -141,7 +143,7 @@ namespace MongoDB.Driver
             {
                 try
                 {
-                    CommitTransactionOptions commitOptions = null;
+                    CommitTransactionOptions? commitOptions = null;
                     if (operationContext.IsRootContextTimeoutConfigured())
                     {
                         commitOptions = new CommitTransactionOptions(operationContext.RemainingTimeout);
@@ -168,7 +170,7 @@ namespace MongoDB.Driver
             {
                 try
                 {
-                    CommitTransactionOptions commitOptions = null;
+                    CommitTransactionOptions? commitOptions = null;
                     if (operationContext.IsRootContextTimeoutConfigured())
                     {
                         commitOptions = new CommitTransactionOptions(operationContext.RemainingTimeout);
@@ -238,7 +240,7 @@ namespace MongoDB.Driver
         }
 
 
-        private static bool ShouldAbortTransaction(OperationContext operationContext, IClientSession clientSession, out AbortTransactionOptions abortOptions)
+        private static bool ShouldAbortTransaction(OperationContext operationContext, IClientSession clientSession, out AbortTransactionOptions? abortOptions)
         {
             abortOptions = null;
             if (IsTransactionInStartingOrInProgressState(clientSession))

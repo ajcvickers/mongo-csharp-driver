@@ -20,14 +20,20 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Compression;
 using MongoDB.Driver.Configuration;
+using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Clusters;
+using MongoDB.Driver.Core.Misc;
+using MongoDB.Driver.Core.Operations;
 using MongoDB.Driver.Core.WireProtocol.Messages.Encoders;
+using Moq;
 using Xunit;
 
 namespace MongoDB.Driver.Tests
@@ -451,6 +457,266 @@ namespace MongoDB.Driver.Tests
             operation.FullDocument.Should().Be(ChangeStreamFullDocumentOption.Default);
             operation.Pipeline.Should().BeEmpty();
             operation.ResultSerializer.Should().BeOfType<ChangeStreamDocumentSerializer<BsonDocument>>();
+        }
+
+        // ---- Task 2: session handle, transactions and operation executor ----
+
+        private static NullabilityInfo Field(Type type, string name)
+        {
+            var field = type.GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
+            field.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return __context.Create(field);
+        }
+
+        [Fact]
+        public void ClientSessionHandle_annotations_and_parity()
+        {
+            var type = typeof(ClientSessionHandle);
+
+            // the single implementer of the 1i IClientSession/IClientSessionHandle must carry their nullability
+            AssertInterfaceParity(type, typeof(IClientSession));
+            AssertInterfaceParity(type, typeof(IClientSessionHandle));
+            AssertInterfaceParity(type, typeof(IClientSessionInternal));
+
+            // forwarded from the nullable 1g ICoreSession values
+            Property(type, nameof(ClientSessionHandle.ClusterTime)).ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, nameof(ClientSessionHandle.OperationTime)).ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, nameof(ClientSessionHandle.SnapshotTime)).ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, nameof(ClientSessionHandle.Client)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(ClientSessionHandle.Options)).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, nameof(ClientSessionHandle.ServerSession)).ReadState.Should().Be(NullabilityState.NotNull, "created lazily by the getter");
+            Property(type, nameof(ClientSessionHandle.WrappedCoreSession)).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(type, nameof(ClientSessionHandle.Fork))).ReadState.Should().Be(NullabilityState.NotNull);
+
+            AssertParameters(Method(type, nameof(ClientSessionHandle.StartTransaction), typeof(TransactionOptions)), "transactionOptions");
+            AssertParameters(Methods(type, nameof(ClientSessionHandle.WithTransaction)).Single(), "transactionOptions");
+            AssertParameters(Methods(type, nameof(ClientSessionHandle.WithTransactionAsync)).Single(), "transactionOptions");
+            Return(Methods(type, nameof(ClientSessionHandle.WithTransactionAsync)).Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(Method(type, nameof(ClientSessionHandle.AdvanceClusterTime), typeof(BsonDocument)));
+            AssertParameters(Method(type, nameof(ClientSessionHandle.AdvanceOperationTime), typeof(BsonTimestamp)));
+
+            var getEffectiveTransactionOptions = Method(type, "GetEffectiveTransactionOptions", typeof(TransactionOptions));
+            Return(getEffectiveTransactionOptions).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(getEffectiveTransactionOptions, "transactionOptions");
+
+            // product creators (MongoClient.StartSession, OperationExecutor.StartImplicitSession, Fork) pass non-null values
+            var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            constructors.Should().HaveCount(2);
+            foreach (var constructor in constructors)
+            {
+                AssertParameters(constructor);
+            }
+
+            Field(type, "_serverSession").ReadState.Should().Be(NullabilityState.Nullable, "created lazily by the ServerSession getter");
+            foreach (var name in new[] { "_client", "_clock", "_coreSession", "_options", "_random" })
+            {
+                Field(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+        }
+
+        [Fact]
+        public void IClientSessionInternal_options_are_nullable()
+        {
+            // the 1i IClientSessionExtensions callers pass AbortTransactionOptions?/CommitTransactionOptions?, and the
+            // implementation forwards them to ICoreSessionExtensions, which treats null as "no options"
+            var methods = typeof(IClientSessionInternal).GetMethods();
+            methods.Should().HaveCount(4);
+            foreach (var method in methods)
+            {
+                AssertParameters(method, "options");
+            }
+        }
+
+        [Fact]
+        public void ClientSessionHandle_behavior_forwards_null_core_values()
+        {
+            var mockCoreSession = new Mock<ICoreSessionHandle>();
+            mockCoreSession.SetupGet(s => s.ClusterTime).Returns((BsonDocument)null);
+            mockCoreSession.SetupGet(s => s.OperationTime).Returns((BsonTimestamp)null);
+            mockCoreSession.SetupGet(s => s.SnapshotTime).Returns((BsonTimestamp)null);
+            mockCoreSession.SetupGet(s => s.IsSnapshot).Returns(true);
+            var client = Mock.Of<IMongoClient>(c => c.Settings == new MongoClientSettings());
+
+            var subject = new ClientSessionHandle(client, new ClientSessionOptions(), mockCoreSession.Object);
+
+            subject.ClusterTime.Should().BeNull();
+            subject.OperationTime.Should().BeNull();
+            subject.SnapshotTime.Should().BeNull();
+            subject.GetSnapshotTime().Should().BeNull("a snapshot session before its first read");
+        }
+
+        [Fact]
+        public void ClientSessionHandle_StartTransaction_with_null_options_forwards_effective_options()
+        {
+            var mockCoreSession = new Mock<ICoreSessionHandle>();
+            var mockCoreSessionInternal = mockCoreSession.As<ICoreSessionInternal>();
+            var client = Mock.Of<IMongoClient>(c => c.Settings == new MongoClientSettings());
+            var options = new ClientSessionOptions { DefaultTransactionOptions = new TransactionOptions(readConcern: ReadConcern.Majority) };
+            var subject = new ClientSessionHandle(client, options, mockCoreSession.Object);
+
+            subject.StartTransaction(null);
+
+            // null options fall back to the session defaults, then the client settings
+            mockCoreSessionInternal.Verify(
+                m => m.StartTransaction(
+                    It.Is<TransactionOptions>(o => o != null && o.ReadConcern == ReadConcern.Majority && o.ReadPreference == ReadPreference.Primary && o.WriteConcern == WriteConcern.Acknowledged),
+                    true),
+                Times.Once);
+        }
+
+        private static ClientSessionHandle CreateClientSessionHandleOverCoreSession(out CoreServerSession coreServerSession)
+        {
+            // a real CoreSession over a mocked cluster: StartTransaction and AbortTransaction of an empty transaction do
+            // not contact a server
+            var mockCluster = new Mock<IClusterInternal>();
+            mockCluster.SetupGet(c => c.Description).Returns(new ClusterDescription(new ClusterId(), false, null, ClusterType.LoadBalanced, null));
+            var options = new ClientSessionOptions();
+            coreServerSession = new CoreServerSession();
+            var coreSession = new CoreSession(mockCluster.Object, coreServerSession, options.ToCore());
+            var client = Mock.Of<IMongoClient>(c => c.Settings == new MongoClientSettings());
+            return new ClientSessionHandle(client, options, new CoreSessionHandle(coreSession));
+        }
+
+        [Fact]
+        public void ClientSessionHandle_WithTransaction_behavior()
+        {
+            using var subject = CreateClientSessionHandleOverCoreSession(out _);
+            CoreTransaction transactionSeenByCallback = null;
+
+            var result = subject.WithTransaction(
+                (session, cancellationToken) =>
+                {
+                    // TransactionExecutor set CurrentTransaction.OperationContext right after StartTransaction
+                    transactionSeenByCallback = session.WrappedCoreSession.CurrentTransaction;
+                    transactionSeenByCallback.OperationContext.Should().NotBeNull();
+                    session.AbortTransaction(cancellationToken);
+                    return 1;
+                },
+                transactionOptions: null);
+
+            result.Should().Be(1);
+            transactionSeenByCallback.Should().NotBeNull();
+            subject.WrappedCoreSession.CurrentTransaction.Should().BeSameAs(transactionSeenByCallback);
+            transactionSeenByCallback.State.Should().Be(CoreTransactionState.Aborted, "the callback ended the transaction, so no commit is attempted");
+        }
+
+        [Fact]
+        public async Task ClientSessionHandle_WithTransactionAsync_behavior()
+        {
+            using var subject = CreateClientSessionHandleOverCoreSession(out _);
+            CoreTransaction transactionSeenByCallback = null;
+
+            var result = await subject.WithTransactionAsync(
+                async (session, cancellationToken) =>
+                {
+                    transactionSeenByCallback = session.WrappedCoreSession.CurrentTransaction;
+                    transactionSeenByCallback.OperationContext.Should().NotBeNull();
+                    await session.AbortTransactionAsync(cancellationToken);
+                    return 2;
+                });
+
+            result.Should().Be(2);
+            transactionSeenByCallback.Should().NotBeNull();
+            transactionSeenByCallback.State.Should().Be(CoreTransactionState.Aborted);
+        }
+
+        [Fact]
+        public void ServerSession_annotations_and_parity()
+        {
+            var type = typeof(ServerSession);
+            AssertInterfaceParity(type, typeof(IServerSession));
+            Property(type, nameof(ServerSession.Id)).ReadState.Should().Be(NullabilityState.NotNull, "a product client session always wraps a pooled CoreServerSession");
+            AssertParameters(type.GetConstructors().Single());
+        }
+
+        [Fact]
+        public void ServerSession_behavior()
+        {
+            var coreServerSession = new CoreServerSession();
+            new ServerSession(coreServerSession).Id.Should().BeSameAs(coreServerSession.Id).And.NotBeNull();
+
+            using var session = CreateClientSessionHandleOverCoreSession(out var wrappedCoreServerSession);
+            session.ServerSession.Id.Should().BeSameAs(wrappedCoreServerSession.Id);
+            session.ServerSession.Should().BeSameAs(session.ServerSession, "created once, lazily");
+        }
+
+        [Fact]
+        public void TransactionExecutor_annotations()
+        {
+            var type = typeof(TransactionExecutor);
+
+            var executeWithRetries = Methods(type, nameof(TransactionExecutor.ExecuteWithRetries)).Single();
+            AssertParameters(executeWithRetries, "transactionOptions");
+            var executeWithRetriesAsync = Methods(type, nameof(TransactionExecutor.ExecuteWithRetriesAsync)).Single();
+            AssertParameters(executeWithRetriesAsync, "transactionOptions");
+            Return(executeWithRetriesAsync).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // true is also returned with null options (no root-context timeout configured), so no [NotNullWhen(true)]
+            var shouldAbortTransaction = Methods(type, "ShouldAbortTransaction").Single();
+            AssertParameters(shouldAbortTransaction, "abortOptions");
+            shouldAbortTransaction.GetParameters()[2].CustomAttributes.Should().NotContain(a => a.AttributeType.Name == "NotNullWhenAttribute");
+
+            foreach (var name in new[] { "CommitWithRetries", "CommitWithRetriesAsync", "HasErrorLabel", "IsMaxTimeMSExpiredException", "IsTimedOut", "IsTransactionInStartingOrInProgressState", "ShouldRetryCommit", "ShouldRetryTransaction" })
+            {
+                AssertParameters(Methods(type, name).Single());
+            }
+        }
+
+        [Fact]
+        public void AbortTransactionOptions_and_CommitTransactionOptions_behavior()
+        {
+            new AbortTransactionOptions(null).Timeout.Should().NotHaveValue();
+            new CommitTransactionOptions(null).Timeout.Should().NotHaveValue();
+            new AbortTransactionOptions(TimeSpan.FromSeconds(1)).Timeout.Should().Be(TimeSpan.FromSeconds(1));
+            new CommitTransactionOptions(Timeout.InfiniteTimeSpan).Timeout.Should().Be(Timeout.InfiniteTimeSpan);
+        }
+
+        [Fact]
+        public void IOperationExecutor_annotations_and_parity()
+        {
+            var type = typeof(IOperationExecutor);
+            var methods = type.GetMethods();
+            methods.Should().HaveCount(5);
+            foreach (var method in methods)
+            {
+                // operation context, operation and read preference are guarded by the implementation
+                AssertParameters(method);
+                if (!method.ReturnType.IsGenericParameter) // a bare TResult is reported Unknown/TFM-variable
+                {
+                    Return(method).ReadState.Should().Be(NullabilityState.NotNull, method.Name);
+                }
+            }
+
+            var implementer = typeof(OperationExecutor);
+            AssertInterfaceParity(implementer, type);
+            AssertParameters(implementer.GetConstructors().Single());
+            Field(implementer, "_client").ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var name in new[] { "CreateReadBinding", "CreateReadWriteBinding" })
+            {
+                var method = Methods(implementer, name).Single();
+                AssertParameters(method);
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+        }
+
+        [Fact]
+        public void OperationExecutor_behavior()
+        {
+            var mockCluster = new Mock<IClusterInternal>();
+            mockCluster.Setup(c => c.StartSession(It.IsAny<CoreSessionOptions>())).Returns(Mock.Of<ICoreSessionHandle>());
+            var mockClient = new Mock<IMongoClient>();
+            mockClient.SetupGet(c => c.Cluster).Returns(mockCluster.Object);
+            mockClient.SetupGet(c => c.Settings).Returns(new MongoClientSettings());
+            var subject = new OperationExecutor(mockClient.Object);
+
+            var session = subject.StartImplicitSession();
+
+            session.Should().NotBeNull();
+            session.Options.Should().NotBeNull();
+            session.Client.Should().BeSameAs(mockClient.Object);
+
+            subject.Dispose();
+            Record.Exception(() => subject.StartImplicitSession()).Should().BeOfType<ObjectDisposedException>();
         }
     }
 }

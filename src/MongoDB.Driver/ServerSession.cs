@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -35,7 +37,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public BsonDocument Id => _coreServerSession.Id;
+        public BsonDocument Id => _coreServerSession.Id!; // invariant: the only creator, ClientSessionHandle.ServerSession, wraps its core session's ServerSession, which on every product path is a pooled CoreServerSession (Id generated in its constructor) behind CoreServerSessionPool's forwarding ReleaseOnDisposeCoreServerSession; NoCoreServerSession (null Id) belongs to NoCoreSession, which no product code wraps in a ClientSessionHandle
 
         /// <inheritdoc />
         public DateTime? LastUsedAt => _coreServerSession.LastUsedAt;
