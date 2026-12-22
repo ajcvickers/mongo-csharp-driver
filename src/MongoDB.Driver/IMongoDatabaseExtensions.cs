@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -35,7 +37,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A fluent aggregate interface.
         /// </returns>
-        public static IAggregateFluent<NoPipelineInput> Aggregate(this IMongoDatabase database, AggregateOptions options = null)
+        public static IAggregateFluent<NoPipelineInput> Aggregate(this IMongoDatabase database, AggregateOptions? options = null)
         {
             var emptyPipeline = new EmptyPipelineDefinition<NoPipelineInput>(NoPipelineInputSerializer.Instance);
             return new DatabaseAggregateFluent<NoPipelineInput>(null, database, emptyPipeline, options ?? new AggregateOptions());
@@ -50,7 +52,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A fluent aggregate interface.
         /// </returns>
-        public static IAggregateFluent<NoPipelineInput> Aggregate(this IMongoDatabase database, IClientSessionHandle session, AggregateOptions options = null)
+        public static IAggregateFluent<NoPipelineInput> Aggregate(this IMongoDatabase database, IClientSessionHandle session, AggregateOptions? options = null)
         {
             Ensure.IsNotNull(session, nameof(session));
             var emptyPipeline = new EmptyPipelineDefinition<NoPipelineInput>(NoPipelineInputSerializer.Instance);
@@ -63,7 +65,7 @@ namespace MongoDB.Driver
         /// <param name="database">The database.</param>
         /// <param name="aggregateOptions">The aggregate options</param>
         /// <returns>A queryable source of documents.</returns>
-        public static IQueryable<NoPipelineInput> AsQueryable(this IMongoDatabase database, AggregateOptions aggregateOptions = null)
+        public static IQueryable<NoPipelineInput> AsQueryable(this IMongoDatabase database, AggregateOptions? aggregateOptions = null)
         {
             Ensure.IsNotNull(database, nameof(database));
 
@@ -77,7 +79,7 @@ namespace MongoDB.Driver
         /// <param name="session">The session.</param>
         /// <param name="aggregateOptions">The aggregate options</param>
         /// <returns>A queryable source of documents.</returns>
-        public static IQueryable<NoPipelineInput> AsQueryable(this IMongoDatabase database, IClientSessionHandle session, AggregateOptions aggregateOptions = null)
+        public static IQueryable<NoPipelineInput> AsQueryable(this IMongoDatabase database, IClientSessionHandle session, AggregateOptions? aggregateOptions = null)
         {
             Ensure.IsNotNull(database, nameof(database));
             Ensure.IsNotNull(session, nameof(session));
@@ -96,7 +98,7 @@ namespace MongoDB.Driver
         /// </returns>
         public static IChangeStreamCursor<ChangeStreamDocument<BsonDocument>> Watch(
             this IMongoDatabase database,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(database, nameof(database));
@@ -117,7 +119,7 @@ namespace MongoDB.Driver
         public static IChangeStreamCursor<ChangeStreamDocument<BsonDocument>> Watch(
             this IMongoDatabase database,
             IClientSessionHandle session,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(database, nameof(database));
@@ -137,7 +139,7 @@ namespace MongoDB.Driver
         /// </returns>
         public static Task<IChangeStreamCursor<ChangeStreamDocument<BsonDocument>>> WatchAsync(
             this IMongoDatabase database,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(database, nameof(database));
@@ -158,7 +160,7 @@ namespace MongoDB.Driver
         public static Task<IChangeStreamCursor<ChangeStreamDocument<BsonDocument>>> WatchAsync(
             this IMongoDatabase database,
             IClientSessionHandle session,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(database, nameof(database));
@@ -167,7 +169,7 @@ namespace MongoDB.Driver
             return database.WatchAsync(session, emptyPipeline, options, cancellationToken);
         }
 
-        private static IQueryable<NoPipelineInput> AsQueryableHelper(IMongoDatabase database, IClientSessionHandle session, AggregateOptions aggregateOptions)
+        private static IQueryable<NoPipelineInput> AsQueryableHelper(IMongoDatabase database, IClientSessionHandle? session, AggregateOptions? aggregateOptions)
         {
             aggregateOptions = aggregateOptions ?? new AggregateOptions();
             return LinqProviderAdapter.AsQueryable(database, session, aggregateOptions);

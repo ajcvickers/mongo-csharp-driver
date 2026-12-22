@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -52,13 +54,13 @@ namespace MongoDB.Driver
         public DatabaseNamespace DatabaseNamespace => _databaseNamespace;
         public MongoDatabaseSettings Settings => _settings;
 
-        public IAsyncCursor<TResult> Aggregate<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public IAsyncCursor<TResult> Aggregate<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return Aggregate(session, pipeline, options, cancellationToken: cancellationToken);
         }
 
-        public IAsyncCursor<TResult> Aggregate<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public IAsyncCursor<TResult> Aggregate<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(pipeline, nameof(pipeline));
@@ -79,13 +81,13 @@ namespace MongoDB.Driver
             }
         }
 
-        public async Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public async Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await AggregateAsync(session, pipeline, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public async Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public async Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(pipeline, nameof(pipeline));
@@ -106,13 +108,13 @@ namespace MongoDB.Driver
             }
         }
 
-        public void AggregateToCollection<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public void AggregateToCollection<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             AggregateToCollection(session, pipeline, options, cancellationToken);
         }
 
-        public void AggregateToCollection<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public void AggregateToCollection<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(pipeline, nameof(pipeline));
@@ -129,13 +131,13 @@ namespace MongoDB.Driver
             ExecuteWriteOperation(session, aggregateOperation, options.Timeout, null, cancellationToken);
         }
 
-        public async Task AggregateToCollectionAsync<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public async Task AggregateToCollectionAsync<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             await AggregateToCollectionAsync(session, pipeline, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public Task AggregateToCollectionAsync<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options, CancellationToken cancellationToken = default)
+        public Task AggregateToCollectionAsync<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(pipeline, nameof(pipeline));
@@ -152,13 +154,13 @@ namespace MongoDB.Driver
             return ExecuteWriteOperationAsync(session, aggregateOperation, options.Timeout, null, cancellationToken);
         }
 
-        public void CreateCollection(string name, CreateCollectionOptions options, CancellationToken cancellationToken)
+        public void CreateCollection(string name, CreateCollectionOptions? options, CancellationToken cancellationToken)
         {
             using var session = _operationExecutor.StartImplicitSession();
             CreateCollection(session, name, options, cancellationToken);
         }
 
-        public void CreateCollection(IClientSessionHandle session, string name, CreateCollectionOptions options, CancellationToken cancellationToken)
+        public void CreateCollection(IClientSessionHandle session, string name, CreateCollectionOptions? options, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNullOrEmpty(name, nameof(name));
@@ -176,7 +178,7 @@ namespace MongoDB.Driver
                 return;
             }
 
-            var genericMethodDefinition = typeof(MongoDatabase).GetTypeInfo().GetMethod(nameof(CreateCollectionHelper), BindingFlags.NonPublic | BindingFlags.Instance);
+            var genericMethodDefinition = typeof(MongoDatabase).GetTypeInfo().GetMethod(nameof(CreateCollectionHelper), BindingFlags.NonPublic | BindingFlags.Instance)!; // invariant: this class declares exactly one private instance method of that name
             var documentType = options.GetType().GetTypeInfo().GetGenericArguments()[0];
             var methodInfo = genericMethodDefinition.MakeGenericMethod(documentType);
             try
@@ -185,17 +187,17 @@ namespace MongoDB.Driver
             }
             catch (TargetInvocationException exception)
             {
-                throw exception.InnerException;
+                throw exception.InnerException!; // invariant: Invoke wraps the exception the invoked helper threw
             }
         }
 
-        public async Task CreateCollectionAsync(string name, CreateCollectionOptions options, CancellationToken cancellationToken)
+        public async Task CreateCollectionAsync(string name, CreateCollectionOptions? options, CancellationToken cancellationToken)
         {
             using var session = _operationExecutor.StartImplicitSession();
             await CreateCollectionAsync(session, name, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public async Task CreateCollectionAsync(IClientSessionHandle session, string name, CreateCollectionOptions options, CancellationToken cancellationToken)
+        public async Task CreateCollectionAsync(IClientSessionHandle session, string name, CreateCollectionOptions? options, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNullOrEmpty(name, nameof(name));
@@ -213,26 +215,26 @@ namespace MongoDB.Driver
                 return;
             }
 
-            var genericMethodDefinition = typeof(MongoDatabase).GetTypeInfo().GetMethod(nameof(CreateCollectionHelperAsync), BindingFlags.NonPublic | BindingFlags.Instance);
+            var genericMethodDefinition = typeof(MongoDatabase).GetTypeInfo().GetMethod(nameof(CreateCollectionHelperAsync), BindingFlags.NonPublic | BindingFlags.Instance)!; // invariant: this class declares exactly one private instance method of that name
             var documentType = options.GetType().GetTypeInfo().GetGenericArguments()[0];
             var methodInfo = genericMethodDefinition.MakeGenericMethod(documentType);
             try
             {
-                await ((Task)methodInfo.Invoke(this, new object[] { session, name, options, cancellationToken })).ConfigureAwait(false);
+                await ((Task)methodInfo.Invoke(this, new object[] { session, name, options, cancellationToken })!).ConfigureAwait(false); // invariant: when Invoke returns, it returns the non-null Task of CreateCollectionHelperAsync
             }
             catch (TargetInvocationException exception)
             {
-                throw exception.InnerException;
+                throw exception.InnerException!; // invariant: Invoke wraps the exception the invoked helper threw
             }
         }
 
-        public void CreateView<TDocument, TResult>(string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument> options = null, CancellationToken cancellationToken = default)
+        public void CreateView<TDocument, TResult>(string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument>? options = null, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             CreateView(session, viewName, viewOn, pipeline, options, cancellationToken);
         }
 
-        public void CreateView<TDocument, TResult>(IClientSessionHandle session, string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument> options = null, CancellationToken cancellationToken = default)
+        public void CreateView<TDocument, TResult>(IClientSessionHandle session, string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument>? options = null, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(viewName, nameof(viewName));
@@ -243,13 +245,13 @@ namespace MongoDB.Driver
             ExecuteWriteOperation(session, operation, options?.Timeout, viewName, cancellationToken);
         }
 
-        public async Task CreateViewAsync<TDocument, TResult>(string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument> options = null, CancellationToken cancellationToken = default)
+        public async Task CreateViewAsync<TDocument, TResult>(string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument>? options = null, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             await CreateViewAsync(session, viewName, viewOn, pipeline, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public Task CreateViewAsync<TDocument, TResult>(IClientSessionHandle session, string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument> options = null, CancellationToken cancellationToken = default)
+        public Task CreateViewAsync<TDocument, TResult>(IClientSessionHandle session, string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument>? options = null, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(viewName, nameof(viewName));
@@ -265,7 +267,7 @@ namespace MongoDB.Driver
             DropCollection(name, options: null, cancellationToken);
         }
 
-        public void DropCollection(string name, DropCollectionOptions options, CancellationToken cancellationToken = default)
+        public void DropCollection(string name, DropCollectionOptions? options, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             DropCollection(session, name, options, cancellationToken);
@@ -276,7 +278,7 @@ namespace MongoDB.Driver
             DropCollection(session, name, options: null, cancellationToken);
         }
 
-        public void DropCollection(IClientSessionHandle session, string name, DropCollectionOptions options, CancellationToken cancellationToken)
+        public void DropCollection(IClientSessionHandle session, string name, DropCollectionOptions? options, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNullOrEmpty(name, nameof(name));
@@ -290,7 +292,7 @@ namespace MongoDB.Driver
         public Task DropCollectionAsync(string name, CancellationToken cancellationToken)
             => DropCollectionAsync(name, options: null, cancellationToken);
 
-        public async Task DropCollectionAsync(string name, DropCollectionOptions options, CancellationToken cancellationToken)
+        public async Task DropCollectionAsync(string name, DropCollectionOptions? options, CancellationToken cancellationToken)
         {
             using var session = _operationExecutor.StartImplicitSession();
             await DropCollectionAsync(session, name, options, cancellationToken).ConfigureAwait(false);
@@ -299,7 +301,7 @@ namespace MongoDB.Driver
         public Task DropCollectionAsync(IClientSessionHandle session, string name, CancellationToken cancellationToken)
             => DropCollectionAsync(session, name, options: null, cancellationToken);
 
-        public async Task DropCollectionAsync(IClientSessionHandle session, string name, DropCollectionOptions options, CancellationToken cancellationToken)
+        public async Task DropCollectionAsync(IClientSessionHandle session, string name, DropCollectionOptions? options, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNullOrEmpty(name, nameof(name));
@@ -310,7 +312,7 @@ namespace MongoDB.Driver
             await ExecuteWriteOperationAsync(session, operation, options?.Timeout, name, cancellationToken).ConfigureAwait(false);
         }
 
-        public IMongoCollection<TDocument> GetCollection<TDocument>(string name, MongoCollectionSettings settings)
+        public IMongoCollection<TDocument> GetCollection<TDocument>(string name, MongoCollectionSettings? settings)
         {
             Ensure.IsNotNullOrEmpty(name, nameof(name));
 
@@ -323,13 +325,13 @@ namespace MongoDB.Driver
             return new MongoCollectionImpl<TDocument>(this, new CollectionNamespace(_databaseNamespace, name), settings, _cluster, _operationExecutor);
         }
 
-        public IAsyncCursor<string> ListCollectionNames(ListCollectionNamesOptions options = null, CancellationToken cancellationToken = default)
+        public IAsyncCursor<string> ListCollectionNames(ListCollectionNamesOptions? options = null, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return ListCollectionNames(session, options, cancellationToken);
         }
 
-        public IAsyncCursor<string> ListCollectionNames(IClientSessionHandle session, ListCollectionNamesOptions options = null, CancellationToken cancellationToken = default)
+        public IAsyncCursor<string> ListCollectionNames(IClientSessionHandle session, ListCollectionNamesOptions? options = null, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             var operation = CreateListCollectionNamesOperation(options);
@@ -338,13 +340,13 @@ namespace MongoDB.Driver
             return new BatchTransformingAsyncCursor<BsonDocument, string>(cursor, ExtractCollectionNames);
         }
 
-        public async Task<IAsyncCursor<string>> ListCollectionNamesAsync(ListCollectionNamesOptions options = null, CancellationToken cancellationToken = default)
+        public async Task<IAsyncCursor<string>> ListCollectionNamesAsync(ListCollectionNamesOptions? options = null, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await ListCollectionNamesAsync(session, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public async Task<IAsyncCursor<string>> ListCollectionNamesAsync(IClientSessionHandle session, ListCollectionNamesOptions options = null, CancellationToken cancellationToken = default)
+        public async Task<IAsyncCursor<string>> ListCollectionNamesAsync(IClientSessionHandle session, ListCollectionNamesOptions? options = null, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             var operation = CreateListCollectionNamesOperation(options);
@@ -353,13 +355,13 @@ namespace MongoDB.Driver
             return new BatchTransformingAsyncCursor<BsonDocument, string>(cursor, ExtractCollectionNames);
         }
 
-        public IAsyncCursor<BsonDocument> ListCollections(ListCollectionsOptions options, CancellationToken cancellationToken)
+        public IAsyncCursor<BsonDocument> ListCollections(ListCollectionsOptions? options, CancellationToken cancellationToken)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return ListCollections(session, options, cancellationToken);
         }
 
-        public IAsyncCursor<BsonDocument> ListCollections(IClientSessionHandle session, ListCollectionsOptions options, CancellationToken cancellationToken)
+        public IAsyncCursor<BsonDocument> ListCollections(IClientSessionHandle session, ListCollectionsOptions? options, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(session, nameof(session));
             var operation = CreateListCollectionsOperation(options);
@@ -367,13 +369,13 @@ namespace MongoDB.Driver
             return ExecuteReadOperation(session, operation, readPreference, options?.Timeout, cancellationToken);
         }
 
-        public async Task<IAsyncCursor<BsonDocument>> ListCollectionsAsync(ListCollectionsOptions options, CancellationToken cancellationToken)
+        public async Task<IAsyncCursor<BsonDocument>> ListCollectionsAsync(ListCollectionsOptions? options, CancellationToken cancellationToken)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await ListCollectionsAsync(session, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public Task<IAsyncCursor<BsonDocument>> ListCollectionsAsync(IClientSessionHandle session, ListCollectionsOptions options, CancellationToken cancellationToken)
+        public Task<IAsyncCursor<BsonDocument>> ListCollectionsAsync(IClientSessionHandle session, ListCollectionsOptions? options, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(session, nameof(session));
             var operation = CreateListCollectionsOperation(options);
@@ -381,13 +383,13 @@ namespace MongoDB.Driver
             return ExecuteReadOperationAsync(session, operation, readPreference, options?.Timeout, cancellationToken);
         }
 
-        public void RenameCollection(string oldName, string newName, RenameCollectionOptions options, CancellationToken cancellationToken)
+        public void RenameCollection(string oldName, string newName, RenameCollectionOptions? options, CancellationToken cancellationToken)
         {
             using var session = _operationExecutor.StartImplicitSession();
             RenameCollection(session, oldName, newName, options, cancellationToken);
         }
 
-        public void RenameCollection(IClientSessionHandle session, string oldName, string newName, RenameCollectionOptions options, CancellationToken cancellationToken)
+        public void RenameCollection(IClientSessionHandle session, string oldName, string newName, RenameCollectionOptions? options, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNullOrEmpty(oldName, nameof(oldName));
@@ -397,13 +399,13 @@ namespace MongoDB.Driver
             ExecuteWriteOperation(session, operation, options?.Timeout, null, cancellationToken);
         }
 
-        public async Task RenameCollectionAsync(string oldName, string newName, RenameCollectionOptions options, CancellationToken cancellationToken)
+        public async Task RenameCollectionAsync(string oldName, string newName, RenameCollectionOptions? options, CancellationToken cancellationToken)
         {
             using var session = _operationExecutor.StartImplicitSession();
             await RenameCollectionAsync(session, oldName, newName, options, cancellationToken).ConfigureAwait(false);
         }
 
-        public Task RenameCollectionAsync(IClientSessionHandle session, string oldName, string newName, RenameCollectionOptions options, CancellationToken cancellationToken)
+        public Task RenameCollectionAsync(IClientSessionHandle session, string oldName, string newName, RenameCollectionOptions? options, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNullOrEmpty(oldName, nameof(oldName));
@@ -413,13 +415,13 @@ namespace MongoDB.Driver
             return ExecuteWriteOperationAsync(session, operation, options?.Timeout, null, cancellationToken);
         }
 
-        public TResult RunCommand<TResult>(Command<TResult> command, ReadPreference readPreference = null, CancellationToken cancellationToken = default)
+        public TResult RunCommand<TResult>(Command<TResult> command, ReadPreference? readPreference = null, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return RunCommand(session, command, readPreference, cancellationToken);
         }
 
-        public TResult RunCommand<TResult>(IClientSessionHandle session, Command<TResult> command, ReadPreference readPreference = null, CancellationToken cancellationToken = default)
+        public TResult RunCommand<TResult>(IClientSessionHandle session, Command<TResult> command, ReadPreference? readPreference = null, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(command, nameof(command));
@@ -435,13 +437,13 @@ namespace MongoDB.Driver
             return ExecuteReadOperation(session, operation, effectiveReadPreference, null, cancellationToken);
         }
 
-        public async Task<TResult> RunCommandAsync<TResult>(Command<TResult> command, ReadPreference readPreference = null, CancellationToken cancellationToken = default)
+        public async Task<TResult> RunCommandAsync<TResult>(Command<TResult> command, ReadPreference? readPreference = null, CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
             return await RunCommandAsync(session, command, readPreference, cancellationToken).ConfigureAwait(false);
         }
 
-        public Task<TResult> RunCommandAsync<TResult>(IClientSessionHandle session, Command<TResult> command, ReadPreference readPreference = null, CancellationToken cancellationToken = default)
+        public Task<TResult> RunCommandAsync<TResult>(IClientSessionHandle session, Command<TResult> command, ReadPreference? readPreference = null, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             Ensure.IsNotNull(command, nameof(command));
@@ -459,7 +461,7 @@ namespace MongoDB.Driver
 
         public IChangeStreamCursor<TResult> Watch<TResult>(
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
@@ -469,7 +471,7 @@ namespace MongoDB.Driver
         public IChangeStreamCursor<TResult> Watch<TResult>(
             IClientSessionHandle session,
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
@@ -481,7 +483,7 @@ namespace MongoDB.Driver
 
         public async Task<IChangeStreamCursor<TResult>> WatchAsync<TResult>(
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             using var session = _operationExecutor.StartImplicitSession();
@@ -491,7 +493,7 @@ namespace MongoDB.Driver
         public Task<IChangeStreamCursor<TResult>> WatchAsync<TResult>(
             IClientSessionHandle session,
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
@@ -603,19 +605,19 @@ namespace MongoDB.Driver
             };
         }
 
-        private void CreateCollectionHelper<TDocument>(IClientSessionHandle session, string name, CreateCollectionOptions<TDocument> options, CancellationToken cancellationToken)
+        private void CreateCollectionHelper<TDocument>(IClientSessionHandle session, string name, CreateCollectionOptions<TDocument>? options, CancellationToken cancellationToken)
         {
             var operation = CreateCreateCollectionOperation(name, options);
             ExecuteWriteOperation(session, operation, options?.Timeout, name, cancellationToken);
         }
 
-        private Task CreateCollectionHelperAsync<TDocument>(IClientSessionHandle session, string name, CreateCollectionOptions<TDocument> options, CancellationToken cancellationToken)
+        private Task CreateCollectionHelperAsync<TDocument>(IClientSessionHandle session, string name, CreateCollectionOptions<TDocument>? options, CancellationToken cancellationToken)
         {
             var operation = CreateCreateCollectionOperation(name, options);
             return ExecuteWriteOperationAsync(session, operation, options?.Timeout, name, cancellationToken);
         }
 
-        private IWriteOperation<BsonDocument> CreateCreateCollectionOperation<TDocument>(string name, CreateCollectionOptions<TDocument> options)
+        private IWriteOperation<BsonDocument> CreateCreateCollectionOperation<TDocument>(string name, CreateCollectionOptions<TDocument>? options)
         {
             options ??= new CreateCollectionOptions<TDocument>();
             var translationOptions = _client.Settings.TranslationOptions;
@@ -657,7 +659,7 @@ namespace MongoDB.Driver
             string viewName,
             string viewOn,
             PipelineDefinition<TDocument, TResult> pipeline,
-            CreateViewOptions<TDocument> options)
+            CreateViewOptions<TDocument>? options)
         {
             options ??= new CreateViewOptions<TDocument>();
 
@@ -675,7 +677,7 @@ namespace MongoDB.Driver
             };
         }
 
-        private IWriteOperation<BsonDocument> CreateDropCollectionOperation(CollectionNamespace collectionNamespace, BsonDocument effectiveEncryptedFields)
+        private IWriteOperation<BsonDocument> CreateDropCollectionOperation(CollectionNamespace collectionNamespace, BsonDocument? effectiveEncryptedFields)
         {
             var messageEncoderSettings = GetMessageEncoderSettings();
             return DropCollectionOperation.CreateEncryptedDropCollectionOperationIfConfigured(
@@ -688,7 +690,7 @@ namespace MongoDB.Driver
                 });
         }
 
-        private ListCollectionsOperation CreateListCollectionNamesOperation(ListCollectionNamesOptions options)
+        private ListCollectionsOperation CreateListCollectionNamesOperation(ListCollectionNamesOptions? options)
         {
             var messageEncoderSettings = GetMessageEncoderSettings();
             var renderArgs = GetRenderArgs(BsonDocumentSerializer.Instance);
@@ -704,7 +706,7 @@ namespace MongoDB.Driver
             };
         }
 
-        private ListCollectionsOperation CreateListCollectionsOperation(ListCollectionsOptions options)
+        private ListCollectionsOperation CreateListCollectionsOperation(ListCollectionsOptions? options)
         {
             var renderArgs = GetRenderArgs(BsonDocumentSerializer.Instance);
             var messageEncoderSettings = GetMessageEncoderSettings();
@@ -719,7 +721,7 @@ namespace MongoDB.Driver
             };
         }
 
-        private RenameCollectionOperation CreateRenameCollectionOperation(string oldName, string newName, RenameCollectionOptions options)
+        private RenameCollectionOperation CreateRenameCollectionOperation(string oldName, string newName, RenameCollectionOptions? options)
         {
             options ??= new RenameCollectionOptions();
 
@@ -753,7 +755,7 @@ namespace MongoDB.Driver
 
         private ChangeStreamOperation<TResult> CreateChangeStreamOperation<TResult>(
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options)
+            ChangeStreamOptions? options)
         {
             var translationOptions = _client.Settings.TranslationOptions;
 
@@ -761,7 +763,7 @@ namespace MongoDB.Driver
                 this,
                 pipeline,
                 options,
-                _settings.ReadConcern,
+                _settings.ReadConcern!, // invariant: MongoClient.GetDatabase and With* store new or cloned (Clone is not virtual) settings with the defaults applied through guarded setters
                 GetMessageEncoderSettings(),
                 _client.Settings.RetryReads,
                 _client.Settings.MaxAdaptiveRetries,
@@ -770,7 +772,7 @@ namespace MongoDB.Driver
                 _settings.SerializationDomain);
         }
 
-        private OperationContext CreateOperationContext(IClientSessionHandle session, TimeSpan? timeout, string operationName, string collectionName, CancellationToken cancellationToken)
+        private OperationContext CreateOperationContext(IClientSessionHandle session, TimeSpan? timeout, string operationName, string? collectionName, CancellationToken cancellationToken)
         {
             var operationContext = session.WrappedCoreSession.CurrentTransaction?.OperationContext;
             if (operationContext != null && timeout != null)
@@ -800,7 +802,7 @@ namespace MongoDB.Driver
         private TResult ExecuteReadOperation<TResult>(IClientSessionHandle session, IReadOperation<TResult> operation, TimeSpan? timeout, CancellationToken cancellationToken)
             => ExecuteReadOperation(session, operation, null, timeout, cancellationToken);
 
-        private TResult ExecuteReadOperation<TResult>(IClientSessionHandle session, IReadOperation<TResult> operation, ReadPreference explicitReadPreference, TimeSpan? timeout, CancellationToken cancellationToken)
+        private TResult ExecuteReadOperation<TResult>(IClientSessionHandle session, IReadOperation<TResult> operation, ReadPreference? explicitReadPreference, TimeSpan? timeout, CancellationToken cancellationToken)
         {
             var readPreference = explicitReadPreference ?? session.GetEffectiveReadPreference(_settings.ReadPreference);
             using var operationContext = CreateOperationContext(session, timeout, operation.OperationName, null, cancellationToken);
@@ -810,20 +812,20 @@ namespace MongoDB.Driver
         private Task<TResult> ExecuteReadOperationAsync<TResult>(IClientSessionHandle session, IReadOperation<TResult> operation, TimeSpan? timeout, CancellationToken cancellationToken)
             => ExecuteReadOperationAsync(session, operation, null, timeout, cancellationToken);
 
-        private async Task<TResult> ExecuteReadOperationAsync<TResult>(IClientSessionHandle session, IReadOperation<TResult> operation, ReadPreference explicitReadPreference, TimeSpan? timeout, CancellationToken cancellationToken)
+        private async Task<TResult> ExecuteReadOperationAsync<TResult>(IClientSessionHandle session, IReadOperation<TResult> operation, ReadPreference? explicitReadPreference, TimeSpan? timeout, CancellationToken cancellationToken)
         {
             var readPreference = explicitReadPreference ?? session.GetEffectiveReadPreference(_settings.ReadPreference);
             using var operationContext = CreateOperationContext(session, timeout, operation.OperationName, null, cancellationToken);
             return await _operationExecutor.ExecuteReadOperationAsync(operationContext, operation, readPreference, true).ConfigureAwait(false);
         }
 
-        private TResult ExecuteWriteOperation<TResult>(IClientSessionHandle session, IWriteOperation<TResult> operation, TimeSpan? timeout, string collectionName, CancellationToken cancellationToken)
+        private TResult ExecuteWriteOperation<TResult>(IClientSessionHandle session, IWriteOperation<TResult> operation, TimeSpan? timeout, string? collectionName, CancellationToken cancellationToken)
         {
             using var operationContext = CreateOperationContext(session, timeout, operation.OperationName, collectionName, cancellationToken);
             return _operationExecutor.ExecuteWriteOperation(operationContext, operation, true);
         }
 
-        private async Task<TResult> ExecuteWriteOperationAsync<TResult>(IClientSessionHandle session, IWriteOperation<TResult> operation, TimeSpan? timeout, string collectionName, CancellationToken cancellationToken)
+        private async Task<TResult> ExecuteWriteOperationAsync<TResult>(IClientSessionHandle session, IWriteOperation<TResult> operation, TimeSpan? timeout, string? collectionName, CancellationToken cancellationToken)
         {
             using var operationContext = CreateOperationContext(session, timeout, operation.OperationName, collectionName, cancellationToken);
             return await _operationExecutor.ExecuteWriteOperationAsync(operationContext, operation, true).ConfigureAwait(false);
@@ -834,7 +836,7 @@ namespace MongoDB.Driver
             return collections.Select(collection => collection["name"].AsString);
         }
 
-        private BsonDocument GetEffectiveEncryptedFields(IClientSessionHandle session, CollectionNamespace collectionNamespace, DropCollectionOptions options, CancellationToken cancellationToken)
+        private BsonDocument? GetEffectiveEncryptedFields(IClientSessionHandle session, CollectionNamespace collectionNamespace, DropCollectionOptions? options, CancellationToken cancellationToken)
         {
             var encryptedFieldsMap = _client.Settings?.AutoEncryptionOptions?.EncryptedFieldsMap;
             if (!EncryptedCollectionHelper.TryGetEffectiveEncryptedFields(collectionNamespace, options?.EncryptedFields, encryptedFieldsMap, out var effectiveEncryptedFields))
@@ -854,7 +856,7 @@ namespace MongoDB.Driver
             return effectiveEncryptedFields;
         }
 
-        private async Task<BsonDocument> GetEffectiveEncryptedFieldsAsync(IClientSessionHandle session, CollectionNamespace collectionNamespace, DropCollectionOptions options, CancellationToken cancellationToken)
+        private async Task<BsonDocument?> GetEffectiveEncryptedFieldsAsync(IClientSessionHandle session, CollectionNamespace collectionNamespace, DropCollectionOptions? options, CancellationToken cancellationToken)
         {
             var encryptedFieldsMap = _client.Settings?.AutoEncryptionOptions?.EncryptedFieldsMap;
             if (!EncryptedCollectionHelper.TryGetEffectiveEncryptedFields(collectionNamespace, options?.EncryptedFields, encryptedFieldsMap, out var effectiveEncryptedFields))
@@ -897,7 +899,7 @@ namespace MongoDB.Driver
             return new RenderArgs<TDocument>(documentSerializer, _settings.SerializationDomain, translationOptions: translationOptions);
         }
 
-        private RenderArgs<TDocument> GetRenderArgs<TDocument>(IBsonSerializer<TDocument> documentSerializer, ExpressionTranslationOptions translationOptions)
+        private RenderArgs<TDocument> GetRenderArgs<TDocument>(IBsonSerializer<TDocument> documentSerializer, ExpressionTranslationOptions? translationOptions)
         {
             translationOptions = translationOptions.AddMissingOptionsFrom(_client.Settings.TranslationOptions);
             return new RenderArgs<TDocument>(documentSerializer, _settings.SerializationDomain, translationOptions: translationOptions);

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -47,7 +49,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A cursor.</returns>
-        IAsyncCursor<TResult> Aggregate<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        IAsyncCursor<TResult> Aggregate<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Runs an aggregation pipeline.
@@ -60,7 +62,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A cursor.
         /// </returns>
-        IAsyncCursor<TResult> Aggregate<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        IAsyncCursor<TResult> Aggregate<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Runs an aggregation pipeline.
@@ -70,7 +72,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is a cursor.</returns>
-        Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Runs an aggregation pipeline.
@@ -83,7 +85,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A Task whose result is a cursor.
         /// </returns>
-        Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Runs an aggregation pipeline.
@@ -92,7 +94,7 @@ namespace MongoDB.Driver
         /// <param name="pipeline">The pipeline.</param>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void AggregateToCollection<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        void AggregateToCollection<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Runs an aggregation pipeline.
@@ -102,7 +104,7 @@ namespace MongoDB.Driver
         /// <param name="pipeline">The pipeline.</param>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void AggregateToCollection<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        void AggregateToCollection<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Runs an aggregation pipeline.
@@ -112,7 +114,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task.</returns>
-        Task AggregateToCollectionAsync<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task AggregateToCollectionAsync<TResult>(PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Runs an aggregation pipeline.
@@ -123,7 +125,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task.</returns>
-        Task AggregateToCollectionAsync<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task AggregateToCollectionAsync<TResult>(IClientSessionHandle session, PipelineDefinition<NoPipelineInput, TResult> pipeline, AggregateOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Creates the collection with the specified name.
@@ -131,7 +133,7 @@ namespace MongoDB.Driver
         /// <param name="name">The name.</param>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void CreateCollection(string name, CreateCollectionOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        void CreateCollection(string name, CreateCollectionOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Creates the collection with the specified name.
@@ -140,7 +142,7 @@ namespace MongoDB.Driver
         /// <param name="name">The name.</param>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void CreateCollection(IClientSessionHandle session, string name, CreateCollectionOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        void CreateCollection(IClientSessionHandle session, string name, CreateCollectionOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Creates the collection with the specified name.
@@ -149,7 +151,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A task.</returns>
-        Task CreateCollectionAsync(string name, CreateCollectionOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task CreateCollectionAsync(string name, CreateCollectionOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Creates the collection with the specified name.
@@ -161,7 +163,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A task.
         /// </returns>
-        Task CreateCollectionAsync(IClientSessionHandle session, string name, CreateCollectionOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task CreateCollectionAsync(IClientSessionHandle session, string name, CreateCollectionOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Creates a view.
@@ -173,7 +175,7 @@ namespace MongoDB.Driver
         /// <param name="pipeline">The pipeline.</param>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void CreateView<TDocument, TResult>(string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument> options = null, CancellationToken cancellationToken = default(CancellationToken));
+        void CreateView<TDocument, TResult>(string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument>? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Creates a view.
@@ -186,7 +188,7 @@ namespace MongoDB.Driver
         /// <param name="pipeline">The pipeline.</param>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void CreateView<TDocument, TResult>(IClientSessionHandle session, string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument> options = null, CancellationToken cancellationToken = default(CancellationToken));
+        void CreateView<TDocument, TResult>(IClientSessionHandle session, string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument>? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Creates a view.
@@ -199,7 +201,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A task.</returns>
-        Task CreateViewAsync<TDocument, TResult>(string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument> options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task CreateViewAsync<TDocument, TResult>(string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument>? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Creates a view.
@@ -215,7 +217,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A task.
         /// </returns>
-        Task CreateViewAsync<TDocument, TResult>(IClientSessionHandle session, string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument> options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task CreateViewAsync<TDocument, TResult>(IClientSessionHandle session, string viewName, string viewOn, PipelineDefinition<TDocument, TResult> pipeline, CreateViewOptions<TDocument>? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Drops the collection with the specified name.
@@ -230,7 +232,7 @@ namespace MongoDB.Driver
         /// <param name="name">The name of the collection to drop.</param>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void DropCollection(string name, DropCollectionOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        void DropCollection(string name, DropCollectionOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Drops the collection with the specified name.
@@ -247,7 +249,7 @@ namespace MongoDB.Driver
         /// <param name="name">The name of the collection to drop.</param>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void DropCollection(IClientSessionHandle session, string name, DropCollectionOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        void DropCollection(IClientSessionHandle session, string name, DropCollectionOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Drops the collection with the specified name.
@@ -264,7 +266,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A task.</returns>
-        Task DropCollectionAsync(string name, DropCollectionOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        Task DropCollectionAsync(string name, DropCollectionOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Drops the collection with the specified name.
@@ -287,7 +289,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A task.
         /// </returns>
-        Task DropCollectionAsync(IClientSessionHandle session, string name, DropCollectionOptions options, CancellationToken cancellationToken = default(CancellationToken));
+        Task DropCollectionAsync(IClientSessionHandle session, string name, DropCollectionOptions? options, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Gets a collection.
@@ -296,7 +298,7 @@ namespace MongoDB.Driver
         /// <param name="name">The name of the collection.</param>
         /// <param name="settings">The settings.</param>
         /// <returns>An implementation of a collection.</returns>
-        IMongoCollection<TDocument> GetCollection<TDocument>(string name, MongoCollectionSettings settings = null);
+        IMongoCollection<TDocument> GetCollection<TDocument>(string name, MongoCollectionSettings? settings = null);
 
         /// <summary>
         /// Lists the names of all the collections in the database.
@@ -304,7 +306,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A cursor.</returns>
-        IAsyncCursor<string> ListCollectionNames(ListCollectionNamesOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        IAsyncCursor<string> ListCollectionNames(ListCollectionNamesOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Lists the names of all the collections in the database.
@@ -313,7 +315,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A cursor.</returns>
-        IAsyncCursor<string> ListCollectionNames(IClientSessionHandle session, ListCollectionNamesOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        IAsyncCursor<string> ListCollectionNames(IClientSessionHandle session, ListCollectionNamesOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Lists the names of all the collections in the database.
@@ -321,7 +323,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is a cursor.</returns>
-        Task<IAsyncCursor<string>> ListCollectionNamesAsync(ListCollectionNamesOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task<IAsyncCursor<string>> ListCollectionNamesAsync(ListCollectionNamesOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Lists the names of all the collections in the database.
@@ -330,7 +332,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is a cursor.</returns>
-        Task<IAsyncCursor<string>> ListCollectionNamesAsync(IClientSessionHandle session, ListCollectionNamesOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task<IAsyncCursor<string>> ListCollectionNamesAsync(IClientSessionHandle session, ListCollectionNamesOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Lists all the collections in the database.
@@ -338,7 +340,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A cursor.</returns>
-        IAsyncCursor<BsonDocument> ListCollections(ListCollectionsOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        IAsyncCursor<BsonDocument> ListCollections(ListCollectionsOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Lists all the collections in the database.
@@ -349,7 +351,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A cursor.
         /// </returns>
-        IAsyncCursor<BsonDocument> ListCollections(IClientSessionHandle session, ListCollectionsOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        IAsyncCursor<BsonDocument> ListCollections(IClientSessionHandle session, ListCollectionsOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Lists all the collections in the database.
@@ -357,7 +359,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is a cursor.</returns>
-        Task<IAsyncCursor<BsonDocument>> ListCollectionsAsync(ListCollectionsOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task<IAsyncCursor<BsonDocument>> ListCollectionsAsync(ListCollectionsOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Lists all the collections in the database.
@@ -368,7 +370,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A Task whose result is a cursor.
         /// </returns>
-        Task<IAsyncCursor<BsonDocument>> ListCollectionsAsync(IClientSessionHandle session, ListCollectionsOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task<IAsyncCursor<BsonDocument>> ListCollectionsAsync(IClientSessionHandle session, ListCollectionsOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Renames the collection.
@@ -377,7 +379,7 @@ namespace MongoDB.Driver
         /// <param name="newName">The new name.</param>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void RenameCollection(string oldName, string newName, RenameCollectionOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        void RenameCollection(string oldName, string newName, RenameCollectionOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Renames the collection.
@@ -387,7 +389,7 @@ namespace MongoDB.Driver
         /// <param name="newName">The new name.</param>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        void RenameCollection(IClientSessionHandle session, string oldName, string newName, RenameCollectionOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        void RenameCollection(IClientSessionHandle session, string oldName, string newName, RenameCollectionOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Renames the collection.
@@ -397,7 +399,7 @@ namespace MongoDB.Driver
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A task.</returns>
-        Task RenameCollectionAsync(string oldName, string newName, RenameCollectionOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task RenameCollectionAsync(string oldName, string newName, RenameCollectionOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Renames the collection.
@@ -410,7 +412,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// A task.
         /// </returns>
-        Task RenameCollectionAsync(IClientSessionHandle session, string oldName, string newName, RenameCollectionOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task RenameCollectionAsync(IClientSessionHandle session, string oldName, string newName, RenameCollectionOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Runs a command.
@@ -422,32 +424,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// The result of the command.
         /// </returns>
-        TResult RunCommand<TResult>(Command<TResult> command, ReadPreference readPreference = null, CancellationToken cancellationToken = default(CancellationToken));
-
-        /// <summary>
-        /// Runs a command.
-        /// </summary>
-        /// <typeparam name="TResult">The result type of the command.</typeparam>
-        /// <param name="session">The session.</param>
-        /// <param name="command">The command.</param>
-        /// <param name="readPreference">The read preference.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>
-        /// The result of the command.
-        /// </returns>
-        TResult RunCommand<TResult>(IClientSessionHandle session, Command<TResult> command, ReadPreference readPreference = null, CancellationToken cancellationToken = default(CancellationToken));
-
-        /// <summary>
-        /// Runs a command.
-        /// </summary>
-        /// <typeparam name="TResult">The result type of the command.</typeparam>
-        /// <param name="command">The command.</param>
-        /// <param name="readPreference">The read preference.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>
-        /// The result of the command.
-        /// </returns>
-        Task<TResult> RunCommandAsync<TResult>(Command<TResult> command, ReadPreference readPreference = null, CancellationToken cancellationToken = default(CancellationToken));
+        TResult RunCommand<TResult>(Command<TResult> command, ReadPreference? readPreference = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Runs a command.
@@ -460,7 +437,32 @@ namespace MongoDB.Driver
         /// <returns>
         /// The result of the command.
         /// </returns>
-        Task<TResult> RunCommandAsync<TResult>(IClientSessionHandle session, Command<TResult> command, ReadPreference readPreference = null, CancellationToken cancellationToken = default(CancellationToken));
+        TResult RunCommand<TResult>(IClientSessionHandle session, Command<TResult> command, ReadPreference? readPreference = null, CancellationToken cancellationToken = default(CancellationToken));
+
+        /// <summary>
+        /// Runs a command.
+        /// </summary>
+        /// <typeparam name="TResult">The result type of the command.</typeparam>
+        /// <param name="command">The command.</param>
+        /// <param name="readPreference">The read preference.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>
+        /// The result of the command.
+        /// </returns>
+        Task<TResult> RunCommandAsync<TResult>(Command<TResult> command, ReadPreference? readPreference = null, CancellationToken cancellationToken = default(CancellationToken));
+
+        /// <summary>
+        /// Runs a command.
+        /// </summary>
+        /// <typeparam name="TResult">The result type of the command.</typeparam>
+        /// <param name="session">The session.</param>
+        /// <param name="command">The command.</param>
+        /// <param name="readPreference">The read preference.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>
+        /// The result of the command.
+        /// </returns>
+        Task<TResult> RunCommandAsync<TResult>(IClientSessionHandle session, Command<TResult> command, ReadPreference? readPreference = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Watches changes on all collections in a database.
@@ -474,7 +476,7 @@ namespace MongoDB.Driver
         /// </returns>
         IChangeStreamCursor<TResult> Watch<TResult>(
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
@@ -491,7 +493,7 @@ namespace MongoDB.Driver
         IChangeStreamCursor<TResult> Watch<TResult>(
             IClientSessionHandle session,
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
@@ -506,7 +508,7 @@ namespace MongoDB.Driver
         /// </returns>
         Task<IChangeStreamCursor<TResult>> WatchAsync<TResult>(
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
@@ -523,7 +525,7 @@ namespace MongoDB.Driver
         Task<IChangeStreamCursor<TResult>> WatchAsync<TResult>(
             IClientSessionHandle session,
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>

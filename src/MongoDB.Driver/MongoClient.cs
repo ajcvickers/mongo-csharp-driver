@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -40,11 +42,11 @@ namespace MongoDB.Driver
 #pragma warning disable CA2213 // Disposable fields should be disposed
         private readonly IClusterInternal _cluster;
 #pragma warning restore CA2213 // Disposable fields should be disposed
-        private readonly IAutoEncryptionLibMongoCryptController _libMongoCryptController;
+        private readonly IAutoEncryptionLibMongoCryptController? _libMongoCryptController;
         private readonly Func<IMongoClient, IOperationExecutor> _operationExecutorFactory;
         private readonly IOperationExecutor _operationExecutor;
         private readonly MongoClientSettings _settings;
-        private readonly ILogger<LogCategories.Client> _logger;
+        private readonly ILogger<LogCategories.Client>? _logger;
 
         /// <summary>
         /// Initializes a new instance of the MongoClient class.
@@ -109,7 +111,7 @@ namespace MongoDB.Driver
         /// <inheritdoc/>
         public MongoClientSettings Settings => ThrowIfDisposed(_settings);
 
-        internal IAutoEncryptionLibMongoCryptController LibMongoCryptController => ThrowIfDisposed(_libMongoCryptController);
+        internal IAutoEncryptionLibMongoCryptController? LibMongoCryptController => ThrowIfDisposed(_libMongoCryptController);
 
         internal void ConfigureAutoEncryptionMessageEncoderSettings(MessageEncoderSettings messageEncoderSettings)
         {
@@ -138,7 +140,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public ClientBulkWriteResult BulkWrite(IReadOnlyList<BulkWriteModel> models, ClientBulkWriteOptions options = null, CancellationToken cancellationToken = default)
+        public ClientBulkWriteResult BulkWrite(IReadOnlyList<BulkWriteModel> models, ClientBulkWriteOptions? options = null, CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
             using var session = _operationExecutor.StartImplicitSession();
@@ -146,7 +148,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public ClientBulkWriteResult BulkWrite(IClientSessionHandle session, IReadOnlyList<BulkWriteModel> models, ClientBulkWriteOptions options = null, CancellationToken cancellationToken = default)
+        public ClientBulkWriteResult BulkWrite(IClientSessionHandle session, IReadOnlyList<BulkWriteModel> models, ClientBulkWriteOptions? options = null, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             ThrowIfDisposed();
@@ -155,7 +157,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public async Task<ClientBulkWriteResult> BulkWriteAsync(IReadOnlyList<BulkWriteModel> models, ClientBulkWriteOptions options = null, CancellationToken cancellationToken = default)
+        public async Task<ClientBulkWriteResult> BulkWriteAsync(IReadOnlyList<BulkWriteModel> models, ClientBulkWriteOptions? options = null, CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
             using var session = _operationExecutor.StartImplicitSession();
@@ -163,7 +165,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public Task<ClientBulkWriteResult> BulkWriteAsync(IClientSessionHandle session, IReadOnlyList<BulkWriteModel> models, ClientBulkWriteOptions options = null, CancellationToken cancellationToken = default)
+        public Task<ClientBulkWriteResult> BulkWriteAsync(IClientSessionHandle session, IReadOnlyList<BulkWriteModel> models, ClientBulkWriteOptions? options = null, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
             ThrowIfDisposed();
@@ -238,7 +240,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public IMongoDatabase GetDatabase(string name, MongoDatabaseSettings settings = null)
+        public IMongoDatabase GetDatabase(string name, MongoDatabaseSettings? settings = null)
         {
             ThrowIfDisposed();
 
@@ -257,7 +259,7 @@ namespace MongoDB.Driver
 
         /// <inheritdoc />
         public IAsyncCursor<string> ListDatabaseNames(
-            ListDatabaseNamesOptions options,
+            ListDatabaseNamesOptions? options,
             CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
@@ -274,7 +276,7 @@ namespace MongoDB.Driver
         /// <inheritdoc />
         public IAsyncCursor<string> ListDatabaseNames(
             IClientSessionHandle session,
-            ListDatabaseNamesOptions options,
+            ListDatabaseNamesOptions? options,
             CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
@@ -289,7 +291,7 @@ namespace MongoDB.Driver
 
         /// <inheritdoc />
         public async Task<IAsyncCursor<string>> ListDatabaseNamesAsync(
-            ListDatabaseNamesOptions options,
+            ListDatabaseNamesOptions? options,
             CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
@@ -306,7 +308,7 @@ namespace MongoDB.Driver
         /// <inheritdoc />
         public async Task<IAsyncCursor<string>> ListDatabaseNamesAsync(
             IClientSessionHandle session,
-            ListDatabaseNamesOptions options,
+            ListDatabaseNamesOptions? options,
             CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
@@ -325,7 +327,7 @@ namespace MongoDB.Driver
 
         /// <inheritdoc/>
         public IAsyncCursor<BsonDocument> ListDatabases(
-            ListDatabasesOptions options,
+            ListDatabasesOptions? options,
             CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
@@ -342,7 +344,7 @@ namespace MongoDB.Driver
         /// <inheritdoc/>
         public IAsyncCursor<BsonDocument> ListDatabases(
             IClientSessionHandle session,
-            ListDatabasesOptions options,
+            ListDatabasesOptions? options,
             CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
@@ -361,7 +363,7 @@ namespace MongoDB.Driver
 
         /// <inheritdoc/>
         public async Task<IAsyncCursor<BsonDocument>> ListDatabasesAsync(
-            ListDatabasesOptions options,
+            ListDatabasesOptions? options,
             CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
@@ -378,7 +380,7 @@ namespace MongoDB.Driver
         /// <inheritdoc/>
         public Task<IAsyncCursor<BsonDocument>> ListDatabasesAsync(
             IClientSessionHandle session,
-            ListDatabasesOptions options,
+            ListDatabasesOptions? options,
             CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
@@ -388,7 +390,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public IClientSessionHandle StartSession(ClientSessionOptions options = null, CancellationToken cancellationToken = default)
+        public IClientSessionHandle StartSession(ClientSessionOptions? options = null, CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
 
@@ -396,7 +398,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc/>
-        public Task<IClientSessionHandle> StartSessionAsync(ClientSessionOptions options = null, CancellationToken cancellationToken = default)
+        public Task<IClientSessionHandle> StartSessionAsync(ClientSessionOptions? options = null, CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
 
@@ -406,7 +408,7 @@ namespace MongoDB.Driver
         /// <inheritdoc/>
         public IChangeStreamCursor<TResult> Watch<TResult>(
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
@@ -418,7 +420,7 @@ namespace MongoDB.Driver
         public IChangeStreamCursor<TResult> Watch<TResult>(
             IClientSessionHandle session,
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
@@ -431,7 +433,7 @@ namespace MongoDB.Driver
         /// <inheritdoc/>
         public async Task<IChangeStreamCursor<TResult>> WatchAsync<TResult>(
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
@@ -443,7 +445,7 @@ namespace MongoDB.Driver
         public Task<IChangeStreamCursor<TResult>> WatchAsync<TResult>(
             IClientSessionHandle session,
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(session, nameof(session));
@@ -486,7 +488,7 @@ namespace MongoDB.Driver
             return new MongoClient(newSettings, _operationExecutorFactory);
         }
 
-        private ClientBulkWriteOperation CreateClientBulkWriteOperation(IReadOnlyList<BulkWriteModel> models, ClientBulkWriteOptions options)
+        private ClientBulkWriteOperation CreateClientBulkWriteOperation(IReadOnlyList<BulkWriteModel> models, ClientBulkWriteOptions? options)
         {
             if (_settings.AutoEncryptionOptions != null)
             {
@@ -533,7 +535,7 @@ namespace MongoDB.Driver
                 WriteConcern = _settings.WriteConcern
             };
 
-        private ListDatabasesOperation CreateListDatabasesOperation(ListDatabasesOptions options)
+        private ListDatabasesOperation CreateListDatabasesOperation(ListDatabasesOptions? options)
         {
             options ??= new ListDatabasesOptions();
             var messageEncoderSettings = GetMessageEncoderSettings();
@@ -551,7 +553,7 @@ namespace MongoDB.Driver
             };
         }
 
-        private ListDatabasesOptions CreateListDatabasesOptionsFromListDatabaseNamesOptions(ListDatabaseNamesOptions options)
+        private ListDatabasesOptions CreateListDatabasesOptionsFromListDatabaseNamesOptions(ListDatabaseNamesOptions? options)
         {
             var listDatabasesOptions = new ListDatabasesOptions { NameOnly = true };
             if (options != null)
@@ -567,7 +569,7 @@ namespace MongoDB.Driver
 
         private ChangeStreamOperation<TResult> CreateChangeStreamOperation<TResult>(
             PipelineDefinition<ChangeStreamDocument<BsonDocument>, TResult> pipeline,
-            ChangeStreamOptions options)
+            ChangeStreamOptions? options)
             => ChangeStreamHelper.CreateChangeStreamOperation(
                 pipeline,
                 options,
@@ -651,7 +653,7 @@ namespace MongoDB.Driver
             return new RenderArgs<BsonDocument>(BsonDocumentSerializer.Instance, _settings.SerializationDomain, translationOptions: translationOptions);
         }
 
-        private IClientSessionHandle StartSession(ClientSessionOptions options)
+        private IClientSessionHandle StartSession(ClientSessionOptions? options)
         {
             if (options != null)
             {

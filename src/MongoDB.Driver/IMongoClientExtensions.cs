@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -52,7 +54,7 @@ namespace MongoDB.Driver
         /// </returns>
         public static IAsyncCursor<ChangeStreamDocument<BsonDocument>> Watch(
             this IMongoClient client,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(client, nameof(client));
@@ -73,7 +75,7 @@ namespace MongoDB.Driver
         public static IAsyncCursor<ChangeStreamDocument<BsonDocument>> Watch(
             this IMongoClient client,
             IClientSessionHandle session,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(client, nameof(client));
@@ -93,7 +95,7 @@ namespace MongoDB.Driver
         /// </returns>
         public static Task<IChangeStreamCursor<ChangeStreamDocument<BsonDocument>>> WatchAsync(
             this IMongoClient client,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(client, nameof(client));
@@ -114,7 +116,7 @@ namespace MongoDB.Driver
         public static Task<IChangeStreamCursor<ChangeStreamDocument<BsonDocument>>> WatchAsync(
             this IMongoClient client,
             IClientSessionHandle session,
-            ChangeStreamOptions options = null,
+            ChangeStreamOptions? options = null,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(client, nameof(client));

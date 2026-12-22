@@ -30,6 +30,7 @@ using MongoDB.Driver.Compression;
 using MongoDB.Driver.Configuration;
 using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Clusters;
+using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Operations;
 using MongoDB.Driver.Core.WireProtocol.Messages.Encoders;
@@ -2540,6 +2541,390 @@ namespace MongoDB.Driver.Tests
                 mockCollection.Verify(c => c.DeleteMany(It.IsAny<ExpressionFilterDefinition<ExtensionsDocument>>(), null, default), Times.Once);
                 mockCollection.Verify(c => c.DeleteOne(It.IsAny<ExpressionFilterDefinition<ExtensionsDocument>>(), null, default), Times.Once);
             }
+        }
+
+        // ---- Task 8: database and client facades ----
+
+        // The declared public methods' parameters with the given names (the allow-list of a facade's nullable positions).
+        private static List<ParameterInfo> NamedParameters(Type type, params string[] names) =>
+            type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(m => !m.IsSpecialName)
+                .SelectMany(m => m.GetParameters())
+                .Where(p => names.Contains(p.Name))
+                .ToList();
+
+        private static string[] Positions(IEnumerable<ParameterInfo> parameters, string suffix = "") =>
+            parameters.Select(p => $"{Signature((MethodInfo)p.Member)} {p.Name}{suffix}").OrderBy(p => p, StringComparer.Ordinal).ToArray();
+
+        // A MongoClient over a mocked cluster source (nothing is registered in ClusterRegistry, nothing connects) and
+        // MockOperationExecutor (operations are captured, never sent).
+        private static MongoClient CreateMongoClient(out MockOperationExecutor executor)
+        {
+            var mockCluster = new Mock<IClusterInternal>();
+            mockCluster.Setup(c => c.StartSession(It.IsAny<CoreSessionOptions>())).Returns(() => Mock.Of<ICoreSessionHandle>());
+            var clusterSource = new Mock<IClusterSource>();
+            clusterSource.Setup(s => s.Get(It.IsAny<ClusterKey>())).Returns(mockCluster.Object);
+            var mockExecutor = new MockOperationExecutor();
+            executor = mockExecutor;
+            var settings = new MongoClientSettings { ClusterSource = clusterSource.Object };
+            return new MongoClient(settings, client => { mockExecutor.Client = client; return mockExecutor; });
+        }
+
+        [Fact]
+        public void IMongoDatabase_and_MongoDatabase_annotations()
+        {
+            foreach (var type in new[] { typeof(IMongoDatabase), typeof(MongoDatabase) })
+            {
+                // the nullable positions: every options parameter (32 with "= null" and the 4 non-defaulted
+                // DropCollection(Async)(…, DropCollectionOptions options), which the shorter overloads call with null and the body
+                // tolerates: P3), the 4 RunCommand(Async) readPreference (null means the session's or primary) and the
+                // GetCollection settings (null means the database defaults)
+                var options = NamedParameters(type, "options");
+                options.Should().HaveCount(36, type.Name);
+                if (type == typeof(IMongoDatabase))
+                {
+                    options.Where(p => !p.HasDefaultValue).Select(p => p.Member.Name).Should().BeEquivalentTo("DropCollection", "DropCollection", "DropCollectionAsync", "DropCollectionAsync");
+                }
+
+                var readPreferences = NamedParameters(type, "readPreference").Where(p => p.Member.Name.StartsWith("RunCommand")).ToList(); // WithReadPreference is guarded
+                readPreferences.Should().HaveCount(4, type.Name);
+                var settings = NamedParameters(type, "settings");
+                settings.Should().ContainSingle(type.Name);
+                SweepNonNotNullPositions(type).Should().Equal(Positions(options.Concat(readPreferences).Concat(settings)), type.Name);
+
+                // sessions are NotNull (P5: guarded; a session-less overload exists for each)
+                var sessions = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).SelectMany(m => m.GetParameters()).Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
+                sessions.Should().HaveCount(22, type.Name);
+                sessions.Should().OnlyContain(p => p.Name == "session" && __context.Create(p).ReadState == NullabilityState.NotNull);
+
+                foreach (var name in new[] { "Client", "DatabaseNamespace", "Settings" })
+                {
+                    Property(type, name).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{name}");
+                }
+
+                // RunCommand returns the caller-chosen TResult bare (not TResult?)
+                foreach (var method in Methods(type, "RunCommand"))
+                {
+                    NullableFlag(method.ReturnParameter.CustomAttributes, method, 0).Should().Be(1, $"{type.Name}.{Signature(method)}");
+                }
+
+                foreach (var method in Methods(type, "RunCommandAsync"))
+                {
+                    Return(method).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{Signature(method)}");
+                    NullableFlag(method.ReturnParameter.CustomAttributes, method, 1).Should().Be(1, $"{type.Name}.{Signature(method)}");
+                }
+            }
+
+            // the internal implementation carries the interface's nullability (CS8766/CS8767 otherwise)
+            ShapeParityMismatches(typeof(MongoDatabase), typeof(IMongoDatabase)).Should().BeEmpty();
+        }
+
+        [Fact]
+        public void MongoDatabase_private_helpers_annotations()
+        {
+            var type = typeof(MongoDatabase);
+            AssertParameters(type.GetConstructors().Single());
+            foreach (var name in new[] { "_client", "_cluster", "_databaseNamespace", "_operationExecutor", "_settings" })
+            {
+                Field(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            // CreateCollectionHelper(Async) and CreateCreateCollectionOperation take CreateCollectionOptions<TDocument>?:
+            // CreateCollection passes null, CoercedFrom results and (by reflection, for a CreateCollectionOptions<TDocument>)
+            // the caller's options; the other factories coalesce or test null; explicitReadPreference is null for the
+            // 4-argument overloads; collectionName is null for database-level operations; the effective encrypted fields
+            // are null for an unencrypted collection. The aggregate factories receive coalesced options (NotNull).
+            SweepDeclaredNonNotNullPositions(type, BindingFlags.NonPublic).Should().Equal(
+                "CreateChangeStreamOperation(PipelineDefinition`2,ChangeStreamOptions) options",
+                "CreateCollectionHelper(IClientSessionHandle,String,CreateCollectionOptions`1,CancellationToken) options",
+                "CreateCollectionHelperAsync(IClientSessionHandle,String,CreateCollectionOptions`1,CancellationToken) options",
+                "CreateCreateCollectionOperation(String,CreateCollectionOptions`1) options",
+                "CreateCreateViewOperation(String,String,PipelineDefinition`2,CreateViewOptions`1) options",
+                "CreateDropCollectionOperation(CollectionNamespace,BsonDocument) effectiveEncryptedFields",
+                "CreateListCollectionNamesOperation(ListCollectionNamesOptions) options",
+                "CreateListCollectionsOperation(ListCollectionsOptions) options",
+                "CreateOperationContext(IClientSessionHandle,Nullable`1,String,String,CancellationToken) collectionName",
+                "CreateRenameCollectionOperation(String,String,RenameCollectionOptions) options",
+                "ExecuteReadOperation(IClientSessionHandle,IReadOperation`1,ReadPreference,Nullable`1,CancellationToken) explicitReadPreference",
+                "ExecuteReadOperationAsync(IClientSessionHandle,IReadOperation`1,ReadPreference,Nullable`1,CancellationToken) explicitReadPreference",
+                "ExecuteWriteOperation(IClientSessionHandle,IWriteOperation`1,Nullable`1,String,CancellationToken) collectionName",
+                "ExecuteWriteOperationAsync(IClientSessionHandle,IWriteOperation`1,Nullable`1,String,CancellationToken) collectionName",
+                "GetEffectiveEncryptedFields(IClientSessionHandle,CollectionNamespace,DropCollectionOptions,CancellationToken) options",
+                "GetEffectiveEncryptedFields(IClientSessionHandle,CollectionNamespace,DropCollectionOptions,CancellationToken) return",
+                "GetEffectiveEncryptedFieldsAsync(IClientSessionHandle,CollectionNamespace,DropCollectionOptions,CancellationToken) options",
+                "GetEffectiveEncryptedFieldsAsync(IClientSessionHandle,CollectionNamespace,DropCollectionOptions,CancellationToken) return<0>",
+                "GetRenderArgs(IBsonSerializer`1,ExpressionTranslationOptions) translationOptions");
+
+            // the reflection path: CreateCollection finds the generic helpers by name (one method each)
+            foreach (var name in new[] { "CreateCollectionHelper", "CreateCollectionHelperAsync", "CreateCreateCollectionOperation" })
+            {
+                var method = type.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Instance);
+                method.Should().NotBeNull(name);
+                __context.Create(method.GetParameters().Single(p => p.Name == "options")).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+
+            // P4: the [DisallowNull] X? settings are read in place (one commented '!' where a non-null value is required),
+            // not through new private accessors
+            type.GetProperties(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Select(p => p.Name).Should().NotContain(new[] { "ReadConcern", "ReadPreference", "WriteConcern" });
+        }
+
+        [Fact]
+        public void IMongoDatabaseExtensions_annotations()
+        {
+            var type = typeof(IMongoDatabaseExtensions);
+            var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+            methods.Should().HaveCount(8);
+            methods.Should().OnlyContain(m => m.GetParameters()[0].Name == "database" && __context.Create(m.GetParameters()[0]).ReadState == NullabilityState.NotNull);
+
+            var options = NamedParameters(type, "options", "aggregateOptions");
+            options.Should().HaveCount(8).And.OnlyContain(p => p.HasDefaultValue);
+            SweepNonNotNullPositions(type).Should().Equal(Positions(options));
+            var sessions = methods.SelectMany(m => m.GetParameters()).Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
+            sessions.Should().HaveCount(4).And.OnlyContain(p => p.Name == "session" && __context.Create(p).ReadState == NullabilityState.NotNull);
+
+            // the private helper takes the null session of the session-less AsQueryable (P5 internal plumbing)
+            var helper = Methods(type, "AsQueryableHelper").Single();
+            AssertParameters(helper, "session", "aggregateOptions");
+            Return(helper).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void IMongoClient_and_MongoClient_annotations()
+        {
+            foreach (var type in new[] { typeof(IMongoClient), typeof(MongoClient) })
+            {
+                // the nullable positions: every options parameter (the 10 with "= null" and the 8 non-defaulted
+                // ListDatabaseNames(Async)/ListDatabases(Async)(…, options), which the shorter overloads call with null and
+                // the bodies tolerate: P3) and the GetDatabase settings (null means the client defaults)
+                var options = NamedParameters(type, "options");
+                options.Should().HaveCount(18, type.Name);
+                options.Where(p => !p.HasDefaultValue).Select(p => p.Member.Name).Should().BeEquivalentTo(
+                    new[] { "ListDatabaseNames", "ListDatabaseNamesAsync", "ListDatabases", "ListDatabasesAsync" }.SelectMany(n => new[] { n, n }), type.Name);
+                var settings = NamedParameters(type, "settings");
+                settings.Should().ContainSingle(type.Name);
+                SweepNonNotNullPositions(type).Should().Equal(Positions(options.Concat(settings)), type.Name);
+
+                var sessions = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).SelectMany(m => m.GetParameters()).Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
+                sessions.Should().HaveCount(14, type.Name); // BulkWrite, DropDatabase, Watch 2 each; ListDatabaseNames, ListDatabases 4 each
+                sessions.Should().OnlyContain(p => p.Name == "session" && __context.Create(p).ReadState == NullabilityState.NotNull);
+                Property(type, "Cluster").ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                Property(type, "Settings").ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                foreach (var method in Methods(type, "StartSession").Concat(Methods(type, "StartSessionAsync")).Where(m => m.IsPublic))
+                {
+                    Return(method).ReadState.Should().Be(NullabilityState.NotNull, Signature(method));
+                }
+            }
+
+            ShapeParityMismatches(typeof(MongoClient), typeof(IMongoClient)).Should().BeEmpty();
+
+            // the public constructors and AppendMetadata are NotNull (guarded, or FromUrl/FromConnectionString throw)
+            foreach (var constructor in typeof(MongoClient).GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                AssertParameters(constructor);
+            }
+
+            AssertParameters(Method(typeof(MongoClient), "AppendMetadata", typeof(LibraryInfo)));
+        }
+
+        [Fact]
+        public void MongoClient_private_members_annotations()
+        {
+            var type = typeof(MongoClient);
+
+            // the auto-encryption controller exists only with AutoEncryptionOptions; the logger only with LoggingSettings
+            Field(type, "_libMongoCryptController").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(type, "LibMongoCryptController").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(type, "_logger").ReadState.Should().Be(NullabilityState.Nullable);
+            foreach (var name in new[] { "_cluster", "_operationExecutorFactory", "_operationExecutor", "_settings" })
+            {
+                Field(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            SweepDeclaredNonNotNullPositions(type, BindingFlags.NonPublic).Should().Equal(
+                "CreateChangeStreamOperation(PipelineDefinition`2,ChangeStreamOptions) options",
+                "CreateClientBulkWriteOperation(IReadOnlyList`1,ClientBulkWriteOptions) options",
+                "CreateListDatabasesOperation(ListDatabasesOptions) options",
+                "CreateListDatabasesOptionsFromListDatabaseNamesOptions(ListDatabaseNamesOptions) options",
+                "StartSession(ClientSessionOptions) options");
+        }
+
+        [Fact]
+        public void IMongoClientExtensions_annotations()
+        {
+            var type = typeof(IMongoClientExtensions);
+            var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+            methods.Should().HaveCount(5);
+            methods.Should().OnlyContain(m => m.GetParameters()[0].Name == "client" && __context.Create(m.GetParameters()[0]).ReadState == NullabilityState.NotNull);
+            var options = NamedParameters(type, "options");
+            options.Should().HaveCount(4).And.OnlyContain(p => p.HasDefaultValue);
+            SweepNonNotNullPositions(type).Should().Equal(Positions(options));
+            AssertParameters(Method(type, "AppendMetadata", typeof(IMongoClient), typeof(LibraryInfo)));
+
+            var getClusterInternal = Methods(type, "GetClusterInternal").Single();
+            AssertParameters(getClusterInternal);
+            Return(getClusterInternal).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void MongoClient_constructors_settings_and_GetDatabase_behavior()
+        {
+            Record.Exception(() => new MongoClient((MongoClientSettings)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("settings");
+            Record.Exception(() => new MongoClient((MongoUrl)null)).Should().BeOfType<NullReferenceException>(); // MongoClientSettings.FromUrl(null), as before (1i)
+            Record.Exception(() => new MongoClient((string)null)).Should().BeOfType<ArgumentNullException>();
+
+            using var client = CreateMongoClient(out _);
+            client.LibMongoCryptController.Should().BeNull(); // no AutoEncryptionOptions
+            client.Settings.ReadConcern.Should().NotBeNull();
+            client.Settings.WriteConcern.Should().NotBeNull();
+
+            // GetDatabase applies the client defaults, so the [DisallowNull] X? database concerns are non-null; a database
+            // name is required
+            foreach (var database in new[] { client.GetDatabase("d"), client.GetDatabase("d", null), client.GetDatabase("d", new MongoDatabaseSettings()) })
+            {
+                database.Settings.IsFrozen.Should().BeTrue();
+                database.Settings.ReadConcern.Should().Be(client.Settings.ReadConcern);
+                database.Settings.ReadPreference.Should().Be(client.Settings.ReadPreference);
+                database.Settings.WriteConcern.Should().Be(client.Settings.WriteConcern);
+                database.GetCollection<BsonDocument>("c", null).Settings.WriteConcern.Should().Be(client.Settings.WriteConcern);
+                database.WithReadConcern(ReadConcern.Majority).Settings.WriteConcern.Should().Be(client.Settings.WriteConcern);
+            }
+
+            Record.Exception(() => client.GetDatabase(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("databaseName");
+            Record.Exception(() => client.GetDatabase("d").GetCollection<BsonDocument>(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("name");
+
+            // StartSession(null) uses default options and returns a non-null handle
+            foreach (var session in new[] { client.StartSession(null), client.StartSessionAsync(null).GetAwaiter().GetResult() })
+            {
+                session.Should().NotBeNull();
+                session.Options.Should().NotBeNull();
+                session.Client.Should().BeSameAs(client);
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void MongoClient_null_options_are_accepted(bool async)
+        {
+            using var client = CreateMongoClient(out var executor);
+            var emptyCursor = new Mock<IAsyncCursor<BsonDocument>>().Object;
+
+            // ListDatabaseNames(null) lists names only; ListDatabases(null) uses default options
+            executor.EnqueueResult(emptyCursor);
+            _ = async ? client.ListDatabaseNamesAsync((ListDatabaseNamesOptions)null).GetAwaiter().GetResult() : client.ListDatabaseNames((ListDatabaseNamesOptions)null);
+            var listDatabaseNames = (ListDatabasesOperation)executor.GetReadCall<IAsyncCursor<BsonDocument>>().Operation;
+            listDatabaseNames.NameOnly.Should().BeTrue();
+            listDatabaseNames.Filter.Should().BeNull();
+            _ = async ? client.ListDatabasesAsync((ListDatabasesOptions)null).GetAwaiter().GetResult() : client.ListDatabases((ListDatabasesOptions)null);
+            var listDatabases = (ListDatabasesOperation)executor.GetReadCall<IAsyncCursor<BsonDocument>>().Operation;
+            listDatabases.NameOnly.Should().NotHaveValue();
+
+            // Watch() passes the client's (non-null) read concern
+            _ = async ? client.WatchAsync().GetAwaiter().GetResult() : client.Watch();
+            var changeStream = (ChangeStreamOperation<ChangeStreamDocument<BsonDocument>>)executor.GetReadCall<IChangeStreamCursor<ChangeStreamDocument<BsonDocument>>>().Operation;
+            changeStream.ReadConcern.Should().Be(client.Settings.ReadConcern);
+
+            // BulkWrite(models, null) takes the client's write concern
+            var models = new BulkWriteModel[] { new BulkWriteInsertOneModel<BsonDocument>("d.c", new BsonDocument("_id", 1)) };
+            _ = async ? client.BulkWriteAsync(models, null).GetAwaiter().GetResult() : client.BulkWrite(models, null);
+            var bulkWrite = (ClientBulkWriteOperation)executor.GetWriteCall<ClientBulkWriteResult>().Operation;
+            bulkWrite.WriteConcern.Should().Be(client.Settings.WriteConcern);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void MongoDatabase_null_options_are_accepted_and_the_CreateCollection_reflection_path_works(bool async)
+        {
+            using var client = CreateMongoClient(out var executor);
+            var database = client.GetDatabase("d").WithReadConcern(ReadConcern.Majority);
+
+            // CreateCollection: null options, non-generic options (CoercedFrom) and generic options (the generic helper is
+            // invoked by reflection by name)
+            var options = new CreateCollectionOptions[] { null, new CreateCollectionOptions { MaxDocuments = 1 }, new CreateCollectionOptions<BsonDocument> { Validator = "{ a : 1 }" } };
+            foreach (var option in options)
+            {
+                if (async)
+                {
+                    database.CreateCollectionAsync("c", option).GetAwaiter().GetResult();
+                }
+                else
+                {
+                    database.CreateCollection("c", option);
+                }
+
+                var create = (CreateCollectionOperation)executor.GetWriteCall<BsonDocument>().Operation;
+                create.CollectionNamespace.FullName.Should().Be("d.c");
+                create.WriteConcern.Should().Be(database.Settings.WriteConcern);
+                create.MaxDocuments.Should().Be(option is null || option is CreateCollectionOptions<BsonDocument> ? null : (long?)1);
+                create.Validator.Should().Be(option is CreateCollectionOptions<BsonDocument> ? new BsonDocument("a", 1) : null);
+            }
+
+            // DropCollection with null options (no encrypted fields: GetEffectiveEncryptedFields returns null)
+            if (async)
+            {
+                database.DropCollectionAsync("c", (DropCollectionOptions)null).GetAwaiter().GetResult();
+            }
+            else
+            {
+                database.DropCollection("c", (DropCollectionOptions)null);
+            }
+
+            ((DropCollectionOperation)executor.GetWriteCall<BsonDocument>().Operation).CollectionNamespace.FullName.Should().Be("d.c");
+
+            // RenameCollection with null options
+            if (async)
+            {
+                database.RenameCollectionAsync("a", "b").GetAwaiter().GetResult();
+            }
+            else
+            {
+                database.RenameCollection("a", "b");
+            }
+
+            ((RenameCollectionOperation)executor.GetWriteCall<BsonDocument>().Operation).DropTarget.Should().NotHaveValue();
+
+            // RunCommand with a null read preference reads from the primary
+            _ = async ? database.RunCommandAsync<BsonDocument>("{ ping : 1 }").GetAwaiter().GetResult() : database.RunCommand<BsonDocument>("{ ping : 1 }");
+            var runCommand = executor.GetReadCall<BsonDocument>();
+            ((ReadCommandOperation<BsonDocument>)runCommand.Operation).Command.Should().Be(new BsonDocument("ping", 1));
+            runCommand.ReadPreference.Should().Be(ReadPreference.Primary);
+
+            // Watch() passes the database's read concern (the one settings read that needs a non-null value)
+            _ = async ? database.WatchAsync().GetAwaiter().GetResult() : database.Watch();
+            var changeStream = (ChangeStreamOperation<ChangeStreamDocument<BsonDocument>>)executor.GetReadCall<IChangeStreamCursor<ChangeStreamDocument<BsonDocument>>>().Operation;
+            changeStream.ReadConcern.Should().Be(ReadConcern.Majority);
+
+            // ListCollectionNames(null)
+            executor.EnqueueResult(new Mock<IAsyncCursor<BsonDocument>>().Object);
+            _ = async ? database.ListCollectionNamesAsync((ListCollectionNamesOptions)null).GetAwaiter().GetResult() : database.ListCollectionNames((ListCollectionNamesOptions)null);
+            ((ListCollectionsOperation)executor.GetReadCall<IAsyncCursor<BsonDocument>>().Operation).Filter.Should().BeNull();
+        }
+
+        [Fact]
+        public void IMongoDatabaseExtensions_and_IMongoClientExtensions_forward_null_options()
+        {
+            var mockDatabase = new Mock<IMongoDatabase>();
+            var database = mockDatabase.Object;
+            var session = new Mock<IClientSessionHandle>().Object;
+
+            // Aggregate() starts a session-less fluent with default options; Aggregate(session) keeps the session
+            database.Aggregate().ToCursor();
+            mockDatabase.Verify(d => d.Aggregate(It.IsAny<PipelineDefinition<NoPipelineInput, NoPipelineInput>>(), It.Is<AggregateOptions>(o => o != null), default), Times.Once);
+            database.Aggregate(session, null).ToCursor();
+            mockDatabase.Verify(d => d.Aggregate(session, It.IsAny<PipelineDefinition<NoPipelineInput, NoPipelineInput>>(), It.Is<AggregateOptions>(o => o != null), default), Times.Once);
+
+            database.Watch();
+            mockDatabase.Verify(d => d.Watch(It.IsAny<EmptyPipelineDefinition<ChangeStreamDocument<BsonDocument>>>(), null, default), Times.Once);
+            database.WatchAsync(session);
+            mockDatabase.Verify(d => d.WatchAsync(session, It.IsAny<EmptyPipelineDefinition<ChangeStreamDocument<BsonDocument>>>(), null, default), Times.Once);
+
+            var mockClient = new Mock<IMongoClient>();
+            mockClient.Object.Watch();
+            mockClient.Verify(c => c.Watch(It.IsAny<EmptyPipelineDefinition<ChangeStreamDocument<BsonDocument>>>(), null, default), Times.Once);
+            mockClient.Object.WatchAsync(session);
+            mockClient.Verify(c => c.WatchAsync(session, It.IsAny<EmptyPipelineDefinition<ChangeStreamDocument<BsonDocument>>>(), null, default), Times.Once);
         }
     }
 }
