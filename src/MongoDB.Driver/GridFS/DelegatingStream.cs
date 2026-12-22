@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Threading;
@@ -89,13 +91,13 @@ namespace MongoDB.Driver.GridFS
         }
 
         /// <inheritdoc/>
-        public override IAsyncResult BeginRead(byte[] buffer, int offset, int count, AsyncCallback callback, object state)
+        public override IAsyncResult BeginRead(byte[] buffer, int offset, int count, AsyncCallback? callback, object? state)
         {
             return _wrappedStream.BeginRead(buffer, offset, count, callback, state);
         }
 
         /// <inheritdoc/>
-        public override IAsyncResult BeginWrite(byte[] buffer, int offset, int count, AsyncCallback callback, object state)
+        public override IAsyncResult BeginWrite(byte[] buffer, int offset, int count, AsyncCallback? callback, object? state)
         {
             return _wrappedStream.BeginWrite(buffer, offset, count, callback, state);
         }
@@ -142,7 +144,7 @@ namespace MongoDB.Driver.GridFS
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return _wrappedStream.Equals(obj);
         }
@@ -196,7 +198,7 @@ namespace MongoDB.Driver.GridFS
         }
 
         /// <inheritdoc/>
-        public override string ToString()
+        public override string? ToString()
         {
             return _wrappedStream.ToString();
         }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -29,7 +31,7 @@ namespace MongoDB.Driver.GridFS
 {
     internal class GridFSSeekableDownloadStream<TFileId> : GridFSDownloadStreamBase<TFileId>
     {
-        private byte[] _chunk;
+        private byte[]? _chunk;
         private readonly BsonValue _idAsBsonValue;
         private long _n = -1;
         private long _position;
@@ -97,7 +99,7 @@ namespace MongoDB.Driver.GridFS
                 var segment = GetSegment(CancellationToken.None);
 
                 var partialCount = Math.Min(count, segment.Count);
-                Buffer.BlockCopy(segment.Array, segment.Offset, buffer, offset, partialCount);
+                Buffer.BlockCopy(segment.Array!, segment.Offset, buffer, offset, partialCount); // invariant: GetSegment(Async) returns new ArraySegment<byte>(array, offset, count), whose constructor rejects a null array
 
                 bytesRead += partialCount;
                 offset += partialCount;
@@ -121,7 +123,7 @@ namespace MongoDB.Driver.GridFS
                 var segment = await GetSegmentAsync(cancellationToken).ConfigureAwait(false);
 
                 var partialCount = Math.Min(count, segment.Count);
-                Buffer.BlockCopy(segment.Array, segment.Offset, buffer, offset, partialCount);
+                Buffer.BlockCopy(segment.Array!, segment.Offset, buffer, offset, partialCount); // invariant: GetSegment(Async) returns new ArraySegment<byte>(array, offset, count), whose constructor rejects a null array
 
                 bytesRead += partialCount;
                 offset += partialCount;
@@ -236,7 +238,7 @@ namespace MongoDB.Driver.GridFS
             }
 
             var segmentOffset = (int)(_position % FileInfo.ChunkSizeBytes);
-            var segmentCount = _chunk.Length - segmentOffset;
+            var segmentCount = _chunk!.Length - segmentOffset; // invariant: _n starts at -1 and is set right after _chunk, and n >= 0 for a positive chunkSize; exception: a corrupt negative chunkSize can give n == -1 and throw NullReferenceException as before
 
             return new ArraySegment<byte>(_chunk, segmentOffset, segmentCount);
         }
@@ -250,7 +252,7 @@ namespace MongoDB.Driver.GridFS
             }
 
             var segmentOffset = (int)(_position % FileInfo.ChunkSizeBytes);
-            var segmentCount = _chunk.Length - segmentOffset;
+            var segmentCount = _chunk!.Length - segmentOffset; // invariant: _n starts at -1 and is set right after _chunk, and n >= 0 for a positive chunkSize; exception: a corrupt negative chunkSize can give n == -1 and throw NullReferenceException as before
 
             return new ArraySegment<byte>(_chunk, segmentOffset, segmentCount);
         }

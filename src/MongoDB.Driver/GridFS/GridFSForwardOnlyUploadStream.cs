@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -43,14 +45,14 @@ namespace MongoDB.Driver.GridFS
         private readonly TFileId _id;
         private readonly BsonValue _idAsBsonValue;
         private long _length;
-        private readonly BsonDocument _metadata;
+        private readonly BsonDocument? _metadata;
 
         public GridFSForwardOnlyUploadStream(
             GridFSBucket<TFileId> bucket,
             IWriteBinding binding,
             TFileId id,
             string filename,
-            BsonDocument metadata,
+            BsonDocument? metadata,
             int chunkSizeBytes,
             int batchSize)
         {
@@ -199,7 +201,7 @@ namespace MongoDB.Driver.GridFS
             {
                 var chunk = GetCurrentChunk(CancellationToken.None);
                 var partialCount = Math.Min(count, chunk.Count);
-                Buffer.BlockCopy(buffer, offset, chunk.Array, chunk.Offset, partialCount);
+                Buffer.BlockCopy(buffer, offset, chunk.Array!, chunk.Offset, partialCount); // invariant: GetCurrentChunk(Async) returns new ArraySegment<byte>(chunk, offset, count), whose constructor rejects a null array
                 offset += partialCount;
                 count -= partialCount;
                 _length += partialCount;
@@ -213,7 +215,7 @@ namespace MongoDB.Driver.GridFS
             {
                 var chunk = await GetCurrentChunkAsync(cancellationToken).ConfigureAwait(false);
                 var partialCount = Math.Min(count, chunk.Count);
-                Buffer.BlockCopy(buffer, offset, chunk.Array, chunk.Offset, partialCount);
+                Buffer.BlockCopy(buffer, offset, chunk.Array!, chunk.Offset, partialCount); // invariant: GetCurrentChunk(Async) returns new ArraySegment<byte>(chunk, offset, count), whose constructor rejects a null array
                 offset += partialCount;
                 count -= partialCount;
                 _length += partialCount;
@@ -386,7 +388,7 @@ namespace MongoDB.Driver.GridFS
         {
             var database = _bucket.Database;
             var collectionName = _bucket.Options.BucketName + "." + suffix;
-            var writeConcern = _bucket.Options.WriteConcern ?? database.Settings.WriteConcern;
+            var writeConcern = _bucket.Options.WriteConcern ?? database.Settings.WriteConcern!; // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
             var settings = new MongoCollectionSettings { WriteConcern = writeConcern };
             return database.GetCollection<BsonDocument>(collectionName, settings);
         }

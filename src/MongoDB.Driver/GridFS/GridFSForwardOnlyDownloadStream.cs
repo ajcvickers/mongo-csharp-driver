@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -30,9 +32,9 @@ namespace MongoDB.Driver.GridFS
 {
     internal class GridFSForwardOnlyDownloadStream<TFileId> : GridFSDownloadStreamBase<TFileId>
     {
-        private List<BsonDocument> _batch;
+        private List<BsonDocument>? _batch;
         private long _batchPosition;
-        private IAsyncCursor<BsonDocument> _cursor;
+        private IAsyncCursor<BsonDocument>? _cursor;
         private bool _disposed;
         private readonly BsonValue _idAsBsonValue;
         private readonly int _lastChunkNumber;
@@ -110,7 +112,7 @@ namespace MongoDB.Driver.GridFS
                 var segment = GetSegment(CancellationToken.None);
 
                 var partialCount = Math.Min(count, segment.Count);
-                Buffer.BlockCopy(segment.Array, segment.Offset, buffer, offset, partialCount);
+                Buffer.BlockCopy(segment.Array!, segment.Offset, buffer, offset, partialCount); // invariant: GetSegment(Async) returns new ArraySegment<byte>(array, offset, count), whose constructor rejects a null array
 
                 bytesRead += partialCount;
                 offset += partialCount;
@@ -134,7 +136,7 @@ namespace MongoDB.Driver.GridFS
                 var segment = await GetSegmentAsync(cancellationToken).ConfigureAwait(false);
 
                 var partialCount = Math.Min(count, segment.Count);
-                Buffer.BlockCopy(segment.Array, segment.Offset, buffer, offset, partialCount);
+                Buffer.BlockCopy(segment.Array!, segment.Offset, buffer, offset, partialCount); // invariant: GetSegment(Async) returns new ArraySegment<byte>(array, offset, count), whose constructor rejects a null array
 
                 bytesRead += partialCount;
                 offset += partialCount;
@@ -221,10 +223,10 @@ namespace MongoDB.Driver.GridFS
 
         private void GetNextBatch(CancellationToken cancellationToken)
         {
-            List<BsonDocument> batch;
+            List<BsonDocument>? batch;
             do
             {
-                var hasMore = _cursor.MoveNext(cancellationToken);
+                var hasMore = _cursor!.MoveNext(cancellationToken); // invariant: called by GetFirstBatch right after it assigns _cursor (FindOperation returns a cursor or throws) and by GetSegment only when _cursor != null
                 batch = hasMore ? _cursor.Current.ToList() : null;
             }
             while (batch != null && batch.Count == 0);
@@ -234,10 +236,10 @@ namespace MongoDB.Driver.GridFS
 
         private async Task GetNextBatchAsync(CancellationToken cancellationToken)
         {
-            List<BsonDocument> batch;
+            List<BsonDocument>? batch;
             do
             {
-                var hasMore = await _cursor.MoveNextAsync(cancellationToken).ConfigureAwait(false);
+                var hasMore = await _cursor!.MoveNextAsync(cancellationToken).ConfigureAwait(false); // invariant: called by GetFirstBatchAsync right after it assigns _cursor (FindOperation returns a cursor or throws) and by GetSegmentAsync only when _cursor != null
                 batch = hasMore ? _cursor.Current.ToList() : null;
             }
             while (batch != null && batch.Count == 0);
@@ -245,7 +247,7 @@ namespace MongoDB.Driver.GridFS
             ProcessNextBatch(batch);
         }
 
-        private void ProcessNextBatch(List<BsonDocument> batch)
+        private void ProcessNextBatch(List<BsonDocument>? batch)
         {
             if (batch == null)
             {
@@ -299,7 +301,7 @@ namespace MongoDB.Driver.GridFS
             {
                 GetFirstBatch(cancellationToken);
             }
-            else if (batchIndex == _batch.Count)
+            else if (batchIndex == _batch!.Count) // invariant: _cursor is set, and the first batch call sets _batch right after it; exception: if that first batch threw, a retried Read throws NullReferenceException here as before
             {
                 GetNextBatch(cancellationToken);
                 batchIndex = 0;
@@ -316,7 +318,7 @@ namespace MongoDB.Driver.GridFS
             {
                 await GetFirstBatchAsync(cancellationToken).ConfigureAwait(false);
             }
-            else if (batchIndex == _batch.Count)
+            else if (batchIndex == _batch!.Count) // invariant: _cursor is set, and the first batch call sets _batch right after it; exception: if that first batch threw, a retried Read throws NullReferenceException here as before
             {
                 await GetNextBatchAsync(cancellationToken).ConfigureAwait(false);
                 batchIndex = 0;
@@ -327,7 +329,7 @@ namespace MongoDB.Driver.GridFS
 
         private ArraySegment<byte> GetSegmentHelper(int batchIndex)
         {
-            var bytes = _batch[batchIndex]["data"].AsBsonBinaryData.Bytes;
+            var bytes = _batch![batchIndex]["data"].AsBsonBinaryData.Bytes; // invariant: the caller either just loaded a batch (ProcessNextBatch sets _batch or throws) or has already read _batch.Count
             var segmentOffset = (int)(_position % FileInfo.ChunkSizeBytes);
             var segmentCount = bytes.Length - segmentOffset;
             return new ArraySegment<byte>(bytes, segmentOffset, segmentCount);

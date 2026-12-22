@@ -28,7 +28,9 @@ using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
+using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Configuration;
+using MongoDB.Driver.Core.Operations;
 using MongoDB.Driver.Core.WireProtocol;
 using MongoDB.Driver.Encryption;
 using MongoDB.Driver.GeoJsonObjectModel;
@@ -1911,6 +1913,321 @@ namespace MongoDB.Driver.Tests
             var createFilter = typeof(GridFSFileInfo).Assembly.GetType("MongoDB.Driver.GridFS.GridFSIdFilter").GetMethod("Create");
             createFilter.Invoke(null, new object[] { "_id", new BsonDocument("a", 1) }).Should().Be(BsonDocument.Parse("{ _id : { $eq : { a : 1 } } }"));
             Record.Exception(() => createFilter.Invoke(null, new object[] { "_id", null })).InnerException.Should().BeOfType<ArgumentNullException>();
+        }
+
+        // ---- Task 6: GridFS streams ----
+
+        private static readonly Type[] __gridFSStreamTypes =
+        {
+            typeof(DelegatingStream),
+            typeof(GridFSDownloadStream<>),
+            typeof(GridFSDownloadStream),
+            typeof(GridFSUploadStream<>),
+            typeof(GridFSUploadStream),
+            typeof(GridFSDownloadStreamBase<>),
+            typeof(GridFSForwardOnlyDownloadStream<>),
+            typeof(GridFSSeekableDownloadStream<>),
+            typeof(GridFSForwardOnlyUploadStream<>)
+        };
+
+        private static IMongoDatabase CreateGridFSDatabase(MongoDatabaseSettings settings, Mock<IMongoDatabase> database = null)
+        {
+            var client = new Mock<IMongoClient> { DefaultValue = DefaultValue.Empty };
+            client.SetupGet(c => c.Settings).Returns(new MongoClientSettings());
+            database ??= new Mock<IMongoDatabase> { DefaultValue = DefaultValue.Mock };
+            database.SetupGet(d => d.Client).Returns(client.Object);
+            database.SetupGet(d => d.DatabaseNamespace).Returns(new DatabaseNamespace("database"));
+            database.SetupGet(d => d.Settings).Returns(settings);
+            return database.Object;
+        }
+
+        [Fact]
+        public void GridFS_stream_overrides_match_the_BCL_Stream_members()
+        {
+            // net6.0+ BCL annotations: every override of a Stream/object member declares the nullability of the member it overrides
+            // (CS8764/CS8765 otherwise; net472's BCL is oblivious, so only these TFMs can check it)
+            var compared = new List<string>();
+            foreach (var type in __gridFSStreamTypes)
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                {
+                    var baseDefinition = method.GetBaseDefinition();
+                    if (baseDefinition == method || (baseDefinition.DeclaringType != typeof(Stream) && baseDefinition.DeclaringType != typeof(object) && baseDefinition.DeclaringType != typeof(MarshalByRefObject)))
+                    {
+                        continue;
+                    }
+
+                    var label = $"{type.Name}.{method.Name}({string.Join(",", method.GetParameters().Select(p => p.ParameterType.Name))})";
+                    if (method.ReturnType != typeof(void) && !method.ReturnType.IsValueType)
+                    {
+                        Return(method).ReadState.Should().Be(Return(baseDefinition).ReadState, label + " return");
+                        GenericArgumentStates(Return(method)).Should().Equal(GenericArgumentStates(Return(baseDefinition)), label + " return type arguments");
+                    }
+
+                    var parameters = method.GetParameters();
+                    var baseParameters = baseDefinition.GetParameters();
+                    for (var i = 0; i < parameters.Length; i++)
+                    {
+                        if (!parameters[i].ParameterType.IsValueType)
+                        {
+                            __context.Create(parameters[i]).ReadState.Should().Be(__context.Create(baseParameters[i]).ReadState, $"{label} parameter {parameters[i].Name}");
+                        }
+                    }
+
+                    compared.Add(label);
+                }
+            }
+
+            compared.Should().Contain(new[]
+            {
+                "DelegatingStream.BeginRead(Byte[],Int32,Int32,AsyncCallback,Object)",
+                "DelegatingStream.BeginWrite(Byte[],Int32,Int32,AsyncCallback,Object)",
+                "DelegatingStream.CopyToAsync(Stream,Int32,CancellationToken)",
+                "DelegatingStream.CreateWaitHandle()",
+                "DelegatingStream.EndRead(IAsyncResult)",
+                "DelegatingStream.EndWrite(IAsyncResult)",
+                "DelegatingStream.Equals(Object)",
+                "DelegatingStream.Read(Byte[],Int32,Int32)",
+                "DelegatingStream.ReadAsync(Byte[],Int32,Int32,CancellationToken)",
+                "DelegatingStream.ToString()",
+                "DelegatingStream.Write(Byte[],Int32,Int32)",
+                "DelegatingStream.WriteAsync(Byte[],Int32,Int32,CancellationToken)",
+                "GridFSDownloadStreamBase`1.Write(Byte[],Int32,Int32)",
+                "GridFSForwardOnlyDownloadStream`1.ReadAsync(Byte[],Int32,Int32,CancellationToken)",
+                "GridFSSeekableDownloadStream`1.Read(Byte[],Int32,Int32)",
+                "GridFSForwardOnlyUploadStream`1.WriteAsync(Byte[],Int32,Int32,CancellationToken)"
+            });
+            compared.Count(c => c.StartsWith("DelegatingStream.")).Should().Be(32, "DelegatingStream overrides every Stream member it forwards");
+            compared.Should().HaveCount(69, "DelegatingStream 32, GridFSDownloadStreamBase 9, forward-only download 7, seekable download 6, upload 15");
+
+            // the ToString decision (row 203): DelegatingStream.ToString forwards the wrapped stream's object.ToString(), which the
+            // BCL declares string?, so the override is string? (the '!'-free shape)
+            Return(Method(typeof(DelegatingStream), "ToString", Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Method(typeof(DelegatingStream), "Equals", typeof(object)), "obj").ReadState.Should().Be(NullabilityState.Nullable);
+            var beginRead = Method(typeof(DelegatingStream), "BeginRead", typeof(byte[]), typeof(int), typeof(int), typeof(AsyncCallback), typeof(object));
+            Param(beginRead, "buffer").ReadState.Should().Be(NullabilityState.NotNull);
+            Param(beginRead, "callback").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(beginRead, "state").ReadState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void GridFS_stream_public_surface_sweep()
+        {
+            // the public stream types: every reference position is non-null except the five BCL-forced positions of DelegatingStream
+            // (the Equals and BeginRead/BeginWrite parameters) and the ToString return; no flow attributes (the abstract bases are
+            // user-subclassable, and net472 subclassers cannot apply the internal polyfills)
+            var allowed = new[]
+            {
+                "DelegatingStream.BeginRead.callback", "DelegatingStream.BeginRead.state",
+                "DelegatingStream.BeginWrite.callback", "DelegatingStream.BeginWrite.state",
+                "DelegatingStream.Equals.obj", "DelegatingStream.ToString.return"
+            };
+            var nullable = new List<string>();
+            var notNull = 0;
+            void Check(string key, ParameterInfo parameter, NullabilityInfo info)
+            {
+                FlowAttributes(parameter).Should().BeEmpty(key);
+                if (info.ReadState == NullabilityState.Nullable)
+                {
+                    nullable.Add(key);
+                }
+                else
+                {
+                    info.ReadState.Should().Be(NullabilityState.NotNull, key);
+                    notNull++;
+                }
+            }
+
+            foreach (var type in new[] { typeof(DelegatingStream), typeof(GridFSDownloadStream<>), typeof(GridFSDownloadStream), typeof(GridFSUploadStream<>), typeof(GridFSUploadStream) })
+            {
+                var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+                foreach (var method in type.GetMethods(flags).Where(m => !m.IsSpecialName && (m.IsPublic || m.IsFamily || m.IsFamilyOrAssembly)))
+                {
+                    if (method.ReturnType != typeof(void) && !method.ReturnType.IsValueType && !method.ReturnType.IsGenericParameter)
+                    {
+                        Check($"{type.Name}.{method.Name}.return", method.ReturnParameter, Return(method));
+                    }
+
+                    foreach (var parameter in method.GetParameters().Where(p => !p.ParameterType.IsValueType))
+                    {
+                        Check($"{type.Name}.{method.Name}.{parameter.Name}", parameter, __context.Create(parameter));
+                    }
+                }
+
+                foreach (var constructor in type.GetConstructors(flags))
+                {
+                    foreach (var parameter in constructor.GetParameters().Where(p => !p.ParameterType.IsValueType))
+                    {
+                        Check($"{type.Name}..ctor.{parameter.Name}", parameter, __context.Create(parameter));
+                    }
+                }
+
+                foreach (var property in type.GetProperties(flags).Where(p => !p.PropertyType.IsValueType && !p.PropertyType.IsGenericParameter))
+                {
+                    __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
+                    notNull++;
+                }
+            }
+
+            nullable.Should().BeEquivalentTo(allowed);
+            notNull.Should().Be(26);
+
+            // the public abstract members: FileInfo non-null, Id a bare (non-'?') TFileId, the compat wrappers non-null
+            Property(typeof(GridFSDownloadStream<>), "FileInfo").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(GridFSDownloadStream), "FileInfo").ReadState.Should().Be(NullabilityState.NotNull);
+            var id = typeof(GridFSUploadStream<>).GetProperty("Id");
+            NullableFlag(id.CustomAttributes, id, 0).Should().Be(1, "GridFSUploadStream<TFileId>.Id is a bare TFileId");
+            Param(typeof(GridFSDownloadStream).GetConstructors().Single(), "wrappedStream").ReadState.Should().Be(NullabilityState.NotNull);
+            typeof(GridFSDownloadStream).GetConstructors().Single().IsPublic.Should().BeTrue("Ruling: the compat download stream constructor is public (the brief said internal)");
+            typeof(GridFSUploadStream).GetConstructors(BindingFlags.Public | BindingFlags.Instance).Should().BeEmpty();
+            typeof(DelegatingStream).GetConstructors(BindingFlags.Public | BindingFlags.Instance).Should().BeEmpty();
+        }
+
+        [Fact]
+        public void GridFS_stream_internal_members()
+        {
+            var downloadBase = typeof(GridFSDownloadStreamBase<>);
+            foreach (var name in new[] { "_binding", "_bucket", "_fileInfo" })
+            {
+                Field(downloadBase, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+            Property(downloadBase, "Binding").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(downloadBase, "Bucket").ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(downloadBase.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single());
+
+            var forwardOnly = typeof(GridFSForwardOnlyDownloadStream<>);
+            Field(forwardOnly, "_cursor").ReadState.Should().Be(NullabilityState.Nullable, "null until the first batch is requested");
+            Field(forwardOnly, "_batch").ReadState.Should().Be(NullabilityState.Nullable, "null until the first batch is processed");
+            Field(forwardOnly, "_idAsBsonValue").ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(forwardOnly.GetConstructors().Single());
+            AssertParameters(Methods(forwardOnly, "ProcessNextBatch").Single(), "batch");
+            Return(Methods(forwardOnly, "CreateFirstBatchOperation").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var seekable = typeof(GridFSSeekableDownloadStream<>);
+            Field(seekable, "_chunk").ReadState.Should().Be(NullabilityState.Nullable, "loaded on demand");
+            Field(seekable, "_idAsBsonValue").ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(seekable.GetConstructors().Single());
+            var getChunkHelper = Methods(seekable, "GetChunkHelper").Single();
+            AssertParameters(getChunkHelper);
+            Return(getChunkHelper).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(seekable, "CreateGetChunkOperation").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var upload = typeof(GridFSForwardOnlyUploadStream<>);
+            Field(upload, "_metadata").ReadState.Should().Be(NullabilityState.Nullable, "GridFSUploadOptions.Metadata is optional");
+            foreach (var name in new[] { "_batch", "_binding", "_bucket", "_filename", "_idAsBsonValue", "__completedTask" })
+            {
+                Field(upload, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+            var idField = upload.GetField("_id", BindingFlags.NonPublic | BindingFlags.Instance);
+            NullableFlag(idField.CustomAttributes, idField, 0).Should().Be(1, "_id is a bare TFileId");
+            AssertParameters(upload.GetConstructors().Single(), "metadata");
+            foreach (var name in new[] { "CreateAbortOperation", "CreateFilesCollectionDocument", "CreateWriteBatchChunkDocuments", "GetChunksCollection", "GetCollection", "GetFilesCollection" })
+            {
+                var method = Methods(upload, name).Single();
+                AssertParameters(method);
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            foreach (var type in new[] { typeof(DelegatingStream), typeof(GridFSDownloadStream), typeof(GridFSUploadStream) })
+            {
+                Field(type, "_wrappedStream").ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+            AssertParameters(typeof(DelegatingStream).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single());
+            AssertParameters(typeof(GridFSUploadStream).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single());
+        }
+
+        [Fact]
+        public void GridFS_streams_behavior()
+        {
+            // DelegatingStream forwards the BCL-nullable positions unchanged
+            var memory = new MemoryStream();
+            memory.Write(new byte[] { 1, 2, 3 }, 0, 3);
+            memory.Position = 0;
+            using (var delegating = new DelegatingStream(memory))
+            {
+                delegating.Equals(null).Should().BeFalse();
+                delegating.Equals(memory).Should().BeTrue();
+                delegating.ToString().Should().Be(memory.ToString());
+                var buffer = new byte[1];
+                delegating.EndRead(delegating.BeginRead(buffer, 0, 1, null, null)).Should().Be(1);
+                buffer[0].Should().Be(1);
+                delegating.EndWrite(delegating.BeginWrite(new byte[] { 9 }, 0, 1, null, null));
+                memory.ToArray().Should().Equal(1, 9, 3);
+            }
+
+            var id = ObjectId.GenerateNewId();
+            var database = CreateGridFSDatabase(new MongoDatabaseSettings { WriteConcern = WriteConcern.WMajority });
+            var bucket = new GridFSBucket<ObjectId>(database);
+            var fileInfo = new GridFSFileInfo<ObjectId>(new BsonDocument { { "_id", id }, { "length", 0L }, { "chunkSize", 4 } }, new GridFSFileInfoSerializer<ObjectId>());
+
+            // download streams: FileInfo is the non-null file info they were created with; _chunk/_cursor/_batch start null
+            var seekable = new GridFSSeekableDownloadStream<ObjectId>(bucket, new Mock<IReadBinding>().Object, fileInfo);
+            seekable.FileInfo.Should().BeSameAs(fileInfo);
+            seekable.Position.Should().Be(0);
+            typeof(GridFSSeekableDownloadStream<ObjectId>).GetField("_chunk", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(seekable).Should().BeNull();
+            seekable.Read(new byte[1], 0, 1).Should().Be(0); // an empty file never loads a chunk
+            Record.Exception(() => seekable.Read(null, 0, 0)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("buffer");
+
+            var forwardOnly = new GridFSForwardOnlyDownloadStream<ObjectId>(bucket, new Mock<IReadBinding>().Object, fileInfo);
+            forwardOnly.FileInfo.Should().BeSameAs(fileInfo);
+            forwardOnly.Position.Should().Be(0);
+            typeof(GridFSForwardOnlyDownloadStream<ObjectId>).GetField("_cursor", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(forwardOnly).Should().BeNull();
+            typeof(GridFSForwardOnlyDownloadStream<ObjectId>).GetField("_batch", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(forwardOnly).Should().BeNull();
+            forwardOnly.Read(new byte[1], 0, 1).Should().Be(0);
+            Record.Exception(() => forwardOnly.ReadAsync(null, 0, 0, CancellationToken.None).GetAwaiter().GetResult()).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("buffer");
+
+            // the compat download stream (public constructor) builds its non-null FileInfo from the wrapped stream's backing document;
+            // its unguarded wrappedStream is non-null by convention (a null is stored and fails on first use, unchanged)
+            var bsonBucket = new GridFSBucket<BsonValue>(database);
+            var bsonFileInfo = new GridFSFileInfo<BsonValue>(fileInfo.BackingDocument, new GridFSFileInfoSerializer<BsonValue>());
+            var compat = new GridFSDownloadStream(new GridFSSeekableDownloadStream<BsonValue>(bsonBucket, new Mock<IReadBinding>().Object, bsonFileInfo));
+            compat.FileInfo.BackingDocument.Should().BeSameAs(fileInfo.BackingDocument);
+            compat.FileInfo.Id.Should().Be(id);
+            Record.Exception(() => new GridFSDownloadStream(null).FileInfo).Should().BeOfType<NullReferenceException>();
+
+            // upload stream: a null metadata is omitted from the files document; Id is the bare TFileId it was created with
+            var upload = new GridFSForwardOnlyUploadStream<ObjectId>(bucket, new Mock<IWriteBinding>().Object, id, "f", null, 4, 1);
+            upload.Id.Should().Be(id);
+            upload.Length.Should().Be(0);
+            new GridFSUploadStream(upload).Id.Should().Be(id);
+            var createFilesDocument = typeof(GridFSForwardOnlyUploadStream<ObjectId>).GetMethod("CreateFilesCollectionDocument", BindingFlags.NonPublic | BindingFlags.Instance);
+            var filesDocument = (BsonDocument)createFilesDocument.Invoke(upload, null);
+            filesDocument["filename"].Should().Be((BsonValue)"f");
+            filesDocument.Contains("metadata").Should().BeFalse();
+            var withMetadata = new GridFSForwardOnlyUploadStream<ObjectId>(bucket, new Mock<IWriteBinding>().Object, id, "f", new BsonDocument("a", 1), 4, 1);
+            ((BsonDocument)createFilesDocument.Invoke(withMetadata, null))["metadata"].Should().Be(new BsonDocument("a", 1));
+        }
+
+        [Fact]
+        public void GridFS_upload_stream_settings_reads_behavior()
+        {
+            // M4: the upload stream falls back to IMongoDatabase.Settings.WriteConcern; product databases have it set
+            // (MongoClient.GetDatabase applies the defaults), a third-party IMongoDatabase whose settings were never defaulted passes
+            // null on to the guarded setters, which throw as before
+            var getCollection = typeof(GridFSForwardOnlyUploadStream<ObjectId>).GetMethod("GetCollection", BindingFlags.NonPublic | BindingFlags.Instance);
+            var createAbortOperation = typeof(GridFSForwardOnlyUploadStream<ObjectId>).GetMethod("CreateAbortOperation", BindingFlags.NonPublic | BindingFlags.Instance);
+            var id = ObjectId.GenerateNewId();
+
+            var databaseMock = new Mock<IMongoDatabase> { DefaultValue = DefaultValue.Mock };
+            MongoCollectionSettings captured = null;
+            databaseMock.Setup(d => d.GetCollection<BsonDocument>(It.IsAny<string>(), It.IsAny<MongoCollectionSettings>()))
+                .Callback<string, MongoCollectionSettings>((_, s) => captured = s)
+                .Returns(new Mock<IMongoCollection<BsonDocument>>().Object);
+            var defaulted = CreateGridFSDatabase(new MongoDatabaseSettings { WriteConcern = WriteConcern.WMajority }, databaseMock);
+            var upload = new GridFSForwardOnlyUploadStream<ObjectId>(new GridFSBucket<ObjectId>(defaulted), new Mock<IWriteBinding>().Object, id, "f", null, 4, 1);
+            getCollection.Invoke(upload, new object[] { "chunks" });
+            captured.WriteConcern.Should().Be(WriteConcern.WMajority);
+            ((BulkMixedWriteOperation)createAbortOperation.Invoke(upload, null)).WriteConcern.Should().Be(WriteConcern.WMajority);
+
+            var bucketOverride = new GridFSBucket<ObjectId>(defaulted, new GridFSBucketOptions { WriteConcern = WriteConcern.W2 });
+            var overridden = new GridFSForwardOnlyUploadStream<ObjectId>(bucketOverride, new Mock<IWriteBinding>().Object, id, "f", null, 4, 1);
+            getCollection.Invoke(overridden, new object[] { "files" });
+            captured.WriteConcern.Should().Be(WriteConcern.W2);
+
+            var undefaulted = CreateGridFSDatabase(new MongoDatabaseSettings());
+            var hole = new GridFSForwardOnlyUploadStream<ObjectId>(new GridFSBucket<ObjectId>(undefaulted), new Mock<IWriteBinding>().Object, id, "f", null, 4, 1);
+            Record.Exception(() => getCollection.Invoke(hole, new object[] { "chunks" })).InnerException.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
+            Record.Exception(() => createAbortOperation.Invoke(hole, null)).InnerException.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
         }
 
         private sealed class FakeKmsConnector : IKmsConnector
