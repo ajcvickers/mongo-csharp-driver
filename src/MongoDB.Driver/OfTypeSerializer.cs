@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 
@@ -35,7 +38,7 @@ namespace MongoDB.Driver
             return _derivedDocumentSerializer.Deserialize(context, args);
         }
 
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -45,7 +48,7 @@ namespace MongoDB.Driver
                 object.Equals(_derivedDocumentSerializer, other._derivedDocumentSerializer);
         }
 
-        public bool GetDocumentId(object document, out object id, out Type idNominalType, out IIdGenerator idGenerator)
+        public bool GetDocumentId(object document, out object? id, [NotNullWhen(true)] out Type? idNominalType, out IIdGenerator? idGenerator)
         {
             if (_derivedDocumentSerializer is IBsonIdProvider idProvider)
             {
@@ -76,7 +79,7 @@ namespace MongoDB.Driver
             }
         }
 
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             var documentSerializer = _derivedDocumentSerializer as IBsonDocumentSerializer;
             if (documentSerializer == null)

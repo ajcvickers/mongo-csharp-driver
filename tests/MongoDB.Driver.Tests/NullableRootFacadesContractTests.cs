@@ -1650,6 +1650,376 @@ namespace MongoDB.Driver.Tests
                 mockAggregate.Object.SingleOrDefault().Should().BeNull();
             }
         }
+
+        // ---- Task 5: collection contract, abstract base and filtered collections ----
+
+        // The nullable positions of IMongoCollection<TDocument> and MongoCollectionBase<TDocument> (identical): every options
+        // parameter, the 74 with "= null" and the 4 non-defaulted DeleteMany/DeleteOne(Async)(filter, DeleteOptions options),
+        // which the shorter overloads call with null and the base coalesces (P3). Sessions, filters, updates, pipelines,
+        // fields, map/reduce functions, write models (shell and elements), properties, factories and results are NotNull.
+        private static string[] CollectionOptionsPositions(Type type) =>
+            type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Where(m => !m.IsSpecialName)
+                .SelectMany(m => m.GetParameters().Where(p => p.Name == "options").Select(p => $"{Signature(m)} options"))
+                .OrderBy(p => p, StringComparer.Ordinal)
+                .ToArray();
+
+        // The flag of a FindOneAnd* result: TProjection (position 0) or the TProjection of Task<TProjection> (position 1).
+        private static byte FindOneAndResultFlag(MethodInfo method) =>
+            NullableFlag(method.ReturnParameter.CustomAttributes, method, method.Name.EndsWith("Async") ? 1 : 0);
+
+        [Fact]
+        public void IMongoCollection_and_MongoCollectionBase_annotations()
+        {
+            foreach (var type in new[] { typeof(IMongoCollection<>), typeof(MongoCollectionBase<>) })
+            {
+                var expected = CollectionOptionsPositions(type);
+                expected.Should().HaveCount(78, type.Name);
+                SweepNonNotNullPositions(type).Should().Equal(expected, type.Name);
+
+                var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName).ToList();
+                methods.Should().HaveCount(86, type.Name);
+                type.GetProperties().Select(p => p.Name).Should().BeEquivalentTo("CollectionNamespace", "Database", "DocumentSerializer", "Indexes", "SearchIndexes", "Settings");
+
+                // sessions are NotNull (P5): every implementation guards and a session-less overload exists
+                var sessions = methods.SelectMany(m => m.GetParameters()).Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
+                sessions.Should().HaveCount(38, type.Name);
+                sessions.Should().OnlyContain(p => p.Name == "session" && __context.Create(p).ReadState == NullabilityState.NotNull);
+
+                // the 4 options parameters without a default are nullable too
+                var nonDefaulted = methods.SelectMany(m => m.GetParameters()).Where(p => p.Name == "options" && !p.HasDefaultValue).ToList();
+                nonDefaulted.Select(p => $"{p.Member.Name}({p.ParameterType.Name})").Should().BeEquivalentTo(
+                    "DeleteMany(DeleteOptions)", "DeleteManyAsync(DeleteOptions)", "DeleteOne(DeleteOptions)", "DeleteOneAsync(DeleteOptions)");
+
+                // FindOneAndDelete/Replace/Update(Async) return TProjection? and Task<TProjection?> (P1: no document matched)
+                var findOneAnd = methods.Where(m => m.Name.StartsWith("FindOneAnd")).ToList();
+                findOneAnd.Should().HaveCount(12, type.Name);
+                foreach (var method in findOneAnd)
+                {
+                    FindOneAndResultFlag(method).Should().Be(2, $"{type.Name}.{Signature(method)}");
+                    if (method.Name.EndsWith("Async"))
+                    {
+                        Return(method).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{Signature(method)}");
+                    }
+                }
+
+                // caller-chosen generics stay bare: TDocument document/replacement and the InsertMany elements
+                var bare = methods.SelectMany(m => m.GetParameters()).Where(p => p.ParameterType.IsGenericParameter).ToList();
+                bare.Select(p => p.Name).Distinct().Should().BeEquivalentTo("document", "replacement");
+                bare.Should().OnlyContain(p => NullableFlag(p, 0) == 1);
+                methods.Where(m => m.Name.StartsWith("InsertMany")).Select(m => m.GetParameters().Single(p => p.Name == "documents"))
+                    .Should().HaveCount(4).And.OnlyContain(p => NullableFlag(p, 1) == 1);
+
+                // OfType<TDerivedDocument>() where TDerivedDocument : TDocument carries the caller's nullability, unchanged
+                ConstraintNullableFlag(methods.Single(m => m.Name == "OfType"), "TDerivedDocument").Should().Be(1, type.Name);
+            }
+        }
+
+        // An override must carry its base definition's nullability (CS8764/CS8765 otherwise); returns the mismatches. Bare
+        // type parameters are masked (a constrained one reads Unknown through a derived type) and compared by raw flag.
+        private static List<string> OverrideShapeMismatches(Type type)
+        {
+            var mismatches = new List<string>();
+            foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                var baseDefinition = method.GetBaseDefinition();
+                if (baseDefinition == method)
+                {
+                    continue;
+                }
+
+                var pairs = new List<(string Name, ParameterInfo Base, ParameterInfo Override)> { ("return", baseDefinition.ReturnParameter, method.ReturnParameter) };
+                pairs.AddRange(baseDefinition.GetParameters().Zip(method.GetParameters(), (a, b) => (a.Name, a, b)));
+                foreach (var (name, baseParameter, overrideParameter) in pairs)
+                {
+                    if (baseParameter.ParameterType == typeof(void))
+                    {
+                        continue;
+                    }
+
+                    var bare = baseParameter.ParameterType.IsGenericParameter;
+                    var expected = MaskedStates(__context.Create(baseParameter)) + (bare ? " flag " + NullableFlag(baseParameter, 0) : "");
+                    var actual = MaskedStates(__context.Create(overrideParameter)) + (bare ? " flag " + NullableFlag(overrideParameter, 0) : "");
+                    if (expected != actual)
+                    {
+                        mismatches.Add($"{type.Name}.{Signature(method)} {name}: {actual} vs {baseDefinition.DeclaringType.Name} {expected}");
+                    }
+                }
+            }
+
+            return mismatches;
+        }
+
+        [Fact]
+        public void MongoCollectionBase_and_filtered_collections_match_IMongoCollection()
+        {
+            var mismatches = new List<string>();
+            foreach (var implementer in new[] { typeof(MongoCollectionBase<>), typeof(FilteredMongoCollectionBase<>), typeof(OfTypeMongoCollection<,>) })
+            {
+                foreach (var @interface in implementer.GetInterfaces())
+                {
+                    var map = implementer.GetInterfaceMap(@interface);
+                    if (implementer == typeof(OfTypeMongoCollection<,>))
+                    {
+                        // TDerivedDocument is constrained (: TRootDocument), so reflection reads its nested positions as
+                        // Unknown where the interface reads Nullable: compare with bare type parameters masked, plus raw flags
+                        for (var i = 0; i < map.InterfaceMethods.Length; i++)
+                        {
+                            var interfaceParameters = new[] { map.InterfaceMethods[i].ReturnParameter }.Concat(map.InterfaceMethods[i].GetParameters()).ToArray();
+                            var targetParameters = new[] { map.TargetMethods[i].ReturnParameter }.Concat(map.TargetMethods[i].GetParameters()).ToArray();
+                            for (var j = 0; j < interfaceParameters.Length; j++)
+                            {
+                                if (interfaceParameters[j].ParameterType == typeof(void))
+                                {
+                                    continue;
+                                }
+
+                                var bare = interfaceParameters[j].ParameterType.IsGenericParameter;
+                                var expected = MaskedStates(__context.Create(interfaceParameters[j])) + (bare ? " flag " + NullableFlag(interfaceParameters[j], 0) : "");
+                                var actual = MaskedStates(__context.Create(targetParameters[j])) + (bare ? " flag " + NullableFlag(targetParameters[j], 0) : "");
+                                if (expected != actual)
+                                {
+                                    mismatches.Add($"{implementer.Name}.{Signature(map.TargetMethods[i])} {j}: {actual} vs {@interface.Name} {expected}");
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        mismatches.AddRange(ShapeParityMismatches(implementer, @interface));
+                    }
+
+                    // the shape comparison reads a nested bare TProjection as maybe-null either way: compare the raw flags
+                    for (var i = 0; i < map.InterfaceMethods.Length; i++)
+                    {
+                        if (map.InterfaceMethods[i].Name.StartsWith("FindOneAnd") && FindOneAndResultFlag(map.TargetMethods[i]) != FindOneAndResultFlag(map.InterfaceMethods[i]))
+                        {
+                            mismatches.Add($"{implementer.Name}.{Signature(map.TargetMethods[i])} result flag");
+                        }
+                    }
+                }
+            }
+
+            mismatches.Should().BeEmpty();
+            var collectionInterface = typeof(MongoCollectionBase<>).GetInterfaces().Single();
+            collectionInterface.Name.Should().Be("IMongoCollection`1");
+            typeof(MongoCollectionBase<>).GetInterfaceMap(collectionInterface).InterfaceMethods.Should().HaveCount(86 + 6);
+            typeof(FilteredMongoCollectionBase<>).GetInterfaces().Select(i => i.Name).Should().BeEquivalentTo("IMongoCollection`1", "IFilteredMongoCollection`1");
+
+            // the overrides (including the protected AdjustUpdateDefinition) carry their base definitions' annotations
+            OverrideShapeMismatches(typeof(FilteredMongoCollectionBase<>)).Should().BeEmpty();
+            OverrideShapeMismatches(typeof(OfTypeMongoCollection<,>)).Should().BeEmpty();
+            Methods(typeof(OfTypeMongoCollection<,>), "AdjustUpdateDefinition").Single().GetBaseDefinition().DeclaringType.Name.Should().Be("FilteredMongoCollectionBase`1");
+            foreach (var method in typeof(FilteredMongoCollectionBase<>).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => m.Name.StartsWith("FindOneAnd")))
+            {
+                FindOneAndResultFlag(method).Should().Be(2, Signature(method));
+            }
+        }
+
+        [Fact]
+        public void Filtered_collection_internals_annotations()
+        {
+            SweepNonNotNullPositions(typeof(IFilteredMongoCollection<>)).Should().BeEmpty();
+            typeof(IFilteredMongoCollection<>).GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Select(m => m.Name).Should().BeEquivalentTo("get_Filter", "Filter");
+            Property(typeof(IFilteredMongoCollection<>), "Filter").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // FilteredMongoCollectionBase: the filter and the wrapped collection are NotNull (the only creator, OfTypeMongoCollection,
+            // passes the rendered OfType filter and the derived collection); CombineFilters tolerates a null filter (MapReduce
+            // passes the nullable MapReduceOptions.Filter) and returns NotNull for a NotNull filter
+            var filtered = typeof(FilteredMongoCollectionBase<>);
+            AssertParameters(filtered.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Single());
+            Field(filtered, "_filter").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(filtered, "_wrappedCollection").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(filtered, "Filter").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(filtered, "WrappedCollection").ReadState.Should().Be(NullabilityState.NotNull);
+            var combineFilters = Methods(filtered, "CombineFilters").Single();
+            AssertParameters(combineFilters, "filter");
+            Return(combineFilters).ReadState.Should().Be(NullabilityState.Nullable);
+            combineFilters.ReturnParameter.CustomAttributes.Should().ContainSingle(a => a.AttributeType.Name == "NotNullIfNotNullAttribute" && (string)a.ConstructorArguments[0].Value == "filter");
+            foreach (var name in new[] { "AdjustUpdateDefinition", "CombineModelFilters", "CreateFilteredPipeline" })
+            {
+                var method = Methods(filtered, name).Single();
+                AssertParameters(method);
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            AssertParameters(typeof(OfTypeMongoCollection<,>).GetConstructors().Single());
+            Field(typeof(OfTypeMongoCollection<,>), "_rootDocumentCollection").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // MongoCollectionBase helpers: options are coalesced or tested for null; the insert helpers pass a null
+            // BulkWriteOptions to their bulk write delegate when there are no options
+            var helpers = typeof(MongoCollectionBase<>).GetMethods(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Where(m => m.GetParameters().Any(p => p.Name == "options"))
+                .ToList();
+            helpers.Select(m => m.Name).Should().BeEquivalentTo(
+                "DeleteMany", "DeleteManyAsync", "DeleteOne", "DeleteOneAsync", "InsertOne", "InsertOneAsync", "InsertMany", "InsertManyAsync",
+                "ReplaceOne", "ReplaceOneAsync", "UpdateMany", "UpdateManyAsync", "UpdateOne", "UpdateOneAsync");
+            foreach (var helper in helpers)
+            {
+                AssertParameters(helper, "options");
+                var bulkWrite = helper.GetParameters().Last();
+                var bulkWriteOptions = __context.Create(bulkWrite).GenericTypeArguments[1].ReadState;
+                bulkWriteOptions.Should().Be(helper.Name.StartsWith("Insert") ? NullabilityState.Nullable : NullabilityState.NotNull, $"{helper.Name} {bulkWrite.Name}");
+            }
+        }
+
+        [Fact]
+        public void OfTypeSerializer_annotations_match_the_Bson_interfaces()
+        {
+            var type = typeof(OfTypeSerializer<,>);
+            AssertParameters(type.GetConstructors().Single());
+            AssertParameters(Method(type, "Equals", typeof(object)), "obj");
+
+            // IBsonIdProvider.GetDocumentId(object, out object? id, [NotNullWhen(true)] out Type? idNominalType,
+            // out IIdGenerator? idGenerator) and SetDocumentId(object, object id); IBsonDocumentSerializer
+            // .TryGetMemberSerializationInfo(string, [NotNullWhen(true)] out BsonSerializationInfo?)
+            var getDocumentId = Methods(type, "GetDocumentId").Single();
+            AssertParameters(getDocumentId, "id", "idNominalType", "idGenerator");
+            AssertParameters(Methods(type, "SetDocumentId").Single());
+            var tryGetMemberSerializationInfo = Methods(type, "TryGetMemberSerializationInfo").Single();
+            AssertParameters(tryGetMemberSerializationInfo, "serializationInfo");
+
+            static string[] NotNullWhen(MethodInfo method) => method.GetParameters()
+                .Where(p => p.CustomAttributes.Any(a => a.AttributeType.Name == "NotNullWhenAttribute" && (bool)a.ConstructorArguments[0].Value))
+                .Select(p => p.Name)
+                .ToArray();
+            NotNullWhen(getDocumentId).Should().Equal("idNominalType");
+            NotNullWhen(tryGetMemberSerializationInfo).Should().Equal("serializationInfo");
+
+            foreach (var @interface in new[] { typeof(IBsonIdProvider), typeof(IBsonDocumentSerializer) })
+            {
+                ShapeParityMismatches(type, @interface).Should().BeEmpty(@interface.Name);
+                var map = type.GetInterfaceMap(@interface);
+                for (var i = 0; i < map.InterfaceMethods.Length; i++)
+                {
+                    NotNullWhen(map.TargetMethods[i]).Should().Equal(NotNullWhen(map.InterfaceMethods[i]), map.InterfaceMethods[i].Name);
+                }
+            }
+        }
+
+        [Fact]
+        public void OfTypeSerializer_member_and_id_lookups_return_false_and_null_when_absent()
+        {
+            // a derived serializer that is neither an IBsonDocumentSerializer nor an IBsonIdProvider
+            var opaque = new OfTypeSerializer<OfTypeMongoCollectionTests.A, OfTypeMongoCollectionTests.B>(Mock.Of<IBsonSerializer<OfTypeMongoCollectionTests.B>>());
+            opaque.TryGetMemberSerializationInfo("PropB", out var opaqueInfo).Should().BeFalse();
+            opaqueInfo.Should().BeNull();
+            opaque.GetDocumentId(new OfTypeMongoCollectionTests.B(), out var opaqueId, out var opaqueIdNominalType, out var opaqueIdGenerator).Should().BeFalse();
+            opaqueId.Should().BeNull();
+            opaqueIdNominalType.Should().BeNull();
+            opaqueIdGenerator.Should().BeNull();
+            opaque.SetDocumentId(new OfTypeMongoCollectionTests.B(), 1); // ignored
+
+            // the class map serializer: an unknown member and a class without an id member
+            var classMap = new OfTypeSerializer<OfTypeMongoCollectionTests.A, OfTypeMongoCollectionTests.B>(BsonSerializer.LookupSerializer<OfTypeMongoCollectionTests.B>());
+            classMap.TryGetMemberSerializationInfo("Unknown", out var unknownInfo).Should().BeFalse();
+            unknownInfo.Should().BeNull();
+            classMap.TryGetMemberSerializationInfo("PropB", out var propBInfo).Should().BeTrue();
+            propBInfo.ElementName.Should().Be("PropB");
+            classMap.GetDocumentId(new OfTypeMongoCollectionTests.B(), out var noId, out var noIdNominalType, out var noIdGenerator).Should().BeFalse();
+            noId.Should().BeNull();
+            noIdNominalType.Should().BeNull();
+            noIdGenerator.Should().BeNull();
+
+            // BsonDocumentSerializer: a document without an _id reports true with a null id (so id is not [NotNullWhen(true)])
+            var document = new OfTypeSerializer<BsonDocument, BsonDocument>(BsonDocumentSerializer.Instance);
+            document.GetDocumentId(new BsonDocument("x", 1), out var id, out var idNominalType, out var idGenerator).Should().BeTrue();
+            id.Should().BeNull();
+            idNominalType.Should().Be(typeof(BsonValue));
+            idGenerator.Should().BeSameAs(MongoDB.Bson.Serialization.IdGenerators.BsonObjectIdGenerator.Instance);
+        }
+
+        [Fact]
+        public void OfType_collection_Filter_renders_the_discriminator_filter()
+        {
+            var databaseSettings = new MongoDatabaseSettings();
+            databaseSettings.ApplyDefaultValues(new MongoClientSettings());
+            IMongoDatabase database = new MongoDatabase(Mock.Of<IMongoClient>(c => c.Settings == new MongoClientSettings()), new DatabaseNamespace("foo"), databaseSettings, Mock.Of<IClusterInternal>(), new MockOperationExecutor());
+            var collection = database.GetCollection<OfTypeMongoCollectionTests.A>("bar");
+
+            static BsonDocument Render<TDocument>(IFilteredMongoCollection<TDocument> filtered) =>
+                filtered.Filter.Render(new RenderArgs<TDocument>(filtered.DocumentSerializer, BsonSerializer.SerializerRegistry));
+
+            // the expected filter is the OfType filter builder's rendering ({ _t : "B" }, or { _t : { $in : ["B", "C"] } } once
+            // another test has registered the class map of the subclass C), so the test does not depend on test order
+            static BsonDocument OfTypeFilter<TDerived>() where TDerived : OfTypeMongoCollectionTests.A =>
+                Builders<OfTypeMongoCollectionTests.A>.Filter.OfType<TDerived>().Render(new RenderArgs<OfTypeMongoCollectionTests.A>(BsonSerializer.LookupSerializer<OfTypeMongoCollectionTests.A>(), BsonSerializer.SerializerRegistry));
+
+            var ofType = collection.OfType<OfTypeMongoCollectionTests.B>();
+            var rendered = Render(ofType);
+            rendered.Should().Be(OfTypeFilter<OfTypeMongoCollectionTests.B>());
+            rendered.Names.Should().Equal("_t");
+            ofType.Should().BeOfType<OfTypeMongoCollection<OfTypeMongoCollectionTests.A, OfTypeMongoCollectionTests.B>>();
+            ofType.CollectionNamespace.FullName.Should().Be("foo.bar");
+
+            // With* keep the filter; OfType on a filtered collection starts again from the root collection
+            var withReadPreference = (IFilteredMongoCollection<OfTypeMongoCollectionTests.B>)ofType.WithReadPreference(ReadPreference.Secondary);
+            withReadPreference.Filter.Should().BeSameAs(ofType.Filter);
+            withReadPreference.Settings.ReadPreference.Should().Be(ReadPreference.Secondary);
+            Render(ofType.OfType<OfTypeMongoCollectionTests.C>()).Should().Be(OfTypeFilter<OfTypeMongoCollectionTests.C>());
+        }
+
+        private static (Mock<IMongoCollection<TDerived>> MockDerived, OfTypeMongoCollection<TRoot, TDerived> Subject) CreateOfTypeCollection<TRoot, TDerived>(BsonDocument filter)
+            where TDerived : TRoot
+        {
+            var mockRoot = new Mock<IMongoCollection<TRoot>>();
+            mockRoot.SetupGet(c => c.DocumentSerializer).Returns(BsonSerializer.LookupSerializer<TRoot>());
+            var mockDerived = new Mock<IMongoCollection<TDerived>>();
+            mockDerived.SetupGet(c => c.DocumentSerializer).Returns(BsonSerializer.LookupSerializer<TDerived>());
+            return (mockDerived, new OfTypeMongoCollection<TRoot, TDerived>(mockRoot.Object, mockDerived.Object, filter));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Filtered_collection_FindOneAnd_returns_null_when_no_document_matched(bool async)
+        {
+            // P1: the wrapped collection returns null (the server replied value: null) and the filtered collection passes it on
+            var (mockDerived, subject) = CreateOfTypeCollection<OfTypeMongoCollectionTests.A, OfTypeMongoCollectionTests.B>(new BsonDocument("_t", "B"));
+            FilterDefinition<OfTypeMongoCollectionTests.B> filter = "{ PropB : 1 }";
+            UpdateDefinition<OfTypeMongoCollectionTests.B> update = "{ $set : { PropB : 2 } }";
+            var replacement = new OfTypeMongoCollectionTests.B();
+            if (async)
+            {
+                mockDerived.Setup(c => c.FindOneAndDeleteAsync(It.IsAny<FilterDefinition<OfTypeMongoCollectionTests.B>>(), It.IsAny<FindOneAndDeleteOptions<OfTypeMongoCollectionTests.B, OfTypeMongoCollectionTests.B>>(), It.IsAny<CancellationToken>())).ReturnsAsync((OfTypeMongoCollectionTests.B)null);
+                mockDerived.Setup(c => c.FindOneAndReplaceAsync(It.IsAny<FilterDefinition<OfTypeMongoCollectionTests.B>>(), replacement, It.IsAny<FindOneAndReplaceOptions<OfTypeMongoCollectionTests.B, OfTypeMongoCollectionTests.B>>(), It.IsAny<CancellationToken>())).ReturnsAsync((OfTypeMongoCollectionTests.B)null);
+                mockDerived.Setup(c => c.FindOneAndUpdateAsync(It.IsAny<FilterDefinition<OfTypeMongoCollectionTests.B>>(), It.IsAny<UpdateDefinition<OfTypeMongoCollectionTests.B>>(), It.IsAny<FindOneAndUpdateOptions<OfTypeMongoCollectionTests.B, OfTypeMongoCollectionTests.B>>(), It.IsAny<CancellationToken>())).ReturnsAsync((OfTypeMongoCollectionTests.B)null);
+
+                subject.FindOneAndDeleteAsync(filter).GetAwaiter().GetResult().Should().BeNull();
+                subject.FindOneAndReplaceAsync(filter, replacement).GetAwaiter().GetResult().Should().BeNull();
+                subject.FindOneAndUpdateAsync(filter, update).GetAwaiter().GetResult().Should().BeNull();
+            }
+            else
+            {
+                subject.FindOneAndDelete(filter).Should().BeNull();
+                subject.FindOneAndReplace(filter, replacement).Should().BeNull();
+                subject.FindOneAndUpdate(filter, update).Should().BeNull();
+            }
+        }
+
+        [Fact]
+        public void OfType_collection_upsert_with_a_null_discriminator_keeps_the_pre_existing_behavior()
+        {
+            // OfType<A>() on an IMongoCollection<A> whose class map does not require a discriminator: GetDiscriminator returns
+            // null. A regular update gets $setOnInsert { _t : null }, which throws BsonSerializationException when rendered; a
+            // pipeline update throws ArgumentNullException (BsonArray.Add) before anything is sent.
+            var (mockDerived, subject) = CreateOfTypeCollection<OfTypeMongoCollectionTests.A, OfTypeMongoCollectionTests.A>(new BsonDocument("_t", "A"));
+            var updates = new List<UpdateDefinition<OfTypeMongoCollectionTests.A>>();
+            mockDerived
+                .Setup(c => c.BulkWrite(It.IsAny<IEnumerable<WriteModel<OfTypeMongoCollectionTests.A>>>(), It.IsAny<BulkWriteOptions>(), It.IsAny<CancellationToken>()))
+                .Callback((IEnumerable<WriteModel<OfTypeMongoCollectionTests.A>> requests, BulkWriteOptions _, CancellationToken _) => updates.Add(((UpdateOneModel<OfTypeMongoCollectionTests.A>)requests.Single()).Update))
+                .Returns(new BulkWriteResult<OfTypeMongoCollectionTests.A>.Acknowledged(1, 0, 0, 0, 0, new List<WriteModel<OfTypeMongoCollectionTests.A>>(), new List<BulkWriteUpsert>()));
+
+            subject.UpdateOne("{ }", "{ $set : { PropA : 1 } }", new UpdateOptions<OfTypeMongoCollectionTests.A> { IsUpsert = true });
+
+            var serializer = BsonSerializer.LookupSerializer<OfTypeMongoCollectionTests.A>();
+            var rendering = Record.Exception(() => updates.Single().Render(new RenderArgs<OfTypeMongoCollectionTests.A>(serializer, BsonSerializer.SerializerRegistry)));
+            rendering.Should().BeOfType<BsonSerializationException>().Which.Message.Should().Contain("null values of type 'BsonValue'");
+
+            var pipeline = new EmptyPipelineDefinition<OfTypeMongoCollectionTests.A>().AppendStage<OfTypeMongoCollectionTests.A, OfTypeMongoCollectionTests.A, OfTypeMongoCollectionTests.A>("{ $set : { PropA : 1 } }");
+            var exception = Record.Exception(() => subject.UpdateOne("{ }", new PipelineUpdateDefinition<OfTypeMongoCollectionTests.A>(pipeline), new UpdateOptions<OfTypeMongoCollectionTests.A> { IsUpsert = true }));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
+        }
     }
 }
 #endif
