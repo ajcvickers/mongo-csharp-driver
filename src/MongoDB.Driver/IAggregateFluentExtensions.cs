@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -46,7 +48,7 @@ namespace MongoDB.Driver
             this IAggregateFluent<TResult> aggregate,
             Expression<Func<TResult, TValue>> groupBy,
             IEnumerable<TValue> boundaries,
-            AggregateBucketOptions<TValue> options = null)
+            AggregateBucketOptions<TValue>? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.Bucket(groupBy, boundaries, options));
@@ -69,7 +71,7 @@ namespace MongoDB.Driver
             Expression<Func<TResult, TValue>> groupBy,
             IEnumerable<TValue> boundaries,
             Expression<Func<IGrouping<TValue, TResult>, TNewResult>> output,
-            AggregateBucketOptions<TValue> options = null)
+            AggregateBucketOptions<TValue>? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.Bucket(groupBy, boundaries, output, options));
@@ -89,7 +91,7 @@ namespace MongoDB.Driver
             this IAggregateFluent<TResult> aggregate,
             Expression<Func<TResult, TValue>> groupBy,
             int buckets,
-            AggregateBucketAutoOptions options = null)
+            AggregateBucketAutoOptions? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.BucketAuto(groupBy, buckets, options));
@@ -112,7 +114,7 @@ namespace MongoDB.Driver
             Expression<Func<TResult, TValue>> groupBy,
             int buckets,
             Expression<Func<IGrouping<AggregateBucketAutoResultId<TValue>, TResult>, TNewResult>> output,
-            AggregateBucketAutoOptions options = null)
+            AggregateBucketAutoOptions? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.BucketAuto(groupBy, buckets, output, options));
@@ -143,9 +145,9 @@ namespace MongoDB.Driver
         /// </returns>
         public static IAggregateFluent<TResult> Densify<TResult>(
             this IAggregateFluent<TResult> aggregate,
-            Expression<Func<TResult, object>> field,
+            Expression<Func<TResult, object?>> field,
             DensifyRange range,
-            IEnumerable<Expression<Func<TResult, object>>> partitionByFields = null)
+            IEnumerable<Expression<Func<TResult, object?>>>? partitionByFields = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.Densify(field, range, partitionByFields));
@@ -164,9 +166,9 @@ namespace MongoDB.Driver
         /// </returns>
         public static IAggregateFluent<TResult> Densify<TResult>(
             this IAggregateFluent<TResult> aggregate,
-            Expression<Func<TResult, object>> field,
+            Expression<Func<TResult, object?>> field,
             DensifyRange range,
-            params Expression<Func<TResult, object>>[] partitionByFields)
+            params Expression<Func<TResult, object?>>[]? partitionByFields)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.Densify(field, range, partitionByFields));
@@ -183,7 +185,7 @@ namespace MongoDB.Driver
         public static IAggregateFluent<TResult> Documents<TResult>(
             this IAggregateFluent<NoPipelineInput> aggregate,
             AggregateExpressionDefinition<NoPipelineInput, IEnumerable<TResult>> documents,
-            IBsonSerializer<TResult> documentSerializer = null)
+            IBsonSerializer<TResult>? documentSerializer = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.Documents(documents, documentSerializer));
@@ -200,7 +202,7 @@ namespace MongoDB.Driver
         public static IAggregateFluent<TResult> Documents<TResult>(
             this IAggregateFluent<NoPipelineInput> aggregate,
             IEnumerable<TResult> documents,
-            IBsonSerializer<TResult> documentSerializer = null)
+            IBsonSerializer<TResult>? documentSerializer = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.Documents(documents, documentSerializer));
@@ -267,7 +269,7 @@ namespace MongoDB.Driver
         public static IAggregateFluent<TNewResult> GeoNear<TResult, TCoordinates, TNewResult>(
             this IAggregateFluent<TResult> aggregate,
             GeoJsonPoint<TCoordinates> near,
-            GeoNearOptions<TResult, TNewResult> options = null)
+            GeoNearOptions<TResult, TNewResult>? options = null)
             where TCoordinates : GeoJsonCoordinates
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
@@ -286,7 +288,7 @@ namespace MongoDB.Driver
         public static IAggregateFluent<TNewResult> GeoNear<TResult, TNewResult>(
             this IAggregateFluent<TResult> aggregate,
             double[] near,
-            GeoNearOptions<TResult, TNewResult> options = null)
+            GeoNearOptions<TResult, TNewResult>? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.GeoNear<TResult, TNewResult>(near, options));
@@ -317,8 +319,8 @@ namespace MongoDB.Driver
             FieldDefinition<TFrom, TConnectTo> connectToField,
             AggregateExpressionDefinition<TResult, TStartWith> startWith,
             FieldDefinition<TNewResult, TAs> @as,
-            AggregateGraphLookupOptions<TFrom, TFrom, TNewResult> options = null)
-                where TAs : IEnumerable<TFrom>
+            AggregateGraphLookupOptions<TFrom, TFrom, TNewResult>? options = null)
+                where TAs : IEnumerable<TFrom>?
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.GraphLookup(from, connectFromField, connectToField, startWith, @as, options));
@@ -344,7 +346,7 @@ namespace MongoDB.Driver
             FieldDefinition<TFrom, BsonValue> connectToField,
             AggregateExpressionDefinition<TResult, BsonValue> startWith,
             FieldDefinition<BsonDocument, IEnumerable<BsonDocument>> @as,
-            FieldDefinition<BsonDocument, int> depthField = null)
+            FieldDefinition<BsonDocument, int>? depthField = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.GraphLookup(from, connectFromField, connectToField, startWith, @as, depthField));
@@ -375,8 +377,8 @@ namespace MongoDB.Driver
             Expression<Func<TFrom, TConnectTo>> connectToField,
             Expression<Func<TResult, TStartWith>> startWith,
             Expression<Func<TNewResult, TAs>> @as,
-            AggregateGraphLookupOptions<TFrom, TFrom, TNewResult> options = null)
-                where TAs : IEnumerable<TFrom>
+            AggregateGraphLookupOptions<TFrom, TFrom, TNewResult>? options = null)
+                where TAs : IEnumerable<TFrom>?
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.GraphLookup(from, connectFromField, connectToField, startWith, @as, options));
@@ -410,8 +412,8 @@ namespace MongoDB.Driver
             Expression<Func<TResult, TStartWith>> startWith,
             Expression<Func<TNewResult, TAs>> @as,
             Expression<Func<TAsElement, int>> depthField,
-            AggregateGraphLookupOptions<TFrom, TAsElement, TNewResult> options = null)
-                where TAs : IEnumerable<TAsElement>
+            AggregateGraphLookupOptions<TFrom, TAsElement, TNewResult>? options = null)
+                where TAs : IEnumerable<TAsElement>?
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.GraphLookup(from, connectFromField, connectToField, startWith, @as, depthField, options));
@@ -489,10 +491,10 @@ namespace MongoDB.Driver
         public static IAggregateFluent<TNewResult> Lookup<TResult, TForeignDocument, TNewResult>(
             this IAggregateFluent<TResult> aggregate,
             IMongoCollection<TForeignDocument> foreignCollection,
-            Expression<Func<TResult, object>> localField,
-            Expression<Func<TForeignDocument, object>> foreignField,
-            Expression<Func<TNewResult, object>> @as,
-            AggregateLookupOptions<TForeignDocument, TNewResult> options = null)
+            Expression<Func<TResult, object?>> localField,
+            Expression<Func<TForeignDocument, object?>> foreignField,
+            Expression<Func<TNewResult, object?>> @as,
+            AggregateLookupOptions<TForeignDocument, TNewResult>? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.Lookup(foreignCollection, localField, foreignField, @as, options));
@@ -511,7 +513,7 @@ namespace MongoDB.Driver
         public static IAggregateFluent<BsonDocument> Lookup<TResult>(
             this IAggregateFluent<TResult> aggregate,
             IMongoCollection<BsonDocument> foreignCollection,
-            BsonDocument let,
+            BsonDocument? let,
             PipelineDefinition<BsonDocument, BsonDocument> lookupPipeline,
             FieldDefinition<BsonDocument, IEnumerable<BsonDocument>> @as)
         {
@@ -542,11 +544,11 @@ namespace MongoDB.Driver
         public static IAggregateFluent<TNewResult> Lookup<TResult, TForeignDocument, TAsElement, TAs, TNewResult>(
             this IAggregateFluent<TResult> aggregate,
             IMongoCollection<TForeignDocument> foreignCollection,
-            BsonDocument let,
+            BsonDocument? let,
             PipelineDefinition<TForeignDocument, TAsElement> lookupPipeline,
             Expression<Func<TNewResult, TAs>> @as,
-            AggregateLookupOptions<TForeignDocument, TNewResult> options = null)
-            where TAs : IEnumerable<TAsElement>
+            AggregateLookupOptions<TForeignDocument, TNewResult>? options = null)
+            where TAs : IEnumerable<TAsElement>?
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.Lookup<TResult, TForeignDocument, TAsElement, TAs, TNewResult>(
@@ -616,8 +618,8 @@ namespace MongoDB.Driver
         public static IAggregateFluent<TNewResult> RankFusion<TResult, TNewResult>(
             this IAggregateFluent<TResult> aggregate,
             Dictionary<string, PipelineDefinition<TResult, TNewResult>> pipelines,
-            Dictionary<string, double> weights = null,
-            RankFusionOptions<TNewResult> options = null)
+            Dictionary<string, double>? weights = null,
+            RankFusionOptions<TNewResult>? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.RankFusion(pipelines, weights, options));
@@ -635,7 +637,7 @@ namespace MongoDB.Driver
         public static IAggregateFluent<TNewResult> RankFusion<TResult, TNewResult>(
             this IAggregateFluent<TResult> aggregate,
             PipelineDefinition<TResult, TNewResult>[] pipelines,
-            RankFusionOptions<TNewResult> options = null)
+            RankFusionOptions<TNewResult>? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.RankFusion(pipelines, options));
@@ -653,7 +655,7 @@ namespace MongoDB.Driver
         public static IAggregateFluent<TNewResult> RankFusion<TResult, TNewResult>(
             this IAggregateFluent<TResult> aggregate,
             (PipelineDefinition<TResult, TNewResult>, double?)[] pipelinesWithWeights,
-            RankFusionOptions<TNewResult> options = null)
+            RankFusionOptions<TNewResult>? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.RankFusion(pipelinesWithWeights, options));
@@ -710,8 +712,8 @@ namespace MongoDB.Driver
             this IAggregateFluent<TResult> aggregate,
             Dictionary<string, PipelineDefinition<TResult, TNewResult>> pipelines,
             ScoreFusionNormalization normalization,
-            Dictionary<string, double> weights = null,
-            ScoreFusionOptions<TNewResult> options = null)
+            Dictionary<string, double>? weights = null,
+            ScoreFusionOptions<TNewResult>? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.ScoreFusion(pipelines, normalization, weights, options));
@@ -731,7 +733,7 @@ namespace MongoDB.Driver
             this IAggregateFluent<TResult> aggregate,
             PipelineDefinition<TResult, TNewResult>[] pipelines,
             ScoreFusionNormalization normalization,
-            ScoreFusionOptions<TNewResult> options = null)
+            ScoreFusionOptions<TNewResult>? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.ScoreFusion(pipelines, normalization, options));
@@ -751,7 +753,7 @@ namespace MongoDB.Driver
             this IAggregateFluent<TResult> aggregate,
             (PipelineDefinition<TResult, TNewResult>, double?)[] pipelinesWithWeights,
             ScoreFusionNormalization normalization,
-            ScoreFusionOptions<TNewResult> options = null)
+            ScoreFusionOptions<TNewResult>? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.ScoreFusion(pipelinesWithWeights, normalization, options));
@@ -771,7 +773,7 @@ namespace MongoDB.Driver
             this IAggregateFluent<TResult> aggregate,
             SearchDefinition<TResult> searchDefinition,
             FieldDefinition<TResult, IEnumerable<TNewResult>> returnScope,
-            SearchOptions<TResult> searchOptions = null)
+            SearchOptions<TResult>? searchOptions = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             Ensure.IsNotNull(searchDefinition, nameof(searchDefinition));
@@ -794,12 +796,12 @@ namespace MongoDB.Driver
         public static IAggregateFluent<TNewResult> Search<TResult, TNewResult>(
             this IAggregateFluent<TResult> aggregate,
             SearchDefinition<TResult> searchDefinition,
-            Expression<Func<TResult, IEnumerable<TNewResult>>> returnScope,
-            SearchOptions<TResult> searchOptions = null)
+            Expression<Func<TResult, IEnumerable<TNewResult>?>> returnScope,
+            SearchOptions<TResult>? searchOptions = null)
             => Search(
                 aggregate,
                 searchDefinition,
-                new ExpressionFieldDefinition<TResult, IEnumerable<TNewResult>>(returnScope),
+                new ExpressionFieldDefinition<TResult, IEnumerable<TNewResult>>(returnScope!), // invariant: annotations are erased at runtime, so the field renders the same path and value serializer whether or not the result is nullable
                 searchOptions);
 
         /// <summary>
@@ -816,8 +818,8 @@ namespace MongoDB.Driver
             this IAggregateFluent<TResult> aggregate,
             SearchDefinition<TResult> searchDefinition,
             FieldDefinition<TResult> returnScope,
-            string indexName = null,
-            SearchCountOptions count = null)
+            string? indexName = null,
+            SearchCountOptions? count = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             Ensure.IsNotNull(searchDefinition, nameof(searchDefinition));
@@ -840,9 +842,9 @@ namespace MongoDB.Driver
         public static IAggregateFluent<SearchMetaResult> SearchMeta<TResult>(
             this IAggregateFluent<TResult> aggregate,
             SearchDefinition<TResult> searchDefinition,
-            Expression<Func<TResult, object>> returnScope,
-            string indexName = null,
-            SearchCountOptions count = null)
+            Expression<Func<TResult, object?>> returnScope,
+            string? indexName = null,
+            SearchCountOptions? count = null)
             => SearchMeta(
                 aggregate,
                 searchDefinition,
@@ -931,7 +933,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// The fluent aggregate interface.
         /// </returns>
-        public static IOrderedAggregateFluent<TResult> SortBy<TResult>(this IAggregateFluent<TResult> aggregate, Expression<Func<TResult, object>> field)
+        public static IOrderedAggregateFluent<TResult> SortBy<TResult>(this IAggregateFluent<TResult> aggregate, Expression<Func<TResult, object?>> field)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             Ensure.IsNotNull(field, nameof(field));
@@ -966,7 +968,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// The fluent aggregate interface.
         /// </returns>
-        public static IOrderedAggregateFluent<TResult> SortByDescending<TResult>(this IAggregateFluent<TResult> aggregate, Expression<Func<TResult, object>> field)
+        public static IOrderedAggregateFluent<TResult> SortByDescending<TResult>(this IAggregateFluent<TResult> aggregate, Expression<Func<TResult, object?>> field)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             Ensure.IsNotNull(field, nameof(field));
@@ -983,7 +985,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// The fluent aggregate interface.
         /// </returns>
-        public static IOrderedAggregateFluent<TResult> ThenBy<TResult>(this IOrderedAggregateFluent<TResult> aggregate, Expression<Func<TResult, object>> field)
+        public static IOrderedAggregateFluent<TResult> ThenBy<TResult>(this IOrderedAggregateFluent<TResult> aggregate, Expression<Func<TResult, object?>> field)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.ThenBy(Builders<TResult>.Sort.Ascending(field));
@@ -998,7 +1000,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// The fluent aggregate interface.
         /// </returns>
-        public static IOrderedAggregateFluent<TResult> ThenByDescending<TResult>(this IOrderedAggregateFluent<TResult> aggregate, Expression<Func<TResult, object>> field)
+        public static IOrderedAggregateFluent<TResult> ThenByDescending<TResult>(this IOrderedAggregateFluent<TResult> aggregate, Expression<Func<TResult, object?>> field)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.ThenBy(Builders<TResult>.Sort.Descending(field));
@@ -1028,7 +1030,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// The fluent aggregate interface.
         /// </returns>
-        public static IAggregateFluent<BsonDocument> Unwind<TResult>(this IAggregateFluent<TResult> aggregate, Expression<Func<TResult, object>> field)
+        public static IAggregateFluent<BsonDocument> Unwind<TResult>(this IAggregateFluent<TResult> aggregate, Expression<Func<TResult, object?>> field)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.Unwind(field));
@@ -1045,7 +1047,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// The fluent aggregate interface.
         /// </returns>
-        public static IAggregateFluent<TNewResult> Unwind<TResult, TNewResult>(this IAggregateFluent<TResult> aggregate, Expression<Func<TResult, object>> field, AggregateUnwindOptions<TNewResult> options = null)
+        public static IAggregateFluent<TNewResult> Unwind<TResult, TNewResult>(this IAggregateFluent<TResult> aggregate, Expression<Func<TResult, object?>> field, AggregateUnwindOptions<TNewResult>? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
             return aggregate.AppendStage(PipelineStageDefinitionBuilder.Unwind(field, options));
@@ -1092,7 +1094,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// The fluent aggregate interface.
         /// </returns>
-        public static TResult FirstOrDefault<TResult>(this IAggregateFluent<TResult> aggregate, CancellationToken cancellationToken = default(CancellationToken))
+        public static TResult? FirstOrDefault<TResult>(this IAggregateFluent<TResult> aggregate, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
 
@@ -1108,7 +1110,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// The fluent aggregate interface.
         /// </returns>
-        public static Task<TResult> FirstOrDefaultAsync<TResult>(this IAggregateFluent<TResult> aggregate, CancellationToken cancellationToken = default(CancellationToken))
+        public static Task<TResult?> FirstOrDefaultAsync<TResult>(this IAggregateFluent<TResult> aggregate, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
 
@@ -1156,7 +1158,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// The fluent aggregate interface.
         /// </returns>
-        public static TResult SingleOrDefault<TResult>(this IAggregateFluent<TResult> aggregate, CancellationToken cancellationToken = default(CancellationToken))
+        public static TResult? SingleOrDefault<TResult>(this IAggregateFluent<TResult> aggregate, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
 
@@ -1172,7 +1174,7 @@ namespace MongoDB.Driver
         /// <returns>
         /// The fluent aggregate interface.
         /// </returns>
-        public static Task<TResult> SingleOrDefaultAsync<TResult>(this IAggregateFluent<TResult> aggregate, CancellationToken cancellationToken = default(CancellationToken))
+        public static Task<TResult?> SingleOrDefaultAsync<TResult>(this IAggregateFluent<TResult> aggregate, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
 
@@ -1255,10 +1257,10 @@ namespace MongoDB.Driver
         /// <returns>The fluent aggregate interface.</returns>
         public static IAggregateFluent<TResult> VectorSearch<TResult>(
             this IAggregateFluent<TResult> aggregate,
-            Expression<Func<TResult, object>> field,
+            Expression<Func<TResult, object?>> field,
             QueryVector queryVector,
             int limit,
-            VectorSearchOptions<TResult> options = null)
+            VectorSearchOptions<TResult>? options = null)
         {
             Ensure.IsNotNull(aggregate, nameof(aggregate));
 

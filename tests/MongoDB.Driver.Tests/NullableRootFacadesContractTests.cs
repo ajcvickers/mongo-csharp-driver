@@ -33,6 +33,7 @@ using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Operations;
 using MongoDB.Driver.Core.WireProtocol.Messages.Encoders;
+using MongoDB.Driver.Search;
 using Moq;
 using Xunit;
 
@@ -1136,6 +1137,518 @@ namespace MongoDB.Driver.Tests
             captured.MaxTime.Should().NotHaveValue();
             captured.Timeout.Should().NotHaveValue();
             captured.Comment.Should().BeNull();
+        }
+
+        // ---- Task 4: aggregate fluent ----
+
+        // The nullable positions of IAggregateFluent<TResult> and AggregateFluentBase<TResult> (identical): the optional or
+        // null-tolerant stage parameters mirrored from PipelineStageDefinitionBuilder (row 130), the optional serializers of
+        // As/OfType, the Merge options (coalesced by the implementation) and the Out time series options. Everything else
+        // (stage definitions, filters, sorts, projections, target collections, collection names, properties, results) is NotNull.
+        private static readonly string[] __aggregateFluentNullablePositions =
+        {
+            "As(IBsonSerializer`1) newResultSerializer",
+            "Bucket(AggregateExpressionDefinition`2,IEnumerable`1,AggregateBucketOptions`1) options",
+            "Bucket(AggregateExpressionDefinition`2,IEnumerable`1,ProjectionDefinition`2,AggregateBucketOptions`1) options",
+            "BucketAuto(AggregateExpressionDefinition`2,Int32,AggregateBucketAutoOptions) options",
+            "BucketAuto(AggregateExpressionDefinition`2,Int32,ProjectionDefinition`2,AggregateBucketAutoOptions) options",
+            "ChangeStream(ChangeStreamStageOptions) options",
+            "Densify(FieldDefinition`1,DensifyRange,FieldDefinition`1[]) partitionByFields",
+            "Densify(FieldDefinition`1,DensifyRange,IEnumerable`1) partitionByFields",
+            "Facet(IEnumerable`1,AggregateFacetOptions`1) options",
+            "GraphLookup(IMongoCollection`1,FieldDefinition`2,FieldDefinition`2,AggregateExpressionDefinition`2,FieldDefinition`2,FieldDefinition`2,AggregateGraphLookupOptions`3) depthField",
+            "GraphLookup(IMongoCollection`1,FieldDefinition`2,FieldDefinition`2,AggregateExpressionDefinition`2,FieldDefinition`2,FieldDefinition`2,AggregateGraphLookupOptions`3) options",
+            "Lookup(IMongoCollection`1,BsonDocument,PipelineDefinition`2,FieldDefinition`2,AggregateLookupOptions`2) let",
+            "Lookup(IMongoCollection`1,BsonDocument,PipelineDefinition`2,FieldDefinition`2,AggregateLookupOptions`2) options",
+            "Lookup(String,FieldDefinition`1,FieldDefinition`1,FieldDefinition`1,AggregateLookupOptions`2) options",
+            "Merge(IMongoCollection`1,MergeStageOptions`1,CancellationToken) mergeOptions",
+            "MergeAsync(IMongoCollection`1,MergeStageOptions`1,CancellationToken) mergeOptions",
+            "OfType(IBsonSerializer`1) newResultSerializer",
+            "Out(IMongoCollection`1,TimeSeriesOptions,CancellationToken) timeSeriesOptions",
+            "Out(String,TimeSeriesOptions,CancellationToken) timeSeriesOptions",
+            "OutAsync(IMongoCollection`1,TimeSeriesOptions,CancellationToken) timeSeriesOptions",
+            "OutAsync(String,TimeSeriesOptions,CancellationToken) timeSeriesOptions",
+            "Search(SearchDefinition`1,SearchHighlightOptions`1,String,SearchCountOptions,Boolean,Boolean) count",
+            "Search(SearchDefinition`1,SearchHighlightOptions`1,String,SearchCountOptions,Boolean,Boolean) highlight",
+            "Search(SearchDefinition`1,SearchHighlightOptions`1,String,SearchCountOptions,Boolean,Boolean) indexName",
+            "Search(SearchDefinition`1,SearchOptions`1) searchOptions",
+            "SearchMeta(SearchDefinition`1,String,SearchCountOptions) count",
+            "SearchMeta(SearchDefinition`1,String,SearchCountOptions) indexName",
+            "UnionWith(IMongoCollection`1,PipelineDefinition`2) withPipeline",
+            "Unwind(FieldDefinition`1,AggregateUnwindOptions`1) options",
+            "VectorSearch(FieldDefinition`1,QueryVector,Int32,VectorSearchOptions`1) options"
+        };
+
+        [Fact]
+        public void IAggregateFluent_and_AggregateFluentBase_annotations()
+        {
+            var expected = __aggregateFluentNullablePositions.OrderBy(p => p, StringComparer.Ordinal).ToArray();
+            expected.Should().HaveCount(30);
+            SweepNonNotNullPositions(typeof(IAggregateFluent<>)).Should().Equal(expected);
+            SweepNonNotNullPositions(typeof(AggregateFluentBase<>)).Should().Equal(expected);
+
+            // IOrderedAggregateFluent.ThenBy(newSort) is guarded by the implementation
+            typeof(IOrderedAggregateFluent<>).GetMethods().Select(Signature).Should().Equal("ThenBy(SortDefinition`1)");
+            SweepNonNotNullPositions(typeof(IOrderedAggregateFluent<>)).Should().BeEmpty();
+        }
+
+        // The where-clause constraints of the Lookup/GraphLookup overloads that constrain the as-field type mirror row 137
+        // (where TAs : IEnumerable<TAsElement>? or IEnumerable<TFrom>?): interface and base agree (CS8633 otherwise) and a
+        // nullable as member (List<Other>? Others) binds without CS8631/CS8621.
+        [Fact]
+        public void IAggregateFluent_Lookup_and_GraphLookup_TAs_constraints_are_nullable()
+        {
+            var constrained = new List<MethodInfo>();
+            foreach (var (type, count) in new[] { (typeof(IAggregateFluent<>), 2), (typeof(AggregateFluentBase<>), 2), (typeof(AggregateFluent<,>), 2), (typeof(IAggregateFluentExtensions), 4) })
+            {
+                var overloads = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                    .Where(m => m.IsGenericMethodDefinition && m.GetGenericArguments().Any(a => a.Name == "TAs"))
+                    .ToList();
+                overloads.Should().HaveCount(count, type.Name);
+                constrained.AddRange(overloads);
+            }
+
+            foreach (var method in constrained)
+            {
+                var tAs = method.GetGenericArguments().Single(a => a.Name == "TAs");
+                var constraint = tAs.GetGenericParameterConstraints().Single();
+                constraint.GetGenericTypeDefinition().Should().Be(typeof(IEnumerable<>));
+                constraint.GetGenericArguments().Single().Name.Should().BeOneOf("TAsElement", "TFrom");
+                ConstraintNullableFlag(method, "TAs").Should().Be(2, $"{method.DeclaringType.Name}.{method} TAs constraint is nullable");
+            }
+
+            // the other constraints are unchanged: OfType's TNewResult : TResult carries the caller's nullability and the
+            // GeoNear coordinates are non-null by construction (1h)
+            ConstraintNullableFlag(Methods(typeof(IAggregateFluent<>), "OfType").Single(), "TNewResult").Should().Be(1);
+            ConstraintNullableFlag(Methods(typeof(AggregateFluentBase<>), "OfType").Single(), "TNewResult").Should().Be(1);
+            var geoNear = Methods(typeof(IAggregateFluentExtensions), "GeoNear").Single(m => m.GetGenericArguments().Length == 3);
+            ConstraintNullableFlag(geoNear, "TCoordinates").Should().Be(1);
+        }
+
+        [Fact]
+        public void AggregateFluentBase_and_implementations_match_IAggregateFluent()
+        {
+            var mismatches = new List<string>();
+            var mapped = 0;
+            foreach (var implementer in new[] { typeof(AggregateFluentBase<>), typeof(AggregateFluent<,>), typeof(CollectionAggregateFluent<,>), typeof(DatabaseAggregateFluent<>) })
+            {
+                implementer.GetInterfaces().Select(i => i.Name).Should().BeEquivalentTo("IOrderedAggregateFluent`1", "IAggregateFluent`1", "IAsyncCursorSource`1");
+                foreach (var @interface in implementer.GetInterfaces())
+                {
+                    mismatches.AddRange(ShapeParityMismatches(implementer, @interface));
+                    mapped += implementer == typeof(AggregateFluentBase<>) ? implementer.GetInterfaceMap(@interface).InterfaceMethods.Length : 0;
+                }
+            }
+
+            mismatches.Should().BeEmpty();
+            mapped.Should().Be(1 + 50 + 2); // IOrderedAggregateFluent.ThenBy + IAggregateFluent (47 methods, 3 getters) + ToCursor(Async)
+
+            // the constraints of the interface methods and their base implementations agree (reflection does not show them)
+            var map = typeof(AggregateFluentBase<>).GetInterfaceMap(typeof(AggregateFluentBase<>).GetInterfaces().Single(i => i.Name == "IAggregateFluent`1"));
+            for (var i = 0; i < map.InterfaceMethods.Length; i++)
+            {
+                foreach (var typeParameter in map.InterfaceMethods[i].IsGenericMethodDefinition ? map.InterfaceMethods[i].GetGenericArguments() : Type.EmptyTypes)
+                {
+                    if (typeParameter.GetGenericParameterConstraints().Length == 1)
+                    {
+                        ConstraintNullableFlag(map.TargetMethods[i], typeParameter.Name).Should().Be(ConstraintNullableFlag(map.InterfaceMethods[i], typeParameter.Name), $"{map.InterfaceMethods[i]} {typeParameter.Name}");
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void AggregateFluent_annotations()
+        {
+            var type = typeof(AggregateFluent<,>);
+            AssertParameters(type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single(), "session");
+            Field(type, "_session").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(type, "_pipeline").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(type, "_options").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(type, "Pipeline").ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(type, "WithPipeline").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(Methods(type, "WithPipeline").Single());
+            Return(Method(type, "ToString", Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // implicit sessions: the session-less IMongoCollectionExtensions/IMongoDatabaseExtensions.Aggregate pass null
+            AssertParameters(typeof(CollectionAggregateFluent<,>).GetConstructors().Single(), "session");
+            Field(typeof(CollectionAggregateFluent<,>), "_collection").ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(typeof(DatabaseAggregateFluent<>).GetConstructors().Single(), "session");
+            Field(typeof(DatabaseAggregateFluent<>), "_database").ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        private static readonly string[] __aggregateFluentExtensionsNullablePositions =
+        {
+            "Bucket(IAggregateFluent`1,Expression`1,IEnumerable`1,AggregateBucketOptions`1) options",
+            "Bucket(IAggregateFluent`1,Expression`1,IEnumerable`1,Expression`1,AggregateBucketOptions`1) options",
+            "BucketAuto(IAggregateFluent`1,Expression`1,Int32,AggregateBucketAutoOptions) options",
+            "BucketAuto(IAggregateFluent`1,Expression`1,Int32,Expression`1,AggregateBucketAutoOptions) options",
+            "Densify(IAggregateFluent`1,Expression`1,DensifyRange,Expression`1[]) field<0><1>",
+            "Densify(IAggregateFluent`1,Expression`1,DensifyRange,Expression`1[]) partitionByFields",
+            "Densify(IAggregateFluent`1,Expression`1,DensifyRange,Expression`1[]) partitionByFields[]<0><1>",
+            "Densify(IAggregateFluent`1,Expression`1,DensifyRange,IEnumerable`1) field<0><1>",
+            "Densify(IAggregateFluent`1,Expression`1,DensifyRange,IEnumerable`1) partitionByFields",
+            "Densify(IAggregateFluent`1,Expression`1,DensifyRange,IEnumerable`1) partitionByFields<0><0><1>",
+            "Documents(IAggregateFluent`1,AggregateExpressionDefinition`2,IBsonSerializer`1) documentSerializer",
+            "Documents(IAggregateFluent`1,IEnumerable`1,IBsonSerializer`1) documentSerializer",
+            "GeoNear(IAggregateFluent`1,Double[],GeoNearOptions`2) options",
+            "GeoNear(IAggregateFluent`1,GeoJsonPoint`1,GeoNearOptions`2) options",
+            "GraphLookup(IAggregateFluent`1,IMongoCollection`1,Expression`1,Expression`1,Expression`1,Expression`1,AggregateGraphLookupOptions`3) options",
+            "GraphLookup(IAggregateFluent`1,IMongoCollection`1,Expression`1,Expression`1,Expression`1,Expression`1,Expression`1,AggregateGraphLookupOptions`3) options",
+            "GraphLookup(IAggregateFluent`1,IMongoCollection`1,FieldDefinition`2,FieldDefinition`2,AggregateExpressionDefinition`2,FieldDefinition`2,AggregateGraphLookupOptions`3) options",
+            "GraphLookup(IAggregateFluent`1,IMongoCollection`1,FieldDefinition`2,FieldDefinition`2,AggregateExpressionDefinition`2,FieldDefinition`2,FieldDefinition`2) depthField",
+            "Lookup(IAggregateFluent`1,IMongoCollection`1,BsonDocument,PipelineDefinition`2,Expression`1,AggregateLookupOptions`2) let",
+            "Lookup(IAggregateFluent`1,IMongoCollection`1,BsonDocument,PipelineDefinition`2,Expression`1,AggregateLookupOptions`2) options",
+            "Lookup(IAggregateFluent`1,IMongoCollection`1,BsonDocument,PipelineDefinition`2,FieldDefinition`2) let",
+            "Lookup(IAggregateFluent`1,IMongoCollection`1,Expression`1,Expression`1,Expression`1,AggregateLookupOptions`2) as<0><1>",
+            "Lookup(IAggregateFluent`1,IMongoCollection`1,Expression`1,Expression`1,Expression`1,AggregateLookupOptions`2) foreignField<0><1>",
+            "Lookup(IAggregateFluent`1,IMongoCollection`1,Expression`1,Expression`1,Expression`1,AggregateLookupOptions`2) localField<0><1>",
+            "Lookup(IAggregateFluent`1,IMongoCollection`1,Expression`1,Expression`1,Expression`1,AggregateLookupOptions`2) options",
+            "RankFusion(IAggregateFluent`1,Dictionary`2,Dictionary`2,RankFusionOptions`1) options",
+            "RankFusion(IAggregateFluent`1,Dictionary`2,Dictionary`2,RankFusionOptions`1) weights",
+            "RankFusion(IAggregateFluent`1,PipelineDefinition`2[],RankFusionOptions`1) options",
+            "RankFusion(IAggregateFluent`1,ValueTuple`2[],RankFusionOptions`1) options",
+            "ScoreFusion(IAggregateFluent`1,Dictionary`2,ScoreFusionNormalization,Dictionary`2,ScoreFusionOptions`1) options",
+            "ScoreFusion(IAggregateFluent`1,Dictionary`2,ScoreFusionNormalization,Dictionary`2,ScoreFusionOptions`1) weights",
+            "ScoreFusion(IAggregateFluent`1,PipelineDefinition`2[],ScoreFusionNormalization,ScoreFusionOptions`1) options",
+            "ScoreFusion(IAggregateFluent`1,ValueTuple`2[],ScoreFusionNormalization,ScoreFusionOptions`1) options",
+            "Search(IAggregateFluent`1,SearchDefinition`1,Expression`1,SearchOptions`1) returnScope<0><1>",
+            "Search(IAggregateFluent`1,SearchDefinition`1,Expression`1,SearchOptions`1) searchOptions",
+            "Search(IAggregateFluent`1,SearchDefinition`1,FieldDefinition`2,SearchOptions`1) searchOptions",
+            "SearchMeta(IAggregateFluent`1,SearchDefinition`1,Expression`1,String,SearchCountOptions) count",
+            "SearchMeta(IAggregateFluent`1,SearchDefinition`1,Expression`1,String,SearchCountOptions) indexName",
+            "SearchMeta(IAggregateFluent`1,SearchDefinition`1,Expression`1,String,SearchCountOptions) returnScope<0><1>",
+            "SearchMeta(IAggregateFluent`1,SearchDefinition`1,FieldDefinition`1,String,SearchCountOptions) count",
+            "SearchMeta(IAggregateFluent`1,SearchDefinition`1,FieldDefinition`1,String,SearchCountOptions) indexName",
+            "SortBy(IAggregateFluent`1,Expression`1) field<0><1>",
+            "SortByDescending(IAggregateFluent`1,Expression`1) field<0><1>",
+            "ThenBy(IOrderedAggregateFluent`1,Expression`1) field<0><1>",
+            "ThenByDescending(IOrderedAggregateFluent`1,Expression`1) field<0><1>",
+            "Unwind(IAggregateFluent`1,Expression`1) field<0><1>",
+            "Unwind(IAggregateFluent`1,Expression`1,AggregateUnwindOptions`1) field<0><1>",
+            "Unwind(IAggregateFluent`1,Expression`1,AggregateUnwindOptions`1) options",
+            "VectorSearch(IAggregateFluent`1,Expression`1,QueryVector,Int32,VectorSearchOptions`1) field<0><1>",
+            "VectorSearch(IAggregateFluent`1,Expression`1,QueryVector,Int32,VectorSearchOptions`1) options"
+        };
+
+        [Fact]
+        public void IAggregateFluentExtensions_annotations()
+        {
+            var type = typeof(IAggregateFluentExtensions);
+            type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly).Should().HaveCount(63); // the plan said 64; the file declares 63
+
+            // every receiver, stage input, selector shell, collection, pipeline and the guarded FieldDefinition returnScope
+            // of Search/SearchMeta are NotNull; the listed positions are the mirrored stage options (row 130) and the
+            // selector results (U1/U2)
+            SweepNonNotNullPositions(type).Should().Equal(__aggregateFluentExtensionsNullablePositions.OrderBy(p => p, StringComparer.Ordinal));
+
+            // U1: 15 object? selectors (Densify field x2 and the 2 partitionByFields element selectors, Lookup x3, SearchMeta
+            // returnScope, SortBy/SortByDescending/ThenBy/ThenByDescending, Unwind x2, VectorSearch); U2: the Search returnScope
+            static Type SelectorResult(Type expression) => expression.GetGenericArguments()[0].GetGenericArguments().Last();
+            static bool IsSelector(Type t) => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(System.Linq.Expressions.Expression<>);
+            var parameters = type.GetMethods().SelectMany(m => m.GetParameters()).ToList();
+            var objectSelectors = parameters.Where(p => IsSelector(p.ParameterType) && SelectorResult(p.ParameterType) == typeof(object)).ToList();
+            objectSelectors.Should().HaveCount(13);
+            objectSelectors.Should().OnlyContain(p => __context.Create(p).GenericTypeArguments[0].GenericTypeArguments[1].ReadState == NullabilityState.Nullable);
+            var elementSelectors = parameters
+                .Where(p => p.Name == "partitionByFields")
+                .Select(p => (Parameter: p, Element: p.ParameterType.IsArray ? p.ParameterType.GetElementType() : p.ParameterType.GetGenericArguments()[0]))
+                .Where(x => IsSelector(x.Element) && SelectorResult(x.Element) == typeof(object))
+                .ToList();
+            elementSelectors.Should().HaveCount(2);
+            foreach (var (parameter, _) in elementSelectors)
+            {
+                var info = __context.Create(parameter);
+                (info.ElementType ?? info.GenericTypeArguments[0]).GenericTypeArguments[0].GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable);
+            }
+
+            var enumerableSelectors = parameters.Where(p => IsSelector(p.ParameterType) && SelectorResult(p.ParameterType).IsGenericType && SelectorResult(p.ParameterType).GetGenericTypeDefinition() == typeof(IEnumerable<>)).ToList();
+            enumerableSelectors.Select(p => $"{p.Member.Name}.{p.Name}").Should().Equal("Search.returnScope");
+            __context.Create(enumerableSelectors.Single()).GenericTypeArguments[0].GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable);
+
+            // *OrDefault results are TResult? (1e; no document is a null result); First/Single keep a bare TResult
+            foreach (var name in new[] { "FirstOrDefault", "SingleOrDefault" })
+            {
+                var method = Methods(type, name).Single();
+                NullableFlag(method.ReturnParameter.CustomAttributes, method, 0).Should().Be(2, name);
+                var asyncMethod = Methods(type, name + "Async").Single();
+                Return(asyncMethod).ReadState.Should().Be(NullabilityState.NotNull, name + "Async");
+                NullableFlag(asyncMethod.ReturnParameter.CustomAttributes, asyncMethod, 1).Should().Be(2, name + "Async");
+            }
+
+            foreach (var name in new[] { "First", "Single" })
+            {
+                var method = Methods(type, name).Single();
+                NullableFlag(method.ReturnParameter.CustomAttributes, method, 0).Should().Be(1, name);
+                var asyncMethod = Methods(type, name + "Async").Single();
+                NullableFlag(asyncMethod.ReturnParameter.CustomAttributes, asyncMethod, 1).Should().Be(1, name + "Async");
+            }
+        }
+
+        // Top-level and nested read states with bare type parameters masked as T (their state is Unknown/TFM-variable).
+        private static string MaskedStates(NullabilityInfo info) =>
+            (info.Type.IsGenericParameter ? "T" : info.ReadState.ToString()) +
+            (info.ElementType != null ? "[" + MaskedStates(info.ElementType) + "]" : "") +
+            (info.GenericTypeArguments.Length > 0 ? "<" + string.Join(",", info.GenericTypeArguments.Select(MaskedStates)) + ">" : "");
+
+        private static string MaskedShape(Type type) =>
+            type.IsGenericParameter ? "T" :
+            type.IsArray ? MaskedShape(type.GetElementType()) + "[]" :
+            type.IsGenericType ? $"{type.GetGenericTypeDefinition().Name}<{string.Join(",", type.GetGenericArguments().Select(MaskedShape))}>" :
+            type.Name;
+
+        // The fluent parameters whose name differs from the stage parameter they feed.
+        private static readonly Dictionary<string, string> __fluentToStageParameterNames = new()
+        {
+            ["collectionName"] = "outputCollection", // Out(string): the collection is resolved through Database.GetCollection
+            ["foreignCollectionName"] = "foreignCollection", // Lookup(string): likewise
+            ["id"] = "value", // SortByCount and the expression Group
+            ["newResultSerializer"] = "outputSerializer" // OfType
+        };
+
+        // Each fluent stage method (IAggregateFluent and IAggregateFluentExtensions, receiver and CancellationToken skipped,
+        // an Async suffix dropped) is matched with the PipelineStageDefinitionBuilder overload of the same name whose
+        // parameter names cover the fluent ones (fewest extra parameters, then equal shapes). Each fluent parameter is compared
+        // with the stage parameter of the same name: the full masked state when the shapes are equal, the top-level state
+        // otherwise. Returns the differences and the fluent methods without a stage twin.
+        private static (List<string> Differences, List<string> NoTwin, List<string> Pairs) FluentStageParity()
+        {
+            var stageMethods = typeof(PipelineStageDefinitionBuilder).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+            var fluentMethods = typeof(IAggregateFluent<>).GetMethods()
+                .Concat(typeof(IOrderedAggregateFluent<>).GetMethods())
+                .Where(m => !m.IsSpecialName)
+                .Select(m => (Method: m, Parameters: m.GetParameters()))
+                .Concat(typeof(IAggregateFluentExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly).Select(m => (Method: m, Parameters: m.GetParameters().Skip(1).ToArray())))
+                .ToList();
+
+            var differences = new List<string>();
+            var noTwin = new List<string>();
+            var pairs = new List<string>();
+            foreach (var (method, allParameters) in fluentMethods)
+            {
+                var parameters = allParameters.Where(p => p.ParameterType != typeof(CancellationToken)).ToArray();
+                var stageName = method.Name.EndsWith("Async") ? method.Name.Substring(0, method.Name.Length - 5) : method.Name;
+                var names = parameters.Select(p => __fluentToStageParameterNames.TryGetValue(p.Name, out var n) ? n : p.Name).ToArray();
+                var twin = stageMethods
+                    .Where(s => s.Name == stageName && names.All(n => s.GetParameters().Any(sp => sp.Name == n)))
+                    .OrderBy(s => s.GetParameters().Length - names.Length)
+                    .ThenByDescending(s => parameters.Count(p => MaskedShape(p.ParameterType) == MaskedShape(s.GetParameters().Single(sp => sp.Name == names[Array.IndexOf(parameters, p)]).ParameterType)))
+                    .FirstOrDefault();
+                var signature = $"{method.DeclaringType.Name}.{Signature(method)}";
+                if (twin == null)
+                {
+                    noTwin.Add(signature);
+                    continue;
+                }
+
+                for (var i = 0; i < parameters.Length; i++)
+                {
+                    var stageParameter = twin.GetParameters().Single(sp => sp.Name == names[i]);
+                    var sameShape = MaskedShape(parameters[i].ParameterType) == MaskedShape(stageParameter.ParameterType);
+                    var fluentState = sameShape ? MaskedStates(__context.Create(parameters[i])) : __context.Create(parameters[i]).ReadState.ToString();
+                    var stageState = sameShape ? MaskedStates(__context.Create(stageParameter)) : __context.Create(stageParameter).ReadState.ToString();
+                    if (parameters[i].ParameterType.IsGenericParameter || parameters[i].ParameterType.IsValueType && !parameters[i].ParameterType.IsGenericType)
+                    {
+                        continue;
+                    }
+
+                    var line = $"{signature} {parameters[i].Name}: {fluentState} vs stage {stageParameter.Name} {stageState}";
+                    pairs.Add(line);
+                    if (fluentState != stageState)
+                    {
+                        differences.Add(line);
+                    }
+                }
+            }
+
+            return (differences, noTwin, pairs);
+        }
+
+        [Fact]
+        public void IAggregateFluent_and_extensions_mirror_PipelineStageDefinitionBuilder()
+        {
+            var (differences, noTwin, pairs) = FluentStageParity();
+
+            // deliberate differences: the Merge options are coalesced by AggregateFluent (mergeOptions ?? new
+            // MergeStageOptions), while the stage requires them; the extensions guard returnScope (Ensure.IsNotNull, or the
+            // guarded ExpressionFieldDefinition constructor), while the stage tolerates null (guard wins)
+            differences.Should().BeEquivalentTo(
+                "IAggregateFluent`1.Merge(IMongoCollection`1,MergeStageOptions`1,CancellationToken) mergeOptions: Nullable<T> vs stage mergeOptions NotNull<T>",
+                "IAggregateFluent`1.MergeAsync(IMongoCollection`1,MergeStageOptions`1,CancellationToken) mergeOptions: Nullable<T> vs stage mergeOptions NotNull<T>",
+                "IAggregateFluentExtensions.Search(IAggregateFluent`1,SearchDefinition`1,FieldDefinition`2,SearchOptions`1) returnScope: NotNull<T,NotNull<T>> vs stage returnScope Nullable<T,NotNull<T>>",
+                "IAggregateFluentExtensions.Search(IAggregateFluent`1,SearchDefinition`1,Expression`1,SearchOptions`1) returnScope: NotNull vs stage returnScope Nullable",
+                "IAggregateFluentExtensions.SearchMeta(IAggregateFluent`1,SearchDefinition`1,FieldDefinition`1,String,SearchCountOptions) returnScope: NotNull<T> vs stage returnScope Nullable<T>",
+                "IAggregateFluentExtensions.SearchMeta(IAggregateFluent`1,SearchDefinition`1,Expression`1,String,SearchCountOptions) returnScope: NotNull vs stage returnScope Nullable");
+
+            // fluent-only members (no stage of the same name): pipeline plumbing, execution and the sort helpers
+            noTwin.Should().BeEquivalentTo(
+                "IAggregateFluent`1.AppendStage(PipelineStageDefinition`2)",
+                "IAggregateFluent`1.As(IBsonSerializer`1)",
+                "IAggregateFluent`1.ToCollection(CancellationToken)",
+                "IAggregateFluent`1.ToCollectionAsync(CancellationToken)",
+                "IOrderedAggregateFluent`1.ThenBy(SortDefinition`1)",
+                "IAggregateFluentExtensions.SortBy(IAggregateFluent`1,Expression`1)",
+                "IAggregateFluentExtensions.SortByDescending(IAggregateFluent`1,Expression`1)",
+                "IAggregateFluentExtensions.ThenBy(IOrderedAggregateFluent`1,Expression`1)",
+                "IAggregateFluentExtensions.ThenByDescending(IOrderedAggregateFluent`1,Expression`1)",
+                "IAggregateFluentExtensions.First(IAggregateFluent`1,CancellationToken)",
+                "IAggregateFluentExtensions.FirstAsync(IAggregateFluent`1,CancellationToken)",
+                "IAggregateFluentExtensions.FirstOrDefault(IAggregateFluent`1,CancellationToken)",
+                "IAggregateFluentExtensions.FirstOrDefaultAsync(IAggregateFluent`1,CancellationToken)",
+                "IAggregateFluentExtensions.Single(IAggregateFluent`1,CancellationToken)",
+                "IAggregateFluentExtensions.SingleAsync(IAggregateFluent`1,CancellationToken)",
+                "IAggregateFluentExtensions.SingleOrDefault(IAggregateFluent`1,CancellationToken)",
+                "IAggregateFluentExtensions.SingleOrDefaultAsync(IAggregateFluent`1,CancellationToken)");
+
+            pairs.Count.Should().BeGreaterThan(150);
+        }
+
+        private static CollectionAggregateFluent<TDocument, TDocument> CreateAggregateFluent<TDocument>(out Mock<IMongoCollection<TDocument>> mockCollection, IBsonSerializer<TDocument> documentSerializer)
+        {
+            var databaseNamespace = new DatabaseNamespace("db");
+            var mockDatabase = new Mock<IMongoDatabase>();
+            mockDatabase.SetupGet(d => d.DatabaseNamespace).Returns(databaseNamespace);
+            mockDatabase
+                .Setup(d => d.GetCollection<TDocument>(It.IsAny<string>(), It.IsAny<MongoCollectionSettings>()))
+                .Returns((string name, MongoCollectionSettings _) =>
+                {
+                    var other = new Mock<IMongoCollection<TDocument>>();
+                    other.SetupGet(c => c.Database).Returns(mockDatabase.Object);
+                    other.SetupGet(c => c.CollectionNamespace).Returns(new CollectionNamespace(databaseNamespace, name));
+                    other.SetupGet(c => c.DocumentSerializer).Returns(documentSerializer);
+                    return other.Object;
+                });
+            mockCollection = new Mock<IMongoCollection<TDocument>>();
+            mockCollection.SetupGet(c => c.Database).Returns(mockDatabase.Object);
+            mockCollection.SetupGet(c => c.CollectionNamespace).Returns(new CollectionNamespace(databaseNamespace, "c"));
+            mockCollection.SetupGet(c => c.DocumentSerializer).Returns(documentSerializer);
+            mockCollection.SetupGet(c => c.Settings).Returns(new MongoCollectionSettings());
+            return new CollectionAggregateFluent<TDocument, TDocument>(session: null, mockCollection.Object, new EmptyPipelineDefinition<TDocument>(), new AggregateOptions());
+        }
+
+        private static RenderedPipelineDefinition<TOutput> RenderPipeline<TOutput>(IAggregateFluent<TOutput> aggregate) =>
+            aggregate.Should().BeAssignableTo<AggregateFluent<BsonDocument, TOutput>>().Subject.Pipeline
+                .Render(new RenderArgs<BsonDocument>(BsonDocumentSerializer.Instance, BsonSerializer.SerializerRegistry));
+
+        [Fact]
+        public void AggregateFluent_As_and_OfType_without_a_serializer_use_the_registry_serializer()
+        {
+            IAggregateFluent<BsonDocument> subject = CreateAggregateFluent(out _, BsonDocumentSerializer.Instance);
+
+            var asResult = subject.Match(new BsonDocument("x", 1)).As<BsonDocument>();
+            var asNull = subject.Match(new BsonDocument("x", 1)).As<BsonDocument>(null);
+
+            ((AggregateFluent<BsonDocument, BsonDocument>)asResult).Pipeline.OutputSerializer.Should().BeNull();
+            RenderPipeline(asResult).OutputSerializer.Should().BeOfType<BsonDocumentSerializer>();
+            asResult.ToString().Should().Be("aggregate([{ \"$match\" : { \"x\" : 1 } }])");
+            asNull.ToString().Should().Be(asResult.ToString());
+
+            // OfType with a null serializer renders the discriminator match and deserializes with the registry serializer
+            // (the AggregateFluentTests.C/D classes, which other tests in this assembly also look up through the registry)
+            IAggregateFluent<AggregateFluentTests.C> typed = CreateAggregateFluent(out _, BsonSerializer.LookupSerializer<AggregateFluentTests.C>());
+            var ofType = typed.OfType<AggregateFluentTests.D>();
+            var ofTypeNull = typed.OfType<AggregateFluentTests.D>(newResultSerializer: null);
+
+            ofType.ToString().Should().Be("aggregate([{ \"$match\" : { \"_t\" : \"D\" } }])");
+            ofTypeNull.ToString().Should().Be(ofType.ToString());
+            var rendered = ((AggregateFluent<AggregateFluentTests.C, AggregateFluentTests.D>)ofType).Pipeline.Render(new RenderArgs<AggregateFluentTests.C>(BsonSerializer.LookupSerializer<AggregateFluentTests.C>(), BsonSerializer.SerializerRegistry));
+            rendered.OutputSerializer.Should().BeSameAs(BsonSerializer.LookupSerializer<AggregateFluentTests.D>());
+        }
+
+        [Fact]
+        public void AggregateFluent_optional_stage_parameters_accept_null()
+        {
+            IAggregateFluent<BsonDocument> subject = CreateAggregateFluent(out _, BsonDocumentSerializer.Instance);
+            var range = DensifyRange.Numeric(DensifyBounds.Full, 1);
+
+            // Unwind without options (extension selector, interface FieldDefinition with options: null)
+            subject.Unwind(x => x["Tags"]).ToString().Should().Be("aggregate([{ \"$unwind\" : \"$Tags\" }])");
+            subject.Unwind<BsonDocument, BsonDocument>(x => x["Tags"], options: null).ToString().Should().Be("aggregate([{ \"$unwind\" : \"$Tags\" }])");
+            subject.Unwind<BsonDocument>((FieldDefinition<BsonDocument>)"Tags", null).ToString().Should().Be("aggregate([{ \"$unwind\" : \"$Tags\" }])");
+
+            // Lookup with null options (the string overload resolves the foreign collection through Database) and a null let
+            var expectedLookup = "aggregate([{ \"$lookup\" : { \"from\" : \"other\", \"localField\" : \"a\", \"foreignField\" : \"b\", \"as\" : \"o\" } }])";
+            subject.Lookup<BsonDocument, BsonDocument>("other", "a", "b", "o", options: null).ToString().Should().Be(expectedLookup);
+            var other = subject.Database.GetCollection<BsonDocument>("other");
+            subject.Lookup<BsonDocument, BsonDocument, BsonDocument>(other, x => x["a"], x => x["b"], x => x["o"], options: null).ToString().Should().Be(expectedLookup);
+            var lookupPipeline = new EmptyPipelineDefinition<BsonDocument>().Match(new BsonDocument("y", 1));
+            var expectedPipelineLookup = "aggregate([{ \"$lookup\" : { \"from\" : \"other\", \"pipeline\" : [{ \"$match\" : { \"y\" : 1 } }], \"as\" : \"o\" } }])";
+            subject.Lookup<BsonDocument, BsonDocument, IEnumerable<BsonDocument>, BsonDocument>(other, let: null, lookupPipeline, "o", options: null).ToString().Should().Be(expectedPipelineLookup);
+            IAggregateFluentExtensions.Lookup(subject, other, let: null, lookupPipeline, (FieldDefinition<BsonDocument, IEnumerable<BsonDocument>>)"o").ToString().Should().Be(expectedPipelineLookup);
+
+            // Densify with a null partitionByFields shell omits the partition (all four shapes)
+            var expectedDensify = "aggregate([{ \"$densify\" : { \"field\" : \"ts\", \"range\" : { \"step\" : 1, \"bounds\" : \"full\" } } }])";
+            subject.Densify("ts", range, (IEnumerable<FieldDefinition<BsonDocument>>)null).ToString().Should().Be(expectedDensify);
+            subject.Densify("ts", range, (FieldDefinition<BsonDocument>[])null).ToString().Should().Be(expectedDensify);
+            subject.Densify(x => x["ts"], range, (IEnumerable<System.Linq.Expressions.Expression<Func<BsonDocument, object>>>)null).ToString().Should().Be(expectedDensify);
+            subject.Densify(x => x["ts"], range, (System.Linq.Expressions.Expression<Func<BsonDocument, object>>[])null).ToString().Should().Be(expectedDensify);
+
+            // Search(searchDefinition, SearchOptions searchOptions) has no default but tolerates null (the stage uses ??=)
+            var exists = Builders<BsonDocument>.Search.Exists("a");
+            var expectedSearch = "aggregate([{ \"$search\" : { \"exists\" : { \"path\" : \"a\" } } }])";
+            subject.Search(exists, (SearchOptions<BsonDocument>)null).ToString().Should().Be(expectedSearch);
+            subject.Search(exists, highlight: null, indexName: null, count: null).ToString().Should().Be(expectedSearch);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void AggregateFluent_Out_with_null_time_series_options_and_Merge_with_null_options(bool async)
+        {
+            IAggregateFluent<BsonDocument> subject = CreateAggregateFluent(out var mockCollection, BsonDocumentSerializer.Instance);
+            var pipelines = new List<PipelineDefinition<BsonDocument, BsonDocument>>();
+            mockCollection
+                .Setup(c => c.Aggregate(It.IsAny<PipelineDefinition<BsonDocument, BsonDocument>>(), It.IsAny<AggregateOptions>(), It.IsAny<CancellationToken>()))
+                .Callback((PipelineDefinition<BsonDocument, BsonDocument> p, AggregateOptions _, CancellationToken _) => pipelines.Add(p));
+            mockCollection
+                .Setup(c => c.AggregateAsync(It.IsAny<PipelineDefinition<BsonDocument, BsonDocument>>(), It.IsAny<AggregateOptions>(), It.IsAny<CancellationToken>()))
+                .Callback((PipelineDefinition<BsonDocument, BsonDocument> p, AggregateOptions _, CancellationToken _) => pipelines.Add(p))
+                .ReturnsAsync(Mock.Of<IAsyncCursor<BsonDocument>>());
+            var output = subject.Database.GetCollection<BsonDocument>("out");
+
+            if (async)
+            {
+                subject.OutAsync("out", timeSeriesOptions: null).GetAwaiter().GetResult();
+                subject.OutAsync(output, timeSeriesOptions: null).GetAwaiter().GetResult();
+                subject.MergeAsync(output, mergeOptions: null).GetAwaiter().GetResult();
+            }
+            else
+            {
+                subject.Out("out", timeSeriesOptions: null);
+                subject.Out(output, timeSeriesOptions: null);
+                subject.Merge(output, mergeOptions: null);
+            }
+
+            var rendered = pipelines.Select(p => p.Render(new RenderArgs<BsonDocument>(BsonDocumentSerializer.Instance, BsonSerializer.SerializerRegistry)).Documents.Single()).ToList();
+            rendered.Should().Equal(
+                BsonDocument.Parse("{ $out : { db : \"db\", coll : \"out\" } }"),
+                BsonDocument.Parse("{ $out : { db : \"db\", coll : \"out\" } }"),
+                BsonDocument.Parse("{ $merge : { into : { db : \"db\", coll : \"out\" } } }"));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void IAggregateFluentExtensions_OrDefault_returns_null_when_there_is_no_result(bool async)
+        {
+            var mockCursor = new Mock<IAsyncCursor<BsonDocument>>();
+            mockCursor.Setup(c => c.MoveNext(It.IsAny<CancellationToken>())).Returns(false);
+            mockCursor.Setup(c => c.MoveNextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
+            var mockAggregate = new Mock<IAggregateFluent<BsonDocument>>();
+            mockAggregate.Setup(a => a.Limit(It.IsAny<long>())).Returns(mockAggregate.Object);
+            mockAggregate.Setup(a => a.ToCursor(It.IsAny<CancellationToken>())).Returns(mockCursor.Object);
+            mockAggregate.Setup(a => a.ToCursorAsync(It.IsAny<CancellationToken>())).ReturnsAsync(mockCursor.Object);
+
+            if (async)
+            {
+                mockAggregate.Object.FirstOrDefaultAsync().GetAwaiter().GetResult().Should().BeNull();
+                mockAggregate.Object.SingleOrDefaultAsync().GetAwaiter().GetResult().Should().BeNull();
+            }
+            else
+            {
+                mockAggregate.Object.FirstOrDefault().Should().BeNull();
+                mockAggregate.Object.SingleOrDefault().Should().BeNull();
+            }
         }
     }
 }

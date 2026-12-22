@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -62,7 +64,7 @@ namespace MongoDB.Driver
         /// <typeparam name="TNewResult">The type of the new result.</typeparam>
         /// <param name="newResultSerializer">The new result serializer.</param>
         /// <returns>The fluent aggregate interface.</returns>
-        IAggregateFluent<TNewResult> As<TNewResult>(IBsonSerializer<TNewResult> newResultSerializer = null);
+        IAggregateFluent<TNewResult> As<TNewResult>(IBsonSerializer<TNewResult>? newResultSerializer = null);
 
         /// <summary>
         /// Appends a $bucket stage to the pipeline.
@@ -75,7 +77,7 @@ namespace MongoDB.Driver
         IAggregateFluent<AggregateBucketResult<TValue>> Bucket<TValue>(
             AggregateExpressionDefinition<TResult, TValue> groupBy,
             IEnumerable<TValue> boundaries,
-            AggregateBucketOptions<TValue> options = null);
+            AggregateBucketOptions<TValue>? options = null);
 
         /// <summary>
         /// Appends a $bucket stage to the pipeline with a custom projection.
@@ -91,7 +93,7 @@ namespace MongoDB.Driver
             AggregateExpressionDefinition<TResult, TValue> groupBy,
             IEnumerable<TValue> boundaries,
             ProjectionDefinition<TResult, TNewResult> output,
-            AggregateBucketOptions<TValue> options = null);
+            AggregateBucketOptions<TValue>? options = null);
 
         /// <summary>
         /// Appends a $bucketAuto stage to the pipeline.
@@ -104,7 +106,7 @@ namespace MongoDB.Driver
         IAggregateFluent<AggregateBucketAutoResult<TValue>> BucketAuto<TValue>(
             AggregateExpressionDefinition<TResult, TValue> groupBy,
             int buckets,
-            AggregateBucketAutoOptions options = null);
+            AggregateBucketAutoOptions? options = null);
 
         /// <summary>
         /// Appends a $bucketAuto stage to the pipeline with a custom projection.
@@ -120,7 +122,7 @@ namespace MongoDB.Driver
             AggregateExpressionDefinition<TResult, TValue> groupBy,
             int buckets,
             ProjectionDefinition<TResult, TNewResult> output,
-            AggregateBucketAutoOptions options = null);
+            AggregateBucketAutoOptions? options = null);
 
         /// <summary>
         /// Appends a $changeStream stage to the pipeline.
@@ -130,7 +132,7 @@ namespace MongoDB.Driver
         /// </summary>
         /// <param name="options">The options.</param>
         /// <returns>The fluent aggregate interface.</returns>
-        IAggregateFluent<ChangeStreamDocument<TResult>> ChangeStream(ChangeStreamStageOptions options = null);
+        IAggregateFluent<ChangeStreamDocument<TResult>> ChangeStream(ChangeStreamStageOptions? options = null);
 
         /// <summary>
         /// Appends a count stage to the pipeline.
@@ -148,7 +150,7 @@ namespace MongoDB.Driver
         IAggregateFluent<TResult> Densify(
             FieldDefinition<TResult> field,
             DensifyRange range,
-            IEnumerable<FieldDefinition<TResult>> partitionByFields = null);
+            IEnumerable<FieldDefinition<TResult>>? partitionByFields = null);
 
         /// <summary>
         /// Appends a $densify stage to the pipeline.
@@ -160,7 +162,7 @@ namespace MongoDB.Driver
         IAggregateFluent<TResult> Densify(
             FieldDefinition<TResult> field,
             DensifyRange range,
-            params FieldDefinition<TResult>[] partitionByFields);
+            params FieldDefinition<TResult>[]? partitionByFields);
 
         /// <summary>
         /// Appends a $facet stage to the pipeline.
@@ -173,7 +175,7 @@ namespace MongoDB.Driver
         /// </returns>
         IAggregateFluent<TNewResult> Facet<TNewResult>(
             IEnumerable<AggregateFacet<TResult>> facets,
-            AggregateFacetOptions<TNewResult> options = null);
+            AggregateFacetOptions<TNewResult>? options = null);
 
         /// <summary>
         /// Appends a $graphLookup stage to the pipeline.
@@ -199,9 +201,9 @@ namespace MongoDB.Driver
             FieldDefinition<TFrom, TConnectTo> connectToField,
             AggregateExpressionDefinition<TResult, TStartWith> startWith,
             FieldDefinition<TNewResult, TAs> @as,
-            FieldDefinition<TAsElement, int> depthField,
-            AggregateGraphLookupOptions<TFrom, TAsElement, TNewResult> options = null)
-                where TAs : IEnumerable<TAsElement>;
+            FieldDefinition<TAsElement, int>? depthField,
+            AggregateGraphLookupOptions<TFrom, TAsElement, TNewResult>? options = null)
+                where TAs : IEnumerable<TAsElement>?;
 
         /// <summary>
         /// Appends a group stage to the pipeline.
@@ -229,7 +231,7 @@ namespace MongoDB.Driver
         /// <param name="as">The field in <typeparamref name="TNewResult" /> to place the foreign results.</param>
         /// <param name="options">The options.</param>
         /// <returns>The fluent aggregate interface.</returns>
-        IAggregateFluent<TNewResult> Lookup<TForeignDocument, TNewResult>(string foreignCollectionName, FieldDefinition<TResult> localField, FieldDefinition<TForeignDocument> foreignField, FieldDefinition<TNewResult> @as, AggregateLookupOptions<TForeignDocument, TNewResult> options = null);
+        IAggregateFluent<TNewResult> Lookup<TForeignDocument, TNewResult>(string foreignCollectionName, FieldDefinition<TResult> localField, FieldDefinition<TForeignDocument> foreignField, FieldDefinition<TNewResult> @as, AggregateLookupOptions<TForeignDocument, TNewResult>? options = null);
 
         /// <summary>
         /// Appends a lookup stage to the pipeline.
@@ -246,11 +248,11 @@ namespace MongoDB.Driver
         /// <returns>The fluent aggregate interface.</returns>
         IAggregateFluent<TNewResult> Lookup<TForeignDocument, TAsElement, TAs, TNewResult>(
             IMongoCollection<TForeignDocument> foreignCollection,
-            BsonDocument let,
+            BsonDocument? let,
             PipelineDefinition<TForeignDocument, TAsElement> lookupPipeline,
             FieldDefinition<TNewResult, TAs> @as,
-            AggregateLookupOptions<TForeignDocument, TNewResult> options = null)
-            where TAs : IEnumerable<TAsElement>;
+            AggregateLookupOptions<TForeignDocument, TNewResult>? options = null)
+            where TAs : IEnumerable<TAsElement>?;
 
         /// <summary>
         /// Appends a match stage to the pipeline.
@@ -267,7 +269,7 @@ namespace MongoDB.Driver
         /// <param name="mergeOptions">The merge options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A cursor.</returns>
-        IAsyncCursor<TOutput> Merge<TOutput>(IMongoCollection<TOutput> outputCollection, MergeStageOptions<TOutput> mergeOptions = null, CancellationToken cancellationToken = default);
+        IAsyncCursor<TOutput> Merge<TOutput>(IMongoCollection<TOutput> outputCollection, MergeStageOptions<TOutput>? mergeOptions = null, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Appends a merge stage to the pipeline and executes it, and then returns a cursor to read the contents of the output collection.
@@ -277,7 +279,7 @@ namespace MongoDB.Driver
         /// <param name="mergeOptions">The merge options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A cursor.</returns>
-        Task<IAsyncCursor<TOutput>> MergeAsync<TOutput>(IMongoCollection<TOutput> outputCollection, MergeStageOptions<TOutput> mergeOptions = null, CancellationToken cancellationToken = default);
+        Task<IAsyncCursor<TOutput>> MergeAsync<TOutput>(IMongoCollection<TOutput> outputCollection, MergeStageOptions<TOutput>? mergeOptions = null, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Appends a match stage to the pipeline that matches derived documents and changes the result type to the derived type.
@@ -285,7 +287,7 @@ namespace MongoDB.Driver
         /// <typeparam name="TNewResult">The type of the derived documents.</typeparam>
         /// <param name="newResultSerializer">The new result serializer.</param>
         /// <returns>The fluent aggregate interface.</returns>
-        IAggregateFluent<TNewResult> OfType<TNewResult>(IBsonSerializer<TNewResult> newResultSerializer = null) where TNewResult : TResult;
+        IAggregateFluent<TNewResult> OfType<TNewResult>(IBsonSerializer<TNewResult>? newResultSerializer = null) where TNewResult : TResult;
 
         /// <summary>
         /// Appends an out stage to the pipeline and executes it, and then returns a cursor to read the contents of the output collection.
@@ -310,7 +312,7 @@ namespace MongoDB.Driver
         /// <param name="timeSeriesOptions">The time series options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A cursor.</returns>
-        IAsyncCursor<TResult> Out(IMongoCollection<TResult> outputCollection, TimeSeriesOptions timeSeriesOptions, CancellationToken cancellationToken = default(CancellationToken));
+        IAsyncCursor<TResult> Out(IMongoCollection<TResult> outputCollection, TimeSeriesOptions? timeSeriesOptions, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Appends an out stage to the pipeline and executes it, and then returns a cursor to read the contents of the output collection.
@@ -319,7 +321,7 @@ namespace MongoDB.Driver
         /// <param name="timeSeriesOptions">The time series options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A cursor.</returns>
-        IAsyncCursor<TResult> Out(string collectionName, TimeSeriesOptions timeSeriesOptions, CancellationToken cancellationToken = default(CancellationToken));
+        IAsyncCursor<TResult> Out(string collectionName, TimeSeriesOptions? timeSeriesOptions, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Appends an out stage to the pipeline and executes it, and then returns a cursor to read the contents of the output collection.
@@ -344,7 +346,7 @@ namespace MongoDB.Driver
         /// <param name="timeSeriesOptions">The time series options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is a cursor.</returns>
-        Task<IAsyncCursor<TResult>> OutAsync(IMongoCollection<TResult> outputCollection, TimeSeriesOptions timeSeriesOptions, CancellationToken cancellationToken = default(CancellationToken));
+        Task<IAsyncCursor<TResult>> OutAsync(IMongoCollection<TResult> outputCollection, TimeSeriesOptions? timeSeriesOptions, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Appends an out stage to the pipeline and executes it, and then returns a cursor to read the contents of the output collection.
@@ -353,7 +355,7 @@ namespace MongoDB.Driver
         /// <param name="timeSeriesOptions">The time series options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is a cursor.</returns>
-        Task<IAsyncCursor<TResult>> OutAsync(string collectionName, TimeSeriesOptions timeSeriesOptions, CancellationToken cancellationToken = default(CancellationToken));
+        Task<IAsyncCursor<TResult>> OutAsync(string collectionName, TimeSeriesOptions? timeSeriesOptions, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Appends a project stage to the pipeline.
@@ -422,9 +424,9 @@ namespace MongoDB.Driver
         /// <returns>The fluent aggregate interface.</returns>
         IAggregateFluent<TResult> Search(
             SearchDefinition<TResult> searchDefinition,
-            SearchHighlightOptions<TResult> highlight = null,
-            string indexName = null,
-            SearchCountOptions count = null,
+            SearchHighlightOptions<TResult>? highlight = null,
+            string? indexName = null,
+            SearchCountOptions? count = null,
             bool returnStoredSource = false,
             bool scoreDetails = false);
 
@@ -438,7 +440,7 @@ namespace MongoDB.Driver
         /// </returns>
         IAggregateFluent<TResult> Search(
             SearchDefinition<TResult> searchDefinition,
-            SearchOptions<TResult> searchOptions);
+            SearchOptions<TResult>? searchOptions);
 
         /// <summary>
         /// Appends a $searchMeta stage to the pipeline.
@@ -449,8 +451,8 @@ namespace MongoDB.Driver
         /// <returns>The fluent aggregate interface.</returns>
         IAggregateFluent<SearchMetaResult> SearchMeta(
             SearchDefinition<TResult> searchDefinition,
-            string indexName = null,
-            SearchCountOptions count = null);
+            string? indexName = null,
+            SearchCountOptions? count = null);
 
         /// <summary>
         /// Appends a $setWindowFields to the pipeline.
@@ -522,7 +524,7 @@ namespace MongoDB.Driver
         /// <returns>The fluent aggregate interface.</returns>
         IAggregateFluent<TResult> UnionWith<TWith>(
             IMongoCollection<TWith> withCollection,
-            PipelineDefinition<TWith, TResult> withPipeline = null);
+            PipelineDefinition<TWith, TResult>? withPipeline = null);
 
         /// <summary>
         /// Appends an unwind stage to the pipeline.
@@ -531,7 +533,7 @@ namespace MongoDB.Driver
         /// <param name="field">The field.</param>
         /// <param name="options">The options.</param>
         /// <returns>The fluent aggregate interface.</returns>
-        IAggregateFluent<TNewResult> Unwind<TNewResult>(FieldDefinition<TResult> field, AggregateUnwindOptions<TNewResult> options = null);
+        IAggregateFluent<TNewResult> Unwind<TNewResult>(FieldDefinition<TResult> field, AggregateUnwindOptions<TNewResult>? options = null);
 
         /// <summary>
         /// Appends a vector search stage.
@@ -545,7 +547,7 @@ namespace MongoDB.Driver
             FieldDefinition<TResult> field,
             QueryVector queryVector,
             int limit,
-            VectorSearchOptions<TResult> options = null);
+            VectorSearchOptions<TResult>? options = null);
     }
 
     /// <summary>

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -28,9 +30,9 @@ namespace MongoDB.Driver
     {
         protected readonly AggregateOptions _options;
         protected readonly PipelineDefinition<TInput, TResult> _pipeline;
-        protected readonly IClientSessionHandle _session;
+        protected readonly IClientSessionHandle? _session;
 
-        protected AggregateFluent(IClientSessionHandle session, PipelineDefinition<TInput, TResult> pipeline, AggregateOptions options)
+        protected AggregateFluent(IClientSessionHandle? session, PipelineDefinition<TInput, TResult> pipeline, AggregateOptions options)
         {
             _session = session; // can be null
             _pipeline = Ensure.IsNotNull(pipeline, nameof(pipeline));
@@ -54,7 +56,7 @@ namespace MongoDB.Driver
             return WithPipeline(_pipeline.AppendStage(stage));
         }
 
-        public override IAggregateFluent<TNewResult> As<TNewResult>(IBsonSerializer<TNewResult> newResultSerializer)
+        public override IAggregateFluent<TNewResult> As<TNewResult>(IBsonSerializer<TNewResult>? newResultSerializer)
         {
             return WithPipeline(_pipeline.As(newResultSerializer));
         }
@@ -62,7 +64,7 @@ namespace MongoDB.Driver
         public override IAggregateFluent<AggregateBucketResult<TValue>> Bucket<TValue>(
             AggregateExpressionDefinition<TResult, TValue> groupBy,
             IEnumerable<TValue> boundaries,
-            AggregateBucketOptions<TValue> options = null)
+            AggregateBucketOptions<TValue>? options = null)
         {
             return WithPipeline(_pipeline.Bucket(groupBy, boundaries, options));
         }
@@ -71,7 +73,7 @@ namespace MongoDB.Driver
             AggregateExpressionDefinition<TResult, TValue> groupBy,
             IEnumerable<TValue> boundaries,
             ProjectionDefinition<TResult, TNewResult> output,
-            AggregateBucketOptions<TValue> options = null)
+            AggregateBucketOptions<TValue>? options = null)
         {
             return WithPipeline(_pipeline.Bucket(groupBy, boundaries, output, options));
         }
@@ -79,7 +81,7 @@ namespace MongoDB.Driver
         public override IAggregateFluent<AggregateBucketAutoResult<TValue>> BucketAuto<TValue>(
             AggregateExpressionDefinition<TResult, TValue> groupBy,
             int buckets,
-            AggregateBucketAutoOptions options = null)
+            AggregateBucketAutoOptions? options = null)
         {
             return WithPipeline(_pipeline.BucketAuto(groupBy, buckets, options));
         }
@@ -88,12 +90,12 @@ namespace MongoDB.Driver
             AggregateExpressionDefinition<TResult, TValue> groupBy,
             int buckets,
             ProjectionDefinition<TResult, TNewResult> output,
-            AggregateBucketAutoOptions options = null)
+            AggregateBucketAutoOptions? options = null)
         {
             return WithPipeline(_pipeline.BucketAuto(groupBy, buckets, output, options));
         }
 
-        public override IAggregateFluent<ChangeStreamDocument<TResult>> ChangeStream(ChangeStreamStageOptions options = null)
+        public override IAggregateFluent<ChangeStreamDocument<TResult>> ChangeStream(ChangeStreamStageOptions? options = null)
         {
             return WithPipeline(_pipeline.ChangeStream(options));
         }
@@ -106,7 +108,7 @@ namespace MongoDB.Driver
         public override IAggregateFluent<TResult> Densify(
             FieldDefinition<TResult> field,
             DensifyRange range,
-            IEnumerable<FieldDefinition<TResult>> partitionByFields = null)
+            IEnumerable<FieldDefinition<TResult>>? partitionByFields = null)
         {
             return WithPipeline(_pipeline.Densify(field, range, partitionByFields));
         }
@@ -114,14 +116,14 @@ namespace MongoDB.Driver
         public override IAggregateFluent<TResult> Densify(
             FieldDefinition<TResult> field,
             DensifyRange range,
-            params FieldDefinition<TResult>[] partitionByFields)
+            params FieldDefinition<TResult>[]? partitionByFields)
         {
             return WithPipeline(_pipeline.Densify(field, range, partitionByFields));
         }
 
         public override IAggregateFluent<TNewResult> Facet<TNewResult>(
             IEnumerable<AggregateFacet<TResult>> facets,
-            AggregateFacetOptions<TNewResult> options = null)
+            AggregateFacetOptions<TNewResult>? options = null)
         {
             return WithPipeline(_pipeline.Facet(facets, options));
         }
@@ -132,8 +134,8 @@ namespace MongoDB.Driver
             FieldDefinition<TFrom, TConnectTo> connectToField,
             AggregateExpressionDefinition<TResult, TStartWith> startWith,
             FieldDefinition<TNewResult, TAs> @as,
-            FieldDefinition<TAsElement, int> depthField,
-            AggregateGraphLookupOptions<TFrom, TAsElement, TNewResult> options = null)
+            FieldDefinition<TAsElement, int>? depthField,
+            AggregateGraphLookupOptions<TFrom, TAsElement, TNewResult>? options = null)
         {
             return WithPipeline(_pipeline.GraphLookup(from, connectFromField, connectToField, startWith, @as, depthField, options));
         }
@@ -148,7 +150,7 @@ namespace MongoDB.Driver
             return WithPipeline(_pipeline.Limit(limit));
         }
 
-        public override IAggregateFluent<TNewResult> Lookup<TForeignDocument, TNewResult>(string foreignCollectionName, FieldDefinition<TResult> localField, FieldDefinition<TForeignDocument> foreignField, FieldDefinition<TNewResult> @as, AggregateLookupOptions<TForeignDocument, TNewResult> options)
+        public override IAggregateFluent<TNewResult> Lookup<TForeignDocument, TNewResult>(string foreignCollectionName, FieldDefinition<TResult> localField, FieldDefinition<TForeignDocument> foreignField, FieldDefinition<TNewResult> @as, AggregateLookupOptions<TForeignDocument, TNewResult>? options)
         {
             Ensure.IsNotNull(foreignCollectionName, nameof(foreignCollectionName));
             var foreignCollection = Database.GetCollection<TForeignDocument>(foreignCollectionName);
@@ -157,10 +159,10 @@ namespace MongoDB.Driver
 
         public override IAggregateFluent<TNewResult> Lookup<TForeignDocument, TAsElement, TAs, TNewResult>(
             IMongoCollection<TForeignDocument> foreignCollection,
-            BsonDocument let,
+            BsonDocument? let,
             PipelineDefinition<TForeignDocument, TAsElement> lookupPipeline,
             FieldDefinition<TNewResult, TAs> @as,
-            AggregateLookupOptions<TForeignDocument, TNewResult> options = null)
+            AggregateLookupOptions<TForeignDocument, TNewResult>? options = null)
         {
             Ensure.IsNotNull(foreignCollection, nameof(foreignCollection));
             return WithPipeline(_pipeline.Lookup(foreignCollection, let, lookupPipeline, @as));
@@ -171,7 +173,7 @@ namespace MongoDB.Driver
             return WithPipeline(_pipeline.Match(filter));
         }
 
-        public override IAsyncCursor<TOutput> Merge<TOutput>(IMongoCollection<TOutput> outputCollection, MergeStageOptions<TOutput> mergeOptions = null, CancellationToken cancellationToken = default)
+        public override IAsyncCursor<TOutput> Merge<TOutput>(IMongoCollection<TOutput> outputCollection, MergeStageOptions<TOutput>? mergeOptions = null, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(outputCollection, nameof(outputCollection));
             mergeOptions = mergeOptions ?? new MergeStageOptions<TOutput>();
@@ -179,7 +181,7 @@ namespace MongoDB.Driver
             return aggregate.ToCursor(cancellationToken);
         }
 
-        public override async Task<IAsyncCursor<TOutput>> MergeAsync<TOutput>(IMongoCollection<TOutput> outputCollection, MergeStageOptions<TOutput> mergeOptions = null, CancellationToken cancellationToken = default)
+        public override async Task<IAsyncCursor<TOutput>> MergeAsync<TOutput>(IMongoCollection<TOutput> outputCollection, MergeStageOptions<TOutput>? mergeOptions = null, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(outputCollection, nameof(outputCollection));
             mergeOptions = mergeOptions ?? new MergeStageOptions<TOutput>();
@@ -187,7 +189,7 @@ namespace MongoDB.Driver
             return await aggregate.ToCursorAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        public override IAggregateFluent<TNewResult> OfType<TNewResult>(IBsonSerializer<TNewResult> newResultSerializer)
+        public override IAggregateFluent<TNewResult> OfType<TNewResult>(IBsonSerializer<TNewResult>? newResultSerializer)
         {
             return WithPipeline(_pipeline.OfType(newResultSerializer));
         }
@@ -206,14 +208,14 @@ namespace MongoDB.Driver
             return Out(outputCollection, cancellationToken);
         }
 
-        public override IAsyncCursor<TResult> Out(IMongoCollection<TResult> outputCollection, TimeSeriesOptions timeSeriesOptions, CancellationToken cancellationToken)
+        public override IAsyncCursor<TResult> Out(IMongoCollection<TResult> outputCollection, TimeSeriesOptions? timeSeriesOptions, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(outputCollection, nameof(outputCollection));
             var aggregate = WithPipeline(_pipeline.Out(outputCollection, timeSeriesOptions));
             return aggregate.ToCursor(cancellationToken);
         }
 
-        public override IAsyncCursor<TResult> Out(string collectionName, TimeSeriesOptions timeSeriesOptions, CancellationToken cancellationToken)
+        public override IAsyncCursor<TResult> Out(string collectionName, TimeSeriesOptions? timeSeriesOptions, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(collectionName, nameof(collectionName));
             var outputCollection = Database.GetCollection<TResult>(collectionName);
@@ -234,14 +236,14 @@ namespace MongoDB.Driver
             return OutAsync(outputCollection, cancellationToken);
         }
 
-        public override Task<IAsyncCursor<TResult>> OutAsync(IMongoCollection<TResult> outputCollection, TimeSeriesOptions timeSeriesOptions, CancellationToken cancellationToken)
+        public override Task<IAsyncCursor<TResult>> OutAsync(IMongoCollection<TResult> outputCollection, TimeSeriesOptions? timeSeriesOptions, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(outputCollection, nameof(outputCollection));
             var aggregate = WithPipeline(_pipeline.Out(outputCollection, timeSeriesOptions));
             return aggregate.ToCursorAsync(cancellationToken);
         }
 
-        public override Task<IAsyncCursor<TResult>> OutAsync(string collectionName, TimeSeriesOptions timeSeriesOptions, CancellationToken cancellationToken)
+        public override Task<IAsyncCursor<TResult>> OutAsync(string collectionName, TimeSeriesOptions? timeSeriesOptions, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(collectionName, nameof(collectionName));
             var outputCollection = Database.GetCollection<TResult>(collectionName);
@@ -270,9 +272,9 @@ namespace MongoDB.Driver
 
         public override IAggregateFluent<TResult> Search(
             SearchDefinition<TResult> searchDefinition,
-            SearchHighlightOptions<TResult> highlight = null,
-            string indexName = null,
-            SearchCountOptions count = null,
+            SearchHighlightOptions<TResult>? highlight = null,
+            string? indexName = null,
+            SearchCountOptions? count = null,
             bool returnStoredSource = false,
             bool scoreDetails = false)
         {
@@ -290,15 +292,15 @@ namespace MongoDB.Driver
 
         public override IAggregateFluent<TResult> Search(
             SearchDefinition<TResult> searchDefinition,
-            SearchOptions<TResult> searchOptions)
+            SearchOptions<TResult>? searchOptions)
         {
             return WithPipeline(_pipeline.Search(searchDefinition, searchOptions));
         }
 
         public override IAggregateFluent<SearchMetaResult> SearchMeta(
             SearchDefinition<TResult> searchDefinition,
-            string indexName = null,
-            SearchCountOptions count = null)
+            string? indexName = null,
+            SearchCountOptions? count = null)
         {
             return WithPipeline(_pipeline.SearchMeta(searchDefinition, indexName, count));
         }
@@ -359,13 +361,13 @@ namespace MongoDB.Driver
 
         public override IAggregateFluent<TResult> UnionWith<TWith>(
             IMongoCollection<TWith> withCollection,
-            PipelineDefinition<TWith, TResult> withPipeline = null)
+            PipelineDefinition<TWith, TResult>? withPipeline = null)
         {
             Ensure.IsNotNull(withCollection, nameof(withCollection));
             return WithPipeline(_pipeline.UnionWith(withCollection, withPipeline));
         }
 
-        public override IAggregateFluent<TNewResult> Unwind<TNewResult>(FieldDefinition<TResult> field, AggregateUnwindOptions<TNewResult> options)
+        public override IAggregateFluent<TNewResult> Unwind<TNewResult>(FieldDefinition<TResult> field, AggregateUnwindOptions<TNewResult>? options)
         {
             return WithPipeline(_pipeline.Unwind(field, options));
         }
@@ -374,7 +376,7 @@ namespace MongoDB.Driver
             FieldDefinition<TResult> field,
             QueryVector queryVector,
             int limit,
-            VectorSearchOptions<TResult> options = null)
+            VectorSearchOptions<TResult>? options = null)
         {
             return WithPipeline(_pipeline.VectorSearch(field, queryVector, limit, options));
         }
@@ -392,7 +394,7 @@ namespace MongoDB.Driver
         private readonly IMongoCollection<TDocument> _collection;
 
         public CollectionAggregateFluent(
-            IClientSessionHandle session,
+            IClientSessionHandle? session,
             IMongoCollection<TDocument> collection,
             PipelineDefinition<TDocument, TResult> pipeline,
             AggregateOptions options)
@@ -462,7 +464,7 @@ namespace MongoDB.Driver
         private readonly IMongoDatabase _database;
 
         public DatabaseAggregateFluent(
-            IClientSessionHandle session,
+            IClientSessionHandle? session,
             IMongoDatabase database,
             PipelineDefinition<NoPipelineInput, TResult> pipeline,
             AggregateOptions options)

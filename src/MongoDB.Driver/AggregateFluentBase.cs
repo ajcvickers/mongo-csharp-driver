@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -46,13 +48,13 @@ namespace MongoDB.Driver
         public abstract IAggregateFluent<TNewResult> AppendStage<TNewResult>(PipelineStageDefinition<TResult, TNewResult> stage);
 
         /// <inheritdoc />
-        public abstract IAggregateFluent<TNewResult> As<TNewResult>(IBsonSerializer<TNewResult> newResultSerializer);
+        public abstract IAggregateFluent<TNewResult> As<TNewResult>(IBsonSerializer<TNewResult>? newResultSerializer);
 
         /// <inheritdoc />
         public virtual IAggregateFluent<AggregateBucketResult<TValue>> Bucket<TValue>(
             AggregateExpressionDefinition<TResult, TValue> groupBy,
             IEnumerable<TValue> boundaries,
-            AggregateBucketOptions<TValue> options = null)
+            AggregateBucketOptions<TValue>? options = null)
         {
             throw new NotImplementedException();
         }
@@ -62,7 +64,7 @@ namespace MongoDB.Driver
             AggregateExpressionDefinition<TResult, TValue> groupBy,
             IEnumerable<TValue> boundaries,
             ProjectionDefinition<TResult, TNewResult> output,
-            AggregateBucketOptions<TValue> options = null)
+            AggregateBucketOptions<TValue>? options = null)
         {
             throw new NotImplementedException();
         }
@@ -71,7 +73,7 @@ namespace MongoDB.Driver
         public virtual IAggregateFluent<AggregateBucketAutoResult<TValue>> BucketAuto<TValue>(
             AggregateExpressionDefinition<TResult, TValue> groupBy,
             int buckets,
-            AggregateBucketAutoOptions options = null)
+            AggregateBucketAutoOptions? options = null)
         {
             throw new NotImplementedException();
         }
@@ -81,13 +83,13 @@ namespace MongoDB.Driver
             AggregateExpressionDefinition<TResult, TValue> groupBy,
             int buckets,
             ProjectionDefinition<TResult, TNewResult> output,
-            AggregateBucketAutoOptions options = null)
+            AggregateBucketAutoOptions? options = null)
         {
             throw new NotImplementedException();
         }
 
         /// <inheritdoc />
-        public virtual IAggregateFluent<ChangeStreamDocument<TResult>> ChangeStream(ChangeStreamStageOptions options = null)
+        public virtual IAggregateFluent<ChangeStreamDocument<TResult>> ChangeStream(ChangeStreamStageOptions? options = null)
         {
             throw new NotImplementedException(); // implemented by subclasses
         }
@@ -102,7 +104,7 @@ namespace MongoDB.Driver
         public virtual IAggregateFluent<TResult> Densify(
             FieldDefinition<TResult> field,
             DensifyRange range,
-            IEnumerable<FieldDefinition<TResult>> partitionByFields = null)
+            IEnumerable<FieldDefinition<TResult>>? partitionByFields = null)
         {
             throw new NotImplementedException();
         }
@@ -111,7 +113,7 @@ namespace MongoDB.Driver
         public virtual IAggregateFluent<TResult> Densify(
             FieldDefinition<TResult> field,
             DensifyRange range,
-            params FieldDefinition<TResult>[] partitionByFields)
+            params FieldDefinition<TResult>[]? partitionByFields)
         {
             throw new NotImplementedException();
         }
@@ -119,7 +121,7 @@ namespace MongoDB.Driver
         /// <inheritdoc />
         public virtual IAggregateFluent<TNewResult> Facet<TNewResult>(
             IEnumerable<AggregateFacet<TResult>> facets,
-            AggregateFacetOptions<TNewResult> options = null)
+            AggregateFacetOptions<TNewResult>? options = null)
         {
             throw new NotImplementedException();
         }
@@ -131,9 +133,9 @@ namespace MongoDB.Driver
             FieldDefinition<TFrom, TConnectTo> connectToField,
             AggregateExpressionDefinition<TResult, TStartWith> startWith,
             FieldDefinition<TNewResult, TAs> @as,
-            FieldDefinition<TAsElement, int> depthField,
-            AggregateGraphLookupOptions<TFrom, TAsElement, TNewResult> options = null)
-                where TAs : IEnumerable<TAsElement>
+            FieldDefinition<TAsElement, int>? depthField,
+            AggregateGraphLookupOptions<TFrom, TAsElement, TNewResult>? options = null)
+                where TAs : IEnumerable<TAsElement>?
         {
             throw new NotImplementedException();
         }
@@ -145,7 +147,7 @@ namespace MongoDB.Driver
         public abstract IAggregateFluent<TResult> Limit(long limit);
 
         /// <inheritdoc />
-        public virtual IAggregateFluent<TNewResult> Lookup<TForeignDocument, TNewResult>(string foreignCollectionName, FieldDefinition<TResult> localField, FieldDefinition<TForeignDocument> foreignField, FieldDefinition<TNewResult> @as, AggregateLookupOptions<TForeignDocument, TNewResult> options)
+        public virtual IAggregateFluent<TNewResult> Lookup<TForeignDocument, TNewResult>(string foreignCollectionName, FieldDefinition<TResult> localField, FieldDefinition<TForeignDocument> foreignField, FieldDefinition<TNewResult> @as, AggregateLookupOptions<TForeignDocument, TNewResult>? options)
         {
             throw new NotImplementedException();
         }
@@ -153,11 +155,11 @@ namespace MongoDB.Driver
         /// <inheritdoc />
         public virtual IAggregateFluent<TNewResult> Lookup<TForeignDocument, TAsElement, TAs, TNewResult>(
             IMongoCollection<TForeignDocument> foreignCollection,
-            BsonDocument let,
+            BsonDocument? let,
             PipelineDefinition<TForeignDocument, TAsElement> lookupPipeline,
             FieldDefinition<TNewResult, TAs> @as,
-            AggregateLookupOptions<TForeignDocument, TNewResult> options = null)
-            where TAs : IEnumerable<TAsElement>
+            AggregateLookupOptions<TForeignDocument, TNewResult>? options = null)
+            where TAs : IEnumerable<TAsElement>?
         {
             throw new NotImplementedException();
         }
@@ -166,19 +168,19 @@ namespace MongoDB.Driver
         public abstract IAggregateFluent<TResult> Match(FilterDefinition<TResult> filter);
 
         /// <inheritdoc />
-        public virtual IAsyncCursor<TOutput> Merge<TOutput>(IMongoCollection<TOutput> outputCollection, MergeStageOptions<TOutput> mergeOptions = null, CancellationToken cancellationToken = default)
+        public virtual IAsyncCursor<TOutput> Merge<TOutput>(IMongoCollection<TOutput> outputCollection, MergeStageOptions<TOutput>? mergeOptions = null, CancellationToken cancellationToken = default)
         {
             throw new NotImplementedException();
         }
 
         /// <inheritdoc />
-        public virtual Task<IAsyncCursor<TOutput>> MergeAsync<TOutput>(IMongoCollection<TOutput> outputCollection, MergeStageOptions<TOutput> mergeOptions = null, CancellationToken cancellationToken = default)
+        public virtual Task<IAsyncCursor<TOutput>> MergeAsync<TOutput>(IMongoCollection<TOutput> outputCollection, MergeStageOptions<TOutput>? mergeOptions = null, CancellationToken cancellationToken = default)
         {
             throw new NotImplementedException();
         }
 
         /// <inheritdoc />
-        public abstract IAggregateFluent<TNewResult> OfType<TNewResult>(IBsonSerializer<TNewResult> newResultSerializer) where TNewResult : TResult;
+        public abstract IAggregateFluent<TNewResult> OfType<TNewResult>(IBsonSerializer<TNewResult>? newResultSerializer) where TNewResult : TResult;
 
         /// <inheritdoc />
         public virtual IAsyncCursor<TResult> Out(IMongoCollection<TResult> outputCollection, CancellationToken cancellationToken)
@@ -193,13 +195,13 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public virtual IAsyncCursor<TResult> Out(IMongoCollection<TResult> outputCollection, TimeSeriesOptions timeSeriesOptions, CancellationToken cancellationToken)
+        public virtual IAsyncCursor<TResult> Out(IMongoCollection<TResult> outputCollection, TimeSeriesOptions? timeSeriesOptions, CancellationToken cancellationToken)
         {
             throw new NotImplementedException();
         }
 
         /// <inheritdoc />
-        public virtual IAsyncCursor<TResult> Out(string collectionName, TimeSeriesOptions timeSeriesOptions, CancellationToken cancellationToken)
+        public virtual IAsyncCursor<TResult> Out(string collectionName, TimeSeriesOptions? timeSeriesOptions, CancellationToken cancellationToken)
         {
             throw new NotImplementedException();
         }
@@ -214,13 +216,13 @@ namespace MongoDB.Driver
         public abstract Task<IAsyncCursor<TResult>> OutAsync(string collectionName, CancellationToken cancellationToken);
 
         /// <inheritdoc />
-        public virtual Task<IAsyncCursor<TResult>> OutAsync(IMongoCollection<TResult> outputCollection, TimeSeriesOptions timeSeriesOptions, CancellationToken cancellationToken)
+        public virtual Task<IAsyncCursor<TResult>> OutAsync(IMongoCollection<TResult> outputCollection, TimeSeriesOptions? timeSeriesOptions, CancellationToken cancellationToken)
         {
             throw new NotImplementedException();
         }
 
         /// <inheritdoc />
-        public abstract Task<IAsyncCursor<TResult>> OutAsync(string collectionName, TimeSeriesOptions timeSeriesOptions, CancellationToken cancellationToken);
+        public abstract Task<IAsyncCursor<TResult>> OutAsync(string collectionName, TimeSeriesOptions? timeSeriesOptions, CancellationToken cancellationToken);
 
         /// <inheritdoc />
         public abstract IAggregateFluent<TNewResult> Project<TNewResult>(ProjectionDefinition<TResult, TNewResult> projection);
@@ -243,9 +245,9 @@ namespace MongoDB.Driver
         /// <inheritdoc />
         public virtual IAggregateFluent<TResult> Search(
             SearchDefinition<TResult> searchDefinition,
-            SearchHighlightOptions<TResult> highlight = null,
-            string indexName = null,
-            SearchCountOptions count = null,
+            SearchHighlightOptions<TResult>? highlight = null,
+            string? indexName = null,
+            SearchCountOptions? count = null,
             bool returnStoredSource = false,
             bool scoreDetails = false)
             => throw new NotImplementedException();
@@ -253,14 +255,14 @@ namespace MongoDB.Driver
         /// <inheritdoc />
         public virtual IAggregateFluent<TResult> Search(
             SearchDefinition<TResult> searchDefinition,
-            SearchOptions<TResult> searchOptions)
+            SearchOptions<TResult>? searchOptions)
             => throw new NotImplementedException();
 
         /// <inheritdoc />
         public virtual IAggregateFluent<SearchMetaResult> SearchMeta(
             SearchDefinition<TResult> searchDefinition,
-            string indexName = null,
-            SearchCountOptions count = null)
+            string? indexName = null,
+            SearchCountOptions? count = null)
             => throw new NotImplementedException();
 
         /// <inheritdoc />
@@ -311,13 +313,13 @@ namespace MongoDB.Driver
         /// <inheritdoc />
         public virtual IAggregateFluent<TResult> UnionWith<TWith>(
             IMongoCollection<TWith> withCollection,
-            PipelineDefinition<TWith, TResult> withPipeline = null)
+            PipelineDefinition<TWith, TResult>? withPipeline = null)
         {
             throw new NotImplementedException();
         }
 
         /// <inheritdoc />
-        public virtual IAggregateFluent<TNewResult> Unwind<TNewResult>(FieldDefinition<TResult> field, AggregateUnwindOptions<TNewResult> options)
+        public virtual IAggregateFluent<TNewResult> Unwind<TNewResult>(FieldDefinition<TResult> field, AggregateUnwindOptions<TNewResult>? options)
         {
             throw new NotImplementedException();
         }
@@ -327,7 +329,7 @@ namespace MongoDB.Driver
             FieldDefinition<TResult> field,
             QueryVector queryVector,
             int limit,
-            VectorSearchOptions<TResult> options = null)
+            VectorSearchOptions<TResult>? options = null)
         {
             throw new NotImplementedException();
         }
