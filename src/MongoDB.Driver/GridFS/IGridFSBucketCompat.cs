@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Threading;
@@ -33,7 +35,7 @@ namespace MongoDB.Driver.GridFS
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A cursor of files collection documents.</returns>
-        IAsyncCursor<GridFSFileInfo> Find(FilterDefinition<GridFSFileInfo> filter, GridFSFindOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        IAsyncCursor<GridFSFileInfo> Find(FilterDefinition<GridFSFileInfo> filter, GridFSFindOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Finds matching entries from the files collection.
@@ -42,7 +44,7 @@ namespace MongoDB.Driver.GridFS
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is a cursor of files collection documents.</returns>
-        Task<IAsyncCursor<GridFSFileInfo>> FindAsync(FilterDefinition<GridFSFileInfo> filter, GridFSFindOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task<IAsyncCursor<GridFSFileInfo>> FindAsync(FilterDefinition<GridFSFileInfo> filter, GridFSFindOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Opens a Stream that can be used by the application to write data to a GridFS file.
@@ -51,7 +53,7 @@ namespace MongoDB.Driver.GridFS
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Stream.</returns>
-        GridFSUploadStream OpenUploadStream(string filename, GridFSUploadOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        GridFSUploadStream OpenUploadStream(string filename, GridFSUploadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Opens a Stream that can be used by the application to write data to a GridFS file.
@@ -60,7 +62,7 @@ namespace MongoDB.Driver.GridFS
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is a Stream.</returns>
-        Task<GridFSUploadStream> OpenUploadStreamAsync(string filename, GridFSUploadOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task<GridFSUploadStream> OpenUploadStreamAsync(string filename, GridFSUploadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Uploads a file (or a new revision of a file) to GridFS.
@@ -70,7 +72,7 @@ namespace MongoDB.Driver.GridFS
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The id of the new file.</returns>
-        ObjectId UploadFromBytes(string filename, byte[] source, GridFSUploadOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        ObjectId UploadFromBytes(string filename, byte[] source, GridFSUploadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Uploads a file (or a new revision of a file) to GridFS.
@@ -80,7 +82,7 @@ namespace MongoDB.Driver.GridFS
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is the id of the new file.</returns>
-        Task<ObjectId> UploadFromBytesAsync(string filename, byte[] source, GridFSUploadOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task<ObjectId> UploadFromBytesAsync(string filename, byte[] source, GridFSUploadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Uploads a file (or a new revision of a file) to GridFS.
@@ -90,7 +92,7 @@ namespace MongoDB.Driver.GridFS
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The id of the new file.</returns>
-        ObjectId UploadFromStream(string filename, Stream source, GridFSUploadOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        ObjectId UploadFromStream(string filename, Stream source, GridFSUploadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
 
         /// <summary>
         /// Uploads a file (or a new revision of a file) to GridFS.
@@ -100,6 +102,6 @@ namespace MongoDB.Driver.GridFS
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is the id of the new file.</returns>
-        Task<ObjectId> UploadFromStreamAsync(string filename, Stream source, GridFSUploadOptions options = null, CancellationToken cancellationToken = default(CancellationToken));
+        Task<ObjectId> UploadFromStreamAsync(string filename, Stream source, GridFSUploadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken));
     }
 }

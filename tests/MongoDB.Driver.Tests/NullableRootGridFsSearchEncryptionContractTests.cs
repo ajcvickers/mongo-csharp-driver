@@ -32,6 +32,7 @@ using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.Operations;
 using MongoDB.Driver.Core.WireProtocol;
+using MongoDB.Driver.Core.WireProtocol.Messages.Encoders;
 using MongoDB.Driver.Encryption;
 using MongoDB.Driver.GeoJsonObjectModel;
 using MongoDB.Driver.GridFS;
@@ -2228,6 +2229,272 @@ namespace MongoDB.Driver.Tests
             var hole = new GridFSForwardOnlyUploadStream<ObjectId>(new GridFSBucket<ObjectId>(undefaulted), new Mock<IWriteBinding>().Object, id, "f", null, 4, 1);
             Record.Exception(() => getCollection.Invoke(hole, new object[] { "chunks" })).InnerException.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
             Record.Exception(() => createAbortOperation.Invoke(hole, null)).InnerException.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
+        }
+
+        // ---- Task 7: GridFS buckets ----
+
+        private static readonly Type[] __gridFSBucketTypes = { typeof(IGridFSBucket<>), typeof(IGridFSBucket), typeof(GridFSBucket<>), typeof(GridFSBucket) };
+
+        [Fact]
+        public void GridFS_bucket_public_surface_sweep()
+        {
+            // every reference-typed public parameter and result of the two bucket interfaces and their implementations is non-null
+            // except the options parameters (every body coalesces a null to the default options) and the constructor options
+            // (null selects ImmutableGridFSBucketOptions.Defaults); TFileId id stays a bare caller-chosen generic; no flow attributes
+            // (outside implementers on net472 cannot apply the internal polyfills)
+            var failures = new List<string>();
+            var visited = new List<string>();
+            var nullableCounts = new Dictionary<Type, int>();
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+            foreach (var type in __gridFSBucketTypes)
+            {
+                nullableCounts[type] = 0;
+                foreach (var property in type.GetProperties(flags))
+                {
+                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable: Array.Empty<string>());
+                }
+
+                foreach (var method in type.GetMethods(flags).Where(m => !m.IsSpecialName).Cast<MethodBase>().Concat(type.GetConstructors(flags)))
+                {
+                    if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
+                    {
+                        CheckPosition(Return(methodInfo), $"{type.Name}.{method.Name}()", visited, failures, nullable: Array.Empty<string>());
+                        FlowAttributes(methodInfo.ReturnParameter).Should().BeEmpty($"{type.Name}.{method.Name} return");
+                    }
+
+                    foreach (var parameter in method.GetParameters())
+                    {
+                        var key = $"{type.Name}.{method.Name}({parameter.Name})";
+                        FlowAttributes(parameter).Should().BeEmpty(key);
+                        var info = __context.Create(parameter);
+                        CheckPosition(info, key, visited, failures, nullable: parameter.Name == "options" ? new[] { key } : Array.Empty<string>());
+                        if (!info.Type.IsValueType && !info.Type.IsGenericParameter && info.ReadState == NullabilityState.Nullable)
+                        {
+                            nullableCounts[type]++;
+                        }
+
+                        if (parameter.ParameterType.IsGenericParameter)
+                        {
+                            parameter.Name.Should().Be("id");
+                            NullableFlag(parameter, 0).Should().Be(1, $"{key} is a bare TFileId");
+                        }
+                    }
+                }
+            }
+
+            failures.Should().BeEmpty();
+            nullableCounts[typeof(IGridFSBucket<>)].Should().Be(20);
+            nullableCounts[typeof(IGridFSBucket)].Should().Be(8);
+            nullableCounts[typeof(GridFSBucket<>)].Should().Be(21, "the 20 interface options and the constructor options");
+            nullableCounts[typeof(GridFSBucket)].Should().Be(15, "the 8 interface options, the 6 BsonValue-id overload options and the constructor options");
+
+            // the interface shape the counts rely on: 28 members, 20 of them with an 'options = null' default (compat: 8 of 8)
+            typeof(IGridFSBucket<>).GetMembers(flags).Where(m => !(m is MethodInfo mi && mi.IsSpecialName)).Should().HaveCount(28);
+            typeof(IGridFSBucket<>).GetMethods(flags).Count(m => m.GetParameters().Any(p => p.Name == "options" && p.HasDefaultValue && p.DefaultValue == null)).Should().Be(20);
+            typeof(IGridFSBucket).GetMethods(flags).Count(m => m.GetParameters().Any(p => p.Name == "options" && p.HasDefaultValue && p.DefaultValue == null)).Should().Be(8);
+
+            // the sweep is not vacuous
+            visited.Should().Contain(new[]
+            {
+                "IGridFSBucket`1.Database", "IGridFSBucket`1.Options", "IGridFSBucket`1.Find(filter)", "IGridFSBucket`1.Find()", "IGridFSBucket`1.FindAsync()",
+                "IGridFSBucket`1.DownloadAsBytesByName(filename)", "IGridFSBucket`1.DownloadToStream(destination)", "IGridFSBucket`1.Rename(newFilename)",
+                "IGridFSBucket`1.UploadFromBytes(source)", "IGridFSBucket`1.UploadFromStream(source)", "IGridFSBucket`1.OpenDownloadStream()", "IGridFSBucket`1.OpenUploadStreamAsync()",
+                "IGridFSBucket.Find(filter)", "IGridFSBucket.OpenUploadStream(filename)", "IGridFSBucket.UploadFromBytes(source)",
+                "GridFSBucket`1..ctor(database)", "GridFSBucket`1.DownloadAsBytes()",
+                "GridFSBucket..ctor(database)", "GridFSBucket.Delete(id)", "GridFSBucket.Rename(id)", "GridFSBucket.Rename(newFilename)", "GridFSBucket.OpenDownloadStream()",
+                "GridFSBucket.DownloadToStream(destination)", "GridFSBucket.Find()"
+            });
+        }
+
+        [Fact]
+        public void GridFS_bucket_implementations_match_their_interfaces()
+        {
+            // CS8766/CS8767 otherwise; the compat bucket implements IGridFSBucket itself and IGridFSBucket<ObjectId> through its base
+            // GridFSBucket<ObjectId> (covered by the open generic check: the closed check is not used because net6.0's
+            // NullabilityInfoContext misreads the substituted type arguments of a closed generic interface)
+            var genericInterface = typeof(GridFSBucket<>).GetInterfaces().Single(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IGridFSBucket<>));
+            AssertInterfaceParity(typeof(GridFSBucket<>), genericInterface);
+            AssertInterfaceParity(typeof(GridFSBucket), typeof(IGridFSBucket));
+            typeof(GridFSBucket).GetInterfaceMap(typeof(IGridFSBucket<ObjectId>)).TargetMethods.Should().OnlyContain(m => m.DeclaringType == typeof(GridFSBucket<ObjectId>));
+
+            // the interface and the implementation agree position by position, including the options (an explicit check: the parity
+            // helper would also pass if both were oblivious)
+            foreach (var interfaceMethod in typeof(IGridFSBucket<>).GetMethods())
+            {
+                var implementation = typeof(GridFSBucket<>).GetMethods().Single(m => m.Name == interfaceMethod.Name && m.GetParameters().Length == interfaceMethod.GetParameters().Length);
+                foreach (var parameter in implementation.GetParameters().Where(p => p.Name == "options"))
+                {
+                    __context.Create(parameter).ReadState.Should().Be(NullabilityState.Nullable, $"GridFSBucket`1.{implementation.Name}");
+                }
+            }
+
+            // sync/async pairs are annotated identically, and the compat BsonValue-id overloads mirror the generic members they forward to
+            foreach (var type in __gridFSBucketTypes)
+            {
+                foreach (var asyncMethod in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => m.Name.EndsWith("Async")))
+                {
+                    var parameterNames = asyncMethod.GetParameters().Select(p => p.Name).ToArray();
+                    var syncMethod = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                        .Single(m => m.Name == asyncMethod.Name.Substring(0, asyncMethod.Name.Length - 5) && m.GetParameters().Select(p => p.Name).SequenceEqual(parameterNames) && m.GetParameters()[0].ParameterType == asyncMethod.GetParameters()[0].ParameterType);
+                    foreach (var parameter in asyncMethod.GetParameters().Where(p => !p.ParameterType.IsValueType && !p.ParameterType.IsGenericParameter))
+                    {
+                        __context.Create(parameter).ReadState.Should().Be(Param(syncMethod, parameter.Name).ReadState, $"{type.Name}.{asyncMethod.Name}({parameter.Name}) vs {syncMethod.Name}");
+                    }
+                }
+            }
+
+            foreach (var compatMethod in typeof(GridFSBucket).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => m.GetParameters().FirstOrDefault()?.ParameterType == typeof(BsonValue)))
+            {
+                var generic = typeof(GridFSBucket<>).GetMethods().Single(m => m.Name == compatMethod.Name && m.GetParameters().Select(p => p.Name).SequenceEqual(compatMethod.GetParameters().Select(p => p.Name)));
+                Param(compatMethod, "id").ReadState.Should().Be(NullabilityState.NotNull, $"GridFSBucket.{compatMethod.Name}(BsonValue id) forwards to the guarded generic id");
+                foreach (var parameter in compatMethod.GetParameters().Skip(1).Where(p => !p.ParameterType.IsValueType))
+                {
+                    __context.Create(parameter).ReadState.Should().Be(Param(generic, parameter.Name).ReadState, $"GridFSBucket.{compatMethod.Name}({parameter.Name})");
+                }
+                if (compatMethod.ReturnType != typeof(void) && compatMethod.ReturnType != typeof(Task))
+                {
+                    Return(compatMethod).ReadState.Should().Be(NullabilityState.NotNull, $"GridFSBucket.{compatMethod.Name}");
+                }
+            }
+        }
+
+        [Fact]
+        public void GridFS_bucket_internal_members()
+        {
+            var bucket = typeof(GridFSBucket<>);
+            foreach (var name in new[] { "_cluster", "_database", "_ensureIndexesSemaphore", "_idSerializationInfo", "_options" })
+            {
+                Field(bucket, name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            // M3: the GridFSFileInfoSerializer<TFileId> (an IBsonSerializer<GridFSFileInfo<TFileId>?>, row 199) is cast once, where the
+            // constructor stores it (rows 135/141 form), because every consumer (the typed RenderArgs and the three FindOperation
+            // constructors) takes an IBsonSerializer<GridFSFileInfo<TFileId>>: the field keeps its non-null type argument
+            var fileInfoSerializer = Field(bucket, "_fileInfoSerializer");
+            fileInfoSerializer.ReadState.Should().Be(NullabilityState.NotNull);
+            fileInfoSerializer.GenericTypeArguments.Single().ReadState.Should().Be(NullabilityState.NotNull);
+
+            // every non-public method: non-null parameters and results, except the nullable read concern fallback (M4: every consumer
+            // is an oblivious FindOperation.ReadConcern) and the nullable MongoClientSettings.TranslationOptions passed through
+            var nullable = new[]
+            {
+                "GridFSBucket`1.GetReadConcern()", "GridFSBucket`1.CreateFindOperation(translationOptions)",
+                "GridFSBucket.WrapFilter(translationOptions)", "GridFSBucket.WrapFindOptions(options)", "GridFSBucket.WrapFindOptions(translationOptions)", "GridFSBucket.WrapFindOptions()"
+            };
+            var visited = new List<string>();
+            var failures = new List<string>();
+            foreach (var type in new[] { typeof(GridFSBucket<>), typeof(GridFSBucket), typeof(IGridFSBucketExtensions) })
+            {
+                // (compiler-generated base-call proxies of the async compat members, <>n__N, are skipped)
+                foreach (var method in type.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Where(m => !m.Name.StartsWith("<")))
+                {
+                    if (method.ReturnType != typeof(void))
+                    {
+                        CheckPosition(Return(method), $"{type.Name}.{method.Name}()", visited, failures, nullable: nullable);
+                    }
+
+                    foreach (var parameter in method.GetParameters())
+                    {
+                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable: nullable);
+                    }
+                }
+            }
+
+            failures.Should().BeEmpty();
+            visited.Should().Contain(nullable);
+            visited.Should().Contain(new[]
+            {
+                "GridFSBucket`1.GetFileInfo()", "GridFSBucket`1.GetFileInfoAsync()", "GridFSBucket`1.GetFileInfoByName(filename)", "GridFSBucket`1.GetFileInfoByNameAsync()",
+                "GridFSBucket`1.CreateDownloadStream(options)", "GridFSBucket`1.CreateDownloadStream(fileInfo)", "GridFSBucket`1.CreateUploadStream(filename)", "GridFSBucket`1.CreateUploadStream(options)",
+                "GridFSBucket`1.DownloadToStreamHelper(destination)", "GridFSBucket`1.DownloadAsBytesHelperAsync(options)", "GridFSBucket`1.CreateFindOperation(filter)", "GridFSBucket`1.CreateFindOperation(options)",
+                "GridFSBucket`1.CreateCreateChunksCollectionIndexesOperation()", "GridFSBucket`1.CreateCreateFilesCollectionIndexesOperation()", "GridFSBucket`1.CreateDropCollectionOperation()",
+                "GridFSBucket`1.GetSingleServerReadBinding()", "GridFSBucket`1.GetSingleServerReadBindingAsync()", "GridFSBucket`1.ListIndexes()",
+                "GridFSBucket.WrapFilter()", "GridFSBucket.WrapFilter(filter)", "GridFSBucket.TransformFileInfos(fileInfos)",
+                "IGridFSBucketExtensions.GetChunksCollectionNamespace()", "IGridFSBucketExtensions.GetFilesCollectionNamespace(bucket)", "IGridFSBucketExtensions.GetMessageEncoderSettings()"
+            });
+        }
+
+        [Fact]
+        public void GridFS_bucket_behavior()
+        {
+            var settings = new MongoDatabaseSettings { ReadConcern = ReadConcern.Majority, WriteConcern = WriteConcern.WMajority };
+            var database = CreateGridFSDatabase(settings);
+
+            // constructing a bucket does not connect; null options select the defaults
+            var bucket = new GridFSBucket(database, null);
+            bucket.Options.Should().BeSameAs(ImmutableGridFSBucketOptions.Defaults);
+            bucket.Options.BucketName.Should().Be("fs");
+            bucket.Database.Should().BeSameAs(database);
+            new GridFSBucket<ObjectId>(database).Options.ReadConcern.Should().BeNull();
+            Record.Exception(() => new GridFSBucket<ObjectId>(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("database");
+            Record.Exception(() => new GridFSBucket(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("database");
+
+            // the guards fire before any I/O (the mocked client has no cluster)
+            var generic = new GridFSBucket<ObjectId>(database);
+            Record.Exception(() => generic.Find(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("filter");
+            Record.Exception(() => bucket.Find((FilterDefinition<GridFSFileInfo>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("filter");
+            Record.Exception(() => bucket.Delete(default(BsonValue))).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("id");
+            Record.Exception(() => bucket.DeleteAsync(default(BsonValue)).GetAwaiter().GetResult()).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("id");
+            Record.Exception(() => bucket.Rename(new BsonObjectId(ObjectId.GenerateNewId()), null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("newFilename");
+            Record.Exception(() => bucket.DownloadToStream(ObjectId.GenerateNewId(), null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("destination");
+            Record.Exception(() => bucket.DownloadAsBytesByName(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("filename");
+            Record.Exception(() => bucket.UploadFromBytes("f", null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("source");
+            Record.Exception(() => bucket.OpenUploadStream(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("filename");
+            Record.Exception(() => new GridFSBucket<BsonValue>(database).DownloadAsBytes(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("id");
+
+            // the find operation renders the filter and the optional sort through the typed RenderArgs (M3 cast); a null sort is omitted
+            var createFindOperation = typeof(GridFSBucket<ObjectId>).GetMethod("CreateFindOperation", BindingFlags.NonPublic | BindingFlags.Instance);
+            var filter = Builders<GridFSFileInfo<ObjectId>>.Filter.Eq(x => x.Filename, "f");
+            var sorted = (FindOperation<GridFSFileInfo<ObjectId>>)createFindOperation.Invoke(generic, new object[] { filter, new GridFSFindOptions<ObjectId> { Sort = Builders<GridFSFileInfo<ObjectId>>.Sort.Descending(x => x.UploadDateTime) }, null });
+            sorted.Filter.Should().Be(new BsonDocument("filename", "f"));
+            sorted.Sort.Should().Be(new BsonDocument("uploadDate", -1));
+            sorted.ReadConcern.Should().Be(ReadConcern.Majority);
+            sorted.ResultSerializer.Should().BeOfType<GridFSFileInfoSerializer<ObjectId>>();
+            ((FindOperation<GridFSFileInfo<ObjectId>>)createFindOperation.Invoke(generic, new object[] { filter, new GridFSFindOptions<ObjectId>(), null })).Sort.Should().BeNull();
+
+            // the compat bucket wraps its filter and options through GridFSFileInfoSerializer.Instance (M3 cast); null options stay null
+            var wrapFilter = typeof(GridFSBucket).GetMethod("WrapFilter", BindingFlags.NonPublic | BindingFlags.Instance);
+            var wrapFindOptions = typeof(GridFSBucket).GetMethod("WrapFindOptions", BindingFlags.NonPublic | BindingFlags.Instance);
+            var wrappedFilter = (FilterDefinition<GridFSFileInfo<ObjectId>>)wrapFilter.Invoke(bucket, new object[] { Builders<GridFSFileInfo>.Filter.Eq(x => x.Filename, "f"), null });
+            wrappedFilter.Render(new RenderArgs<GridFSFileInfo<ObjectId>>(new GridFSFileInfoSerializer<ObjectId>(), BsonSerializer.SerializerRegistry)).Should().Be(new BsonDocument("filename", "f"));
+            wrapFindOptions.Invoke(bucket, new object[] { null, null }).Should().BeNull();
+            ((GridFSFindOptions<ObjectId>)wrapFindOptions.Invoke(bucket, new object[] { new GridFSFindOptions { Limit = 2 }, null })).Sort.Should().BeNull();
+            var wrappedSort = ((GridFSFindOptions<ObjectId>)wrapFindOptions.Invoke(bucket, new object[] { new GridFSFindOptions { Sort = Builders<GridFSFileInfo>.Sort.Ascending(x => x.Filename) }, null })).Sort;
+            wrappedSort.Render(new RenderArgs<GridFSFileInfo<ObjectId>>(new GridFSFileInfoSerializer<ObjectId>(), BsonSerializer.SerializerRegistry)).Should().Be(new BsonDocument("filename", 1));
+        }
+
+        [Fact]
+        public void GridFS_bucket_settings_reads_behavior()
+        {
+            // M4: the bucket falls back to IMongoDatabase.Settings for each concern it leaves null; product databases have them set
+            // (MongoClient.GetDatabase applies the defaults), a third-party IMongoDatabase whose settings were never defaulted passes null on
+            var getReadConcern = typeof(GridFSBucket<ObjectId>).GetMethod("GetReadConcern", BindingFlags.NonPublic | BindingFlags.Instance);
+            var defaulted = CreateGridFSDatabase(new MongoDatabaseSettings { ReadConcern = ReadConcern.Majority, WriteConcern = WriteConcern.WMajority });
+            var undefaulted = CreateGridFSDatabase(new MongoDatabaseSettings());
+            var bucket = new GridFSBucket<ObjectId>(defaulted);
+            var overridden = new GridFSBucket<ObjectId>(defaulted, new GridFSBucketOptions { ReadConcern = ReadConcern.Local, WriteConcern = WriteConcern.W2 });
+            var hole = new GridFSBucket<ObjectId>(undefaulted);
+
+            getReadConcern.Invoke(bucket, null).Should().Be(ReadConcern.Majority);
+            getReadConcern.Invoke(overridden, null).Should().Be(ReadConcern.Local);
+            getReadConcern.Invoke(hole, null).Should().BeNull("GetReadConcern returns ReadConcern? (its consumers are the oblivious FindOperation.ReadConcern setters)");
+
+            // write concerns go to the Core operations: the database's when the bucket leaves it null, the bucket's otherwise
+            bucket.CreateCreateChunksCollectionIndexesOperation().WriteConcern.Should().Be(WriteConcern.WMajority);
+            bucket.CreateCreateFilesCollectionIndexesOperation().WriteConcern.Should().Be(WriteConcern.WMajority);
+            overridden.CreateCreateChunksCollectionIndexesOperation().WriteConcern.Should().Be(WriteConcern.W2);
+            var collectionNamespace = new CollectionNamespace("database", "fs.files");
+            bucket.CreateDropCollectionOperation(collectionNamespace, new MessageEncoderSettings()).WriteConcern.Should().Be(WriteConcern.WMajority);
+
+            // the hole: the null reaches the Core operations as before (guarded setters throw; DropCollectionOperation stores it)
+            Record.Exception(() => hole.CreateCreateChunksCollectionIndexesOperation()).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
+            hole.CreateDropCollectionOperation(collectionNamespace, new MessageEncoderSettings()).WriteConcern.Should().BeNull();
+            Record.Exception(() => hole.Find(FilterDefinition<GridFSFileInfo<ObjectId>>.Empty, options: null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
+
+            // the read preference reaches the annotated ReadPreferenceServerSelector (the one '!' per read binding): null without a
+            // default, before any server selection
+            Record.Exception(() => new GridFSBucket<ObjectId>(defaulted).Find(FilterDefinition<GridFSFileInfo<ObjectId>>.Empty)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("readPreference");
+            Record.Exception(() => new GridFSBucket<ObjectId>(defaulted).FindAsync(FilterDefinition<GridFSFileInfo<ObjectId>>.Empty).GetAwaiter().GetResult()).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("readPreference");
         }
 
         private sealed class FakeKmsConnector : IKmsConnector

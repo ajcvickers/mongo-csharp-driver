@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -36,7 +38,7 @@ namespace MongoDB.Driver.GridFS
         /// </summary>
         /// <param name="database">The database.</param>
         /// <param name="options">The options.</param>
-        public GridFSBucket(IMongoDatabase database, GridFSBucketOptions options = null)
+        public GridFSBucket(IMongoDatabase database, GridFSBucketOptions? options = null)
             : base(database, options)
         {
             _bsonValueBucket = new GridFSBucket<BsonValue>(database, options);
@@ -70,7 +72,7 @@ namespace MongoDB.Driver.GridFS
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A byte array containing the contents of the file stored in GridFS.</returns>
-        public byte[] DownloadAsBytes(BsonValue id, GridFSDownloadOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public byte[] DownloadAsBytes(BsonValue id, GridFSDownloadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             return _bsonValueBucket.DownloadAsBytes(id, options, cancellationToken);
         }
@@ -82,7 +84,7 @@ namespace MongoDB.Driver.GridFS
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is a byte array containing the contents of the file stored in GridFS.</returns>
-        public Task<byte[]> DownloadAsBytesAsync(BsonValue id, GridFSDownloadOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public Task<byte[]> DownloadAsBytesAsync(BsonValue id, GridFSDownloadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             return _bsonValueBucket.DownloadAsBytesAsync(id, options, cancellationToken);
         }
@@ -94,7 +96,7 @@ namespace MongoDB.Driver.GridFS
         /// <param name="destination">The destination.</param>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        public void DownloadToStream(BsonValue id, Stream destination, GridFSDownloadOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public void DownloadToStream(BsonValue id, Stream destination, GridFSDownloadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             _bsonValueBucket.DownloadToStream(id, destination, options, cancellationToken);
         }
@@ -107,13 +109,13 @@ namespace MongoDB.Driver.GridFS
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task.</returns>
-        public Task DownloadToStreamAsync(BsonValue id, Stream destination, GridFSDownloadOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public Task DownloadToStreamAsync(BsonValue id, Stream destination, GridFSDownloadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             return _bsonValueBucket.DownloadToStreamAsync(id, destination, options, cancellationToken);
         }
 
         /// <inheritdoc />
-        public IAsyncCursor<GridFSFileInfo> Find(FilterDefinition<GridFSFileInfo> filter, GridFSFindOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public IAsyncCursor<GridFSFileInfo> Find(FilterDefinition<GridFSFileInfo> filter, GridFSFindOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(filter, nameof(filter));
             var translationOptions = Database.Client.Settings.TranslationOptions;
@@ -124,7 +126,7 @@ namespace MongoDB.Driver.GridFS
         }
 
         /// <inheritdoc />
-        public async Task<IAsyncCursor<GridFSFileInfo>> FindAsync(FilterDefinition<GridFSFileInfo> filter, GridFSFindOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public async Task<IAsyncCursor<GridFSFileInfo>> FindAsync(FilterDefinition<GridFSFileInfo> filter, GridFSFindOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(filter, nameof(filter));
             var translationOptions = Database.Client.Settings.TranslationOptions;
@@ -141,7 +143,7 @@ namespace MongoDB.Driver.GridFS
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Stream.</returns>
-        public GridFSDownloadStream OpenDownloadStream(BsonValue id, GridFSDownloadOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public GridFSDownloadStream OpenDownloadStream(BsonValue id, GridFSDownloadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var wrappedStream = _bsonValueBucket.OpenDownloadStream(id, options, cancellationToken);
             return new GridFSDownloadStream(wrappedStream);
@@ -154,14 +156,14 @@ namespace MongoDB.Driver.GridFS
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A Task whose result is a Stream.</returns>
-        public async Task<GridFSDownloadStream> OpenDownloadStreamAsync(BsonValue id, GridFSDownloadOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public async Task<GridFSDownloadStream> OpenDownloadStreamAsync(BsonValue id, GridFSDownloadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var wrappedStream = await _bsonValueBucket.OpenDownloadStreamAsync(id, options, cancellationToken).ConfigureAwait(false);
             return new GridFSDownloadStream(wrappedStream);
         }
 
         /// <inheritdoc />
-        public GridFSUploadStream OpenUploadStream(string filename, GridFSUploadOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public GridFSUploadStream OpenUploadStream(string filename, GridFSUploadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var id = ObjectId.GenerateNewId();
             var wrappedStream = base.OpenUploadStream(id, filename, options, cancellationToken);
@@ -169,7 +171,7 @@ namespace MongoDB.Driver.GridFS
         }
 
         /// <inheritdoc />
-        public async Task<GridFSUploadStream> OpenUploadStreamAsync(string filename, GridFSUploadOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public async Task<GridFSUploadStream> OpenUploadStreamAsync(string filename, GridFSUploadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var id = ObjectId.GenerateNewId();
             var wrappedStream = await base.OpenUploadStreamAsync(id, filename, options, cancellationToken).ConfigureAwait(false);
@@ -200,7 +202,7 @@ namespace MongoDB.Driver.GridFS
         }
 
         /// <inheritdoc />
-        public ObjectId UploadFromBytes(string filename, byte[] source, GridFSUploadOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public ObjectId UploadFromBytes(string filename, byte[] source, GridFSUploadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var id = ObjectId.GenerateNewId();
             UploadFromBytes(id, filename, source, options, cancellationToken);
@@ -208,7 +210,7 @@ namespace MongoDB.Driver.GridFS
         }
 
         /// <inheritdoc />
-        public async Task<ObjectId> UploadFromBytesAsync(string filename, byte[] source, GridFSUploadOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public async Task<ObjectId> UploadFromBytesAsync(string filename, byte[] source, GridFSUploadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var id = ObjectId.GenerateNewId();
             await UploadFromBytesAsync(id, filename, source, options, cancellationToken).ConfigureAwait(false);
@@ -216,7 +218,7 @@ namespace MongoDB.Driver.GridFS
         }
 
         /// <inheritdoc />
-        public ObjectId UploadFromStream(string filename, Stream source, GridFSUploadOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public ObjectId UploadFromStream(string filename, Stream source, GridFSUploadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var id = ObjectId.GenerateNewId();
             UploadFromStream(id, filename, source, options, cancellationToken);
@@ -224,7 +226,7 @@ namespace MongoDB.Driver.GridFS
         }
 
         /// <inheritdoc />
-        public async Task<ObjectId> UploadFromStreamAsync(string filename, Stream source, GridFSUploadOptions options = null, CancellationToken cancellationToken = default(CancellationToken))
+        public async Task<ObjectId> UploadFromStreamAsync(string filename, Stream source, GridFSUploadOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             var id = ObjectId.GenerateNewId();
             await UploadFromStreamAsync(id, filename, source, options, cancellationToken).ConfigureAwait(false);
@@ -236,17 +238,19 @@ namespace MongoDB.Driver.GridFS
             return fileInfos.Select(fi => new GridFSFileInfo(fi.BackingDocument));
         }
 
-        private FilterDefinition<GridFSFileInfo<ObjectId>> WrapFilter(FilterDefinition<GridFSFileInfo> filter, ExpressionTranslationOptions translationOptions)
+        private FilterDefinition<GridFSFileInfo<ObjectId>> WrapFilter(FilterDefinition<GridFSFileInfo> filter, ExpressionTranslationOptions? translationOptions)
         {
-            var renderedFilter = filter.Render(new(GridFSFileInfoSerializer.Instance, Database.Client.Settings.SerializationDomain, translationOptions: translationOptions));
+            // the serializer is an IBsonSerializer<GridFSFileInfo?> (it maps BSON null to null); the files collection holds file documents
+            var renderedFilter = filter.Render(new((IBsonSerializer<GridFSFileInfo>)GridFSFileInfoSerializer.Instance, Database.Client.Settings.SerializationDomain, translationOptions: translationOptions));
             return new BsonDocumentFilterDefinition<GridFSFileInfo<ObjectId>>(renderedFilter);
         }
 
-        private GridFSFindOptions<ObjectId> WrapFindOptions(GridFSFindOptions options, ExpressionTranslationOptions translationOptions)
+        private GridFSFindOptions<ObjectId>? WrapFindOptions(GridFSFindOptions? options, ExpressionTranslationOptions? translationOptions)
         {
             if (options != null)
             {
-                var renderedSort = options.Sort == null ? null : options.Sort.Render(new(GridFSFileInfoSerializer.Instance, Database.Client.Settings.SerializationDomain, translationOptions: translationOptions));
+                // the serializer is an IBsonSerializer<GridFSFileInfo?> (it maps BSON null to null); the files collection holds file documents
+                var renderedSort = options.Sort == null ? null : options.Sort.Render(new((IBsonSerializer<GridFSFileInfo>)GridFSFileInfoSerializer.Instance, Database.Client.Settings.SerializationDomain, translationOptions: translationOptions));
                 var wrappedSort = renderedSort == null ? null : new BsonDocumentSortDefinition<GridFSFileInfo<ObjectId>>(renderedSort);
                 return new GridFSFindOptions<ObjectId>
                 {
