@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Linq.Expressions;
 using System.Threading;
@@ -30,7 +32,7 @@ namespace MongoDB.Driver.Linq
         /// <summary>
         /// Gets the most recently logged stages.
         /// </summary>
-        BsonDocument[] LoggedStages { get; }
+        BsonDocument[]? LoggedStages { get; }
 
         /// <summary>
         /// Executes the strongly-typed query represented by a specified expression tree.
@@ -50,12 +52,12 @@ namespace MongoDB.Driver.Linq
         /// <summary>
         /// Gets the client that owns the collection or database being queried.
         /// </summary>
-        IMongoClient Client { get; }
+        IMongoClient? Client { get; }
 
         /// <summary>
         /// Gets the collection namespace.
         /// </summary>
-        CollectionNamespace CollectionNamespace { get; }
+        CollectionNamespace? CollectionNamespace { get; }
 
         /// <summary>
         /// Gets the pipeline input serializer (the DocumentSerializer for collection queries and NoPipelineInputSerializer for database queries).
@@ -71,6 +73,6 @@ namespace MongoDB.Driver.Linq
         /// Gets the translation options.
         /// </summary>
         /// <returns>The translation options.</returns>
-        ExpressionTranslationOptions GetTranslationOptions();
+        ExpressionTranslationOptions? GetTranslationOptions();
     }
 }

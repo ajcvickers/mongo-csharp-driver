@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using MongoDB.Bson;
@@ -40,7 +42,7 @@ namespace MongoDB.Driver.Linq
                 throw new ArgumentException("The source argument must be a MongoDB IQueryable.", nameof(source));
             }
 
-            return provider.Client;
+            return provider.Client!; // invariant: queryables created by IMongoCollection/IMongoDatabase.AsQueryable have a client; exception: the internal Lookup-pipeline provider has none and null is returned, as before
         }
 
         /// <summary>
@@ -49,7 +51,7 @@ namespace MongoDB.Driver.Linq
         /// <typeparam name="TSource">The type of the source documents.</typeparam>
         /// <param name="source">The source.</param>
         /// <returns>The logged stages.</returns>
-        public static BsonDocument[] GetLoggedStages<TSource>(this IQueryable<TSource> source)
+        public static BsonDocument[]? GetLoggedStages<TSource>(this IQueryable<TSource> source)
         {
             Ensure.IsNotNull(source, nameof(source));
             return source.GetMongoQueryProvider().LoggedStages;

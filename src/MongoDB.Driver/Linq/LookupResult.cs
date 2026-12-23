@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Attributes;
@@ -49,7 +52,7 @@ namespace MongoDB.Driver.Linq
             var localType = localSerializer.ValueType;
             var resultType = resultSerializer.ValueType;
             var lookupResultSerializerType = typeof(LookupResultSerializer<,>).MakeGenericType(localType, resultType);
-            return (IBsonSerializer)Activator.CreateInstance(lookupResultSerializerType, localSerializer, resultSerializer);
+            return (IBsonSerializer)Activator.CreateInstance(lookupResultSerializerType, localSerializer, resultSerializer)!; // invariant: LookupResultSerializer<,> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
         }
     }
 
@@ -66,7 +69,7 @@ namespace MongoDB.Driver.Linq
             Ensure.IsNotNull(resultSerializer, nameof(resultSerializer));
 
             var arraySerializerType = typeof(ArraySerializer<>).MakeGenericType(resultSerializer.ValueType);
-            _resultsSerializer = (IBsonSerializer<TResult[]>)Activator.CreateInstance(arraySerializerType, resultSerializer);
+            _resultsSerializer = (IBsonSerializer<TResult[]>)Activator.CreateInstance(arraySerializerType, resultSerializer)!; // invariant: ArraySerializer<> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
         }
 
         public override LookupResult<TLocal, TResult> Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
@@ -82,7 +85,7 @@ namespace MongoDB.Driver.Linq
             return new LookupResult<TLocal, TResult> { Local = local, Results = results };
         }
 
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             serializationInfo = memberName switch
             {

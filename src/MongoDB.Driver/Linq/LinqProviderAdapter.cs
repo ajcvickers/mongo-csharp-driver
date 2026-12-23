@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using System.Linq.Expressions;
@@ -34,7 +36,7 @@ namespace MongoDB.Driver.Linq
     {
         internal static IQueryable<TDocument> AsQueryable<TDocument>(
             IMongoCollection<TDocument> collection,
-            IClientSessionHandle session,
+            IClientSessionHandle? session,
             AggregateOptions options)
         {
             var provider = new MongoQueryProvider<TDocument>(collection, session, options);
@@ -43,7 +45,7 @@ namespace MongoDB.Driver.Linq
 
         internal static IQueryable<NoPipelineInput> AsQueryable(
             IMongoDatabase database,
-            IClientSessionHandle session,
+            IClientSessionHandle? session,
             AggregateOptions options)
         {
             var provider = new MongoQueryProvider<NoPipelineInput>(database, session, options);
@@ -54,8 +56,8 @@ namespace MongoDB.Driver.Linq
             Expression<Func<TSource, TResult>> expression,
             IBsonSerializer<TSource> sourceSerializer,
             IBsonSerializationDomain serializationDomain,
-            ExpressionTranslationOptions translationOptions,
-            TranslationContextData contextData = null)
+            ExpressionTranslationOptions? translationOptions,
+            TranslationContextData? contextData = null)
         {
             expression = (Expression<Func<TSource, TResult>>)LinqExpressionPreprocessor.Preprocess(expression);
             var parameter = expression.Parameters.Single();
@@ -70,8 +72,8 @@ namespace MongoDB.Driver.Linq
             LambdaExpression expression,
             IBsonSerializer<TDocument> documentSerializer,
             IBsonSerializationDomain serializationDomain,
-            ExpressionTranslationOptions translationOptions,
-            string subPathRoot)
+            ExpressionTranslationOptions? translationOptions,
+            string? subPathRoot)
         {
             expression = (LambdaExpression)LinqExpressionPreprocessor.Preprocess(expression);
             var parameter = expression.Parameters.Single();
@@ -102,9 +104,9 @@ namespace MongoDB.Driver.Linq
             Expression<Func<TDocument, TField>> expression,
             IBsonSerializer<TDocument> documentSerializer,
             IBsonSerializationDomain serializationDomain,
-            ExpressionTranslationOptions translationOptions,
+            ExpressionTranslationOptions? translationOptions,
             bool allowScalarValueForArrayField,
-            string subPathRoot)
+            string? subPathRoot)
         {
             expression = (Expression<Func<TDocument, TField>>)LinqExpressionPreprocessor.Preprocess(expression);
             var parameter = expression.Parameters.Single();
@@ -126,7 +128,7 @@ namespace MongoDB.Driver.Linq
             Expression<Func<TElement, bool>> expression,
             IBsonSerializer<TElement> elementSerializer,
             IBsonSerializationDomain serializationDomain,
-            ExpressionTranslationOptions translationOptions)
+            ExpressionTranslationOptions? translationOptions)
         {
             expression = (Expression<Func<TElement, bool>>)LinqExpressionPreprocessor.Preprocess(expression);
             var parameter = expression.Parameters.Single();
@@ -143,7 +145,7 @@ namespace MongoDB.Driver.Linq
             Expression<Func<TDocument, bool>> expression,
             IBsonSerializer<TDocument> documentSerializer,
             IBsonSerializationDomain serializationDomain,
-            ExpressionTranslationOptions translationOptions)
+            ExpressionTranslationOptions? translationOptions)
         {
             expression = (Expression<Func<TDocument, bool>>)LinqExpressionPreprocessor.Preprocess(expression);
             var parameter = expression.Parameters.Single();
@@ -158,20 +160,20 @@ namespace MongoDB.Driver.Linq
             Expression<Func<TSource, TProjection>> expression,
             IBsonSerializer<TSource> sourceSerializer,
             IBsonSerializationDomain serializationDomain,
-            ExpressionTranslationOptions translationOptions)
+            ExpressionTranslationOptions? translationOptions)
             => TranslateExpressionToProjection(expression, sourceSerializer, translationOptions, forFind: true, serializationDomain);
 
         internal static RenderedProjectionDefinition<TOutput> TranslateExpressionToProjection<TInput, TOutput>(
             Expression<Func<TInput, TOutput>> expression,
             IBsonSerializer<TInput> inputSerializer,
             IBsonSerializationDomain serializationDomain,
-            ExpressionTranslationOptions translationOptions)
+            ExpressionTranslationOptions? translationOptions)
             => TranslateExpressionToProjection(expression, inputSerializer, translationOptions, forFind: false, serializationDomain);
 
         private static RenderedProjectionDefinition<TOutput> TranslateExpressionToProjection<TInput, TOutput>(
             Expression<Func<TInput, TOutput>> expression,
             IBsonSerializer<TInput> inputSerializer,
-            ExpressionTranslationOptions translationOptions,
+            ExpressionTranslationOptions? translationOptions,
             bool forFind,
             IBsonSerializationDomain serializationDomain)
         {
@@ -196,7 +198,7 @@ namespace MongoDB.Driver.Linq
             }
             catch (ExpressionNotSupportedException) when (translationOptions?.EnableClientSideProjections ?? false)
             {
-                AstProjectStage projectStage;
+                AstProjectStage? projectStage;
                 IBsonSerializer projectionSerializer;
 
                 (projectStage, projectionSerializer) = ClientSideProjectionTranslator.CreateProjectSnippetsStage(context, expression, inputSerializer);
@@ -211,7 +213,7 @@ namespace MongoDB.Driver.Linq
             Expression<Func<TDocument, TFields>> expression,
             IBsonSerializer<TDocument> documentSerializer,
             IBsonSerializationDomain serializationDomain,
-            ExpressionTranslationOptions translationOptions)
+            ExpressionTranslationOptions? translationOptions)
         {
             // Pass the expression through without pre-processing here; value expressions in the $set translation
             // will be partially evaluated while the members translation by ExpressionToSetStageTranslator.
