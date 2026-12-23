@@ -28,6 +28,7 @@ using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Linq;
 using MongoDB.Driver.Linq.Linq3Implementation;
+using MongoDB.Driver.Search;
 using Moq;
 using Xunit;
 
@@ -957,6 +958,240 @@ namespace MongoDB.Driver.Tests
             Record.Exception(() => new[] { 1 }.Median()).Should().BeOfType<NotSupportedException>();
             Record.Exception(() => new[] { 1 }.Where(i => i > 0, 1)).Should().BeOfType<NotSupportedException>();
             Record.Exception(() => ((ISetWindowFieldsPartition<W>)null).Count()).Should().BeOfType<InvalidOperationException>();
+        }
+
+        // ---- Task 4: MongoQueryable ----
+
+        public class Q
+        {
+            public int Id { get; set; }
+            public int K { get; set; }
+            public string Name { get; set; }
+            public DateTime Date { get; set; }
+            public float[] Emb { get; set; }
+        }
+
+        // the only nullable reference-typed positions of MongoQueryable, keyed "MongoQueryable.Method#arity(parameter)" (a key
+        // covers every overload of that arity): the optional serializers (row 70 shape), the Densify partitionByFields shells
+        // (the 1k stage mirror, row 130), the Search/SearchMeta/VectorSearch options (the 1k/1m stage mirror)
+        private static readonly string[] __mongoQueryableNullable =
+        {
+            "MongoQueryable.AppendStage#3(resultSerializer)", "MongoQueryable.As#2(resultSerializer)",
+            "MongoQueryable.Densify#4(partitionByFields)",
+            "MongoQueryable.Search#7(highlight)", "MongoQueryable.Search#7(indexName)", "MongoQueryable.Search#7(count)", "MongoQueryable.Search#3(searchOptions)",
+            "MongoQueryable.SearchMeta#4(indexName)", "MongoQueryable.SearchMeta#4(count)",
+            "MongoQueryable.VectorSearch#5(options)"
+        };
+
+        private static MethodInfo[] MongoQueryableMethods() =>
+            typeof(MongoQueryable).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+
+        [Fact]
+        public void MongoQueryable_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepStubs(new[] { typeof(MongoQueryable) }, __mongoQueryableNullable, failures);
+
+            // U1: the 4 Densify selector results are object? (field x2, the partitionByFields elements x2); nothing else nested is nullable
+            failures.Should().BeEquivalentTo(new[]
+            {
+                "MongoQueryable.Densify#4(field) nested Object is Nullable", "MongoQueryable.Densify#4(field) nested Object is Nullable",
+                "MongoQueryable.Densify#4(partitionByFields) nested Object is Nullable", "MongoQueryable.Densify#4(partitionByFields) nested Object is Nullable"
+            });
+            visited.Should().Contain(__mongoQueryableNullable, "every allow-listed position exists");
+            // Densify and VectorSearch keys cover 2 overloads each
+            visited.Count(__mongoQueryableNullable.Contains).Should().Be(12);
+            visited.Should().Contain(new[]
+            {
+                "MongoQueryable.AnyAsync#2(source)", "MongoQueryable.AppendStage#3(stage)", "MongoQueryable.Densify#4(range)",
+                "MongoQueryable.Documents#2(documents)", "MongoQueryable.Documents#3(documentSerializer)", "MongoQueryable.FirstOrDefaultAsync#2()",
+                "MongoQueryable.GroupJoin#5(inner)", "MongoQueryable.GroupJoin#5(resultSelector)", "MongoQueryable.Join#5(inner)", "MongoQueryable.LeftJoin#5(inner)",
+                "MongoQueryable.LeftJoin#5(resultSelector)", "MongoQueryable.Lookup#4(from)", "MongoQueryable.Lookup#4(documents)", "MongoQueryable.Lookup#3(pipeline)",
+                "MongoQueryable.Lookup#5()", "MongoQueryable.Search#7(searchDefinition)", "MongoQueryable.SearchMeta#4()", "MongoQueryable.Skip#2(source)",
+                "MongoQueryable.ToAsyncEnumerable#1()", "MongoQueryable.ToCursor#2()", "MongoQueryable.ToCursorAsync#2()", "MongoQueryable.ToListAsync#2()",
+                "MongoQueryable.VectorSearch#5(field)", "MongoQueryable.VectorSearch#5(queryVector)"
+            });
+            // 165 methods; 416 reference-typed positions (results and parameters; value types and bare type parameters are skipped)
+            MongoQueryableMethods().Should().HaveCount(165);
+            visited.Should().HaveCount(416);
+        }
+
+        [Fact]
+        public void MongoQueryable_generic_positions()
+        {
+            // N3: the *OrDefault terminals return Task<TSource?> (the 1e *OrDefault rule); the other terminals stay bare, including
+            // MaxAsync/MinAsync (Linq3 finalizes them with SingleFinalizer, which throws on an empty sequence)
+            foreach (var method in MongoQueryableMethods().Where(m => m.Name is "FirstOrDefaultAsync" or "SingleOrDefaultAsync"))
+            {
+                NullableFlag(method.ReturnParameter, 0).Should().Be(1, $"{method.Name} Task");
+                NullableFlag(method.ReturnParameter, 1).Should().Be(2, $"{method.Name} result is TSource?");
+            }
+
+            MongoQueryableMethods().Count(m => m.Name is "FirstOrDefaultAsync" or "SingleOrDefaultAsync").Should().Be(4);
+            foreach (var method in MongoQueryableMethods().Where(m => m.Name is "FirstAsync" or "SingleAsync" or "MaxAsync" or "MinAsync"))
+            {
+                method.ReturnType.GetGenericArguments()[0].IsGenericParameter.Should().BeTrue();
+                NullableFlag(method.ReturnParameter, 1).Should().Be(1, $"{method.Name} result is bare");
+            }
+
+            // N4: LeftJoin's result selector takes TInner? (the .NET 10 Queryable.LeftJoin shape); Expression<Func<TOuter, TInner?, TResult>>
+            var leftJoin = MongoQueryableMethods().Single(m => m.Name == "LeftJoin");
+            var resultSelector = leftJoin.GetParameters().Single(p => p.Name == "resultSelector");
+            NullableFlag(resultSelector, 0).Should().Be(1);
+            NullableFlag(resultSelector, 1).Should().Be(1);
+            NullableFlag(resultSelector, 2).Should().Be(1, "TOuter is bare");
+            NullableFlag(resultSelector, 3).Should().Be(2, "TInner? (default when no inner element matches)");
+            NullableFlag(resultSelector, 4).Should().Be(1, "TResult is bare");
+            Param(leftJoin, "inner").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // U1: the Densify selector results are object?, and the partitionByFields shells are nullable with non-null elements
+            var densifies = MongoQueryableMethods().Where(m => m.Name == "Densify").ToArray();
+            densifies.Should().HaveCount(2);
+            foreach (var densify in densifies)
+            {
+                Param(densify, "field").GenericTypeArguments[0].GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable, "object? field selector");
+                var partitionByFields = Param(densify, "partitionByFields");
+                partitionByFields.ReadState.Should().Be(NullabilityState.Nullable);
+                var element = partitionByFields.ElementType ?? partitionByFields.GenericTypeArguments[0];
+                element.ReadState.Should().Be(NullabilityState.NotNull);
+                element.GenericTypeArguments[0].GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable, "object? partition selector");
+                Param(densify, "range").ReadState.Should().Be(NullabilityState.NotNull);
+            }
+
+            // the optional serializers are IBsonSerializer<TResult>? with a bare TResult (row 70)
+            foreach (var name in new[] { "AppendStage", "As" })
+            {
+                var resultSerializer = Methods(typeof(MongoQueryable), name).Single().GetParameters().Single(p => p.Name == "resultSerializer");
+                NullableFlag(resultSerializer, 0).Should().Be(2, $"{name} resultSerializer");
+                NullableFlag(resultSerializer, 1).Should().Be(1, $"{name} resultSerializer type argument is bare");
+            }
+
+            // no flow attributes; the defaults are unchanged
+            foreach (var method in MongoQueryableMethods())
+            {
+                FlowAttributes(method.ReturnParameter).Should().BeEmpty(method.Name);
+                foreach (var parameter in method.GetParameters())
+                {
+                    FlowAttributes(parameter).Should().BeEmpty($"{method.Name}({parameter.Name})");
+                    var expectedDefault =
+                        parameter.Name == "cancellationToken" ||
+                        (method.Name is "AppendStage" or "As" && parameter.Name == "resultSerializer") ||
+                        (method.Name == "Densify" && parameter.Name == "partitionByFields" && !parameter.ParameterType.IsArray) ||
+                        (method.Name == "Search" && parameter.Name is "highlight" or "indexName" or "count" or "returnStoredSource" or "scoreDetails") ||
+                        (method.Name == "SearchMeta" && parameter.Name is "indexName" or "count") ||
+                        (method.Name == "VectorSearch" && parameter.Name == "options");
+                    parameter.HasDefaultValue.Should().Be(expectedDefault, $"{method.Name}({parameter.Name})");
+                }
+            }
+
+            // the private cursor-source helper is non-null in and out (it throws otherwise)
+            var getCursorSource = typeof(MongoQueryable).GetMethod("GetCursorSource", BindingFlags.NonPublic | BindingFlags.Static);
+            AssertParameters(getCursorSource);
+            Return(getCursorSource).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        // a parameter's type with type parameters erased (TSource and TInput compare equal)
+        private static string Shape(Type type) =>
+            type.IsGenericParameter ? "T" :
+            type.IsArray ? Shape(type.GetElementType()) + "[]" :
+            type.IsGenericType ? type.GetGenericTypeDefinition().Name + "<" + string.Join(",", type.GetGenericArguments().Select(Shape)) + ">" :
+            type.Name;
+
+        // the read states of every position that is not a bare type parameter, depth first
+        private static IEnumerable<NullabilityState> PositionStates(NullabilityInfo info) =>
+            (info.Type.IsGenericParameter ? Array.Empty<NullabilityState>() : new[] { info.ReadState })
+                .Concat((info.ElementType != null ? new[] { info.ElementType } : Array.Empty<NullabilityInfo>()).Concat(info.GenericTypeArguments).SelectMany(PositionStates));
+
+        [Fact]
+        public void MongoQueryable_stage_mirrors_match_PipelineStageDefinitionBuilder()
+        {
+            // Search, SearchMeta, VectorSearch and Densify mirror the annotated stage builder, parameter by parameter (by name and shape)
+            var compared = 0;
+            foreach (var method in MongoQueryableMethods().Where(m => m.Name is "Search" or "SearchMeta" or "VectorSearch" or "Densify"))
+            {
+                var parameters = method.GetParameters().Skip(1).ToArray();
+                var twin = typeof(PipelineStageDefinitionBuilder).GetMethods(BindingFlags.Public | BindingFlags.Static)
+                    .Where(m => m.Name == method.Name)
+                    .Single(m => m.GetParameters().Select(p => p.Name + ":" + Shape(p.ParameterType)).SequenceEqual(parameters.Select(p => p.Name + ":" + Shape(p.ParameterType))));
+                foreach (var (parameter, twinParameter) in parameters.Zip(twin.GetParameters()))
+                {
+                    PositionStates(__context.Create(parameter)).Should().Equal(PositionStates(__context.Create(twinParameter)), $"MongoQueryable.{method.Name}({parameter.Name}) vs PipelineStageDefinitionBuilder");
+                    compared++;
+                }
+            }
+
+            // Search x2 (6 + 2 parameters), SearchMeta (3), VectorSearch x2 (4 + 4), Densify x2 (3 + 3)
+            compared.Should().Be(8 + 3 + 8 + 6);
+        }
+
+        // a Moq collection that also implements the internal non-generic IMongoCollection the Lookup and LeftJoin translators read
+        private static IMongoCollection<TDocument> CreateForeignCollection<TDocument>(IMongoClient client, string name)
+        {
+            var mock = new Mock<IMongoCollection<TDocument>>();
+            var collectionNamespace = new CollectionNamespace("d", name);
+            var documentSerializer = BsonSerializer.LookupSerializer<TDocument>();
+            mock.As<IMongoCollection>().SetupGet(c => c.CollectionNamespace).Returns(collectionNamespace);
+            mock.As<IMongoCollection>().SetupGet(c => c.DocumentSerializer).Returns(documentSerializer);
+            mock.SetupGet(c => c.Database).Returns(CreateDatabase(client));
+            mock.SetupGet(c => c.Settings).Returns(new MongoCollectionSettings());
+            mock.SetupGet(c => c.CollectionNamespace).Returns(collectionNamespace);
+            mock.SetupGet(c => c.DocumentSerializer).Returns(documentSerializer);
+            return mock.Object;
+        }
+
+        [Fact]
+        public void MongoQueryable_behavior()
+        {
+            // the client needs settings for the translation options that ToString() reads
+            var client = CreateClient();
+            Mock.Get(client).SetupGet(c => c.Settings).Returns(new MongoClientSettings());
+            var collection = CreateCollection<Q>(client);
+            var queryable = collection.AsQueryable();
+
+            // a Densify without partition fields omits partitionByFields (the null array renders no partitionByFields)
+            var range = DensifyRange.DateTime(DensifyBounds.Full, 1, DensifyDateTimeUnit.Hours);
+            queryable.Densify(x => x.Date, range).ToString()
+                .Should().Be("d.c.Aggregate([{ \"$densify\" : { \"field\" : \"Date\", \"range\" : { \"step\" : 1, \"unit\" : \"hour\", \"bounds\" : \"full\" } } }])");
+            queryable.Densify(x => x.Date, range, partitionByFields: (IEnumerable<Expression<Func<Q, object>>>)null).ToString()
+                .Should().Be(queryable.Densify(x => x.Date, range).ToString());
+            queryable.Densify(x => x.Date, range, x => x.Name).ToString()
+                .Should().Be("d.c.Aggregate([{ \"$densify\" : { \"field\" : \"Date\", \"partitionByFields\" : [\"Name\"], \"range\" : { \"step\" : 1, \"unit\" : \"hour\", \"bounds\" : \"full\" } } }])");
+
+            // the Search options are omitted when null
+            var searchDefinition = Builders<Q>.Search.Text(x => x.Name, "a");
+            queryable.Search(searchDefinition, highlight: null, indexName: null).ToString()
+                .Should().Be("d.c.Aggregate([{ \"$search\" : { \"text\" : { \"query\" : \"a\", \"path\" : \"Name\" } } }])");
+            queryable.Search(searchDefinition, (SearchOptions<Q>)null).ToString().Should().Be(queryable.Search(searchDefinition).ToString());
+            queryable.SearchMeta(searchDefinition).ToString()
+                .Should().Be("d.c.Aggregate([{ \"$searchMeta\" : { \"text\" : { \"query\" : \"a\", \"path\" : \"Name\" } } }])");
+
+            // VectorSearch without options renders no filter
+            queryable.VectorSearch(x => x.Emb, new[] { 1.0f }, 10).ToString()
+                .Should().Be("d.c.Aggregate([{ \"$vectorSearch\" : { \"path\" : \"Emb\", \"limit\" : 10, \"numCandidates\" : 100, \"index\" : \"default\", \"queryVector\" : [1.0] } }])");
+
+            // AppendStage and As with a null result serializer fall back to the stage's or the registered serializer
+            PipelineStageDefinition<Q, BsonDocument> stage = "{ $match : { K : 1 } }";
+            queryable.AppendStage<Q, BsonDocument>(stage, null).ToString().Should().Be("d.c.Aggregate([{ \"$match\" : { \"K\" : 1 } }])");
+            queryable.As<Q, BsonDocument>(null).Select(d => d["K"]).ToString().Should().Be("d.c.Aggregate([{ \"$project\" : { \"_v\" : \"$K\", \"_id\" : 0 } }])");
+
+            // LeftJoin: the inner element of an unmatched outer element is null ($unwind with preserveNullAndEmptyArrays)
+            queryable.LeftJoin(CreateForeignCollection<Q>(client, "f").AsQueryable(), o => o.K, i => i.K, (o, i) => new { o.Name, Inner = i }).ToString()
+                .Should().Be("d.c.Aggregate([{ \"$project\" : { \"_outer\" : \"$$ROOT\", \"_id\" : 0 } }, { \"$lookup\" : { \"from\" : \"f\", \"localField\" : \"_outer.K\", \"foreignField\" : \"K\", \"as\" : \"_inner\" } }, "
+                    + "{ \"$unwind\" : { \"path\" : \"$_inner\", \"preserveNullAndEmptyArrays\" : true } }, { \"$project\" : { \"Name\" : \"$_outer.Name\", \"Inner\" : \"$_inner\", \"_id\" : 0 } }])");
+
+            // Lookup's Results are always an array ($lookup emits [] for no match), so r.Results.Length renders $size
+            queryable.Lookup(CreateForeignCollection<Q>(client, "f"), x => x.K, y => y.K).Select(r => r.Results.Length).ToString()
+                .Should().Be("d.c.Aggregate([{ \"$project\" : { \"_local\" : \"$$ROOT\", \"_id\" : 0 } }, { \"$lookup\" : { \"from\" : \"f\", \"localField\" : \"_local.K\", \"foreignField\" : \"K\", \"as\" : \"_results\" } }, "
+                    + "{ \"$project\" : { \"_v\" : { \"$size\" : \"$_results\" }, \"_id\" : 0 } }])");
+
+            // the cursor and provider helpers require a MongoDB queryable (both throw synchronously, before any Task is created)
+            var notMongo = new Q[0].AsQueryable();
+            Record.Exception(() => notMongo.ToCursor()).Should().BeOfType<ArgumentException>().Subject.ParamName.Should().Be("source");
+            Record.Exception(() => notMongo.ToAsyncEnumerable()).Should().BeOfType<ArgumentException>().Subject.ParamName.Should().Be("source");
+            Record.Exception(() => { _ = notMongo.FirstOrDefaultAsync(); }).Should().BeOfType<ArgumentException>().Subject.ParamName.Should().Be("source");
+            Record.Exception(() => { _ = ((IQueryable<Q>)null).FirstOrDefaultAsync(); }).Should().BeOfType<ArgumentNullException>().Subject.ParamName.Should().Be("source");
+            Record.Exception(() => queryable.Densify(x => x.Date, null)).Should().BeOfType<ArgumentNullException>().Subject.ParamName.Should().Be("range");
+            Record.Exception(() => queryable.Search((SearchDefinition<Q>)null)).Should().BeOfType<ArgumentNullException>().Subject.ParamName.Should().Be("searchDefinition");
         }
     }
 }

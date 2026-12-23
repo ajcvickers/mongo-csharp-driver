@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -86,7 +88,7 @@ namespace MongoDB.Driver.Linq
         public static IQueryable<TResult> AppendStage<TSource, TResult>(
             this IQueryable<TSource> source,
             PipelineStageDefinition<TSource, TResult> stage,
-            IBsonSerializer<TResult> resultSerializer = null)
+            IBsonSerializer<TResult>? resultSerializer = null)
         {
             Ensure.IsNotNull(source, nameof(source));
             Ensure.IsNotNull(stage, nameof(stage));
@@ -113,7 +115,7 @@ namespace MongoDB.Driver.Linq
         /// </returns>
         public static IQueryable<TResult> As<TSource, TResult>(
             this IQueryable<TSource> source,
-            IBsonSerializer<TResult> resultSerializer = null)
+            IBsonSerializer<TResult>? resultSerializer = null)
         {
             Ensure.IsNotNull(source, nameof(source));
 
@@ -589,9 +591,9 @@ namespace MongoDB.Driver.Linq
         /// <returns>The densified sequence of values.</returns>
         public static IQueryable<TSource> Densify<TSource>(
             this IQueryable<TSource> source,
-            Expression<Func<TSource, object>> field,
+            Expression<Func<TSource, object?>> field,
             DensifyRange range,
-            IEnumerable<Expression<Func<TSource, object>>> partitionByFields = null)
+            IEnumerable<Expression<Func<TSource, object?>>>? partitionByFields = null)
         {
             Ensure.IsNotNull(source, nameof(source));
             Ensure.IsNotNull(field, nameof(field));
@@ -611,9 +613,9 @@ namespace MongoDB.Driver.Linq
         /// <returns>The densified sequence of values.</returns>
         public static IQueryable<TSource> Densify<TSource>(
             this IQueryable<TSource> source,
-            Expression<Func<TSource, object>> field,
+            Expression<Func<TSource, object?>> field,
             DensifyRange range,
-            params Expression<Func<TSource, object>>[] partitionByFields)
+            params Expression<Func<TSource, object?>>[]? partitionByFields)
         {
             Ensure.IsNotNull(source, nameof(source));
             Ensure.IsNotNull(field, nameof(field));
@@ -735,11 +737,11 @@ namespace MongoDB.Driver.Linq
         /// <returns>
         /// default(<typeparamref name="TSource" />) if <paramref name="source" /> is empty; otherwise, the first element in <paramref name="source" />.
         /// </returns>
-        public static Task<TSource> FirstOrDefaultAsync<TSource>(this IQueryable<TSource> source, CancellationToken cancellationToken = default(CancellationToken))
+        public static Task<TSource?> FirstOrDefaultAsync<TSource>(this IQueryable<TSource> source, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(source, nameof(source));
 
-            return source.GetMongoQueryProvider().ExecuteAsync<TSource>(
+            return source.GetMongoQueryProvider().ExecuteAsync<TSource?>(
                 Expression.Call(
                     GetMethodInfo(Queryable.FirstOrDefault, source),
                     source.Expression),
@@ -756,12 +758,12 @@ namespace MongoDB.Driver.Linq
         /// <returns>
         /// default(<typeparamref name="TSource" />) if <paramref name="source" /> is empty or if no element passes the test specified by <paramref name="predicate" />; otherwise, the first element in <paramref name="source" /> that passes the test specified by <paramref name="predicate" />.
         /// </returns>
-        public static Task<TSource> FirstOrDefaultAsync<TSource>(this IQueryable<TSource> source, Expression<Func<TSource, bool>> predicate, CancellationToken cancellationToken = default(CancellationToken))
+        public static Task<TSource?> FirstOrDefaultAsync<TSource>(this IQueryable<TSource> source, Expression<Func<TSource, bool>> predicate, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(source, nameof(source));
             Ensure.IsNotNull(predicate, nameof(predicate));
 
-            return source.GetMongoQueryProvider().ExecuteAsync<TSource>(
+            return source.GetMongoQueryProvider().ExecuteAsync<TSource?>(
                 Expression.Call(
                     GetMethodInfo(Queryable.FirstOrDefault, source, predicate),
                     source.Expression,
@@ -842,7 +844,7 @@ namespace MongoDB.Driver.Linq
         /// additional query operators such as Where, OrderBy, Skip, or Take) is not supported and throws
         /// <see cref="ExpressionNotSupportedException" /> during translation.
         /// </remarks>
-        public static IQueryable<TResult> LeftJoin<TOuter, TInner, TKey, TResult>(this IQueryable<TOuter> outer, IQueryable<TInner> inner, Expression<Func<TOuter, TKey>> outerKeySelector, Expression<Func<TInner, TKey>> innerKeySelector, Expression<Func<TOuter, TInner, TResult>> resultSelector)
+        public static IQueryable<TResult> LeftJoin<TOuter, TInner, TKey, TResult>(this IQueryable<TOuter> outer, IQueryable<TInner> inner, Expression<Func<TOuter, TKey>> outerKeySelector, Expression<Func<TInner, TKey>> innerKeySelector, Expression<Func<TOuter, TInner?, TResult>> resultSelector)
         {
             Ensure.IsNotNull(outer, nameof(outer));
             Ensure.IsNotNull(inner, nameof(inner));
@@ -1185,7 +1187,7 @@ namespace MongoDB.Driver.Linq
 
             return source.GetMongoQueryProvider().ExecuteAsync<TResult>(
                 Expression.Call(
-                    GetMethodInfo<IQueryable<TSource>, Expression<Func<TSource, TResult>>, TResult>(Queryable.Min, source, selector),
+                    GetMethodInfo<IQueryable<TSource>, Expression<Func<TSource, TResult>>, TResult?>(Queryable.Min, source, selector),
                     source.Expression,
                     Expression.Quote(selector)),
                 cancellationToken);
@@ -1233,9 +1235,9 @@ namespace MongoDB.Driver.Linq
         public static IQueryable<TSource> Search<TSource>(
             this IQueryable<TSource> source,
             SearchDefinition<TSource> searchDefinition,
-            SearchHighlightOptions<TSource> highlight = null,
-            string indexName = null,
-            SearchCountOptions count = null,
+            SearchHighlightOptions<TSource>? highlight = null,
+            string? indexName = null,
+            SearchCountOptions? count = null,
             bool returnStoredSource = false,
             bool scoreDetails = false)
         {
@@ -1262,7 +1264,7 @@ namespace MongoDB.Driver.Linq
         public static IQueryable<TSource> Search<TSource>(
             this IQueryable<TSource> source,
             SearchDefinition<TSource> searchDefinition,
-            SearchOptions<TSource> searchOptions)
+            SearchOptions<TSource>? searchOptions)
         {
             return AppendStage(
                 source,
@@ -1281,8 +1283,8 @@ namespace MongoDB.Driver.Linq
         public static IQueryable<SearchMetaResult> SearchMeta<TSource>(
             this IQueryable<TSource> source,
             SearchDefinition<TSource> searchDefinition,
-            string indexName = null,
-            SearchCountOptions count = null)
+            string? indexName = null,
+            SearchCountOptions? count = null)
         {
             return AppendStage(
                 source,
@@ -1341,11 +1343,11 @@ namespace MongoDB.Driver.Linq
         /// <returns>
         /// The single element of the input sequence, or default(<typeparamref name="TSource" />) if the sequence contains no elements.
         /// </returns>
-        public static Task<TSource> SingleOrDefaultAsync<TSource>(this IQueryable<TSource> source, CancellationToken cancellationToken = default(CancellationToken))
+        public static Task<TSource?> SingleOrDefaultAsync<TSource>(this IQueryable<TSource> source, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(source, nameof(source));
 
-            return source.GetMongoQueryProvider().ExecuteAsync<TSource>(
+            return source.GetMongoQueryProvider().ExecuteAsync<TSource?>(
                 Expression.Call(
                     GetMethodInfo(Queryable.SingleOrDefault, source),
                     source.Expression),
@@ -1362,12 +1364,12 @@ namespace MongoDB.Driver.Linq
         /// <returns>
         /// The single element of the input sequence that satisfies the condition in <paramref name="predicate" />, or default(<typeparamref name="TSource" />) if no such element is found.
         /// </returns>
-        public static Task<TSource> SingleOrDefaultAsync<TSource>(this IQueryable<TSource> source, Expression<Func<TSource, bool>> predicate, CancellationToken cancellationToken = default(CancellationToken))
+        public static Task<TSource?> SingleOrDefaultAsync<TSource>(this IQueryable<TSource> source, Expression<Func<TSource, bool>> predicate, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(source, nameof(source));
             Ensure.IsNotNull(predicate, nameof(predicate));
 
-            return source.GetMongoQueryProvider().ExecuteAsync<TSource>(
+            return source.GetMongoQueryProvider().ExecuteAsync<TSource?>(
                 Expression.Call(
                     GetMethodInfo(Queryable.SingleOrDefault, source, predicate),
                     source.Expression,
@@ -3494,7 +3496,7 @@ namespace MongoDB.Driver.Linq
             FieldDefinition<TSource> field,
             QueryVector queryVector,
             int limit,
-            VectorSearchOptions<TSource> options = null)
+            VectorSearchOptions<TSource>? options = null)
         {
             return AppendStage(
                 source,
@@ -3519,7 +3521,7 @@ namespace MongoDB.Driver.Linq
             Expression<Func<TSource, TField>> field,
             QueryVector queryVector,
             int limit,
-            VectorSearchOptions<TSource> options = null)
+            VectorSearchOptions<TSource>? options = null)
         {
             return AppendStage(
                 source,
