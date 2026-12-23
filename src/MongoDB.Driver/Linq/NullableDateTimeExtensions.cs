@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
 
@@ -31,7 +33,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="timezone">The timezone to use in the returned string (optional, can be null).</param>
         /// <param name="onNull">The string to return if the NullableDateTime value is null.</param>
         /// <returns>The NullableDateTime value converted to a string.</returns>
-        public static string ToString(this DateTime? @this, string format, string timezone, string onNull)
+        public static string ToString(this DateTime? @this, string? format, string? timezone, string? onNull)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }

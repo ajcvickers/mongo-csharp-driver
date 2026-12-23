@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson;
@@ -59,7 +61,7 @@ namespace MongoDB.Driver
         /// <param name="options">The conversion options.</param>
         /// <returns>The converted value.</returns>
         /// <remarks>Not all conversions are supported by the $convert operator.</remarks>
-        public static TTo Convert<TFrom, TTo>(TFrom value, ConvertOptions<TTo> options)
+        public static TTo Convert<TFrom, TTo>(TFrom value, ConvertOptions<TTo>? options)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }
@@ -119,7 +121,7 @@ namespace MongoDB.Driver
         /// <param name="onNull">The onNull value.</param>
         /// <returns>A DateTime.</returns>
         public static DateTime? DateFromString(
-            string dateString,
+            string? dateString,
             string format,
             string timezone,
             DateTime? onError,
@@ -136,7 +138,7 @@ namespace MongoDB.Driver
         /// <param name="value">The value to deserialize.</param>
         /// <param name="options">The deserialization options.</param>
         /// <returns>The deserialized value.</returns>
-        public static TOutput DeserializeEJson<TInput, TOutput>(TInput value, DeserializeEJsonOptions<TOutput> options = null)
+        public static TOutput DeserializeEJson<TInput, TOutput>(TInput value, DeserializeEJsonOptions<TOutput>? options = null)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }
@@ -147,7 +149,7 @@ namespace MongoDB.Driver
         /// <param name="input">The field value.</param>
         /// <param name="value">The substring to search for.</param>
         /// <returns><c>true</c> if the field value contains the substring.</returns>
-        public static bool EncStrContains(string input, string value) =>
+        public static bool EncStrContains(string? input, string value) =>
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
 
         /// <summary>
@@ -156,7 +158,7 @@ namespace MongoDB.Driver
         /// <param name="input">The field value.</param>
         /// <param name="value">The suffix to match.</param>
         /// <returns><c>true</c> if the field value ends with the suffix.</returns>
-        public static bool EncStrEndsWith(string input, string value) =>
+        public static bool EncStrEndsWith(string? input, string value) =>
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
 
         /// <summary>
@@ -165,7 +167,7 @@ namespace MongoDB.Driver
         /// <param name="input">The field value.</param>
         /// <param name="value">The value to compare against.</param>
         /// <returns><c>true</c> if the field value equals the value after normalization.</returns>
-        public static bool EncStrNormalizedEq(string input, string value) =>
+        public static bool EncStrNormalizedEq(string? input, string value) =>
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
 
         /// <summary>
@@ -174,7 +176,7 @@ namespace MongoDB.Driver
         /// <param name="input">The field value.</param>
         /// <param name="value">The prefix to match.</param>
         /// <returns><c>true</c> if the field value starts with the prefix.</returns>
-        public static bool EncStrStartsWith(string input, string value) =>
+        public static bool EncStrStartsWith(string? input, string value) =>
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
 
         /// <summary>
@@ -197,7 +199,7 @@ namespace MongoDB.Driver
         /// <param name="fieldName">The field name.</param>
         /// <param name="fieldSerializer">The field serializer.</param>
         /// <returns>The value of the field.</returns>
-        public static TField Field<TDocument, TField>(TDocument document, string fieldName, IBsonSerializer<TField> fieldSerializer)
+        public static TField Field<TDocument, TField>(TDocument document, string fieldName, IBsonSerializer<TField>? fieldSerializer)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }
@@ -252,7 +254,7 @@ namespace MongoDB.Driver
         /// <param name="value">The value to serialize.</param>
         /// <param name="options">The serialization options.</param>
         /// <returns>The serialized value.</returns>
-        public static TOutput SerializeEJson<TInput, TOutput>(TInput value, SerializeEJsonOptions<TOutput> options = null)
+        public static TOutput SerializeEJson<TInput, TOutput>(TInput value, SerializeEJsonOptions<TOutput>? options = null)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }

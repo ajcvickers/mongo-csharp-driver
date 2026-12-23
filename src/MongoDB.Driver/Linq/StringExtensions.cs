@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
@@ -30,7 +32,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="s">The values to test.</param>
         /// <param name="values">The values to test against.</param>
         /// <returns>True if any value in s is present in values.</returns>
-        public static bool AnyStringIn(this IEnumerable<string> s, IEnumerable<StringOrRegularExpression> values)
+        public static bool AnyStringIn(this IEnumerable<string>? s, IEnumerable<StringOrRegularExpression> values)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }
@@ -41,7 +43,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="s">The values to test.</param>
         /// <param name="values">The values to test against.</param>
         /// <returns>True if any value in s is present in values.</returns>
-        public static bool AnyStringIn(this IEnumerable<string> s, params StringOrRegularExpression[] values)
+        public static bool AnyStringIn(this IEnumerable<string>? s, params StringOrRegularExpression[] values)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }
@@ -52,7 +54,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="s">The values to test.</param>
         /// <param name="values">The values to test against.</param>
         /// <returns>True if any value in s is not present in values.</returns>
-        public static bool AnyStringNin(this IEnumerable<string> s, IEnumerable<StringOrRegularExpression> values)
+        public static bool AnyStringNin(this IEnumerable<string>? s, IEnumerable<StringOrRegularExpression> values)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }
@@ -63,7 +65,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="s">The values to test.</param>
         /// <param name="values">The values to test against.</param>
         /// <returns>True if any value in s is not present in values.</returns>
-        public static bool AnyStringNin(this IEnumerable<string> s, params StringOrRegularExpression[] values)
+        public static bool AnyStringNin(this IEnumerable<string>? s, params StringOrRegularExpression[] values)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }
@@ -110,7 +112,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="s">The value to test.</param>
         /// <param name="values">The values to test against.</param>
         /// <returns>True if s is present in values.</returns>
-        public static bool StringIn(this string s, IEnumerable<StringOrRegularExpression> values)
+        public static bool StringIn(this string? s, IEnumerable<StringOrRegularExpression> values)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }
@@ -121,7 +123,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="s">The value to test.</param>
         /// <param name="values">The values to test against.</param>
         /// <returns>True if s is present in values.</returns>
-        public static bool StringIn(this string s, params StringOrRegularExpression[] values)
+        public static bool StringIn(this string? s, params StringOrRegularExpression[] values)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }
@@ -132,7 +134,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="s">The value to test.</param>
         /// <param name="values">The values to test against.</param>
         /// <returns>True if s is not present in values.</returns>
-        public static bool StringNin(this string s, IEnumerable<StringOrRegularExpression> values)
+        public static bool StringNin(this string? s, IEnumerable<StringOrRegularExpression> values)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }
@@ -143,7 +145,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="s">The value to test.</param>
         /// <param name="values">The values to test against.</param>
         /// <returns>True if s is not present in values.</returns>
-        public static bool StringNin(this string s, params StringOrRegularExpression[] values)
+        public static bool StringNin(this string? s, params StringOrRegularExpression[] values)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }

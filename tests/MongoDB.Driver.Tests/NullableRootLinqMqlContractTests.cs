@@ -555,6 +555,213 @@ namespace MongoDB.Driver.Tests
             localInfo.ElementName.Should().Be("_local");
             Record.Exception(() => lookupSerializer.TryGetMemberSerializationInfo("Other", out _)).Should().BeOfType<ArgumentException>();
         }
+
+        // ---- Task 2: scalar LINQ stubs and Mql ----
+
+        public class D
+        {
+            public int Id { get; set; }
+            public int X { get; set; }
+            public string S { get; set; }
+            public string Name { get; set; }
+            public DateTime Date { get; set; }
+            public DateTime? MaybeDate { get; set; }
+            public List<string> Tags { get; set; }
+            public BsonDocument Doc { get; set; }
+        }
+
+        // the 5 Task 2 classes (all LINQ-only stubs)
+        private static readonly Type[] __scalarStubTypes =
+        {
+            typeof(Mql), typeof(DateTimeExtensions), typeof(NullableDateTimeExtensions), typeof(StringExtensions), typeof(LinqExtensions)
+        };
+
+        // N1: the only nullable reference-typed positions, keyed "Type.Method#arity(parameter)" (a key covers every overload of that arity)
+        private static readonly string[] __scalarStubNullable =
+        {
+            // N1 (a) the 1k FilterDefinitionBuilder twins (U2): StringIn/StringNin/AnyStringIn/AnyStringNin x2 each, EncStr* x4
+            "StringExtensions.StringIn#2(s)", "StringExtensions.StringNin#2(s)", "StringExtensions.AnyStringIn#2(s)", "StringExtensions.AnyStringNin#2(s)",
+            "Mql.EncStrContains#2(input)", "Mql.EncStrEndsWith#2(input)", "Mql.EncStrNormalizedEq#2(input)", "Mql.EncStrStartsWith#2(input)",
+            // N1 (b) the translator omits a null constant, or the XML doc says "can be null"
+            "DateTimeExtensions.ToString#3(format)", "DateTimeExtensions.ToString#3(timezone)", "DateTimeExtensions.Week#2(timezone)",
+            "NullableDateTimeExtensions.ToString#4(format)", "NullableDateTimeExtensions.ToString#4(timezone)", "NullableDateTimeExtensions.ToString#4(onNull)",
+            // N1 (b) the translator's constant branch tolerates a null options (P3) / the serializer finder falls back to the registered serializer
+            "Mql.Convert#2(options)", "Mql.Field#3(fieldSerializer)",
+            // the 1j options shape (default null)
+            "Mql.DeserializeEJson#2(options)", "Mql.SerializeEJson#2(options)",
+            // N1 (d) a contract about null input: onNull exists for a null dateString
+            "Mql.DateFromString#5(dateString)"
+        };
+
+        private static List<string> SweepStubs(IEnumerable<Type> types, string[] nullable, ICollection<string> failures)
+        {
+            var visited = new List<string>();
+            foreach (var type in types)
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                {
+                    var arity = method.GetParameters().Length;
+                    CheckPosition(__context.Create(method.ReturnParameter), $"{type.Name}.{method.Name}#{arity}()", visited, failures, nullable);
+                    foreach (var parameter in method.GetParameters())
+                    {
+                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}#{arity}({parameter.Name})", visited, failures, nullable);
+                    }
+                }
+            }
+
+            return visited;
+        }
+
+        [Fact]
+        public void Scalar_stubs_and_Mql_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepStubs(__scalarStubTypes, __scalarStubNullable, failures);
+
+            failures.Should().BeEmpty();
+            visited.Should().Contain(__scalarStubNullable, "every allow-listed position exists");
+            // the 4 receiver keys cover 2 overloads each
+            visited.Count(__scalarStubNullable.Contains).Should().Be(23);
+            visited.Should().Contain(new[]
+            {
+                "Mql.Constant#2(serializer)", "Mql.DateFromString#1(dateString)", "Mql.DateFromString#2(dateString)", "Mql.DateFromString#3(dateString)",
+                "Mql.DateFromString#5(format)", "Mql.DateFromString#5(timezone)", "Mql.EncStrContains#2(value)", "Mql.Field#3(fieldName)",
+                "Mql.Hash#2()", "Mql.HexHash#2()", "Mql.SimilarityCosine#3(vector1)",
+                "DateTimeExtensions.Add#4(timezone)", "DateTimeExtensions.Add#4(unit)", "DateTimeExtensions.Subtract#4(timezone)", "DateTimeExtensions.Truncate#4(timezone)",
+                "DateTimeExtensions.ToString#3()", "NullableDateTimeExtensions.ToString#4()",
+                "StringExtensions.StringIn#2(values)", "StringExtensions.AnyStringIn#2(values)", "StringExtensions.IndexOfBytes#2(s)", "StringExtensions.IndexOfBytes#2(value)",
+                "StringExtensions.StrLenBytes#1(s)", "StringExtensions.SubstrBytes#3(s)", "StringExtensions.SubstrBytes#3()",
+                "LinqExtensions.Inject#1(filter)"
+            });
+            visited.Count(k => k.StartsWith("DateTimeExtensions.") && k.EndsWith("(timezone)")).Should().Be(18, "16 non-null + ToString + Week");
+            // Mql 31, DateTimeExtensions 29, NullableDateTimeExtensions 4, StringExtensions 25, LinqExtensions 1
+            visited.Should().HaveCount(31 + 29 + 4 + 25 + 1);
+        }
+
+        [Fact]
+        public void Scalar_stubs_and_Mql_generic_positions()
+        {
+            // N2: caller-chosen generic results and operands stay bare (raw flag 1); the options' type argument is bare too
+            foreach (var name in new[] { nameof(Mql.Constant), nameof(Mql.Convert), nameof(Mql.DeserializeEJson), nameof(Mql.SerializeEJson), nameof(Mql.Field) })
+            {
+                foreach (var method in Methods(typeof(Mql), name))
+                {
+                    NullableFlag(method.ReturnParameter, 0).Should().Be(1, $"{name} result");
+                    NullableFlag(method.GetParameters()[0], 0).Should().Be(1, $"{name} first operand");
+                }
+            }
+
+            var convert = Methods(typeof(Mql), nameof(Mql.Convert)).Single();
+            NullableFlag(convert.GetParameters()[1], 0).Should().Be(2, "ConvertOptions<TTo>? (P3)");
+            NullableFlag(convert.GetParameters()[1], 1).Should().Be(1, "the TTo type argument is bare");
+            var field = Methods(typeof(Mql), nameof(Mql.Field)).Single();
+            NullableFlag(field.GetParameters()[2], 0).Should().Be(2, "IBsonSerializer<TField>? (falls back to the registered serializer)");
+            NullableFlag(field.GetParameters()[2], 1).Should().Be(1, "the TField type argument is bare");
+            var constantWithSerializer = Methods(typeof(Mql), nameof(Mql.Constant)).Single(m => m.GetParameters()[1].ParameterType != typeof(BsonType));
+            NullableFlag(constantWithSerializer.GetParameters()[1], 0).Should().Be(1, "a null serializer is not supported (ExpressionNotSupportedException)");
+            foreach (var name in new[] { nameof(Mql.DeserializeEJson), nameof(Mql.SerializeEJson) })
+            {
+                var options = Methods(typeof(Mql), name).Single().GetParameters()[1];
+                NullableFlag(options, 0).Should().Be(2, $"{name} options (default null)");
+                NullableFlag(options, 1).Should().Be(1, $"{name} options type argument is bare");
+                options.HasDefaultValue.Should().BeTrue();
+            }
+
+            // the defaults are unchanged and no flow attribute is added anywhere
+            foreach (var method in __scalarStubTypes.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)))
+            {
+                FlowAttributes(method.ReturnParameter).Should().BeEmpty(method.Name);
+                foreach (var parameter in method.GetParameters())
+                {
+                    FlowAttributes(parameter).Should().BeEmpty($"{method.DeclaringType.Name}.{method.Name}({parameter.Name})");
+                    parameter.HasDefaultValue.Should().Be(parameter.Name == "options" && method.Name.EndsWith("EJson"), $"{method.DeclaringType.Name}.{method.Name}({parameter.Name})");
+                }
+            }
+        }
+
+        [Fact]
+        public void Scalar_stubs_twin_parity_with_FilterDefinitionBuilder()
+        {
+            var builder = typeof(FilterDefinitionBuilder<D>);
+            foreach (var name in new[] { "StringIn", "StringNin", "AnyStringIn", "AnyStringNin" })
+            {
+                var stubs = Methods(typeof(StringExtensions), name);
+                var twins = Methods(builder, name).Where(m => m.GetParameters()[0].ParameterType.IsGenericType && m.GetParameters()[0].ParameterType.GetGenericTypeDefinition() == typeof(Expression<>)).ToArray();
+                stubs.Should().HaveCount(2);
+                twins.Should().HaveCount(2);
+                foreach (var stub in stubs)
+                {
+                    var twin = twins.Single(t => t.GetParameters()[1].ParameterType == stub.GetParameters()[1].ParameterType);
+                    var selectorResult = Param(twin, "field").GenericTypeArguments[0].GenericTypeArguments[1];
+                    var receiver = Param(stub, "s");
+                    receiver.ReadState.Should().Be(NullabilityState.Nullable, $"{name} receiver");
+                    receiver.ReadState.Should().Be(selectorResult.ReadState, $"{name} receiver vs builder selector result");
+                    GenericArgumentStates(receiver).Should().Equal(GenericArgumentStates(selectorResult), $"{name} receiver type arguments vs builder selector result");
+                    stub.GetParameters()[1].Name.Should().Be(twin.GetParameters()[1].Name);
+                    Param(stub, "values").ReadState.Should().Be(NullabilityState.NotNull);
+                    Param(twin, "values").ReadState.Should().Be(NullabilityState.NotNull);
+                    NestedNotNotNull(Param(stub, "values"), name).Should().BeEmpty();
+                    NestedNotNotNull(Param(twin, "values"), name).Should().BeEmpty();
+                }
+            }
+
+            foreach (var name in new[] { "EncStrContains", "EncStrEndsWith", "EncStrNormalizedEq", "EncStrStartsWith" })
+            {
+                var stub = Methods(typeof(Mql), name).Single();
+                var twin = Methods(builder, name).Single(m => m.GetParameters()[0].ParameterType.IsGenericType && m.GetParameters()[0].ParameterType.GetGenericTypeDefinition() == typeof(Expression<>));
+                var selectorResult = Param(twin, "field").GenericTypeArguments[0].GenericTypeArguments[1];
+                Param(stub, "input").ReadState.Should().Be(NullabilityState.Nullable, $"{name} input");
+                Param(stub, "input").ReadState.Should().Be(selectorResult.ReadState, $"{name} input vs builder selector result");
+                stub.GetParameters()[1].Name.Should().Be(twin.GetParameters()[1].Name).And.Be("value");
+                Param(stub, "value").ReadState.Should().Be(NullabilityState.NotNull);
+                Param(twin, "value").ReadState.Should().Be(NullabilityState.NotNull);
+            }
+        }
+
+        [Fact]
+        public void Scalar_stubs_and_Mql_behavior()
+        {
+            var serializationDomain = BsonSerializer.DefaultSerializationDomain;
+            var serializer = serializationDomain.SerializerRegistry.GetSerializer<D>();
+            BsonValue Render<TResult>(Expression<Func<D, TResult>> expression) =>
+                LinqProviderAdapter.TranslateExpressionToAggregateExpression(expression, serializer, serializationDomain, translationOptions: null);
+            BsonDocument RenderFilter(Expression<Func<D, bool>> expression) =>
+                LinqProviderAdapter.TranslateExpressionToFilter(expression, serializer, serializationDomain, translationOptions: null);
+
+            // null format/timezone/onNull constants are omitted (ToStringMethodToAggregationExpressionTranslator)
+            Render(x => x.Date.ToString((string)null, (string)null)).Should().Be(BsonDocument.Parse("{ $dateToString : { date : '$Date' } }"));
+            Render(x => x.Date.ToString("%Y", (string)null)).Should().Be(BsonDocument.Parse("{ $dateToString : { date : '$Date', format : '%Y' } }"));
+            Render(x => x.MaybeDate.ToString(null, null, null)).Should().Be(BsonDocument.Parse("{ $dateToString : { date : '$MaybeDate' } }"));
+            Render(x => x.MaybeDate.ToString("%Y", "UTC", "none")).Should().Be(BsonDocument.Parse("{ $dateToString : { date : '$MaybeDate', format : '%Y', timezone : 'UTC', onNull : 'none' } }"));
+            // x.Date.ToString(null, null) still binds to the instance DateTime.ToString(string, IFormatProvider) (no CS0121), as at base
+            Expression<Func<D, string>> instance = x => x.Date.ToString(null, null);
+            ((MethodCallExpression)instance.Body).Method.DeclaringType.Should().Be(typeof(DateTime));
+
+            // Week renders a null timezone constant as a null timezone (the "?" rests on the XML doc "can be null")
+            Render(x => x.Date.Week(null)).Should().Be(BsonDocument.Parse("{ $week : { date : '$Date', timezone : null } }"));
+
+            // Convert: a null options constant is the same as no options (ConvertMethodToAggregationExpressionTranslator constant branch)
+            Render(x => Mql.Convert<string, int>(x.S, null)).Should().Be(BsonDocument.Parse("{ $toInt : '$S' }"));
+            Render(x => Mql.DeserializeEJson<BsonDocument, BsonDocument>(x.Doc, null)).Should().Be(BsonDocument.Parse("{ $deserializeEJSON : { input : '$Doc' } }"));
+            Render(x => Mql.SerializeEJson<BsonDocument, BsonDocument>(x.Doc, null)).Should().Be(BsonDocument.Parse("{ $serializeEJSON : { input : '$Doc' } }"));
+
+            Render(x => Mql.DateFromString(x.S, "%Y", "UTC", null, null)).Should().Be(BsonDocument.Parse("{ $dateFromString : { dateString : '$S', format : '%Y', timezone : 'UTC', onError : null, onNull : null } }"));
+            Render(x => Mql.EncStrStartsWith(x.Name, "a")).Should().Be(BsonDocument.Parse("{ $encStrStartsWith : { input : '$Name', prefix : 'a' } }"));
+
+            // Field: a null serializer falls back to the registered serializer (SerializerFinderVisitMethodCall DeduceFieldMethodSerializers)
+            Render(x => Mql.Field<D, int>(x, "X", null) + 1).Should().Be(BsonDocument.Parse("{ $add : ['$X', 1] }"));
+            // Constant: a null serializer is not supported
+            Record.Exception(() => Render(x => Mql.Constant<int>(1, (IBsonSerializer<int>)null))).Should().BeOfType<ExpressionNotSupportedException>();
+
+            RenderFilter(x => x.Name.StringIn("a", "b")).Should().Be(BsonDocument.Parse("{ Name : { $in : ['a', 'b'] } }"));
+            RenderFilter(x => x.Tags.AnyStringIn("a")).Should().Be(BsonDocument.Parse("{ Tags : { $in : ['a'] } }"));
+            var filter = Builders<D>.Filter.Eq(d => d.X, 1);
+            RenderFilter(x => filter.Inject()).Should().Be(BsonDocument.Parse("{ X : 1 }"));
+
+            // the stubs themselves throw when executed
+            Record.Exception(() => "a".StrLenBytes()).Should().BeOfType<NotSupportedException>();
+            Record.Exception(() => Mql.EncStrContains(null, "a")).Should().BeOfType<NotSupportedException>();
+        }
     }
 }
 #endif

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
 
@@ -286,7 +288,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="format">The format string (optional, can be null).</param>
         /// <param name="timezone">The timezone to use in the returned string (optional, can be null).</param>
         /// <returns>The DateTime value converted to a string.</returns>
-        public static string ToString(this DateTime @this, string format, string timezone)
+        public static string ToString(this DateTime @this, string? format, string? timezone)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }
@@ -344,7 +346,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="this">The DateTime value.</param>
         /// <param name="timezone">The timezone to use (optional, can be null).</param>
         /// <returns>The week number of a specified DateTime value.</returns>
-        public static int Week(this DateTime @this, string timezone)
+        public static int Week(this DateTime @this, string? timezone)
         {
             throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
         }
