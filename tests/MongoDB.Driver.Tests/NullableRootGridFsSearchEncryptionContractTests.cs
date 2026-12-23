@@ -44,8 +44,8 @@ namespace MongoDB.Driver.Tests
 {
     // Contract tests for the nullable rollout of the MongoDB.Driver GridFS, Atlas Search and Driver encryption types
     // (Pass 1m): annotations that encode a deliberate decision must be visible to consumers through reflection. These
-    // tests never connect to a server (nothing here constructs a MongoClient with auto encryption) and do not register
-    // anything in a global registry (the registries under test are fresh instances).
+    // tests never connect to a server (nothing here constructs a MongoClient with auto encryption) and register
+    // nothing globally except the default-registry caches that normal driver use also fills (the registries under test are fresh instances).
     public class NullableRootGridFsSearchEncryptionContractTests
     {
         private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
@@ -1024,6 +1024,17 @@ namespace MongoDB.Driver.Tests
                 }
             }
 
+            foreach (var type in __searchDefinitionTypes)
+            {
+                foreach (var constructor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Where(IsPublicOrProtected))
+                {
+                    if (constructor.GetParameters().Any(p => FlowAttributes(p).Length != 0))
+                    {
+                        flowAttributed.Add($"{type.Name}..ctor({string.Join(", ", constructor.GetParameters().Select(p => p.Name))})");
+                    }
+                }
+            }
+
             flowAttributed.Should().BeEquivalentTo("SearchDefinition`1.op_Implicit(document)", "SearchDefinition`1.op_Implicit(json)");
 
             // U1: exactly one Expression<Func<TDocument, object>> selector in the 13 files, and its result is object?
@@ -1748,7 +1759,7 @@ namespace MongoDB.Driver.Tests
             typeof(GridFSFileInfoSerializer).BaseType.Should().Be(typeof(BsonDocumentBackedClassSerializer<GridFSFileInfo>));
 
             InterfaceImplNullableFlag(typeof(IGridFSFileInfoSerializer<>), typeof(IBsonSerializer<>), 1).Should().Be(2, "IGridFSFileInfoSerializer<TFileId> : IBsonSerializer<GridFSFileInfo<TFileId>?>");
-            // parity: the single implementer agrees with the interface (CS8644 otherwise) and with its base type
+            // parity: the single implementer agrees with the interface (CS8766 otherwise) and with its base type
             InterfaceImplNullableFlag(typeof(GridFSFileInfoSerializer<>), typeof(IBsonSerializer<>), 1).Should().Be(2, "GridFSFileInfoSerializer<TFileId> implements IBsonSerializer<GridFSFileInfo<TFileId>?>");
             // (the compat GridFSFileInfoSerializer declares no interface of its own: IBsonSerializer<GridFSFileInfo?> comes from its base type)
             typeof(GridFSFileInfoSerializer).GetInterfaces().Should().Contain(typeof(IBsonSerializer<GridFSFileInfo>));
@@ -2310,8 +2321,8 @@ namespace MongoDB.Driver.Tests
         public void GridFS_bucket_implementations_match_their_interfaces()
         {
             // CS8766/CS8767 otherwise; the compat bucket implements IGridFSBucket itself and IGridFSBucket<ObjectId> through its base
-            // GridFSBucket<ObjectId> (covered by the open generic check: the closed check is not used because net6.0's
-            // NullabilityInfoContext misreads the substituted type arguments of a closed generic interface)
+            // GridFSBucket<ObjectId> (covered by the open generic check: a closed check of the compat GridFSBucket against
+            // IGridFSBucket<ObjectId> fails on net6.0, whose NullabilityInfoContext reads ObjectId in the Find return as Nullable)
             var genericInterface = typeof(GridFSBucket<>).GetInterfaces().Single(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IGridFSBucket<>));
             AssertInterfaceParity(typeof(GridFSBucket<>), genericInterface);
             AssertInterfaceParity(typeof(GridFSBucket), typeof(IGridFSBucket));

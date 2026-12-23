@@ -653,7 +653,7 @@ namespace MongoDB.Driver.Search
                 { "queryVector", _queryVector.Vector },
                 { "limit", _limit },
                 { "numCandidates", _options?.NumberOfCandidates ?? _limit * 10, _options?.Exact != true },
-                { "filter", () => (_options?.Filter!.Render(args))!, _options?.Filter != null }, // invariant: BsonDocument.Add calls the factory only when its condition (_options?.Filter != null) is true
+                { "filter", () => (_options?.Filter!.Render(args))!, _options?.Filter != null }, // invariant: BsonDocument.Add calls the factory only when its condition (_options?.Filter != null) is true, so _options and its Filter are non-null and the conditional access does not short-circuit
                 { "exact", true, _options?.Exact == true }
             };
     }

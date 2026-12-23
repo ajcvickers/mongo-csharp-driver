@@ -301,7 +301,7 @@ namespace MongoDB.Driver.GridFS
             {
                 GetFirstBatch(cancellationToken);
             }
-            else if (batchIndex == _batch!.Count) // invariant: _cursor is set, and the first batch call sets _batch right after it; exception: if that first batch threw, a retried Read throws NullReferenceException here as before
+            else if (batchIndex == _batch!.Count) // invariant: _cursor is set, and the first batch call sets _batch right after it; exception: if the first MoveNext threw or the cursor returned no chunks, a retried Read throws NullReferenceException here as before
             {
                 GetNextBatch(cancellationToken);
                 batchIndex = 0;
@@ -318,7 +318,7 @@ namespace MongoDB.Driver.GridFS
             {
                 await GetFirstBatchAsync(cancellationToken).ConfigureAwait(false);
             }
-            else if (batchIndex == _batch!.Count) // invariant: _cursor is set, and the first batch call sets _batch right after it; exception: if that first batch threw, a retried Read throws NullReferenceException here as before
+            else if (batchIndex == _batch!.Count) // invariant: _cursor is set, and the first batch call sets _batch right after it; exception: if the first MoveNext threw or the cursor returned no chunks, a retried Read throws NullReferenceException here as before
             {
                 await GetNextBatchAsync(cancellationToken).ConfigureAwait(false);
                 batchIndex = 0;
