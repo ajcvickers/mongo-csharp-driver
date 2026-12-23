@@ -1114,11 +1114,11 @@ namespace MongoDB.Driver.Linq
         /// <returns>
         /// The maximum value in the sequence.
         /// </returns>
-        public static Task<TSource> MaxAsync<TSource>(this IQueryable<TSource> source, CancellationToken cancellationToken = default(CancellationToken))
+        public static Task<TSource?> MaxAsync<TSource>(this IQueryable<TSource> source, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(source, nameof(source));
 
-            return source.GetMongoQueryProvider().ExecuteAsync<TSource>(
+            return source.GetMongoQueryProvider().ExecuteAsync<TSource?>(
                 Expression.Call(
                     GetMethodInfo(Queryable.Max, source),
                     source.Expression),
@@ -1136,12 +1136,12 @@ namespace MongoDB.Driver.Linq
         /// <returns>
         /// The maximum value in the sequence.
         /// </returns>
-        public static Task<TResult> MaxAsync<TSource, TResult>(this IQueryable<TSource> source, Expression<Func<TSource, TResult>> selector, CancellationToken cancellationToken = default(CancellationToken))
+        public static Task<TResult?> MaxAsync<TSource, TResult>(this IQueryable<TSource> source, Expression<Func<TSource, TResult>> selector, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(source, nameof(source));
             Ensure.IsNotNull(selector, nameof(selector));
 
-            return source.GetMongoQueryProvider().ExecuteAsync<TResult>(
+            return source.GetMongoQueryProvider().ExecuteAsync<TResult?>(
                 Expression.Call(
                     GetMethodInfo(Queryable.Max, source, selector),
                     source.Expression,
@@ -1158,11 +1158,11 @@ namespace MongoDB.Driver.Linq
         /// <returns>
         /// The minimum value in the sequence.
         /// </returns>
-        public static Task<TSource> MinAsync<TSource>(this IQueryable<TSource> source, CancellationToken cancellationToken = default(CancellationToken))
+        public static Task<TSource?> MinAsync<TSource>(this IQueryable<TSource> source, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(source, nameof(source));
 
-            return source.GetMongoQueryProvider().ExecuteAsync<TSource>(
+            return source.GetMongoQueryProvider().ExecuteAsync<TSource?>(
                 Expression.Call(
                     GetMethodInfo(Queryable.Min, source),
                     source.Expression),
@@ -1180,12 +1180,12 @@ namespace MongoDB.Driver.Linq
         /// <returns>
         /// The minimum value in the sequence.
         /// </returns>
-        public static Task<TResult> MinAsync<TSource, TResult>(this IQueryable<TSource> source, Expression<Func<TSource, TResult>> selector, CancellationToken cancellationToken = default(CancellationToken))
+        public static Task<TResult?> MinAsync<TSource, TResult>(this IQueryable<TSource> source, Expression<Func<TSource, TResult>> selector, CancellationToken cancellationToken = default(CancellationToken))
         {
             Ensure.IsNotNull(source, nameof(source));
             Ensure.IsNotNull(selector, nameof(selector));
 
-            return source.GetMongoQueryProvider().ExecuteAsync<TResult>(
+            return source.GetMongoQueryProvider().ExecuteAsync<TResult?>(
                 Expression.Call(
                     GetMethodInfo<IQueryable<TSource>, Expression<Func<TSource, TResult>>, TResult?>(Queryable.Min, source, selector),
                     source.Expression,

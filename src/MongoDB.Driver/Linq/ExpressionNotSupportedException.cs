@@ -51,7 +51,7 @@ namespace MongoDB.Driver.Linq
         /// Initializes an instance of an ExpressionNotSupportedException.
         /// </summary>
         /// <param name="message">The message.</param>
-        public ExpressionNotSupportedException(string message)
+        public ExpressionNotSupportedException(string? message)
             : base(message)
         {
         }

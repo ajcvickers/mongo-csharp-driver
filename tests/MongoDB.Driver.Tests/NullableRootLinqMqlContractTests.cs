@@ -303,10 +303,11 @@ namespace MongoDB.Driver.Tests
             typeof(IMongoQueryProvider), typeof(IQueryableExtensions), typeof(MongoDBMath)
         };
 
-        // the only reference-typed positions that are nullable: the logged stages are null until the query executes
+        // the only reference-typed positions that are nullable: the logged stages are null until the query executes, and the
+        // exception message (the 1e exception rule: every message parameter is string?; NotSupportedException tolerates null)
         private static readonly string[] __linqLeafNullable =
         {
-            "IMongoQueryProvider.LoggedStages", "IQueryableExtensions.GetLoggedStages()"
+            "IMongoQueryProvider.LoggedStages", "IQueryableExtensions.GetLoggedStages()", "ExpressionNotSupportedException..ctor(message)"
         };
 
         [Fact]
@@ -540,6 +541,7 @@ namespace MongoDB.Driver.Tests
             new ExpressionNotSupportedException(Expression.Constant(1), Expression.Constant(2)).Message.Should().Be("Expression not supported: 1 in 2.");
             new ExpressionNotSupportedException(Expression.Constant(1), Expression.Constant(2), "x").Message.Should().Be("Expression not supported: 1 in 2 because x.");
             new ExpressionNotSupportedException("m").Message.Should().Be("m");
+            new ExpressionNotSupportedException((string)null).Message.Should().NotBeNullOrEmpty("a null message falls back to the default text");
 
             // the results array is always deserialized (an empty $lookup match is [])
             var lookupSerializer = (LookupResultSerializer<int, string>)LookupResultSerializer.Create(Int32Serializer.Instance, new StringSerializer());
@@ -1019,16 +1021,19 @@ namespace MongoDB.Driver.Tests
         [Fact]
         public void MongoQueryable_generic_positions()
         {
-            // N3: the *OrDefault terminals return Task<TSource?> (the 1e *OrDefault rule); the other terminals stay bare, including
-            // MaxAsync/MinAsync (Linq3 finalizes them with SingleFinalizer, which throws on an empty sequence)
-            foreach (var method in MongoQueryableMethods().Where(m => m.Name is "FirstOrDefaultAsync" or "SingleOrDefaultAsync"))
+            // N3: the *OrDefault terminals return Task<TSource?> (the 1e *OrDefault rule), and MaxAsync/MinAsync return
+            // Task<TSource?>/Task<TResult?> (the BCL Queryable.Max/Min shape): $group $max/$min over values that are all null or
+            // missing yields null (only an empty source throws, in SingleFinalizer); FirstAsync/SingleAsync stay bare
+            foreach (var method in MongoQueryableMethods().Where(m => m.Name is "FirstOrDefaultAsync" or "SingleOrDefaultAsync" or "MaxAsync" or "MinAsync"))
             {
+                method.ReturnType.GetGenericArguments()[0].IsGenericParameter.Should().BeTrue();
                 NullableFlag(method.ReturnParameter, 0).Should().Be(1, $"{method.Name} Task");
-                NullableFlag(method.ReturnParameter, 1).Should().Be(2, $"{method.Name} result is TSource?");
+                NullableFlag(method.ReturnParameter, 1).Should().Be(2, $"{method.Name} result is TSource?/TResult?");
             }
 
             MongoQueryableMethods().Count(m => m.Name is "FirstOrDefaultAsync" or "SingleOrDefaultAsync").Should().Be(4);
-            foreach (var method in MongoQueryableMethods().Where(m => m.Name is "FirstAsync" or "SingleAsync" or "MaxAsync" or "MinAsync"))
+            MongoQueryableMethods().Count(m => m.Name is "MaxAsync" or "MinAsync").Should().Be(4);
+            foreach (var method in MongoQueryableMethods().Where(m => m.Name is "FirstAsync" or "SingleAsync"))
             {
                 method.ReturnType.GetGenericArguments()[0].IsGenericParameter.Should().BeTrue();
                 NullableFlag(method.ReturnParameter, 1).Should().Be(1, $"{method.Name} result is bare");
