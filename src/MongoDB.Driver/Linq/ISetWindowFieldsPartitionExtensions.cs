@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The set of the selected values.</returns>
-        public static IEnumerable<TValue> AddToSet<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow window = null)
+        public static IEnumerable<TValue> AddToSet<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -45,7 +47,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average of the selected values.</returns>
-        public static decimal Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow window = null)
+        public static decimal Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -58,7 +60,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average of the selected values.</returns>
-        public static decimal? Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, SetWindowFieldsWindow window = null)
+        public static decimal? Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -71,7 +73,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average of the selected values.</returns>
-        public static double Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow window = null)
+        public static double Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -84,7 +86,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average of the selected values.</returns>
-        public static double? Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, SetWindowFieldsWindow window = null)
+        public static double? Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -97,7 +99,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average of the selected values.</returns>
-        public static float Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow window = null)
+        public static float Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -110,7 +112,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average of the selected values.</returns>
-        public static float? Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, SetWindowFieldsWindow window = null)
+        public static float? Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -123,7 +125,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average of the selected values.</returns>
-        public static double Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow window = null)
+        public static double Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -136,7 +138,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average of the selected values.</returns>
-        public static double? Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, SetWindowFieldsWindow window = null)
+        public static double? Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -149,7 +151,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average of the selected values.</returns>
-        public static double Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow window = null)
+        public static double Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -162,7 +164,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average of the selected values.</returns>
-        public static double? Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, SetWindowFieldsWindow window = null)
+        public static double? Average<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -177,7 +179,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The bottom result.</returns>
-        public static TResult Bottom<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, SortDefinition<TInput> sortBy, Func<TInput, TResult> selector, SetWindowFieldsWindow window = null)
+        public static TResult Bottom<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, SortDefinition<TInput> sortBy, Func<TInput, TResult> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -193,7 +195,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="n">The number of results to return.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The bottom n results.</returns>
-        public static IEnumerable<TResult> BottomN<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, SortDefinition<TInput> sortBy, Func<TInput, TResult> selector, int n, SetWindowFieldsWindow window = null)
+        public static IEnumerable<TResult> BottomN<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, SortDefinition<TInput> sortBy, Func<TInput, TResult> selector, int n, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -205,7 +207,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="partition">The partition.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static long Count<TInput>(this ISetWindowFieldsPartition<TInput> partition, SetWindowFieldsWindow window = null)
+        public static long Count<TInput>(this ISetWindowFieldsPartition<TInput> partition, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -219,7 +221,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects an array from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The concatenation of the selected arrays.</returns>
-        public static IEnumerable<TValue> ConcatArrays<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, IEnumerable<TValue>> selector, SetWindowFieldsWindow window = null)
+        public static IEnumerable<TValue> ConcatArrays<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, IEnumerable<TValue>> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -233,7 +235,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static decimal CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector1, Func<TInput, decimal> selector2, SetWindowFieldsWindow window = null)
+        public static decimal CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector1, Func<TInput, decimal> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -247,7 +249,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static decimal? CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector1, Func<TInput, decimal?> selector2, SetWindowFieldsWindow window = null)
+        public static decimal? CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector1, Func<TInput, decimal?> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -261,7 +263,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static double CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector1, Func<TInput, double> selector2, SetWindowFieldsWindow window = null)
+        public static double CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector1, Func<TInput, double> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -275,7 +277,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static double? CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector1, Func<TInput, double?> selector2, SetWindowFieldsWindow window = null)
+        public static double? CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector1, Func<TInput, double?> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -289,7 +291,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static double CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector1, Func<TInput, int> selector2, SetWindowFieldsWindow window = null)
+        public static double CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector1, Func<TInput, int> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -303,7 +305,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static double? CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector1, Func<TInput, int?> selector2, SetWindowFieldsWindow window = null)
+        public static double? CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector1, Func<TInput, int?> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -317,7 +319,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static double CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector1, Func<TInput, long> selector2, SetWindowFieldsWindow window = null)
+        public static double CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector1, Func<TInput, long> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -331,7 +333,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static double? CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector1, Func<TInput, long?> selector2, SetWindowFieldsWindow window = null)
+        public static double? CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector1, Func<TInput, long?> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -345,7 +347,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static float CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector1, Func<TInput, float> selector2, SetWindowFieldsWindow window = null)
+        public static float CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector1, Func<TInput, float> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -359,7 +361,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static float? CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector1, Func<TInput, float?> selector2, SetWindowFieldsWindow window = null)
+        public static float? CovariancePopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector1, Func<TInput, float?> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -373,7 +375,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static decimal CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector1, Func<TInput, decimal> selector2, SetWindowFieldsWindow window = null)
+        public static decimal CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector1, Func<TInput, decimal> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -387,7 +389,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static decimal? CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector1, Func<TInput, decimal?> selector2, SetWindowFieldsWindow window = null)
+        public static decimal? CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector1, Func<TInput, decimal?> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -401,7 +403,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static double CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector1, Func<TInput, double> selector2, SetWindowFieldsWindow window = null)
+        public static double CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector1, Func<TInput, double> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -415,7 +417,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static double? CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector1, Func<TInput, double?> selector2, SetWindowFieldsWindow window = null)
+        public static double? CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector1, Func<TInput, double?> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -429,7 +431,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static double CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector1, Func<TInput, int> selector2, SetWindowFieldsWindow window = null)
+        public static double CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector1, Func<TInput, int> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -443,7 +445,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static double? CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector1, Func<TInput, int?> selector2, SetWindowFieldsWindow window = null)
+        public static double? CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector1, Func<TInput, int?> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -457,7 +459,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static double CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector1, Func<TInput, long> selector2, SetWindowFieldsWindow window = null)
+        public static double CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector1, Func<TInput, long> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -471,7 +473,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static double? CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector1, Func<TInput, long?> selector2, SetWindowFieldsWindow window = null)
+        public static double? CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector1, Func<TInput, long?> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -485,7 +487,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static float CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector1, Func<TInput, float> selector2, SetWindowFieldsWindow window = null)
+        public static float CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector1, Func<TInput, float> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -499,7 +501,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector2">The selector that defines the second expression.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static float? CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector1, Func<TInput, float?> selector2, SetWindowFieldsWindow window = null)
+        public static float? CovarianceSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector1, Func<TInput, float?> selector2, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -524,7 +526,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average rate of change within the specified window.</returns>
-        public static decimal Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow window = null)
+        public static decimal Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -538,7 +540,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="unit">The unit for time based derivatives.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average rate of change within the specified window.</returns>
-        public static decimal Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, WindowTimeUnit unit, SetWindowFieldsWindow window = null)
+        public static decimal Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, WindowTimeUnit unit, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -551,34 +553,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average rate of change within the specified window.</returns>
-        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow window = null)
-        {
-            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
-        }
-
-        /// <summary>
-        /// Returns the average rate of change within the specified window.
-        /// </summary>
-        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
-        /// <param name="partition">The partition.</param>
-        /// <param name="selector">The selector that selects a value from the input document.</param>
-        /// <param name="unit">The unit for time based derivatives.</param>
-        /// <param name="window">The window boundaries.</param>
-        /// <returns>The average rate of change within the specified window.</returns>
-        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, WindowTimeUnit unit, SetWindowFieldsWindow window = null)
-        {
-            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
-        }
-
-        /// <summary>
-        /// Returns the average rate of change within the specified window.
-        /// </summary>
-        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
-        /// <param name="partition">The partition.</param>
-        /// <param name="selector">The selector that selects a value from the input document.</param>
-        /// <param name="window">The window boundaries.</param>
-        /// <returns>The average rate of change within the specified window.</returns>
-        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow window = null)
+        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -592,7 +567,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="unit">The unit for time based derivatives.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average rate of change within the specified window.</returns>
-        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, WindowTimeUnit unit, SetWindowFieldsWindow window = null)
+        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, WindowTimeUnit unit, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -605,34 +580,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average rate of change within the specified window.</returns>
-        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow window = null)
-        {
-            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
-        }
-
-        /// <summary>
-        /// Returns the average rate of change within the specified window.
-        /// </summary>
-        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
-        /// <param name="partition">The partition.</param>
-        /// <param name="selector">The selector that selects a value from the input document.</param>
-        /// <param name="unit">The unit for time based derivatives.</param>
-        /// <param name="window">The window boundaries.</param>
-        /// <returns>The average rate of change within the specified window.</returns>
-        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, WindowTimeUnit unit, SetWindowFieldsWindow window = null)
-        {
-            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
-        }
-
-        /// <summary>
-        /// Returns the average rate of change within the specified window.
-        /// </summary>
-        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
-        /// <param name="partition">The partition.</param>
-        /// <param name="selector">The selector that selects a value from the input document.</param>
-        /// <param name="window">The window boundaries.</param>
-        /// <returns>The average rate of change within the specified window.</returns>
-        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow window = null)
+        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -646,7 +594,61 @@ namespace MongoDB.Driver.Linq
         /// <param name="unit">The unit for time based derivatives.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The average rate of change within the specified window.</returns>
-        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, WindowTimeUnit unit, SetWindowFieldsWindow window = null)
+        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, WindowTimeUnit unit, SetWindowFieldsWindow? window = null)
+        {
+            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
+        }
+
+        /// <summary>
+        /// Returns the average rate of change within the specified window.
+        /// </summary>
+        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
+        /// <param name="partition">The partition.</param>
+        /// <param name="selector">The selector that selects a value from the input document.</param>
+        /// <param name="window">The window boundaries.</param>
+        /// <returns>The average rate of change within the specified window.</returns>
+        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow? window = null)
+        {
+            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
+        }
+
+        /// <summary>
+        /// Returns the average rate of change within the specified window.
+        /// </summary>
+        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
+        /// <param name="partition">The partition.</param>
+        /// <param name="selector">The selector that selects a value from the input document.</param>
+        /// <param name="unit">The unit for time based derivatives.</param>
+        /// <param name="window">The window boundaries.</param>
+        /// <returns>The average rate of change within the specified window.</returns>
+        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, WindowTimeUnit unit, SetWindowFieldsWindow? window = null)
+        {
+            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
+        }
+
+        /// <summary>
+        /// Returns the average rate of change within the specified window.
+        /// </summary>
+        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
+        /// <param name="partition">The partition.</param>
+        /// <param name="selector">The selector that selects a value from the input document.</param>
+        /// <param name="window">The window boundaries.</param>
+        /// <returns>The average rate of change within the specified window.</returns>
+        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow? window = null)
+        {
+            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
+        }
+
+        /// <summary>
+        /// Returns the average rate of change within the specified window.
+        /// </summary>
+        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
+        /// <param name="partition">The partition.</param>
+        /// <param name="selector">The selector that selects a value from the input document.</param>
+        /// <param name="unit">The unit for time based derivatives.</param>
+        /// <param name="window">The window boundaries.</param>
+        /// <returns>The average rate of change within the specified window.</returns>
+        public static double Derivative<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, WindowTimeUnit unit, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -672,7 +674,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="weighting">How to weigh the values when computing the exponential moving average.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The exponential moving average of the selected values.</returns>
-        public static decimal ExponentialMovingAverage<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, ExponentialMovingAverageWeighting weighting, SetWindowFieldsWindow window = null)
+        public static decimal ExponentialMovingAverage<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, ExponentialMovingAverageWeighting weighting, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -686,7 +688,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="weighting">How to weigh the values when computing the exponential moving average.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The exponential moving average of the selected values.</returns>
-        public static double ExponentialMovingAverage<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, ExponentialMovingAverageWeighting weighting, SetWindowFieldsWindow window = null)
+        public static double ExponentialMovingAverage<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, ExponentialMovingAverageWeighting weighting, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -700,7 +702,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="weighting">How to weigh the values when computing the exponential moving average.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The exponential moving average of the selected values.</returns>
-        public static double ExponentialMovingAverage<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, ExponentialMovingAverageWeighting weighting, SetWindowFieldsWindow window = null)
+        public static double ExponentialMovingAverage<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, ExponentialMovingAverageWeighting weighting, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -714,7 +716,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="weighting">How to weigh the values when computing the exponential moving average.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The exponential moving average of the selected values.</returns>
-        public static double ExponentialMovingAverage<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, ExponentialMovingAverageWeighting weighting, SetWindowFieldsWindow window = null)
+        public static double ExponentialMovingAverage<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, ExponentialMovingAverageWeighting weighting, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -728,7 +730,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="weighting">How to weigh the values when computing the exponential moving average.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The exponential moving average of the selected values.</returns>
-        public static float ExponentialMovingAverage<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, ExponentialMovingAverageWeighting weighting, SetWindowFieldsWindow window = null)
+        public static float ExponentialMovingAverage<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, ExponentialMovingAverageWeighting weighting, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -742,7 +744,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The first of the selected values.</returns>
-        public static TValue First<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow window = null)
+        public static TValue First<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -757,7 +759,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="n">The number of results to return.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The first n results.</returns>
-        public static IEnumerable<TResult> FirstN<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TResult> selector, int n, SetWindowFieldsWindow window = null)
+        public static IEnumerable<TResult> FirstN<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TResult> selector, int n, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -770,34 +772,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The approximation of the area under a curve.</returns>
-        public static decimal Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow window = null)
-        {
-            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
-        }
-
-        /// <summary>
-        /// Returns the approximation of the area under a curve.
-        /// </summary>
-        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
-        /// <param name="partition">The partition.</param>
-        /// <param name="selector">The selector that selects a value from the input document.</param>
-        /// <param name="unit">The unit for time based integrals.</param>
-        /// <param name="window">The window boundaries.</param>
-        /// <returns>The approximation of the area under a curve.</returns>
-        public static decimal Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, WindowTimeUnit unit, SetWindowFieldsWindow window = null)
-        {
-            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
-        }
-
-        /// <summary>
-        /// Returns the approximation of the area under a curve.
-        /// </summary>
-        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
-        /// <param name="partition">The partition.</param>
-        /// <param name="selector">The selector that selects a value from the input document.</param>
-        /// <param name="window">The window boundaries.</param>
-        /// <returns>The approximation of the area under a curve.</returns>
-        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow window = null)
+        public static decimal Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -811,7 +786,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="unit">The unit for time based integrals.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The approximation of the area under a curve.</returns>
-        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, WindowTimeUnit unit, SetWindowFieldsWindow window = null)
+        public static decimal Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, WindowTimeUnit unit, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -824,34 +799,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The approximation of the area under a curve.</returns>
-        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow window = null)
-        {
-            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
-        }
-
-        /// <summary>
-        /// Returns the approximation of the area under a curve.
-        /// </summary>
-        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
-        /// <param name="partition">The partition.</param>
-        /// <param name="selector">The selector that selects a value from the input document.</param>
-        /// <param name="unit">The unit for time based integrals.</param>
-        /// <param name="window">The window boundaries.</param>
-        /// <returns>The approximation of the area under a curve.</returns>
-        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, WindowTimeUnit unit, SetWindowFieldsWindow window = null)
-        {
-            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
-        }
-
-        /// <summary>
-        /// Returns the approximation of the area under a curve.
-        /// </summary>
-        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
-        /// <param name="partition">The partition.</param>
-        /// <param name="selector">The selector that selects a value from the input document.</param>
-        /// <param name="window">The window boundaries.</param>
-        /// <returns>The approximation of the area under a curve.</returns>
-        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow window = null)
+        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -865,7 +813,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="unit">The unit for time based integrals.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The approximation of the area under a curve.</returns>
-        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, WindowTimeUnit unit, SetWindowFieldsWindow window = null)
+        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, WindowTimeUnit unit, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -878,7 +826,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The approximation of the area under a curve.</returns>
-        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow window = null)
+        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -892,7 +840,61 @@ namespace MongoDB.Driver.Linq
         /// <param name="unit">The unit for time based integrals.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The approximation of the area under a curve.</returns>
-        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, WindowTimeUnit unit, SetWindowFieldsWindow window = null)
+        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, WindowTimeUnit unit, SetWindowFieldsWindow? window = null)
+        {
+            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
+        }
+
+        /// <summary>
+        /// Returns the approximation of the area under a curve.
+        /// </summary>
+        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
+        /// <param name="partition">The partition.</param>
+        /// <param name="selector">The selector that selects a value from the input document.</param>
+        /// <param name="window">The window boundaries.</param>
+        /// <returns>The approximation of the area under a curve.</returns>
+        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow? window = null)
+        {
+            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
+        }
+
+        /// <summary>
+        /// Returns the approximation of the area under a curve.
+        /// </summary>
+        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
+        /// <param name="partition">The partition.</param>
+        /// <param name="selector">The selector that selects a value from the input document.</param>
+        /// <param name="unit">The unit for time based integrals.</param>
+        /// <param name="window">The window boundaries.</param>
+        /// <returns>The approximation of the area under a curve.</returns>
+        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, WindowTimeUnit unit, SetWindowFieldsWindow? window = null)
+        {
+            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
+        }
+
+        /// <summary>
+        /// Returns the approximation of the area under a curve.
+        /// </summary>
+        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
+        /// <param name="partition">The partition.</param>
+        /// <param name="selector">The selector that selects a value from the input document.</param>
+        /// <param name="window">The window boundaries.</param>
+        /// <returns>The approximation of the area under a curve.</returns>
+        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow? window = null)
+        {
+            throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
+        }
+
+        /// <summary>
+        /// Returns the approximation of the area under a curve.
+        /// </summary>
+        /// <typeparam name="TInput">The type of the input documents in the partition.</typeparam>
+        /// <param name="partition">The partition.</param>
+        /// <param name="selector">The selector that selects a value from the input document.</param>
+        /// <param name="unit">The unit for time based integrals.</param>
+        /// <param name="window">The window boundaries.</param>
+        /// <returns>The approximation of the area under a curve.</returns>
+        public static double Integral<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, WindowTimeUnit unit, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -906,7 +908,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The last of the selected values.</returns>
-        public static TValue Last<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow window = null)
+        public static TValue Last<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -921,7 +923,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="n">The number of results to return.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The last n results.</returns>
-        public static IEnumerable<TResult> LastN<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TResult> selector, int n, SetWindowFieldsWindow window = null)
+        public static IEnumerable<TResult> LastN<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TResult> selector, int n, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -935,7 +937,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The last observation carried forward.</returns>
-        public static TValue Locf<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow window = null)
+        public static TValue Locf<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -949,7 +951,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The maximum of the selected values.</returns>
-        public static TValue Max<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow window = null)
+        public static TValue Max<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -964,7 +966,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="n">The number of results to return.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The max n results.</returns>
-        public static IEnumerable<TResult> MaxN<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TResult> selector, int n, SetWindowFieldsWindow window = null)
+        public static IEnumerable<TResult> MaxN<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TResult> selector, int n, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -977,7 +979,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The median of the selected values.</returns>
-        public static decimal Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow window = null)
+        public static decimal Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -990,7 +992,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The median of the selected values.</returns>
-        public static decimal? Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, SetWindowFieldsWindow window = null)
+        public static decimal? Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1003,7 +1005,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The median of the selected values.</returns>
-        public static double Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow window = null)
+        public static double Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1016,7 +1018,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The median of the selected values.</returns>
-        public static double? Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, SetWindowFieldsWindow window = null)
+        public static double? Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1029,7 +1031,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The median of the selected values.</returns>
-        public static float Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow window = null)
+        public static float Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1042,7 +1044,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The median of the selected values.</returns>
-        public static float? Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, SetWindowFieldsWindow window = null)
+        public static float? Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1055,7 +1057,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The median of the selected values.</returns>
-        public static double Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow window = null)
+        public static double Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1068,7 +1070,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The median of the selected values.</returns>
-        public static double? Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, SetWindowFieldsWindow window = null)
+        public static double? Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1081,7 +1083,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The median of the selected values.</returns>
-        public static double Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow window = null)
+        public static double Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1094,7 +1096,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The median of the selected values.</returns>
-        public static double? Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, SetWindowFieldsWindow window = null)
+        public static double? Median<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1108,7 +1110,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The minimum of the selected values.</returns>
-        public static TValue Min<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow window = null)
+        public static TValue Min<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1123,7 +1125,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="n">The number of results to return.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The min n results.</returns>
-        public static IEnumerable<TResult> MinN<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TResult> selector, int n, SetWindowFieldsWindow window = null)
+        public static IEnumerable<TResult> MinN<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TResult> selector, int n, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1138,7 +1140,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="max">The maximum value of the output range.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The normalized value.</returns>
-        public static decimal MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, double min = 0, double max = 1, SetWindowFieldsWindow window = null)
+        public static decimal MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, double min = 0, double max = 1, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1153,7 +1155,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="max">The maximum value of the output range.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The normalized value.</returns>
-        public static decimal? MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, double min = 0, double max = 1, SetWindowFieldsWindow window = null)
+        public static decimal? MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, double min = 0, double max = 1, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1168,7 +1170,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="max">The maximum value of the output range.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The normalized value.</returns>
-        public static double MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, double min = 0, double max = 1, SetWindowFieldsWindow window = null)
+        public static double MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, double min = 0, double max = 1, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1183,7 +1185,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="max">The maximum value of the output range.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The normalized value.</returns>
-        public static double? MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, double min = 0, double max = 1, SetWindowFieldsWindow window = null)
+        public static double? MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, double min = 0, double max = 1, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1198,7 +1200,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="max">The maximum value of the output range.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The normalized value.</returns>
-        public static float MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, double min = 0, double max = 1, SetWindowFieldsWindow window = null)
+        public static float MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, double min = 0, double max = 1, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1213,7 +1215,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="max">The maximum value of the output range.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The normalized value.</returns>
-        public static float? MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, double min = 0, double max = 1, SetWindowFieldsWindow window = null)
+        public static float? MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, double min = 0, double max = 1, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1228,7 +1230,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="max">The maximum value of the output range.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The normalized value.</returns>
-        public static double MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, double min = 0, double max = 1, SetWindowFieldsWindow window = null)
+        public static double MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, double min = 0, double max = 1, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1243,7 +1245,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="max">The maximum value of the output range.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The normalized value.</returns>
-        public static double? MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, double min = 0, double max = 1, SetWindowFieldsWindow window = null)
+        public static double? MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, double min = 0, double max = 1, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1258,7 +1260,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="max">The maximum value of the output range.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The normalized value.</returns>
-        public static double MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, double min = 0, double max = 1, SetWindowFieldsWindow window = null)
+        public static double MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, double min = 0, double max = 1, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1273,7 +1275,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="max">The maximum value of the output range.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The normalized value.</returns>
-        public static double? MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, double min = 0, double max = 1, SetWindowFieldsWindow window = null)
+        public static double? MinMaxScaler<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, double min = 0, double max = 1, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1287,7 +1289,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="percentiles">The percentiles (between 0.0 and 1.0).</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The values at the given percentiles.</returns>
-        public static decimal[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow window = null)
+        public static decimal[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1301,7 +1303,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="percentiles">The percentiles (between 0.0 and 1.0).</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The values at the given percentiles.</returns>
-        public static decimal?[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow window = null)
+        public static decimal?[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1315,7 +1317,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="percentiles">The percentiles (between 0.0 and 1.0).</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The values at the given percentiles.</returns>
-        public static double[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow window = null)
+        public static double[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1329,7 +1331,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="percentiles">The percentiles (between 0.0 and 1.0).</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The values at the given percentiles.</returns>
-        public static double?[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow window = null)
+        public static double?[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1343,7 +1345,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="percentiles">The percentiles (between 0.0 and 1.0).</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The values at the given percentiles.</returns>
-        public static float[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow window = null)
+        public static float[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1357,7 +1359,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="percentiles">The percentiles (between 0.0 and 1.0).</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The values at the given percentiles.</returns>
-        public static float?[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow window = null)
+        public static float?[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1371,7 +1373,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="percentiles">The percentiles (between 0.0 and 1.0).</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The values at the given percentiles.</returns>
-        public static double[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow window = null)
+        public static double[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1385,7 +1387,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="percentiles">The percentiles (between 0.0 and 1.0).</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The values at the given percentiles.</returns>
-        public static double?[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow window = null)
+        public static double?[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1399,7 +1401,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="percentiles">The percentiles (between 0.0 and 1.0).</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The values at the given percentiles.</returns>
-        public static double[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow window = null)
+        public static double[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1413,7 +1415,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="percentiles">The percentiles (between 0.0 and 1.0).</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The values at the given percentiles.</returns>
-        public static double?[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow window = null)
+        public static double?[] Percentile<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, IEnumerable<double> percentiles, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1427,7 +1429,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>A sequence of the selected values.</returns>
-        public static IEnumerable<TValue> Push<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow window = null)
+        public static IEnumerable<TValue> Push<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, TValue> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1482,7 +1484,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects an array from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The union of the selected arrays.</returns>
-        public static IEnumerable<TValue> SetUnion<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, IEnumerable<TValue>> selector, SetWindowFieldsWindow window = null)
+        public static IEnumerable<TValue> SetUnion<TInput, TValue>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, IEnumerable<TValue>> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1495,7 +1497,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The population standard deviation of the selected values.</returns>
-        public static decimal StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow window = null)
+        public static decimal StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1508,7 +1510,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The population standard deviation of the selected values.</returns>
-        public static decimal? StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, SetWindowFieldsWindow window = null)
+        public static decimal? StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1521,7 +1523,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The population standard deviation of the selected values.</returns>
-        public static double StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow window = null)
+        public static double StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1534,7 +1536,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The population standard deviation of the selected values.</returns>
-        public static double? StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, SetWindowFieldsWindow window = null)
+        public static double? StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1547,7 +1549,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The population standard deviation of the selected values.</returns>
-        public static double StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow window = null)
+        public static double StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1560,7 +1562,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The population standard deviation of the selected values.</returns>
-        public static double? StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, SetWindowFieldsWindow window = null)
+        public static double? StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1573,7 +1575,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The population standard deviation of the selected values.</returns>
-        public static double StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow window = null)
+        public static double StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1586,7 +1588,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The population standard deviation of the selected values.</returns>
-        public static double? StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, SetWindowFieldsWindow window = null)
+        public static double? StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1599,7 +1601,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The population standard deviation of the selected values.</returns>
-        public static float StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow window = null)
+        public static float StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1612,7 +1614,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The population standard deviation of the selected values.</returns>
-        public static float? StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, SetWindowFieldsWindow window = null)
+        public static float? StandardDeviationPopulation<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1625,7 +1627,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sample standard deviation of the selected values.</returns>
-        public static decimal StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow window = null)
+        public static decimal StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1638,7 +1640,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sample standard deviation of the selected values.</returns>
-        public static decimal? StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, SetWindowFieldsWindow window = null)
+        public static decimal? StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1651,7 +1653,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sample standard deviation of the selected values.</returns>
-        public static double StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow window = null)
+        public static double StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1664,7 +1666,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sample standard deviation of the selected values.</returns>
-        public static double? StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, SetWindowFieldsWindow window = null)
+        public static double? StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1677,7 +1679,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sample standard deviation of the selected values.</returns>
-        public static double StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow window = null)
+        public static double StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1690,7 +1692,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sample standard deviation of the selected values.</returns>
-        public static double? StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, SetWindowFieldsWindow window = null)
+        public static double? StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1703,7 +1705,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sample standard deviation of the selected values.</returns>
-        public static double StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow window = null)
+        public static double StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1716,7 +1718,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sample standard deviation of the selected values.</returns>
-        public static double? StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, SetWindowFieldsWindow window = null)
+        public static double? StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1729,7 +1731,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sample standard deviation of the selected values.</returns>
-        public static float StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow window = null)
+        public static float StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1742,7 +1744,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sample standard deviation of the selected values.</returns>
-        public static float? StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, SetWindowFieldsWindow window = null)
+        public static float? StandardDeviationSample<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1755,7 +1757,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sum of the values.</returns>
-        public static decimal Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow window = null)
+        public static decimal Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1768,7 +1770,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sum of the values.</returns>
-        public static decimal? Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, SetWindowFieldsWindow window = null)
+        public static decimal? Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, decimal?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1781,7 +1783,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sum of the values.</returns>
-        public static double Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow window = null)
+        public static double Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1794,7 +1796,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sum of the values.</returns>
-        public static double? Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, SetWindowFieldsWindow window = null)
+        public static double? Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, double?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1807,7 +1809,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sum of the values.</returns>
-        public static float Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow window = null)
+        public static float Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1820,7 +1822,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sum of the values.</returns>
-        public static float? Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, SetWindowFieldsWindow window = null)
+        public static float? Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, float?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1833,7 +1835,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sum of the values.</returns>
-        public static long Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow window = null)
+        public static long Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1846,7 +1848,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sum of the values.</returns>
-        public static long? Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, SetWindowFieldsWindow window = null)
+        public static long? Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, int?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1859,7 +1861,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sum of the values.</returns>
-        public static long Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow window = null)
+        public static long Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1872,7 +1874,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The sum of the values.</returns>
-        public static long? Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, SetWindowFieldsWindow window = null)
+        public static long? Sum<TInput>(this ISetWindowFieldsPartition<TInput> partition, Func<TInput, long?> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1887,7 +1889,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="selector">The selector that selects a value from the input document.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The top result.</returns>
-        public static TResult Top<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, SortDefinition<TInput> sortBy, Func<TInput, TResult> selector, SetWindowFieldsWindow window = null)
+        public static TResult Top<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, SortDefinition<TInput> sortBy, Func<TInput, TResult> selector, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }
@@ -1903,7 +1905,7 @@ namespace MongoDB.Driver.Linq
         /// <param name="n">The number of results to return.</param>
         /// <param name="window">The window boundaries.</param>
         /// <returns>The top n results.</returns>
-        public static IEnumerable<TResult> TopN<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, SortDefinition<TInput> sortBy, Func<TInput, TResult> selector, int n, SetWindowFieldsWindow window = null)
+        public static IEnumerable<TResult> TopN<TInput, TResult>(this ISetWindowFieldsPartition<TInput> partition, SortDefinition<TInput> sortBy, Func<TInput, TResult> selector, int n, SetWindowFieldsWindow? window = null)
         {
             throw new InvalidOperationException("This method is only intended to be used with SetWindowFields.");
         }

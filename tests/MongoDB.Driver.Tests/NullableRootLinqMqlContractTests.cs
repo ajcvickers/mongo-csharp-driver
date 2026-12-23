@@ -762,6 +762,202 @@ namespace MongoDB.Driver.Tests
             Record.Exception(() => "a".StrLenBytes()).Should().BeOfType<NotSupportedException>();
             Record.Exception(() => Mql.EncStrContains(null, "a")).Should().BeOfType<NotSupportedException>();
         }
+
+        // ---- Task 3: sequence and window LINQ stubs ----
+
+        public class W
+        {
+            public int Id { get; set; }
+            public int X { get; set; }
+            public string S { get; set; }
+            public int[] A { get; set; }
+            public List<WItem> Items { get; set; }
+        }
+
+        public class WItem
+        {
+            public int Y { get; set; }
+        }
+
+        // the only nullable reference-typed positions of the two Task 3 classes: the optional window of the 133 window
+        // functions (the 1j options shape; WindowMethodToAggregationExpressionTranslator.ToAstWindow treats a null window as
+        // "no window", which the server reads as the unbounded default)
+        private static bool IsWindowParameter(string key) =>
+            key.StartsWith("ISetWindowFieldsPartitionExtensions.") && key.EndsWith("(window)");
+
+        [Fact]
+        public void Sequence_and_window_stubs_reflection_sweep()
+        {
+            var types = new[] { typeof(MongoEnumerable), typeof(ISetWindowFieldsPartitionExtensions) };
+            var allKeys = new List<string>();
+            foreach (var type in types)
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                {
+                    var arity = method.GetParameters().Length;
+                    allKeys.AddRange(method.GetParameters().Select(p => $"{type.Name}.{method.Name}#{arity}({p.Name})"));
+                }
+            }
+
+            var nullable = allKeys.Where(IsWindowParameter).Distinct().ToArray();
+            var failures = new List<string>();
+            var visited = SweepStubs(types, nullable, failures);
+
+            failures.Should().BeEmpty();
+            // N1 (c): MongoEnumerable mirrors System.Linq.Enumerable, so nothing in it is nullable (directive only)
+            visited.Where(k => k.StartsWith("MongoEnumerable.")).Where(nullable.Contains).Should().BeEmpty();
+            // exactly the 133 optional windows are nullable (a key can cover several overloads of the same arity)
+            visited.Count(nullable.Contains).Should().Be(133);
+            visited.Count(k => k.EndsWith("(window)")).Should().Be(133);
+            visited.Should().Contain(new[]
+            {
+                "MongoEnumerable.AllElements#1(source)", "MongoEnumerable.AllMatchingElements#2(identifier)", "MongoEnumerable.Where#3(source)",
+                "MongoEnumerable.Where#3(predicate)", "MongoEnumerable.Where#3()", "MongoEnumerable.Median#1(source)", "MongoEnumerable.Percentile#2(percentiles)",
+                "MongoEnumerable.Percentile#3(selector)", "MongoEnumerable.Top#3(sortBy)", "MongoEnumerable.TopN#5(n)", "MongoEnumerable.BottomN#4()",
+                "ISetWindowFieldsPartitionExtensions.Sum#3(partition)", "ISetWindowFieldsPartitionExtensions.Sum#3(selector)",
+                "ISetWindowFieldsPartitionExtensions.ConcatArrays#3(selector)", "ISetWindowFieldsPartitionExtensions.Top#4(sortBy)",
+                "ISetWindowFieldsPartitionExtensions.ExponentialMovingAverage#4(weighting)", "ISetWindowFieldsPartitionExtensions.Percentile#4(percentiles)",
+                "ISetWindowFieldsPartitionExtensions.Shift#3(partition)", "ISetWindowFieldsPartitionExtensions.Rank#1(partition)",
+                "ISetWindowFieldsPartitionExtensions.AddToSet#3()", "ISetWindowFieldsPartitionExtensions.Percentile#4()"
+            });
+
+            // every window parameter is the optional SetWindowFieldsWindow window = null (default unchanged)
+            var windowParameters = typeof(ISetWindowFieldsPartitionExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .SelectMany(m => m.GetParameters())
+                .Where(p => p.Name == "window")
+                .ToArray();
+            windowParameters.Should().HaveCount(133);
+            windowParameters.Should().OnlyContain(p => p.ParameterType == typeof(SetWindowFieldsWindow) && p.HasDefaultValue && p.DefaultValue == null);
+            windowParameters.Should().OnlyContain(p => __context.Create(p).ReadState == NullabilityState.Nullable);
+            typeof(ISetWindowFieldsPartitionExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly).Should().HaveCount(138);
+            typeof(MongoEnumerable).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly).Should().HaveCount(98);
+        }
+
+        [Fact]
+        public void Sequence_and_window_stubs_generic_positions()
+        {
+            // N2: the caller-chosen generic results and operands stay bare (raw flag 1); no flow attributes; defaults unchanged
+            var genericResults = new (Type Type, string Name)[]
+            {
+                (typeof(ISetWindowFieldsPartitionExtensions), "Shift"), (typeof(ISetWindowFieldsPartitionExtensions), "First"),
+                (typeof(ISetWindowFieldsPartitionExtensions), "Last"), (typeof(ISetWindowFieldsPartitionExtensions), "Locf"),
+                (typeof(ISetWindowFieldsPartitionExtensions), "Min"), (typeof(ISetWindowFieldsPartitionExtensions), "Max"),
+                (typeof(ISetWindowFieldsPartitionExtensions), "Top"), (typeof(ISetWindowFieldsPartitionExtensions), "Bottom"),
+                (typeof(MongoEnumerable), "Top"), (typeof(MongoEnumerable), "Bottom"), (typeof(MongoEnumerable), "AllElements"),
+                (typeof(MongoEnumerable), "AllMatchingElements"), (typeof(MongoEnumerable), "FirstMatchingElement")
+            };
+            foreach (var (type, name) in genericResults)
+            {
+                foreach (var method in Methods(type, name))
+                {
+                    method.ReturnType.IsGenericParameter.Should().BeTrue($"{type.Name}.{name} returns a type parameter");
+                    NullableFlag(method.ReturnParameter, 0).Should().Be(1, $"{type.Name}.{name} result is bare");
+                }
+            }
+
+            var shiftWithDefault = Methods(typeof(ISetWindowFieldsPartitionExtensions), "Shift").Single(m => m.GetParameters().Length == 4);
+            NullableFlag(shiftWithDefault.GetParameters()[3], 0).Should().Be(1, "Shift defaultValue is a bare TValue");
+            foreach (var method in typeof(MongoEnumerable).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly).Where(m => m.GetParameters().Any(p => p.Name == "key")))
+            {
+                NullableFlag(method.GetParameters().Single(p => p.Name == "key"), 0).Should().Be(1, $"{method.Name} key is a bare TKey");
+            }
+
+            // the result sequences are non-null with bare elements
+            var addToSet = Methods(typeof(ISetWindowFieldsPartitionExtensions), "AddToSet").Single();
+            NullableFlag(addToSet.ReturnParameter, 0).Should().Be(1);
+            NullableFlag(addToSet.ReturnParameter, 1).Should().Be(1);
+            NullableFlag(addToSet.GetParameters()[2], 0).Should().Be(2, "SetWindowFieldsWindow? window = null");
+
+            foreach (var method in new[] { typeof(MongoEnumerable), typeof(ISetWindowFieldsPartitionExtensions) }.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)))
+            {
+                FlowAttributes(method.ReturnParameter).Should().BeEmpty(method.Name);
+                foreach (var parameter in method.GetParameters())
+                {
+                    FlowAttributes(parameter).Should().BeEmpty($"{method.DeclaringType.Name}.{method.Name}({parameter.Name})");
+                    parameter.HasDefaultValue.Should().Be(parameter.Name is "window" or "min" or "max", $"{method.DeclaringType.Name}.{method.Name}({parameter.Name})");
+                }
+            }
+
+            // the internal ToHashSet is non-null in and out (Ensure guard)
+            var toHashSet = typeof(MongoEnumerable).GetMethod("ToHashSet", BindingFlags.NonPublic | BindingFlags.Static);
+            AssertParameters(toHashSet);
+            Return(toHashSet).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void MongoEnumerable_mirrors_System_Linq_Enumerable()
+        {
+            // every MongoEnumerable member whose name also exists on System.Linq.Enumerable (Where, and the internal ToHashSet)
+            // has the same nullability as the BCL overloads for each parameter name they share, and the same result state
+            var compared = 0;
+            foreach (var method in typeof(MongoEnumerable).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            {
+                var twins = typeof(Enumerable).GetMethods(BindingFlags.Public | BindingFlags.Static).Where(m => m.Name == method.Name).ToArray();
+                if (twins.Length == 0)
+                {
+                    continue;
+                }
+
+                foreach (var parameter in method.GetParameters().Where(p => !p.ParameterType.IsValueType && !p.ParameterType.IsGenericParameter))
+                {
+                    var twinParameters = twins.SelectMany(t => t.GetParameters()).Where(p => p.Name == parameter.Name).ToArray();
+                    twinParameters.Should().NotBeEmpty($"Enumerable.{method.Name} has a parameter {parameter.Name}");
+                    foreach (var twinParameter in twinParameters)
+                    {
+                        __context.Create(parameter).ReadState.Should().Be(__context.Create(twinParameter).ReadState, $"MongoEnumerable.{method.Name}({parameter.Name}) vs Enumerable");
+                        compared++;
+                    }
+                }
+
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull, $"MongoEnumerable.{method.Name} result");
+                twins.Where(t => t.ReturnType.IsGenericType && t.ReturnType.GetGenericTypeDefinition() == method.ReturnType.GetGenericTypeDefinition())
+                    .Should().OnlyContain(t => Return(t).ReadState == NullabilityState.NotNull, $"Enumerable.{method.Name} result");
+            }
+
+            compared.Should().BeGreaterThan(0);
+        }
+
+        [Fact]
+        public void Sequence_and_window_stubs_behavior()
+        {
+            var serializationDomain = BsonSerializer.DefaultSerializationDomain;
+            var serializer = serializationDomain.SerializerRegistry.GetSerializer<W>();
+            BsonValue Render<TResult>(Expression<Func<W, TResult>> expression) =>
+                LinqProviderAdapter.TranslateExpressionToAggregateExpression(expression, serializer, serializationDomain, translationOptions: null);
+            BsonDocument RenderStage<TWindowFields>(Expression<Func<ISetWindowFieldsPartition<W>, TWindowFields>> output) =>
+                PipelineStageDefinitionBuilder.SetWindowFields(output).Render(new RenderArgs<W>(serializer, serializationDomain.SerializerRegistry)).Documents.Single();
+
+            // a null window is "no window" (ToAstWindow returns null), the same as omitting it; Shift takes no window
+            RenderStage(p => new { S = p.Sum(x => x.X, null), M = p.Shift(x => x.S, -1) })
+                .Should().Be(BsonDocument.Parse("{ $setWindowFields : { output : { S : { $sum : '$X' }, M : { $shift : { output : '$S', by : -1 } } } } }"));
+            RenderStage(p => new { S = p.Sum(x => x.X, DocumentsWindow.Create(-1, 1)) })
+                .Should().Be(BsonDocument.Parse("{ $setWindowFields : { output : { S : { $sum : '$X', window : { documents : [-1, 1] } } } } }"));
+            RenderStage(p => new { E = p.ExponentialMovingAverage(x => x.X, ExponentialMovingAverageWeighting.N(3), null) })
+                .Should().Be(BsonDocument.Parse("{ $setWindowFields : { output : { E : { $expMovingAvg : { input : '$X', N : 3 } } } } }"));
+            RenderStage(p => new { T = p.Top(Builders<W>.Sort.Ascending(x => x.X), x => x.S, null) })
+                .Should().Be(BsonDocument.Parse("{ $setWindowFields : { output : { T : { $top : { sortBy : { X : 1 }, output : '$S' } } } } }"));
+            // a null weighting or sortBy constant is not supported: the AST guards the weighting, and the reflected sortBy render dereferences it
+            Record.Exception(() => RenderStage(p => new { E = p.ExponentialMovingAverage(x => x.X, (ExponentialMovingAverageWeighting)null, null) })).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("weighting");
+            Record.Exception(() => RenderStage(p => new { T = p.Top((SortDefinition<W>)null, x => x.S, null) })).Should().BeOfType<TargetInvocationException>().Which.InnerException.Should().BeOfType<NullReferenceException>();
+
+            // the MongoEnumerable stubs
+            Render(x => x.A.Median()).Should().Be(BsonDocument.Parse("{ $median : { input : '$A', method : 'approximate' } }"));
+            Render(x => x.A.Percentile(new[] { 0.5 })).Should().Be(BsonDocument.Parse("{ $percentile : { input : '$A', p : [0.5], method : 'approximate' } }"));
+            // a null percentiles constant is not omitted (it renders p : null), so percentiles stays non-null, as in the BCL shapes
+            Render(x => x.A.Percentile((IEnumerable<double>)null)).Should().Be(BsonDocument.Parse("{ $percentile : { input : '$A', p : null, method : 'approximate' } }"));
+            Render(x => x.A.Where(i => i > 1, 2)).Should().Be(BsonDocument.Parse("{ $filter : { input : '$A', as : 'i', cond : { $gt : ['$$i', 1] }, limit : 2 } }"));
+
+            // AllMatchingElements renders "$[identifier]"; a null identifier happens to render "$[]" (the AllElements operator; pre-existing, not a contract)
+            var updateArgs = new RenderArgs<W>(serializer, serializationDomain.SerializerRegistry);
+            Builders<W>.Update.Set(x => x.Items.AllMatchingElements("i").Y, 1).Render(updateArgs).Should().Be(BsonDocument.Parse("{ $set : { 'Items.$[i].Y' : 1 } }"));
+            Builders<W>.Update.Set(x => x.Items.AllElements().Y, 1).Render(updateArgs).Should().Be(BsonDocument.Parse("{ $set : { 'Items.$[].Y' : 1 } }"));
+            Builders<W>.Update.Set(x => x.Items.AllMatchingElements(null).Y, 1).Render(updateArgs).Should().Be(BsonDocument.Parse("{ $set : { 'Items.$[].Y' : 1 } }"));
+
+            // the stubs themselves throw when executed
+            Record.Exception(() => new[] { 1 }.Median()).Should().BeOfType<NotSupportedException>();
+            Record.Exception(() => new[] { 1 }.Where(i => i > 0, 1)).Should().BeOfType<NotSupportedException>();
+            Record.Exception(() => ((ISetWindowFieldsPartition<W>)null).Count()).Should().BeOfType<InvalidOperationException>();
+        }
     }
 }
 #endif
