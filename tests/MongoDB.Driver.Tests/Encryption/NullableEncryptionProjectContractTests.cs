@@ -991,6 +991,160 @@ namespace MongoDB.Driver.Tests.Encryption
             path.Should().BeNull();
             args.Should().BeNull();
         }
+
+        // ---- Task 5: public facade: ClientEncryption, CsfleSchemaBuilder and the extension registration ----
+
+        // every public type declared in the 3 Task 5 files
+        private static readonly Type[] __task5Types =
+        {
+            typeof(ClientEncryption), typeof(CsfleSchemaBuilder), typeof(EncryptedCollectionBuilder<>), typeof(ExtensionManagerExtensions)
+        };
+
+        // the only nullable positions: the key lookups (null for a missing key; their async twins are below), the optional
+        // data key options, rewrap options and master key (O4) and the optional BSON types of a property (null renders no
+        // bsonType)
+        private static readonly string[] __task5Nullable =
+        {
+            "ClientEncryption.AddAlternateKeyName()", "ClientEncryption.GetKey()", "ClientEncryption.GetKeyByAlternateKeyName()",
+            "ClientEncryption.RemoveAlternateKeyName()",
+            "ClientEncryption.CreateDataKey(dataKeyOptions)", "ClientEncryption.CreateDataKeyAsync(dataKeyOptions)",
+            "ClientEncryption.RewrapManyDataKey(options)", "ClientEncryption.RewrapManyDataKeyAsync(options)",
+            "ClientEncryption.CreateEncryptedCollection(masterKey)", "ClientEncryption.CreateEncryptedCollectionAsync(masterKey)",
+            "EncryptedCollectionBuilder`1.PatternProperty(bsonTypes)", "EncryptedCollectionBuilder`1.Property(bsonTypes)"
+        };
+
+        // the async twins of the nullable key lookups: Task<BsonDocument?>
+        private static readonly string[] __task5NullableElements =
+        {
+            "ClientEncryption.AddAlternateKeyNameAsync() nested BsonDocument is Nullable",
+            "ClientEncryption.GetKeyAsync() nested BsonDocument is Nullable",
+            "ClientEncryption.GetKeyByAlternateKeyNameAsync() nested BsonDocument is Nullable",
+            "ClientEncryption.RemoveAlternateKeyNameAsync() nested BsonDocument is Nullable"
+        };
+
+        [Fact]
+        public void Task5_public_facade_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = Sweep(__task5Types, __task5Nullable, failures);
+
+            failures.Should().BeEquivalentTo(__task5NullableElements);
+            __task5Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Count(key => __task5Nullable.Contains(key)).Should().Be(13); // 4 results, 6 O4 parameters, 3 bsonTypes (2 Property overloads)
+            visited.Should().HaveCount(91); // every reference position of the 4 public types (independent of the annotations)
+        }
+
+        [Fact]
+        public void Task5_ClientEncryption_sync_async_pairs_are_annotated_identically()
+        {
+            var methods = typeof(ClientEncryption).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+            var pairs = methods
+                .Where(m => m.Name.EndsWith("Async"))
+                .Select(a => (Async: a, Sync: methods.Single(m => m.Name == a.Name.Substring(0, a.Name.Length - "Async".Length))))
+                .ToList();
+
+            pairs.Should().HaveCount(12);
+            foreach (var (async, sync) in pairs)
+            {
+                async.GetParameters().Select(p => p.Name).Should().Equal(sync.GetParameters().Select(p => p.Name), async.Name);
+                async.GetParameters().Select(p => __context.Create(p).ReadState).Should().Equal(sync.GetParameters().Select(p => __context.Create(p).ReadState), async.Name);
+                Return(async).ReadState.Should().Be(NullabilityState.NotNull, async.Name);
+                Return(async).GenericTypeArguments.Single().ReadState.Should().Be(Return(sync).ReadState, async.Name);
+            }
+        }
+
+        [Fact]
+        public void Task5_non_public_members()
+        {
+            var ensureEncryptedData = Methods(typeof(ClientEncryption), "EnsureEncryptedData").Single();
+            AssertParameters(ensureEncryptedData, "encryptedValue");
+            NullableFlag(ensureEncryptedData.ReturnParameter, 0).Should().Be(1); // TEncryptedValue, not TEncryptedValue?
+            var iterateEmptyKeyIds = Methods(typeof(ClientEncryption), "IterateEmptyKeyIds").Single();
+            AssertParameters(iterateEmptyKeyIds, "encryptedFields");
+            Return(iterateEmptyKeyIds).ReadState.Should().Be(NullabilityState.NotNull);
+            GenericArgumentStates(Return(iterateEmptyKeyIds)).Should().Equal(NullabilityState.NotNull);
+            AssertParameters(Methods(typeof(ClientEncryption), "ModifyEncryptedFields").Single());
+            AssertParameters(typeof(ClientEncryption).GetConstructors().Single());
+            Field(typeof(ClientEncryption), "_cryptClient").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(typeof(ClientEncryption), "_libMongoCryptController").ReadState.Should().Be(NullabilityState.NotNull);
+
+            var schemas = Field(typeof(CsfleSchemaBuilder), "_schemas");
+            schemas.ReadState.Should().Be(NullabilityState.NotNull);
+            GenericArgumentStates(schemas).Should().Equal(NullabilityState.NotNull, NullabilityState.NotNull);
+
+            var builder = typeof(EncryptedCollectionBuilder<>);
+            Field(builder, "_schema").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(builder, "_args").ReadState.Should().Be(NullabilityState.NotNull);
+            var createEncryptDocument = Methods(builder, "CreateEncryptDocument").Single();
+            AssertParameters(createEncryptDocument, "bsonTypes");
+            Return(createEncryptDocument).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(builder, "Build").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(Methods(builder, "AddToPatternProperties").Single());
+            AssertParameters(Methods(builder, "AddToProperties").Single());
+            Return(Methods(builder, "MapCsfleEncryptionAlgorithmToString").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        private class Task5Document
+        {
+            public string Ssn { get; set; }
+        }
+
+        [Fact]
+        public void CsfleSchemaBuilder_renders_optional_bson_types_algorithm_and_key_id()
+        {
+            var collectionNamespace = CollectionNamespace.FromFullName("db.people");
+            var keyId = Guid.Parse("6f4af470-00d1-401f-ac39-f45902a0c0c8");
+
+            var schema = CsfleSchemaBuilder.Create(b => b.Encrypt<Task5Document>(collectionNamespace, e => e.Property(x => x.Ssn, BsonType.String, EncryptionAlgorithm.AEAD_AES_256_CBC_HMAC_SHA_512_Deterministic, keyId))).Build();
+            var withoutBsonType = CsfleSchemaBuilder.Create(b => b.Encrypt<Task5Document>(collectionNamespace, e => e.Property(x => x.Ssn, bsonTypes: null, algorithm: EncryptionAlgorithm.AEAD_AES_256_CBC_HMAC_SHA_512_Random))).Build();
+            var defaultsOnly = CsfleSchemaBuilder.Create(b => b.Encrypt<Task5Document>(collectionNamespace, e => e.Property("ssn").PatternProperty("^x"))).Build();
+
+            schema.Keys.Should().Equal("db.people");
+            schema["db.people"].Should().Be(BsonDocument.Parse("""{ "bsonType" : "object", "properties" : { "Ssn" : { "encrypt" : { "bsonType" : "string", "algorithm" : "AEAD_AES_256_CBC_HMAC_SHA_512-Deterministic", "keyId" : [{ "$binary" : { "base64" : "b0r0cADRQB+sOfRZAqDAyA==", "subType" : "04" } }] } } } }"""));
+            withoutBsonType["db.people"].Should().Be(BsonDocument.Parse("""{ "bsonType" : "object", "properties" : { "Ssn" : { "encrypt" : { "algorithm" : "AEAD_AES_256_CBC_HMAC_SHA_512-Random" } } } }"""));
+            defaultsOnly["db.people"].Should().Be(BsonDocument.Parse("""{ "bsonType" : "object", "properties" : { "ssn" : { "encrypt" : { } } }, "patternProperties" : { "^x" : { "encrypt" : { } } } }"""));
+        }
+
+        [Fact]
+        public void CsfleSchemaBuilder_guards()
+        {
+            var collectionNamespace = CollectionNamespace.FromFullName("db.people");
+
+            Record.Exception(() => CsfleSchemaBuilder.Create(b => b.Encrypt<Task5Document>(collectionNamespace, e => e.EncryptMetadata()))).Should().BeOfType<ArgumentException>();
+            Record.Exception(() => CsfleSchemaBuilder.Create(b => b.Encrypt<Task5Document>(collectionNamespace, e => e.Property(x => x.Ssn, bsonTypes: Array.Empty<BsonType>()))))
+                .Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("bsonTypes");
+            Record.Exception(() => CsfleSchemaBuilder.Create(_ => { }).Build()).Should().BeOfType<InvalidOperationException>();
+        }
+
+        [Fact]
+        public void ClientEncryption_constructs_and_disposes_offline_and_rejects_a_non_encrypted_result_and_null_encrypted_fields()
+        {
+            var options = new ClientEncryptionOptions(Mock.Of<IMongoClient>(), __keyVaultNamespace, CreateLocalKmsProviders());
+            var subject = new ClientEncryption(options); // the constructor does not touch the key vault client
+
+            var ensureEncryptedData = Methods(typeof(ClientEncryption), "EnsureEncryptedData").Single().MakeGenericMethod(typeof(BsonBinaryData));
+            var binary = new BsonBinaryData(new byte[] { 1 }, BsonBinarySubType.Encrypted);
+            ensureEncryptedData.Invoke(subject, new object[] { binary }).Should().BeSameAs(binary);
+            Record.Exception(() => ensureEncryptedData.Invoke(subject, new object[] { null })).InnerException
+                .Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("The encrypted data must be BsonBinaryData, but was null.");
+
+            var iterateEmptyKeyIds = Methods(typeof(ClientEncryption), "IterateEmptyKeyIds").Single();
+            var empty = (IEnumerable<BsonDocument>)iterateEmptyKeyIds.Invoke(null, new object[] { null }); // an iterator: nothing runs yet
+            Record.Exception(() => empty.ToList()).Should().BeOfType<InvalidOperationException>();
+            var fields = BsonDocument.Parse("""{ "fields" : [{ "path" : "a", "keyId" : null }, { "path" : "b", "keyId" : 1 }, 5, { "path" : "c" }] }""");
+            ((IEnumerable<BsonDocument>)iterateEmptyKeyIds.Invoke(null, new object[] { fields })).Select(f => f["path"].AsString).Should().Equal("a");
+
+            subject.Dispose();
+            subject.Dispose();
+        }
+
+        [Fact]
+        public void AddAutoEncryption_returns_the_same_extension_manager()
+        {
+            var manager = new ExtensionManager(); // never the global MongoClientSettings.Extensions
+
+            manager.AddAutoEncryption().Should().BeSameAs(manager);
+        }
     }
 }
 #endif

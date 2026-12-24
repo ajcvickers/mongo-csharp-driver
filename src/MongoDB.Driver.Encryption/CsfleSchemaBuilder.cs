@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -102,8 +104,8 @@ namespace MongoDB.Driver.Encryption
 
             _schema["encryptMetadata"] = new BsonDocument
             {
-                { "keyId", () => new BsonArray { new BsonBinaryData(keyId!.Value, GuidRepresentation.Standard) }, keyId is not null },
-                { "algorithm", () => MapCsfleEncryptionAlgorithmToString(algorithm!.Value), algorithm is not null }
+                { "keyId", () => new BsonArray { new BsonBinaryData(keyId!.Value, GuidRepresentation.Standard) }, keyId is not null }, // invariant: the factory runs only when keyId is not null
+                { "algorithm", () => MapCsfleEncryptionAlgorithmToString(algorithm!.Value), algorithm is not null } // invariant: the factory runs only when algorithm is not null
             };
             return this;
         }
@@ -133,7 +135,7 @@ namespace MongoDB.Driver.Encryption
         /// <returns>The current <see cref="EncryptedCollectionBuilder{TDocument}"/> instance.</returns>
         public EncryptedCollectionBuilder<TDocument> PatternProperty(
             string pattern,
-            IEnumerable<BsonType> bsonTypes = null,
+            IEnumerable<BsonType>? bsonTypes = null,
             EncryptionAlgorithm? algorithm = null,
             Guid? keyId = null)
         {
@@ -186,7 +188,7 @@ namespace MongoDB.Driver.Encryption
         /// <returns>The current <see cref="EncryptedCollectionBuilder{TDocument}"/> instance.</returns>
         public EncryptedCollectionBuilder<TDocument> Property<TField>(
             Expression<Func<TDocument, TField>> path,
-            IEnumerable<BsonType> bsonTypes = null,
+            IEnumerable<BsonType>? bsonTypes = null,
             EncryptionAlgorithm? algorithm = null,
             Guid? keyId = null)
             => Property(new ExpressionFieldDefinition<TDocument, TField>(path), bsonTypes, algorithm, keyId);
@@ -216,7 +218,7 @@ namespace MongoDB.Driver.Encryption
         /// <returns>The current <see cref="EncryptedCollectionBuilder{TDocument}"/> instance.</returns>
         public EncryptedCollectionBuilder<TDocument> Property(
             FieldDefinition<TDocument> path,
-            IEnumerable<BsonType> bsonTypes = null,
+            IEnumerable<BsonType>? bsonTypes = null,
             EncryptionAlgorithm? algorithm = null,
             Guid? keyId = null)
         {
@@ -260,11 +262,11 @@ namespace MongoDB.Driver.Encryption
         internal BsonDocument Build() => _schema;
 
         private static BsonDocument CreateEncryptDocument(
-            IEnumerable<BsonType> bsonTypes = null,
+            IEnumerable<BsonType>? bsonTypes = null,
             EncryptionAlgorithm? algorithm = null,
             Guid? keyId = null)
         {
-            BsonValue bsonTypeVal = null;
+            BsonValue? bsonTypeVal = null;
 
             if (bsonTypes != null)
             {
@@ -284,11 +286,11 @@ namespace MongoDB.Driver.Encryption
             {
                 { "encrypt", new BsonDocument
                     {
-                        { "bsonType", () => bsonTypeVal, bsonTypeVal is not null },
-                        { "algorithm", () => MapCsfleEncryptionAlgorithmToString(algorithm!.Value), algorithm is not null },
+                        { "bsonType", () => bsonTypeVal!, bsonTypeVal is not null }, // invariant: the factory runs only when bsonTypeVal is not null
+                        { "algorithm", () => MapCsfleEncryptionAlgorithmToString(algorithm!.Value), algorithm is not null }, // invariant: the factory runs only when algorithm is not null
                         {
                             "keyId",
-                            () => new BsonArray(new[] { new BsonBinaryData(keyId!.Value, GuidRepresentation.Standard) }),
+                            () => new BsonArray(new[] { new BsonBinaryData(keyId!.Value, GuidRepresentation.Standard) }), // invariant: the factory runs only when keyId is not null
                             keyId is not null
                         },
                     }

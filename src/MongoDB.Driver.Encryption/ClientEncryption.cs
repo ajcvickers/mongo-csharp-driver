@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -63,7 +65,7 @@ namespace MongoDB.Driver.Encryption
         /// <param name="alternateKeyName">The alternate key name.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Returns the previous version of the key document.</returns>
-        public BsonDocument AddAlternateKeyName(Guid id, string alternateKeyName, CancellationToken cancellationToken = default) =>
+        public BsonDocument? AddAlternateKeyName(Guid id, string alternateKeyName, CancellationToken cancellationToken = default) =>
             _libMongoCryptController.AddAlternateKeyName(id, alternateKeyName, cancellationToken);
 
         /// <summary>
@@ -73,7 +75,7 @@ namespace MongoDB.Driver.Encryption
         /// <param name="alternateKeyName">The key alter name.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Returns the previous version of the key document.</returns>
-        public Task<BsonDocument> AddAlternateKeyNameAsync(Guid id, string alternateKeyName, CancellationToken cancellationToken = default) =>
+        public Task<BsonDocument?> AddAlternateKeyNameAsync(Guid id, string alternateKeyName, CancellationToken cancellationToken = default) =>
             _libMongoCryptController.AddAlternateKeyNameAsync(id, alternateKeyName, cancellationToken);
 
         /// <summary>
@@ -89,7 +91,7 @@ namespace MongoDB.Driver.Encryption
         /// <remarks>
         /// If EncryptionFields contains a keyId with a null value, a data key will be automatically generated and returned in <see cref="CreateEncryptedCollectionResult.EncryptedFields"/>.
         /// </remarks>
-        public CreateEncryptedCollectionResult CreateEncryptedCollection(IMongoDatabase database, string collectionName, CreateCollectionOptions createCollectionOptions, string kmsProvider, BsonDocument masterKey, CancellationToken cancellationToken = default)
+        public CreateEncryptedCollectionResult CreateEncryptedCollection(IMongoDatabase database, string collectionName, CreateCollectionOptions createCollectionOptions, string kmsProvider, BsonDocument? masterKey, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(database, nameof(database));
             Ensure.IsNotNull(collectionName, nameof(collectionName));
@@ -115,7 +117,7 @@ namespace MongoDB.Driver.Encryption
                 throw new MongoEncryptionCreateCollectionException(ex, encryptedFields);
             }
 
-            return new CreateEncryptedCollectionResult(encryptedFields);
+            return new CreateEncryptedCollectionResult(encryptedFields!); // invariant: IterateEmptyKeyIds threw inside the try for a null encryptedFields
         }
 
         /// <summary>
@@ -131,7 +133,7 @@ namespace MongoDB.Driver.Encryption
         /// <remarks>
         /// If EncryptionFields contains a keyId with a null value, a data key will be automatically generated and returned in <see cref="CreateEncryptedCollectionResult.EncryptedFields"/>.
         /// </remarks>
-        public async Task<CreateEncryptedCollectionResult> CreateEncryptedCollectionAsync(IMongoDatabase database, string collectionName, CreateCollectionOptions createCollectionOptions, string kmsProvider, BsonDocument masterKey, CancellationToken cancellationToken = default)
+        public async Task<CreateEncryptedCollectionResult> CreateEncryptedCollectionAsync(IMongoDatabase database, string collectionName, CreateCollectionOptions createCollectionOptions, string kmsProvider, BsonDocument? masterKey, CancellationToken cancellationToken = default)
         {
             Ensure.IsNotNull(database, nameof(database));
             Ensure.IsNotNull(collectionName, nameof(collectionName));
@@ -157,7 +159,7 @@ namespace MongoDB.Driver.Encryption
                 throw new MongoEncryptionCreateCollectionException(ex, encryptedFields);
             }
 
-            return new CreateEncryptedCollectionResult(encryptedFields);
+            return new CreateEncryptedCollectionResult(encryptedFields!); // invariant: IterateEmptyKeyIds threw inside the try for a null encryptedFields
         }
 
         /// <summary>
@@ -167,7 +169,7 @@ namespace MongoDB.Driver.Encryption
         /// <param name="dataKeyOptions">The data key options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A data key.</returns>
-        public Guid CreateDataKey(string kmsProvider, DataKeyOptions dataKeyOptions, CancellationToken cancellationToken = default) =>
+        public Guid CreateDataKey(string kmsProvider, DataKeyOptions? dataKeyOptions, CancellationToken cancellationToken = default) =>
             _libMongoCryptController.CreateDataKey(
                 kmsProvider,
                 dataKeyOptions,
@@ -180,7 +182,7 @@ namespace MongoDB.Driver.Encryption
         /// <param name="dataKeyOptions">The data key options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A data key.</returns>
-        public Task<Guid> CreateDataKeyAsync(string kmsProvider, DataKeyOptions dataKeyOptions, CancellationToken cancellationToken = default) =>
+        public Task<Guid> CreateDataKeyAsync(string kmsProvider, DataKeyOptions? dataKeyOptions, CancellationToken cancellationToken = default) =>
             _libMongoCryptController.CreateDataKeyAsync(
                 kmsProvider,
                 dataKeyOptions,
@@ -296,7 +298,7 @@ namespace MongoDB.Driver.Encryption
         /// <param name="id">The id.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Returns the result of the internal find() operation on the key vault collection.</returns>
-        public BsonDocument GetKey(Guid id, CancellationToken cancellationToken = default) =>
+        public BsonDocument? GetKey(Guid id, CancellationToken cancellationToken = default) =>
             _libMongoCryptController.GetKey(id, cancellationToken);
 
         /// <summary>
@@ -305,7 +307,7 @@ namespace MongoDB.Driver.Encryption
         /// <param name="id">The id.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Returns the result of the internal find() operation on the key vault collection.</returns>
-        public Task<BsonDocument> GetKeyAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<BsonDocument?> GetKeyAsync(Guid id, CancellationToken cancellationToken = default) =>
             _libMongoCryptController.GetKeyAsync(id, cancellationToken);
 
         /// <summary>
@@ -314,7 +316,7 @@ namespace MongoDB.Driver.Encryption
         /// <param name="alternateKeyName">The alternate key name.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Returns a key document in the key vault collection with the given alternateKeyName.</returns>
-        public BsonDocument GetKeyByAlternateKeyName(string alternateKeyName, CancellationToken cancellationToken = default) =>
+        public BsonDocument? GetKeyByAlternateKeyName(string alternateKeyName, CancellationToken cancellationToken = default) =>
             _libMongoCryptController.GetKeyByAlternateKeyName(alternateKeyName, cancellationToken);
 
         /// <summary>
@@ -323,7 +325,7 @@ namespace MongoDB.Driver.Encryption
         /// <param name="alternateKeyName">The alternate key name.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Returns a key document in the key vault collection with the given alternateKeyName.</returns>
-        public Task<BsonDocument> GetKeyByAlternateKeyNameAsync(string alternateKeyName, CancellationToken cancellationToken = default) =>
+        public Task<BsonDocument?> GetKeyByAlternateKeyNameAsync(string alternateKeyName, CancellationToken cancellationToken = default) =>
             _libMongoCryptController.GetKeyByAlternateKeyNameAsync(alternateKeyName, cancellationToken);
 
         /// <summary>
@@ -349,7 +351,7 @@ namespace MongoDB.Driver.Encryption
         /// <param name="alternateKeyName">The alternate key name.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Returns the previous version of the key document.</returns>
-        public BsonDocument RemoveAlternateKeyName(Guid id, string alternateKeyName, CancellationToken cancellationToken = default) =>
+        public BsonDocument? RemoveAlternateKeyName(Guid id, string alternateKeyName, CancellationToken cancellationToken = default) =>
             _libMongoCryptController.RemoveAlternateKeyName(id, alternateKeyName, cancellationToken);
 
         /// <summary>
@@ -359,7 +361,7 @@ namespace MongoDB.Driver.Encryption
         /// <param name="alternateKeyName">The alternate key name.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Returns the previous version of the key document.</returns>
-        public Task<BsonDocument> RemoveAlternateKeyNameAsync(Guid id, string alternateKeyName, CancellationToken cancellationToken = default) =>
+        public Task<BsonDocument?> RemoveAlternateKeyNameAsync(Guid id, string alternateKeyName, CancellationToken cancellationToken = default) =>
             _libMongoCryptController.RemoveAlternateKeyNameAsync(id, alternateKeyName, cancellationToken);
 
         /// <summary>
@@ -369,7 +371,7 @@ namespace MongoDB.Driver.Encryption
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The result.</returns>
-        public RewrapManyDataKeyResult RewrapManyDataKey(FilterDefinition<BsonDocument> filter, RewrapManyDataKeyOptions options, CancellationToken cancellationToken = default) =>
+        public RewrapManyDataKeyResult RewrapManyDataKey(FilterDefinition<BsonDocument> filter, RewrapManyDataKeyOptions? options, CancellationToken cancellationToken = default) =>
             _libMongoCryptController.RewrapManyDataKey(filter, options, cancellationToken);
 
         /// <summary>
@@ -379,10 +381,10 @@ namespace MongoDB.Driver.Encryption
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The result.</returns>
-        public Task<RewrapManyDataKeyResult> RewrapManyDataKeyAsync(FilterDefinition<BsonDocument> filter, RewrapManyDataKeyOptions options, CancellationToken cancellationToken = default) =>
+        public Task<RewrapManyDataKeyResult> RewrapManyDataKeyAsync(FilterDefinition<BsonDocument> filter, RewrapManyDataKeyOptions? options, CancellationToken cancellationToken = default) =>
             _libMongoCryptController.RewrapManyDataKeyAsync(filter, options, cancellationToken);
 
-        private TEncryptedValue EnsureEncryptedData<TEncryptedValue>(BsonValue encryptedValue) where TEncryptedValue : BsonValue
+        private TEncryptedValue EnsureEncryptedData<TEncryptedValue>(BsonValue? encryptedValue) where TEncryptedValue : BsonValue
         {
             if (encryptedValue is TEncryptedValue convertedValue)
             {
@@ -395,7 +397,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        private static IEnumerable<BsonDocument> IterateEmptyKeyIds(BsonDocument encryptedFields)
+        private static IEnumerable<BsonDocument> IterateEmptyKeyIds(BsonDocument? encryptedFields)
         {
             if (encryptedFields == null)
             {
