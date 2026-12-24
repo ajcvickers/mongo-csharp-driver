@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Driver.Encryption
 {
     /// <summary>
@@ -34,6 +36,6 @@ namespace MongoDB.Driver.Encryption
         /// <summary>
         /// Bulk write result.
         /// </summary>
-        public BulkWriteResult BulkWriteResult { get; }
+        public BulkWriteResult? BulkWriteResult { get; }
     }
 }

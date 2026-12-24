@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Driver.Core.Misc;
@@ -25,7 +27,7 @@ namespace MongoDB.Driver.Encryption
     public sealed class ClientEncryptionOptions
     {
         private TimeSpan? _keyExpiration;
-        private readonly IKmsConnector _kmsConnector;
+        private readonly IKmsConnector? _kmsConnector;
         private readonly IMongoClient _keyVaultClient;
         private readonly CollectionNamespace _keyVaultNamespace;
         private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> _kmsProviders;
@@ -44,7 +46,7 @@ namespace MongoDB.Driver.Encryption
             CollectionNamespace keyVaultNamespace,
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> kmsProviders,
             Optional<IReadOnlyDictionary<string, SslSettings>> tlsOptions = default,
-            Optional<IKmsConnector> kmsConnector = default)
+            Optional<IKmsConnector?> kmsConnector = default)
             : this(keyVaultClient, keyVaultNamespace, kmsProviders, tlsOptions, kmsConnector, keyExpiration: null)
         {
         }
@@ -54,7 +56,7 @@ namespace MongoDB.Driver.Encryption
             CollectionNamespace keyVaultNamespace,
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> kmsProviders,
             Optional<IReadOnlyDictionary<string, SslSettings>> tlsOptions = default,
-            Optional<IKmsConnector> kmsConnector = default,
+            Optional<IKmsConnector?> kmsConnector = default,
             Optional<TimeSpan?> keyExpiration = default)
         {
             _keyVaultClient = Ensure.IsNotNull(keyVaultClient, nameof(keyVaultClient));
@@ -79,7 +81,7 @@ namespace MongoDB.Driver.Encryption
         /// <value>
         /// The KMS connector used to open connections to KMS hosts.
         /// </value>
-        public IKmsConnector KmsConnector => _kmsConnector;
+        public IKmsConnector? KmsConnector => _kmsConnector;
 
         /// <summary>
         /// Gets the key vault client.
@@ -127,7 +129,7 @@ namespace MongoDB.Driver.Encryption
             Optional<CollectionNamespace> keyVaultNamespace = default,
             Optional<IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>> kmsProviders = default,
             Optional<IReadOnlyDictionary<string, SslSettings>> tlsOptions = default,
-            Optional<IKmsConnector> kmsConnector = default)
+            Optional<IKmsConnector?> kmsConnector = default)
         {
             return new ClientEncryptionOptions(
                 keyVaultClient: keyVaultClient.WithDefault(_keyVaultClient),

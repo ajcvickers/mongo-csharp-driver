@@ -1,0 +1,466 @@
+/* Copyright 2010-present MongoDB Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// NullabilityInfoContext does not exist on net472, so these contract tests are compiled out there;
+// net472 relies on the four-TFM library build (zero warnings) for annotation coverage.
+#if NET6_0_OR_GREATER
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Security;
+using System.Reflection;
+using FluentAssertions;
+using MongoDB.Bson;
+using MongoDB.Driver.Encryption;
+using Moq;
+using Xunit;
+
+namespace MongoDB.Driver.Tests.Encryption
+{
+    // Contract tests for the nullable rollout of the MongoDB.Driver.Encryption project (Pass 1o): annotations that encode
+    // a deliberate decision must be visible to consumers through reflection. These tests never connect to a server, never
+    // contact a KMS and register nothing globally.
+    public class NullableEncryptionProjectContractTests
+    {
+        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+
+        private static NullabilityInfo Param(MethodBase method, int index) =>
+            __context.Create(method.GetParameters()[index]);
+
+        private static NullabilityInfo Param(MethodBase method, string name) =>
+            __context.Create(method.GetParameters().Single(p => p.Name == name));
+
+        private static NullabilityInfo Return(MethodInfo method) =>
+            __context.Create(method.ReturnParameter);
+
+        private static NullabilityInfo Property(Type type, string name)
+        {
+            var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                ?? type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
+            property.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return __context.Create(property);
+        }
+
+        private static NullabilityInfo Field(Type type, string name)
+        {
+            var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
+            field.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return __context.Create(field);
+        }
+
+        private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
+        {
+            var method = type.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static, parameterTypes);
+            method.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return method;
+        }
+
+        private static MethodInfo[] Methods(Type type, string name)
+        {
+            var methods = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(m => m.Name == name)
+                .ToArray();
+            methods.Should().NotBeEmpty($"{type.Name}.{name} should exist");
+            return methods;
+        }
+
+        // Every reference-typed parameter of the method is NotNull except the named ones, which are Nullable. Value types
+        // and bare generic type parameters are skipped (an unconstrained type parameter reads as maybe-null on all TFMs, so there
+        // is nothing to pin here).
+        private static void AssertParameters(MethodBase method, params string[] nullable)
+        {
+            foreach (var parameter in method.GetParameters())
+            {
+                var type = parameter.ParameterType.IsByRef ? parameter.ParameterType.GetElementType() : parameter.ParameterType;
+                if (type.IsValueType || type.IsGenericParameter)
+                {
+                    continue;
+                }
+
+                var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
+                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+            }
+
+            foreach (var name in nullable)
+            {
+                method.GetParameters().Should().Contain(p => p.Name == name, $"{method.DeclaringType.Name}.{method.Name} should have a parameter {name}");
+            }
+        }
+
+        private static string[] FlowAttributes(ParameterInfo parameter) =>
+            parameter.CustomAttributes
+                .Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis")
+                .Select(a => a.AttributeType.Name + "(" + string.Join(",", a.ConstructorArguments.Select(c => c.Value)) + ")")
+                .OrderBy(s => s)
+                .ToArray();
+
+        // The read states of the nested type arguments, depth first (value types read NotNull, Nullable<T> reads Nullable).
+        private static NullabilityState[] GenericArgumentStates(NullabilityInfo info) =>
+            info.GenericTypeArguments.SelectMany(a => new[] { a.ReadState }.Concat(GenericArgumentStates(a))).ToArray();
+
+        // The compiler's nullable flag for one position of a member's type (0 oblivious, 1 not annotated, 2 annotated
+        // with '?'), falling back to NullableContextAttribute on the member and its declaring types when the per-position
+        // NullableAttribute was compressed away. Needed for unconstrained generic positions, where NullabilityInfoContext
+        // reports Unknown or Nullable whether or not '?' was written (copied from NullableRootFacadesContractTests.cs).
+        private static byte NullableFlag(IEnumerable<CustomAttributeData> attributes, MemberInfo member, int position)
+        {
+            var attribute = attributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableAttribute");
+            if (attribute != null)
+            {
+                var argument = attribute.ConstructorArguments[0];
+                return argument.Value is byte b
+                    ? b
+                    : (byte)((IReadOnlyCollection<CustomAttributeTypedArgument>)argument.Value).ElementAt(position).Value;
+            }
+
+            for (var current = member; current != null; current = current.DeclaringType)
+            {
+                var context = current.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableContextAttribute");
+                if (context != null)
+                {
+                    return (byte)context.ConstructorArguments[0].Value;
+                }
+            }
+
+            return 0;
+        }
+
+        private static byte NullableFlag(ParameterInfo parameter, int position) =>
+            NullableFlag(parameter.CustomAttributes, parameter.Member, position);
+
+        private static bool IsOptional(Type type) =>
+            type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Optional<>);
+
+        // nested positions (array elements, type arguments) that are not NotNull; bare type parameters are skipped (Unknown, TFM-variable)
+        private static IEnumerable<string> NestedNotNotNull(NullabilityInfo info, string key)
+        {
+            var nested = (info.ElementType != null ? new[] { info.ElementType } : Array.Empty<NullabilityInfo>()).Concat(info.GenericTypeArguments);
+            foreach (var position in nested)
+            {
+                if (position.Type.IsGenericParameter)
+                {
+                    continue;
+                }
+
+                if (position.ReadState != NullabilityState.NotNull && Nullable.GetUnderlyingType(position.Type) == null)
+                {
+                    yield return $"{key} nested {position.Type.Name} is {position.ReadState}";
+                }
+
+                foreach (var failure in NestedNotNotNull(position, key))
+                {
+                    yield return failure;
+                }
+            }
+        }
+
+        // A reference position is checked directly. An Optional<X> position (a struct) is checked through its type argument X
+        // under the same key, so the allow-list names the O3 Optional<X?> parameters like any other nullable position;
+        // Optional<value type> positions are skipped.
+        private static void CheckPosition(NullabilityInfo info, string key, ICollection<string> visited, ICollection<string> failures, string[] nullable, bool checkWriteState = false)
+        {
+            if (IsOptional(info.Type))
+            {
+                info = info.GenericTypeArguments[0];
+            }
+
+            if (info.Type.IsValueType || info.Type.IsGenericParameter)
+            {
+                return;
+            }
+
+            visited.Add(key);
+            var expected = nullable.Contains(key) ? NullabilityState.Nullable : NullabilityState.NotNull;
+            if (info.ReadState != expected)
+            {
+                failures.Add($"{key} is {info.ReadState}, expected {expected}");
+            }
+
+            if (checkWriteState && info.WriteState != expected)
+            {
+                failures.Add($"{key} write state is {info.WriteState}, expected {expected}");
+            }
+
+            foreach (var failure in NestedNotNotNull(info, key))
+            {
+                failures.Add(failure);
+            }
+        }
+
+        // every reference-typed position (and Optional<reference type> argument) of the public and protected members declared
+        // by the types (properties, fields, method and constructor parameters and results), keyed "Type.Property",
+        // "Type.Method(parameter)", "Type.Method()" (return)
+        private static List<string> Sweep(IEnumerable<Type> types, string[] nullable, ICollection<string> failures)
+        {
+            var visited = new List<string>();
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            static bool IsVisible(MethodBase m) => m != null && (m.IsPublic || m.IsFamily || m.IsFamilyOrAssembly);
+            foreach (var type in types)
+            {
+                foreach (var property in type.GetProperties(flags).Where(p => IsVisible(p.GetMethod)))
+                {
+                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: IsVisible(property.SetMethod));
+                }
+
+                foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && (f.IsPublic || f.IsFamily || f.IsFamilyOrAssembly)))
+                {
+                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                }
+
+                var methods = type.GetMethods(flags).Where(m => IsVisible(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
+                foreach (var method in methods.Concat(type.GetConstructors(flags).Where(IsVisible)))
+                {
+                    if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
+                    {
+                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
+                    }
+
+                    foreach (var parameter in method.GetParameters())
+                    {
+                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
+                    }
+                }
+            }
+
+            return visited;
+        }
+
+        private static readonly CollectionNamespace __keyVaultNamespace = CollectionNamespace.FromFullName("db.coll");
+
+        private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> CreateLocalKmsProviders() =>
+            new Dictionary<string, IReadOnlyDictionary<string, object>>
+            {
+                { "local", new Dictionary<string, object> { { "key", new byte[96] } } }
+            };
+
+        // ---- Task 1: public options, results, exceptions and ClientEncryptionOptions ----
+
+        // every public type declared in the 12 Task 1 files (EncryptionOptionsExtensions is internal)
+        private static readonly Type[] __task1Types =
+        {
+            typeof(EncryptionAlgorithm), typeof(RangeOptions), typeof(PrefixOptions), typeof(SubstringOptions), typeof(SuffixOptions),
+            typeof(StringOptions), typeof(EncryptOptions), typeof(DataKeyOptions), typeof(RewrapManyDataKeyOptions),
+            typeof(RewrapManyDataKeyResult), typeof(CreateEncryptedCollectionResult), typeof(CryptException), typeof(LibraryLoadingException),
+            typeof(MongoEncryptionException), typeof(MongoEncryptionCreateCollectionException), typeof(ClientEncryptionOptions)
+        };
+
+        // the only nullable positions: the unset-able options (O3: Optional<X?> parameters and their nullable getters), the
+        // result of a rewrap that matched no key, the encrypted fields of a failed create (null when the options had none) and
+        // the exception message (the 1e exception rule)
+        private static readonly string[] __task1Nullable =
+        {
+            "ClientEncryptionOptions..ctor(kmsConnector)", "ClientEncryptionOptions.With(kmsConnector)", "ClientEncryptionOptions.KmsConnector",
+            "EncryptOptions..ctor(alternateKeyName)", "EncryptOptions..ctor(queryType)", "EncryptOptions..ctor(rangeOptions)",
+            "EncryptOptions.With(alternateKeyName)", "EncryptOptions.With(queryType)", "EncryptOptions.With(rangeOptions)",
+            "EncryptOptions.AlternateKeyName", "EncryptOptions.QueryType", "EncryptOptions.RangeOptions", "EncryptOptions.StringOptions",
+            "RangeOptions..ctor(min)", "RangeOptions..ctor(max)", "RangeOptions.Min", "RangeOptions.Max",
+            "StringOptions..ctor(prefixOptions)", "StringOptions..ctor(substringOptions)", "StringOptions..ctor(suffixOptions)",
+            "StringOptions.PrefixOptions", "StringOptions.SubstringOptions", "StringOptions.SuffixOptions",
+            "DataKeyOptions..ctor(alternateKeyNames)", "DataKeyOptions..ctor(masterKey)", "DataKeyOptions..ctor(keyMaterial)",
+            "DataKeyOptions.With(alternateKeyNames)", "DataKeyOptions.With(masterKey)", "DataKeyOptions.With(keyMaterial)",
+            "DataKeyOptions.AlternateKeyNames", "DataKeyOptions.KeyMaterial", "DataKeyOptions.MasterKey",
+            "RewrapManyDataKeyOptions..ctor(masterKey)", "RewrapManyDataKeyOptions.With(masterKey)", "RewrapManyDataKeyOptions.MasterKey",
+            "RewrapManyDataKeyResult.BulkWriteResult",
+            "MongoEncryptionCreateCollectionException..ctor(encryptedFields)", "MongoEncryptionCreateCollectionException.EncryptedFields",
+            "LibraryLoadingException..ctor(message)"
+        };
+
+        [Fact]
+        public void Task1_public_types_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = Sweep(__task1Types, __task1Nullable, failures);
+
+            failures.Should().BeEmpty();
+            __task1Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Count(key => __task1Nullable.Contains(key)).Should().Be(48); // overloads repeat keys (EncryptOptions: 4 constructors, 2 With)
+            visited.Should().HaveCount(81); // every reference (or Optional<reference>) position of the 16 public types
+        }
+
+        [Fact]
+        public void Task1_Optional_reference_option_counts()
+        {
+            // O3: the Optional<X?> positions per member (public constructors, the private ClientEncryptionOptions constructor, With)
+            static int Count(MethodBase method) =>
+                method.GetParameters().Count(p => IsOptional(p.ParameterType) && !p.ParameterType.GetGenericArguments()[0].IsValueType
+                    && __context.Create(p).GenericTypeArguments[0].ReadState == NullabilityState.Nullable);
+
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+            var counts = new[] { typeof(ClientEncryptionOptions), typeof(EncryptOptions), typeof(RangeOptions), typeof(StringOptions), typeof(DataKeyOptions), typeof(RewrapManyDataKeyOptions) }
+                .ToDictionary(t => t.Name, t => t.GetConstructors(flags).Cast<MethodBase>().Concat(t.GetMethods(flags).Where(m => m.Name == "With")).Sum(Count));
+
+            counts.Should().Equal(new Dictionary<string, int>
+            {
+                { "ClientEncryptionOptions", 3 }, { "EncryptOptions", 15 }, { "RangeOptions", 2 }, { "StringOptions", 3 }, { "DataKeyOptions", 6 }, { "RewrapManyDataKeyOptions", 2 }
+            });
+
+            // the non-null Optional<X> reference options: guarded (keyVaultClient, keyVaultNamespace, kmsProviders, algorithm, provider) or R1 (tlsOptions)
+            var with = Methods(typeof(ClientEncryptionOptions), "With").Single();
+            foreach (var name in new[] { "keyVaultClient", "keyVaultNamespace", "kmsProviders", "tlsOptions" })
+            {
+                GenericArgumentStates(Param(with, name)).Should().OnlyContain(s => s == NullabilityState.NotNull, $"With({name})");
+            }
+
+            GenericArgumentStates(Param(Methods(typeof(RewrapManyDataKeyOptions), "With").Single(), "provider")).Should().Equal(NullabilityState.NotNull);
+            foreach (var method in Methods(typeof(EncryptOptions), "With"))
+            {
+                GenericArgumentStates(Param(method, "algorithm")).Should().Equal(NullabilityState.NotNull);
+            }
+
+            // DataKeyOptions.alternateKeyNames: the list is optional, its names are not (a null name throws when the key is created)
+            GenericArgumentStates(Param(typeof(DataKeyOptions).GetConstructors().Single(), "alternateKeyNames"))
+                .Should().Equal(NullabilityState.Nullable, NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Task1_non_public_members()
+        {
+            var cryptExceptionConstructor = typeof(CryptException).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single();
+            AssertParameters(cryptExceptionConstructor, "message");
+
+            var privateConstructor = typeof(ClientEncryptionOptions).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single();
+            AssertParameters(privateConstructor);
+            GenericArgumentStates(Param(privateConstructor, "kmsConnector")).Should().Equal(NullabilityState.Nullable);
+            GenericArgumentStates(Param(privateConstructor, "tlsOptions")).Should().OnlyContain(s => s == NullabilityState.NotNull);
+
+            // R1: the TLS check keeps its early return for a stored explicit null, but the annotation stays non-null
+            var tlsCheck = Method(typeof(ClientEncryptionOptions), "EnsureKmsProvidersTlsSettingsAreValid", typeof(IReadOnlyDictionary<string, SslSettings>));
+            AssertParameters(tlsCheck);
+            var kmsCheck = Method(typeof(ClientEncryptionOptions), "EnsureKmsProvidersAreValid", typeof(IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>));
+            AssertParameters(kmsCheck);
+            GenericArgumentStates(Param(kmsCheck, 0)).Should().OnlyContain(s => s == NullabilityState.NotNull);
+
+            Field(typeof(ClientEncryptionOptions), "_kmsConnector").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(ClientEncryptionOptions), "_tlsOptions").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(typeof(MongoEncryptionCreateCollectionException), "_encryptedFields").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(CreateEncryptedCollectionResult), "_encryptedFields").ReadState.Should().Be(NullabilityState.NotNull);
+
+            var formatErrorMessage = Method(typeof(MongoEncryptionException), "FormatErrorMessage", typeof(string));
+            AssertParameters(formatErrorMessage);
+            Return(formatErrorMessage).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var extensions = typeof(ClientEncryption).Assembly.GetType("MongoDB.Driver.Encryption.EncryptionOptionsExtensions");
+            foreach (var method in Methods(extensions, "CreateDocument"))
+            {
+                AssertParameters(method);
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+        }
+
+        [Fact]
+        public void ClientEncryptionOptions_defaults_and_guards()
+        {
+            var client = Mock.Of<IMongoClient>();
+            var subject = new ClientEncryptionOptions(client, __keyVaultNamespace, CreateLocalKmsProviders());
+
+            subject.KmsConnector.Should().BeNull();
+            subject.TlsOptions.Should().BeEmpty();
+            subject.KeyExpiration.HasValue.Should().BeFalse();
+            subject.KeyVaultClient.Should().BeSameAs(client);
+
+            var connector = Mock.Of<IKmsConnector>();
+            var withConnector = subject.With(kmsConnector: Optional.Create(connector));
+            withConnector.KmsConnector.Should().BeSameAs(connector);
+            withConnector.With(kmsConnector: Optional.Create<IKmsConnector>(null)).KmsConnector.Should().BeNull();
+            subject.With(kmsConnector: Optional.Create<IKmsConnector>(null)).KmsConnector.Should().BeNull();
+
+            var exception = Record.Exception(() => new ClientEncryptionOptions(null, __keyVaultNamespace, CreateLocalKmsProviders()));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("keyVaultClient");
+            exception = Record.Exception(() => subject.With(keyVaultClient: Optional.Create<IMongoClient>(null)));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("keyVaultClient");
+
+            var insecure = new Dictionary<string, SslSettings>
+            {
+                { "local", new SslSettings { ServerCertificateValidationCallback = new RemoteCertificateValidationCallback((a, b, c, d) => true) } }
+            };
+            exception = Record.Exception(() => new ClientEncryptionOptions(client, __keyVaultNamespace, CreateLocalKmsProviders(), tlsOptions: insecure));
+            exception.Should().BeOfType<ArgumentException>().Which.Message.Should().Be("Insecure TLS options prohibited.");
+        }
+
+        [Fact]
+        public void ClientEncryptionOptions_explicit_null_tlsOptions_is_stored_and_rejected_by_ClientEncryption()
+        {
+            // R1: an explicit null is stored (the TLS check returns early) and the controller's guard rejects it when the
+            // ClientEncryption is created (local KMS provider: no network)
+            var subject = new ClientEncryptionOptions(Mock.Of<IMongoClient>(), __keyVaultNamespace, CreateLocalKmsProviders(), tlsOptions: Optional.Create<IReadOnlyDictionary<string, SslSettings>>(null));
+            subject.TlsOptions.Should().BeNull();
+
+            var exception = Record.Exception(() => new ClientEncryption(subject));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("tlsOptions");
+        }
+
+        [Fact]
+        public void EncryptOptions_RangeOptions_StringOptions_defaults()
+        {
+            var subject = new EncryptOptions("Indexed", keyId: Guid.NewGuid(), contentionFactor: 0);
+            subject.AlternateKeyName.Should().BeNull();
+            subject.QueryType.Should().BeNull();
+            subject.RangeOptions.Should().BeNull();
+            subject.StringOptions.Should().BeNull();
+            subject.Algorithm.Should().Be("Indexed");
+
+            Record.Exception(() => new EncryptOptions(algorithm: (string)null, keyId: Guid.NewGuid())).Should().BeOfType<ArgumentNullException>();
+            Record.Exception(() => new EncryptOptions("String", stringOptions: null, keyId: Guid.NewGuid())).Should().BeOfType<ArgumentNullException>();
+
+            var rangeOptions = new RangeOptions();
+            rangeOptions.Min.Should().BeNull();
+            rangeOptions.Max.Should().BeNull();
+            rangeOptions.CreateDocument().Should().Be(new BsonDocument());
+            new RangeOptions(min: new BsonInt32(0), max: new BsonInt32(200), precision: 2).CreateDocument().Should().Be(BsonDocument.Parse("{ min : 0, max : 200, precision : 2 }"));
+
+            var stringOptions = new StringOptions(true, false);
+            stringOptions.PrefixOptions.Should().BeNull();
+            stringOptions.SubstringOptions.Should().BeNull();
+            stringOptions.SuffixOptions.Should().BeNull();
+            stringOptions.CreateDocument().Should().Be(BsonDocument.Parse("{ caseSensitive : true, diacriticSensitive : false }"));
+            new StringOptions(false, true, prefixOptions: new PrefixOptions(10, 2), suffixOptions: new SuffixOptions(8, 3)).CreateDocument()
+                .Should().Be(BsonDocument.Parse("{ caseSensitive : false, diacriticSensitive : true, prefix : { strMaxQueryLength : 10, strMinQueryLength : 2 }, suffix : { strMaxQueryLength : 8, strMinQueryLength : 3 } }"));
+        }
+
+        [Fact]
+        public void DataKeyOptions_RewrapManyDataKeyOptions_and_results_defaults()
+        {
+            var dataKeyOptions = new DataKeyOptions();
+            dataKeyOptions.MasterKey.Should().BeNull();
+            dataKeyOptions.AlternateKeyNames.Should().BeNull();
+            dataKeyOptions.KeyMaterial.Should().BeNull();
+            dataKeyOptions.With(masterKey: new BsonDocument("k", 1)).With(masterKey: Optional.Create<BsonDocument>(null)).MasterKey.Should().BeNull();
+
+            var rewrapOptions = new RewrapManyDataKeyOptions("local");
+            rewrapOptions.MasterKey.Should().BeNull();
+            rewrapOptions.Provider.Should().Be("local");
+            Record.Exception(() => new RewrapManyDataKeyOptions(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("provider");
+
+            new RewrapManyDataKeyResult().BulkWriteResult.Should().BeNull();
+            new CreateEncryptedCollectionResult(new BsonDocument("fields", new BsonArray())).EncryptedFields.Should().NotBeNull();
+        }
+
+        [Fact]
+        public void Exceptions_null_tolerance()
+        {
+            var createCollectionException = new MongoEncryptionCreateCollectionException(new Exception("x"), null);
+            createCollectionException.EncryptedFields.Should().BeNull();
+            createCollectionException.Message.Should().Be("Encryption related exception: x.");
+            createCollectionException.InnerException.Message.Should().Be("x");
+
+            // the inner exception is dereferenced (its Message is formatted), so it is non-null
+            Record.Exception(() => new MongoEncryptionException(null)).Should().BeOfType<NullReferenceException>();
+
+            new LibraryLoadingException(null).Message.Should().NotBeNull();
+            new CryptException(Library.StatusType.MONGOCRYPT_STATUS_ERROR_CLIENT, 1, null).Message.Should().NotBeNull();
+        }
+    }
+}
+#endif

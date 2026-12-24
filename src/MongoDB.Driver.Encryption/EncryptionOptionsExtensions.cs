@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 
 namespace MongoDB.Driver.Encryption;
@@ -37,7 +39,7 @@ internal static class EncryptionOptionsExtensions
             {
                 "prefix", () => new BsonDocument
                 {
-                    { "strMaxQueryLength", stringOptions.PrefixOptions.StrMaxQueryLength },
+                    { "strMaxQueryLength", stringOptions.PrefixOptions!.StrMaxQueryLength }, // invariant: the factory runs only when PrefixOptions is not null
                     { "strMinQueryLength", stringOptions.PrefixOptions.StrMinQueryLength }
                 },
                 stringOptions.PrefixOptions != null
@@ -45,7 +47,7 @@ internal static class EncryptionOptionsExtensions
             {
                 "substring", () => new BsonDocument
                 {
-                    { "strMaxLength", stringOptions.SubstringOptions.StrMaxLength },
+                    { "strMaxLength", stringOptions.SubstringOptions!.StrMaxLength }, // invariant: the factory runs only when SubstringOptions is not null
                     { "strMaxQueryLength", stringOptions.SubstringOptions.StrMaxQueryLength },
                     { "strMinQueryLength", stringOptions.SubstringOptions.StrMinQueryLength }
                 },
@@ -54,7 +56,7 @@ internal static class EncryptionOptionsExtensions
             {
                 "suffix", () => new BsonDocument
                 {
-                    { "strMaxQueryLength", stringOptions.SuffixOptions.StrMaxQueryLength },
+                    { "strMaxQueryLength", stringOptions.SuffixOptions!.StrMaxQueryLength }, // invariant: the factory runs only when SuffixOptions is not null
                     { "strMinQueryLength", stringOptions.SuffixOptions.StrMinQueryLength }
                 },
                 stringOptions.SuffixOptions != null

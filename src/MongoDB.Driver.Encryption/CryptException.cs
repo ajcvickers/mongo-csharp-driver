@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Driver.Encryption
@@ -28,7 +30,7 @@ namespace MongoDB.Driver.Encryption
         private readonly uint _code;
         private readonly Library.StatusType _statusType;
 
-        internal CryptException(Library.StatusType statusType, uint code, string message)
+        internal CryptException(Library.StatusType statusType, uint code, string? message)
             : base(message)
         {
             _code = code;

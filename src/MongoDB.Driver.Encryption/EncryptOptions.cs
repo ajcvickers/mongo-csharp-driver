@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using MongoDB.Bson;
@@ -32,8 +34,8 @@ namespace MongoDB.Driver.Encryption
     /// </remarks>
     public sealed class RangeOptions
     {
-        private readonly BsonValue _max;
-        private readonly BsonValue _min;
+        private readonly BsonValue? _max;
+        private readonly BsonValue? _min;
         private readonly int? _precision;
         private readonly long? _sparsity;
         private readonly int? _trimFactor;
@@ -47,8 +49,8 @@ namespace MongoDB.Driver.Encryption
         /// <param name="sparsity">The sparsity.</param>
         /// <param name="trimFactor">The trim factor.</param>
         public RangeOptions(
-            Optional<BsonValue> min = default,
-            Optional<BsonValue> max = default,
+            Optional<BsonValue?> min = default,
+            Optional<BsonValue?> max = default,
             Optional<int?> precision = default,
             Optional<long?> sparsity = default,
             Optional<int?> trimFactor = default)
@@ -64,13 +66,13 @@ namespace MongoDB.Driver.Encryption
         /// Minimum value.
         /// </summary>
         /// <remarks>Min is required if precision is set.</remarks>
-        public BsonValue Min => _min;
+        public BsonValue? Min => _min;
 
         /// <summary>
         /// Maximum value.
         /// </summary>
         /// <remarks>Max is required if precision is set.</remarks>
-        public BsonValue Max => _max;
+        public BsonValue? Max => _max;
 
         /// <summary>
         /// Gets the trim factor.
@@ -249,9 +251,9 @@ namespace MongoDB.Driver.Encryption
     {
         private readonly bool _caseSensitive;
         private readonly bool _diacriticSensitive;
-        private readonly PrefixOptions _prefixOptions;
-        private readonly SubstringOptions _substringOptions;
-        private readonly SuffixOptions _suffixOptions;
+        private readonly PrefixOptions? _prefixOptions;
+        private readonly SubstringOptions? _substringOptions;
+        private readonly SuffixOptions? _suffixOptions;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="StringOptions"/> class.
@@ -264,9 +266,9 @@ namespace MongoDB.Driver.Encryption
         public StringOptions(
             bool caseSensitive,
             bool diacriticSensitive,
-            Optional<PrefixOptions> prefixOptions = default,
-            Optional<SubstringOptions> substringOptions = default,
-            Optional<SuffixOptions> suffixOptions = default)
+            Optional<PrefixOptions?> prefixOptions = default,
+            Optional<SubstringOptions?> substringOptions = default,
+            Optional<SuffixOptions?> suffixOptions = default)
         {
             _caseSensitive = caseSensitive;
             _diacriticSensitive = diacriticSensitive;
@@ -288,17 +290,17 @@ namespace MongoDB.Driver.Encryption
         /// <summary>
         /// Gets the prefix options.
         /// </summary>
-        public PrefixOptions PrefixOptions => _prefixOptions;
+        public PrefixOptions? PrefixOptions => _prefixOptions;
 
         /// <summary>
         /// Gets the substring options.
         /// </summary>
-        public SubstringOptions SubstringOptions => _substringOptions;
+        public SubstringOptions? SubstringOptions => _substringOptions;
 
         /// <summary>
         /// Gets the suffix options.
         /// </summary>
-        public SuffixOptions SuffixOptions => _suffixOptions;
+        public SuffixOptions? SuffixOptions => _suffixOptions;
     }
 
     /// <summary>
@@ -319,12 +321,12 @@ namespace MongoDB.Driver.Encryption
         #endregion
 
         private readonly string _algorithm;
-        private readonly string _alternateKeyName;
+        private readonly string? _alternateKeyName;
         private readonly long? _contentionFactor;
         private readonly Guid? _keyId;
-        private readonly RangeOptions _rangeOptions;
-        private readonly StringOptions _stringOptions;
-        private readonly string _queryType;
+        private readonly RangeOptions? _rangeOptions;
+        private readonly StringOptions? _stringOptions;
+        private readonly string? _queryType;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="EncryptOptions"/> class.
@@ -337,11 +339,11 @@ namespace MongoDB.Driver.Encryption
         /// <param name="rangeOptions">The range options.</param>
         public EncryptOptions(
             string algorithm,
-            Optional<string> alternateKeyName = default,
+            Optional<string?> alternateKeyName = default,
             Optional<Guid?> keyId = default,
             Optional<long?> contentionFactor = default,
-            Optional<string> queryType = default,
-            Optional<RangeOptions> rangeOptions = default)
+            Optional<string?> queryType = default,
+            Optional<RangeOptions?> rangeOptions = default)
         {
             Ensure.IsNotNull(algorithm, nameof(algorithm));
             if (Enum.TryParse<EncryptionAlgorithm>(algorithm, out var @enum))
@@ -373,10 +375,10 @@ namespace MongoDB.Driver.Encryption
         public EncryptOptions(
             string algorithm,
             StringOptions stringOptions,
-            Optional<string> alternateKeyName = default,
+            Optional<string?> alternateKeyName = default,
             Optional<long?> contentionFactor = default,
             Optional<Guid?> keyId = default,
-            Optional<string> queryType = default)
+            Optional<string?> queryType = default)
         {
             Ensure.IsNotNull(algorithm, nameof(algorithm));
             Ensure.IsNotNull(stringOptions, nameof(stringOptions));
@@ -408,11 +410,11 @@ namespace MongoDB.Driver.Encryption
         /// <param name="rangeOptions">The range options.</param>
         public EncryptOptions(
             EncryptionAlgorithm algorithm,
-            Optional<string> alternateKeyName = default,
+            Optional<string?> alternateKeyName = default,
             Optional<Guid?> keyId = default,
             Optional<long?> contentionFactor = default,
-            Optional<string> queryType = default,
-            Optional<RangeOptions> rangeOptions = default)
+            Optional<string?> queryType = default,
+            Optional<RangeOptions?> rangeOptions = default)
             : this(
                   algorithm: ConvertEnumAlgorithmToString(algorithm),
                   alternateKeyName,
@@ -435,10 +437,10 @@ namespace MongoDB.Driver.Encryption
         public EncryptOptions(
             EncryptionAlgorithm algorithm,
             StringOptions stringOptions,
-            Optional<string> alternateKeyName = default,
+            Optional<string?> alternateKeyName = default,
             Optional<Guid?> keyId = default,
             Optional<long?> contentionFactor = default,
-            Optional<string> queryType = default)
+            Optional<string?> queryType = default)
             : this(
                 algorithm: ConvertEnumAlgorithmToString(algorithm),
                 stringOptions,
@@ -463,7 +465,7 @@ namespace MongoDB.Driver.Encryption
         /// <value>
         /// The alternate key name.
         /// </value>
-        public string AlternateKeyName => _alternateKeyName;
+        public string? AlternateKeyName => _alternateKeyName;
 
         /// <summary>
         /// Gets the contention factor.
@@ -490,7 +492,7 @@ namespace MongoDB.Driver.Encryption
         /// <remarks>
         /// Currently, we only support "equality", "range", "prefix", "substring" or "suffix" queryTypes.
         /// </remarks>
-        public string QueryType => _queryType;
+        public string? QueryType => _queryType;
 
         /// <summary>
         /// Gets the range options.
@@ -503,7 +505,7 @@ namespace MongoDB.Driver.Encryption
         /// RangeOpts specifies index options for a Queryable Encryption field supporting "range" queries.
         /// RangeOptions only applies when algorithm is "range".
         /// </remarks>
-        public RangeOptions RangeOptions => _rangeOptions;
+        public RangeOptions? RangeOptions => _rangeOptions;
 
         /// <summary>
         /// Gets the string options.
@@ -512,7 +514,7 @@ namespace MongoDB.Driver.Encryption
         /// StringOptions specifies options for a Queryable Encryption field that supports the "prefix", "substring", and "suffix" query types.
         /// StringOptions only applies when the encryption algorithm is "String".
         /// </remarks>
-        public StringOptions StringOptions => _stringOptions;
+        public StringOptions? StringOptions => _stringOptions;
 
         /// <summary>
         /// Returns a new EncryptOptions instance with some settings changed.
@@ -526,11 +528,11 @@ namespace MongoDB.Driver.Encryption
         /// <returns>A new EncryptOptions instance.</returns>
         public EncryptOptions With(
             Optional<string> algorithm = default,
-            Optional<string> alternateKeyName = default,
+            Optional<string?> alternateKeyName = default,
             Optional<Guid?> keyId = default,
             Optional<long?> contentionFactor = default,
-            Optional<string> queryType = default,
-            Optional<RangeOptions> rangeOptions = default)
+            Optional<string?> queryType = default,
+            Optional<RangeOptions?> rangeOptions = default)
         {
             return new EncryptOptions(
                 algorithm: algorithm.WithDefault(_algorithm),
@@ -554,10 +556,10 @@ namespace MongoDB.Driver.Encryption
         public EncryptOptions With(
             StringOptions stringOptions,
             Optional<string> algorithm = default,
-            Optional<string> alternateKeyName = default,
+            Optional<string?> alternateKeyName = default,
             Optional<Guid?> keyId = default,
             Optional<long?> contentionFactor = default,
-            Optional<string> queryType = default)
+            Optional<string?> queryType = default)
         {
             return new EncryptOptions(
                 algorithm: algorithm.WithDefault(_algorithm),

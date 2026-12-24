@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using MongoDB.Bson;
 
@@ -23,9 +25,9 @@ namespace MongoDB.Driver.Encryption
     /// </summary>
     public class DataKeyOptions
     {
-        private readonly IReadOnlyList<string> _alternateKeyNames;
-        private readonly BsonBinaryData _keyMaterial;
-        private readonly BsonDocument _masterKey;
+        private readonly IReadOnlyList<string>? _alternateKeyNames;
+        private readonly BsonBinaryData? _keyMaterial;
+        private readonly BsonDocument? _masterKey;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DataKeyOptions"/> class.
@@ -34,9 +36,9 @@ namespace MongoDB.Driver.Encryption
         /// <param name="masterKey">The master key.</param>
         /// <param name="keyMaterial">The key material.</param>
         public DataKeyOptions(
-            Optional<IReadOnlyList<string>> alternateKeyNames = default,
-            Optional<BsonDocument> masterKey = default,
-            Optional<BsonBinaryData> keyMaterial = default)
+            Optional<IReadOnlyList<string>?> alternateKeyNames = default,
+            Optional<BsonDocument?> masterKey = default,
+            Optional<BsonBinaryData?> keyMaterial = default)
         {
             _alternateKeyNames = alternateKeyNames.WithDefault(null);
             _keyMaterial = keyMaterial.WithDefault(null);
@@ -49,7 +51,7 @@ namespace MongoDB.Driver.Encryption
         /// <value>
         /// The alternate key names.
         /// </value>
-        public IReadOnlyList<string> AlternateKeyNames => _alternateKeyNames;
+        public IReadOnlyList<string>? AlternateKeyNames => _alternateKeyNames;
 
         /// <summary>
         /// Gets the key material.
@@ -57,7 +59,7 @@ namespace MongoDB.Driver.Encryption
         /// <value>
         /// The key material.
         /// </value>
-        public BsonBinaryData KeyMaterial => _keyMaterial;
+        public BsonBinaryData? KeyMaterial => _keyMaterial;
 
         /// <summary>
         /// Gets the master key.
@@ -65,7 +67,7 @@ namespace MongoDB.Driver.Encryption
         /// <value>
         /// The master key.
         /// </value>
-        public BsonDocument MasterKey => _masterKey;
+        public BsonDocument? MasterKey => _masterKey;
 
         /// <summary>
         /// Returns a new DataKeyOptions instance with some settings changed.
@@ -75,9 +77,9 @@ namespace MongoDB.Driver.Encryption
         /// <param name="keyMaterial">The key material.</param>
         /// <returns>A new DataKeyOptions instance.</returns>
         public DataKeyOptions With(
-            Optional<IReadOnlyList<string>> alternateKeyNames = default,
-            Optional<BsonDocument> masterKey = default,
-            Optional<BsonBinaryData> keyMaterial = default) =>
+            Optional<IReadOnlyList<string>?> alternateKeyNames = default,
+            Optional<BsonDocument?> masterKey = default,
+            Optional<BsonBinaryData?> keyMaterial = default) =>
             new DataKeyOptions(
                 alternateKeyNames: Optional.Create(alternateKeyNames.WithDefault(_alternateKeyNames)),
                 masterKey: Optional.Create(masterKey.WithDefault(_masterKey)),

@@ -12,6 +12,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+#nullable enable
+
 using System;
 
 namespace MongoDB.Driver.Encryption
@@ -27,7 +30,7 @@ namespace MongoDB.Driver.Encryption
         /// Initializes an instance of a <see cref="LibraryLoadingException"/>
         /// </summary>
         /// <param name="message">The message.</param>
-        public LibraryLoadingException(string message) : base(message)
+        public LibraryLoadingException(string? message) : base(message)
         {
         }
     }

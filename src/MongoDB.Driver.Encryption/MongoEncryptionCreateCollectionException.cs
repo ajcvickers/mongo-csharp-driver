@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 
@@ -25,14 +27,14 @@ namespace MongoDB.Driver.Encryption
     public class MongoEncryptionCreateCollectionException : MongoEncryptionException
 #pragma warning restore CA1032
     {
-        private readonly BsonDocument _encryptedFields;
+        private readonly BsonDocument? _encryptedFields;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MongoEncryptionException"/> class.
         /// </summary>
         /// <param name="innerException">The inner exception.</param>
         /// <param name="encryptedFields">The encrypted fields.</param>
-        public MongoEncryptionCreateCollectionException(Exception innerException, BsonDocument encryptedFields)
+        public MongoEncryptionCreateCollectionException(Exception innerException, BsonDocument? encryptedFields)
             : base(innerException)
         {
             _encryptedFields = encryptedFields;
@@ -41,6 +43,6 @@ namespace MongoDB.Driver.Encryption
         /// <summary>
         /// The encrypted fields.
         /// </summary>
-        public BsonDocument EncryptedFields => _encryptedFields;
+        public BsonDocument? EncryptedFields => _encryptedFields;
     }
 }
