@@ -262,7 +262,7 @@ The package ships separately from `MongoDB.Driver`, so this list stands alone. T
 
 ### Notes for later
 
-- **1p, `MongoDB.Driver.Authentication.AWS`,** is next. It does not reference this project.
+- **1p, `MongoDB.Driver.Authentication.AWS`,** followed and is done (`src/MongoDB.Driver.Authentication.AWS/AGENTS.md`, "Nullable annotations"). It does not reference this project. It links the same polyfill file, so on net472 `MongoDB.Driver.Tests` now sees three internal copies and `MongoDB.Driver.TestHelpers` sees two. Next is Pass 2.
 - **Pass 2 (Driver):** the internal `Core/Misc/IReadOnlyDictionaryExtensions` stays a Driver item (`src/MongoDB.Driver/AGENTS.md`, "Pass 1m, Pass 2"); this project cannot call it (no IVT).
 - **Pass 3:** enable `<Nullable>enable</Nullable>` in `MongoDB.Driver.Encryption.csproj`, drop the per-file directives and annotate `AssemblyInfo.cs`. Keep the `NullableAttributes.cs` link for as long as net472 is a target.
 - **The sweep counts are brittle by design:** a new member in any of the five groups changes a visited count, which must be updated with the allow-list.
