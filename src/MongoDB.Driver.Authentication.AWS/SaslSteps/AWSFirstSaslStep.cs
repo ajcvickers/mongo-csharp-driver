@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -33,9 +35,9 @@ namespace MongoDB.Driver.Authentication.AWS.SaslSteps
             _clock = clock;
         }
 
-        public (byte[] BytesToSendToServer, ISaslStep NextStep) Execute(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public (byte[]? BytesToSendToServer, ISaslStep? NextStep) Execute(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
         {
             var nonce = _randomByteGenerator.Generate(AWSSaslMechanism.ClientNonceLength);
@@ -48,9 +50,9 @@ namespace MongoDB.Driver.Authentication.AWS.SaslSteps
             return (document.ToBson(), new AWSLastSaslStep(nonce, _credentialsSource, _clock));
         }
 
-        public Task<(byte[] BytesToSendToServer, ISaslStep NextStep)> ExecuteAsync(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> ExecuteAsync(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
             => Task.FromResult(Execute(conversation, bytesReceivedFromServer, cancellationToken));
     }

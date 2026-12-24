@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Driver.Authentication.AWS.CredentialsSources;
 using MongoDB.Driver.Authentication.AWS.SaslSteps;
@@ -38,12 +41,12 @@ namespace MongoDB.Driver.Authentication.AWS
                 throw new InvalidOperationException($"Unexpected authentication mechanism: {context.Mechanism}");
             }
 
-            if (context.Identity.Source != "$external")
+            if (context.Identity!.Source != "$external") // invariant: SaslAuthenticator always sets Identity; exception: a SaslContext without one (ISaslMechanismRegistry.TryCreate) throws NullReferenceException as before
             {
                 throw new ArgumentException("MONGODB-AWS authentication may only use the $external source.", nameof(context.Identity.Source));
             }
 
-            string password = null;
+            string? password = null;
             if (context.IdentityEvidence is PasswordEvidence passwordEvidence)
             {
                 password = passwordEvidence.ToInsecureString();
@@ -55,7 +58,7 @@ namespace MongoDB.Driver.Authentication.AWS
             return new AWSSaslMechanism(credentialsSource, randomByteGenerator, clock);
         }
 
-        private static AWSCredentials CreateAwsCredentialsFromMongoCredentials(string username, string password, IEnumerable<KeyValuePair<string, object>> properties)
+        private static AWSCredentials? CreateAwsCredentialsFromMongoCredentials(string? username, string? password, IEnumerable<KeyValuePair<string, object>>? properties)
         {
             ValidateMechanismProperties(properties);
             var sessionToken = ExtractSessionTokenFromMechanismProperties(properties);
@@ -77,10 +80,10 @@ namespace MongoDB.Driver.Authentication.AWS
                 throw new InvalidOperationException("When using MONGODB-AWS authentication if a session token is provided via settings then a username and password must be provided also.");
             }
 
-            return new AWSCredentials(accessKeyId: username, secretAccessKey: password, sessionToken);
+            return new AWSCredentials(accessKeyId: username!, secretAccessKey: password!, sessionToken); // invariant: the checks above return or throw unless both username and password are non-null
         }
 
-        private static string ExtractSessionTokenFromMechanismProperties(IEnumerable<KeyValuePair<string, object>> properties)
+        private static string? ExtractSessionTokenFromMechanismProperties(IEnumerable<KeyValuePair<string, object>>? properties)
         {
             if (properties != null)
             {
@@ -96,7 +99,7 @@ namespace MongoDB.Driver.Authentication.AWS
             return null;
         }
 
-        private static void ValidateMechanismProperties(IEnumerable<KeyValuePair<string, object>> properties)
+        private static void ValidateMechanismProperties(IEnumerable<KeyValuePair<string, object>>? properties)
         {
             if (properties != null)
             {
@@ -128,7 +131,7 @@ namespace MongoDB.Driver.Authentication.AWS
 
         public string Name => MechanismName;
 
-        public ISaslStep CreateSpeculativeAuthenticationStep() => null;
+        public ISaslStep? CreateSpeculativeAuthenticationStep() => null;
 
         public BsonDocument CustomizeSaslStartCommand(BsonDocument startCommand) => startCommand;
 
@@ -139,7 +142,7 @@ namespace MongoDB.Driver.Authentication.AWS
         {
         }
 
-        public bool TryHandleAuthenticationException(MongoException exception, ISaslStep step, SaslConversation conversation, ConnectionDescription description, out ISaslStep nextStep)
+        public bool TryHandleAuthenticationException(MongoException exception, ISaslStep step, SaslConversation conversation, ConnectionDescription description, [NotNullWhen(true)] out ISaslStep? nextStep)
         {
             nextStep = null;
             return false;

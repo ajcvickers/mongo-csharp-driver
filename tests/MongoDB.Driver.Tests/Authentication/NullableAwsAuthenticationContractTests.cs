@@ -19,12 +19,20 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
+using MongoDB.Bson;
+using MongoDB.Bson.Serialization;
+using MongoDB.Driver.Authentication;
 using MongoDB.Driver.Authentication.AWS;
 using MongoDB.Driver.Authentication.AWS.CredentialsSources;
+using MongoDB.Driver.Authentication.AWS.SaslSteps;
+using MongoDB.Driver.Core.Clusters;
+using MongoDB.Driver.Core.Connections;
+using MongoDB.Driver.Core.Servers;
 using MongoDB.Driver.Encryption;
 using Xunit;
 
@@ -88,6 +96,14 @@ namespace MongoDB.Driver.Tests.Authentication
                 method.GetParameters().Should().Contain(p => p.Name == name, $"{method.DeclaringType.Name}.{method.Name} should have a parameter {name}");
             }
         }
+
+        // The nullable flow attributes (System.Diagnostics.CodeAnalysis) on a parameter or return parameter, as "Name(args)".
+        private static string[] FlowAttributes(ParameterInfo parameter) =>
+            parameter.CustomAttributes
+                .Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis")
+                .Select(a => a.AttributeType.Name + "(" + string.Join(",", a.ConstructorArguments.Select(c => c.Value)) + ")")
+                .OrderBy(s => s)
+                .ToArray();
 
         // The read states of the nested type arguments, depth first (value types read NotNull, Nullable<T> reads Nullable).
         private static NullabilityState[] GenericArgumentStates(NullabilityInfo info) =>
@@ -180,7 +196,8 @@ namespace MongoDB.Driver.Tests.Authentication
             return visited;
         }
 
-        // The implementer's members carry the interface's nullability, nested type arguments included (CS8766/CS8767 otherwise).
+        // The implementer's members carry the interface's nullability, nested type arguments included (tuple elements of a
+        // value-tuple result too) and the flow attributes (CS8764-CS8767/CS8633 otherwise).
         private static void AssertInterfaceParity(Type implementer, Type @interface)
         {
             var map = implementer.GetInterfaceMap(@interface);
@@ -189,18 +206,24 @@ namespace MongoDB.Driver.Tests.Authentication
             {
                 var interfaceMethod = map.InterfaceMethods[i];
                 var targetMethod = map.TargetMethods[i];
-                if (!interfaceMethod.ReturnType.IsValueType && interfaceMethod.ReturnType != typeof(void))
+                if (interfaceMethod.ReturnType != typeof(void))
                 {
                     var expected = Return(interfaceMethod);
                     var actual = Return(targetMethod);
-                    actual.ReadState.Should().Be(expected.ReadState, $"{implementer.Name}.{targetMethod.Name} return vs {@interface.Name}");
+                    if (!interfaceMethod.ReturnType.IsValueType)
+                    {
+                        actual.ReadState.Should().Be(expected.ReadState, $"{implementer.Name}.{targetMethod.Name} return vs {@interface.Name}");
+                    }
+
                     GenericArgumentStates(actual).Should().Equal(GenericArgumentStates(expected), $"{implementer.Name}.{targetMethod.Name} return type arguments vs {@interface.Name}");
+                    FlowAttributes(targetMethod.ReturnParameter).Should().Equal(FlowAttributes(interfaceMethod.ReturnParameter), $"{implementer.Name}.{targetMethod.Name} return flow attributes vs {@interface.Name}");
                 }
 
                 var interfaceParameters = interfaceMethod.GetParameters();
                 var targetParameters = targetMethod.GetParameters();
                 for (var j = 0; j < interfaceParameters.Length; j++)
                 {
+                    FlowAttributes(targetParameters[j]).Should().Equal(FlowAttributes(interfaceParameters[j]), $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} flow attributes vs {@interface.Name}");
                     if (interfaceParameters[j].ParameterType.IsValueType)
                     {
                         continue;
@@ -333,6 +356,220 @@ namespace MongoDB.Driver.Tests.Authentication
         {
             RandomByteGenerator.Instance.Generate(32).Should().HaveCount(32);
             SystemClock.Instance.UtcNow.Kind.Should().Be(DateTimeKind.Utc);
+        }
+
+        // ---- Task 2: SASL mechanism, steps and registration ----
+
+        // every type declared in the 4 Task 2 files
+        private static readonly Type[] __task2Types =
+        {
+            typeof(AWSSaslMechanism), typeof(AWSFirstSaslStep), typeof(AWSLastSaslStep), typeof(MongoDB.Driver.Authentication.AWS.ExtensionManagerExtensions)
+        };
+
+        // A3 (absent explicit credentials select the fallback chain), the 1g ISaslMechanism/ISaslStep shapes (A1, A4)
+        private static readonly string[] __task2Nullable =
+        {
+            "AWSSaslMechanism.CreateAwsCredentialsFromMongoCredentials(username)", "AWSSaslMechanism.CreateAwsCredentialsFromMongoCredentials(password)",
+            "AWSSaslMechanism.CreateAwsCredentialsFromMongoCredentials(properties)", "AWSSaslMechanism.CreateAwsCredentialsFromMongoCredentials()",
+            "AWSSaslMechanism.ExtractSessionTokenFromMechanismProperties(properties)", "AWSSaslMechanism.ExtractSessionTokenFromMechanismProperties()",
+            "AWSSaslMechanism.ValidateMechanismProperties(properties)", "AWSSaslMechanism.CreateSpeculativeAuthenticationStep()",
+            "AWSSaslMechanism.TryHandleAuthenticationException(nextStep)",
+            "AWSFirstSaslStep.Execute(conversation)", "AWSFirstSaslStep.Execute(bytesReceivedFromServer)",
+            "AWSFirstSaslStep.ExecuteAsync(conversation)", "AWSFirstSaslStep.ExecuteAsync(bytesReceivedFromServer)",
+            "AWSLastSaslStep.Execute(conversation)", "AWSLastSaslStep.Execute(bytesReceivedFromServer)",
+            "AWSLastSaslStep.ExecuteAsync(conversation)", "AWSLastSaslStep.ExecuteAsync(bytesReceivedFromServer)"
+        };
+
+        // the nullable tuple elements of Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> (the sync value-tuple result
+        // is not a sweep position; Task2_pins checks its elements)
+        private static readonly string[] __task2NullableNested =
+        {
+            "AWSFirstSaslStep.ExecuteAsync() nested Byte[] is Nullable", "AWSFirstSaslStep.ExecuteAsync() nested ISaslStep is Nullable",
+            "AWSLastSaslStep.ExecuteAsync() nested Byte[] is Nullable", "AWSLastSaslStep.ExecuteAsync() nested ISaslStep is Nullable"
+        };
+
+        [Fact]
+        public void Task2_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepAll(__task2Types, __task2Nullable, failures);
+
+            failures.Should().BeEquivalentTo(__task2NullableNested);
+            __task2Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task2Nullable.Contains(key)).Should().HaveCount(__task2Nullable.Length);
+            visited.Should().HaveCount(66); // every reference position of the 4 types (independent of the annotations): 33 + 11 + 20 + 2
+        }
+
+        [Fact]
+        public void Task2_pins()
+        {
+            var mechanism = typeof(AWSSaslMechanism);
+            foreach (var create in Methods(mechanism, "Create"))
+            {
+                AssertParameters(create);
+                Return(create).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+
+            var createAwsCredentials = Methods(mechanism, "CreateAwsCredentialsFromMongoCredentials").Single(); // A3
+            AssertParameters(createAwsCredentials, "username", "password", "properties");
+            Return(createAwsCredentials).ReadState.Should().Be(NullabilityState.Nullable);
+            GenericArgumentStates(Param(createAwsCredentials, "properties")).Should().Equal(NullabilityState.NotNull, NullabilityState.NotNull, NullabilityState.NotNull);
+            var extractSessionToken = Methods(mechanism, "ExtractSessionTokenFromMechanismProperties").Single();
+            AssertParameters(extractSessionToken, "properties");
+            Return(extractSessionToken).ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(Methods(mechanism, "ValidateMechanismProperties").Single(), "properties");
+            AssertParameters(mechanism.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single());
+
+            Return(Methods(mechanism, "CreateSpeculativeAuthenticationStep").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(Methods(mechanism, "Initialize").Single());
+            Return(Methods(mechanism, "Initialize").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            var tryHandle = Methods(mechanism, "TryHandleAuthenticationException").Single();
+            AssertParameters(tryHandle, "nextStep");
+            FlowAttributes(tryHandle.GetParameters().Single(p => p.Name == "nextStep")).Should().Equal("NotNullWhenAttribute(True)"); // A1
+
+            // A4: the 1g ISaslStep shapes, sync and async annotated identically
+            foreach (var step in new[] { typeof(AWSFirstSaslStep), typeof(AWSLastSaslStep) })
+            {
+                var execute = Methods(step, "Execute").Single();
+                var executeAsync = Methods(step, "ExecuteAsync").Single();
+                AssertParameters(execute, "conversation", "bytesReceivedFromServer");
+                AssertParameters(executeAsync, "conversation", "bytesReceivedFromServer");
+                GenericArgumentStates(Return(execute)).Should().Equal(NullabilityState.Nullable, NullabilityState.Nullable);
+                Return(executeAsync).ReadState.Should().Be(NullabilityState.NotNull);
+                GenericArgumentStates(Return(executeAsync)).Should().Equal(NullabilityState.NotNull, NullabilityState.Nullable, NullabilityState.Nullable);
+                AssertParameters(step.GetConstructors().Single());
+            }
+
+            var lastStep = typeof(AWSLastSaslStep);
+            AssertParameters(Methods(lastStep, "ParseServerResponse").Single()); // the outs serverNonce and host are NotNull too
+            AssertParameters(Methods(lastStep, "PreparePayload").Single());
+            Return(Methods(lastStep, "PreparePayload").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var addAwsAuthentication = Methods(typeof(MongoDB.Driver.Authentication.AWS.ExtensionManagerExtensions), "AddAWSAuthentication").Single();
+            AssertParameters(addAwsAuthentication);
+            Return(addAwsAuthentication).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Task2_interface_parity()
+        {
+            AssertInterfaceParity(typeof(AWSSaslMechanism), typeof(ISaslMechanism));
+            AssertInterfaceParity(typeof(AWSFirstSaslStep), typeof(ISaslStep));
+            AssertInterfaceParity(typeof(AWSLastSaslStep), typeof(ISaslStep));
+        }
+
+        private static readonly ConnectionId __connectionId = new ConnectionId(new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017)));
+
+        private static SaslContext CreateSaslContext(MongoIdentity identity, string mechanism = AWSSaslMechanism.MechanismName) =>
+            new SaslContext
+            {
+                Identity = identity,
+                IdentityEvidence = new PasswordEvidence("secret"),
+                Mechanism = mechanism
+            };
+
+        private static AWSCredentials InvokeCreateAwsCredentialsFromMongoCredentials(string username, string password, IEnumerable<KeyValuePair<string, object>> properties)
+        {
+            var method = Methods(typeof(AWSSaslMechanism), "CreateAwsCredentialsFromMongoCredentials").Single();
+            try
+            {
+                return (AWSCredentials)method.Invoke(null, new object[] { username, password, properties });
+            }
+            catch (TargetInvocationException ex)
+            {
+                throw ex.InnerException;
+            }
+        }
+
+        [Fact]
+        public void AWSSaslMechanism_does_not_speculate_or_handle_authentication_exceptions()
+        {
+            var subject = AWSSaslMechanism.Create(CreateSaslContext(new MongoExternalIdentity("access")));
+            var description = new ConnectionDescription(__connectionId, new HelloResult(new BsonDocument { { "ok", 1 }, { "maxWireVersion", MongoDB.Driver.Core.Misc.WireVersion.Server47 } }));
+            using var conversation = new SaslConversation(__connectionId, __connectionId.ServerId.EndPoint);
+            var step = subject.Initialize(conversation, description);
+
+            step.Should().BeOfType<AWSFirstSaslStep>();
+            subject.CreateSpeculativeAuthenticationStep().Should().BeNull();
+            subject.TryHandleAuthenticationException(new MongoException("failed"), step, conversation, description, out var nextStep).Should().BeFalse();
+            nextStep.Should().BeNull();
+            subject.DatabaseName.Should().Be("$external");
+            subject.Name.Should().Be("MONGODB-AWS");
+        }
+
+        [Fact]
+        public void AWSSaslMechanism_Create_rejects_a_non_external_source_and_another_mechanism()
+        {
+            var sourceException = Record.Exception(() => AWSSaslMechanism.Create(CreateSaslContext(new MongoInternalIdentity("admin", "access"))));
+            sourceException.Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("Source");
+
+            var mechanismException = Record.Exception(() => AWSSaslMechanism.Create(CreateSaslContext(new MongoExternalIdentity("access"), mechanism: "PLAIN")));
+            mechanismException.Should().BeOfType<InvalidOperationException>();
+        }
+
+        [Fact]
+        public void CreateAwsCredentialsFromMongoCredentials_returns_null_only_without_any_explicit_credentials()
+        {
+            InvokeCreateAwsCredentialsFromMongoCredentials(null, null, null).Should().BeNull(); // the fallback chain is used
+            Record.Exception(() => InvokeCreateAwsCredentialsFromMongoCredentials("u", null, null)).Should().BeOfType<InvalidOperationException>();
+            Record.Exception(() => InvokeCreateAwsCredentialsFromMongoCredentials(null, "p", null)).Should().BeOfType<InvalidOperationException>();
+            var tokenOnly = new[] { new KeyValuePair<string, object>("AWS_SESSION_TOKEN", "token") };
+            Record.Exception(() => InvokeCreateAwsCredentialsFromMongoCredentials(null, null, tokenOnly)).Should().BeOfType<InvalidOperationException>();
+            var unknown = new[] { new KeyValuePair<string, object>("UNKNOWN", "x") };
+            Record.Exception(() => InvokeCreateAwsCredentialsFromMongoCredentials("u", "p", unknown)).Should().BeOfType<ArgumentException>();
+
+            var credentials = InvokeCreateAwsCredentialsFromMongoCredentials("u", "p", tokenOnly);
+            credentials.AccessKeyId.Should().Be("u");
+            credentials.SecretAccessKey.Should().Be("p");
+            credentials.SessionToken.Should().Be("token");
+            InvokeCreateAwsCredentialsFromMongoCredentials("u", "p", null).SessionToken.Should().BeNull();
+        }
+
+        [Fact]
+        public async Task AWSFirstSaslStep_ignores_its_inputs_and_returns_the_client_first_message_and_the_last_step()
+        {
+            var subject = new AWSFirstSaslStep(new AWSInstanceCredentialsSource(new AWSCredentials("a", "s", null)), RandomByteGenerator.Instance, SystemClock.Instance);
+
+            foreach (var result in new[] { subject.Execute(null, null, CancellationToken.None), await subject.ExecuteAsync(null, null, CancellationToken.None) })
+            {
+                var document = BsonSerializer.Deserialize<BsonDocument>(result.BytesToSendToServer);
+                document["r"].AsByteArray.Should().HaveCount(AWSSaslMechanism.ClientNonceLength);
+                document["p"].AsInt32.Should().Be('n');
+                result.NextStep.Should().BeOfType<AWSLastSaslStep>();
+            }
+        }
+
+        [Fact]
+        public async Task AWSLastSaslStep_validates_the_server_response_and_ends_the_conversation()
+        {
+            var nonce = RandomByteGenerator.Instance.Generate(AWSSaslMechanism.ClientNonceLength);
+            var subject = new AWSLastSaslStep(nonce, new AWSInstanceCredentialsSource(new AWSCredentials("a", "s", null)), SystemClock.Instance);
+            using var conversation = new SaslConversation(__connectionId, __connectionId.ServerId.EndPoint);
+            var serverNonce = nonce.Concat(RandomByteGenerator.Instance.Generate(AWSSaslMechanism.ClientNonceLength)).ToArray();
+
+            var unexpected = new BsonDocument { { "s", serverNonce }, { "h", "sts.amazonaws.com" }, { "x", 1 } }.ToBson();
+            Record.Exception(() => subject.Execute(conversation, unexpected, CancellationToken.None)).Should().BeOfType<MongoAuthenticationException>();
+            (await Record.ExceptionAsync(() => subject.ExecuteAsync(conversation, unexpected, CancellationToken.None))).Should().BeOfType<MongoAuthenticationException>();
+
+            var valid = new BsonDocument { { "s", serverNonce }, { "h", "sts.amazonaws.com" } }.ToBson();
+            foreach (var result in new[] { subject.Execute(conversation, valid, CancellationToken.None), await subject.ExecuteAsync(conversation, valid, CancellationToken.None) })
+            {
+                var document = BsonSerializer.Deserialize<BsonDocument>(result.BytesToSendToServer);
+                document.Names.Should().Equal("a", "d"); // no "t" without a session token
+                result.NextStep.Should().BeNull();
+            }
+        }
+
+        [Fact]
+        public void AddAWSAuthentication_registers_the_mechanism_and_the_kms_provider_and_returns_the_same_manager()
+        {
+            var extensionManager = new ExtensionManager(); // a fresh instance, not MongoClientSettings.Extensions
+
+            extensionManager.AddAWSAuthentication().Should().BeSameAs(extensionManager);
+            extensionManager.SaslMechanisms.TryCreate(CreateSaslContext(new MongoExternalIdentity("access")), out var saslMechanism).Should().BeTrue();
+            saslMechanism.Should().BeOfType<AWSSaslMechanism>();
+            extensionManager.KmsProviders.TryCreate(AWSKmsProvider.ProviderName, out var kmsProvider).Should().BeTrue();
+            kmsProvider.Should().BeSameAs(AWSKmsProvider.Instance);
         }
     }
 }

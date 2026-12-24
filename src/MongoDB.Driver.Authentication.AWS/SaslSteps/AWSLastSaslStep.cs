@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -38,22 +40,22 @@ namespace MongoDB.Driver.Authentication.AWS.SaslSteps
             _clock = clock;
         }
 
-        public (byte[] BytesToSendToServer, ISaslStep NextStep) Execute(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public (byte[]? BytesToSendToServer, ISaslStep? NextStep) Execute(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
         {
-            ParseServerResponse(conversation, bytesReceivedFromServer, out var serverNonce, out var host);
+            ParseServerResponse(conversation!, bytesReceivedFromServer!, out var serverNonce, out var host); // invariant: SaslAuthenticator passes both to the last step; exception: null bytes throw, a null conversation throws only on a validation failure, as before
             var credentials = _credentialsSource.GetCredentials(cancellationToken);
             return (PreparePayload(credentials, serverNonce, host), null);
         }
 
-        public async Task<(byte[] BytesToSendToServer, ISaslStep NextStep)> ExecuteAsync(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public async Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> ExecuteAsync(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
         {
-            ParseServerResponse(conversation, bytesReceivedFromServer, out var serverNonce, out var host);
+            ParseServerResponse(conversation!, bytesReceivedFromServer!, out var serverNonce, out var host); // invariant: SaslAuthenticator passes both to the last step; exception: null bytes throw, a null conversation throws only on a validation failure, as before
             var credentials = await _credentialsSource.GetCredentialsAsync(cancellationToken).ConfigureAwait(false);
             return (PreparePayload(credentials, serverNonce, host), null);
         }

@@ -17,6 +17,10 @@
     <ProjectReference Include="..\MongoDB.Driver\MongoDB.Driver.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\MongoDB.Shared\NullableAttributes.cs" Link="Shared\NullableAttributes.cs" />
+  </ItemGroup>
+
   <!-- An empty netstandard2.0 asset group, so NuGet considers this package directly
        compatible with netstandard2.0 and never applies AssetTargetFallback to it. Without
        it, a .NET Standard or pre-6.0 .NET Core project is silently given lib/net472 with
