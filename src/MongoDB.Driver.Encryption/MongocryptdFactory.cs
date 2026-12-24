@@ -120,7 +120,7 @@ namespace MongoDB.Driver.Encryption
                         case IEnumerable enumerable:
                             foreach (var item in enumerable)
                             {
-                                args += $"--{item.ToString()!.TrimStart(' ').TrimStart('-')} "; // invariant: string and BsonValue spawn args have a non-null ToString() (string? on net6.0+); exception: a null one throws NullReferenceException as before
+                                args += $"--{item.ToString()!.TrimStart(' ').TrimStart('-')} "; // invariant: string and BsonValue spawn args have a non-null ToString() (string? on net6.0+); exception: a null element in the user-supplied extraOptions enumerable throws NullReferenceException as before
                             }
                             break;
                         default:

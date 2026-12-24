@@ -76,7 +76,7 @@ namespace MongoDB.Driver.Encryption
         {
             foreach (var alternateKeyNameBytes in _alternateKeyNameBytes)
             {
-                PinnedBinary.RunAsPinnedBinary(context, alternateKeyNameBytes!, status, (h, pb) => Library.mongocrypt_ctx_setopt_key_alt_name(h, pb)); // invariant: alternate key names are not blank; exception: a blank name is null and throws NullReferenceException as before
+                PinnedBinary.RunAsPinnedBinary(context, alternateKeyNameBytes!, status, (h, pb) => Library.mongocrypt_ctx_setopt_key_alt_name(h, pb)); // invariant: non-blank names are wrapped non-null; exception: null, empty or whitespace names are wrapped as null by GetWrappedAlternateKeyNameBytes and still throw NullReferenceException in RunAsPinnedBinary as before
             }
         }
 

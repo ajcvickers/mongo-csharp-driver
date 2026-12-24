@@ -50,7 +50,7 @@ namespace MongoDB.Driver.Encryption
             // Also, when running locally, get the shared library from a relative path of this assembly
             var assembly = typeof(LibraryLoader).GetTypeInfo().Assembly;
             var location = assembly.Location;
-            string basepath = Path.GetDirectoryName(location)!; // invariant: the assembly was loaded from a file; exception: single-file (empty Location) adds null as before
+            string basepath = Path.GetDirectoryName(location)!; // invariant: Assembly.Location is a file path; exception: empty Location (single-file publish or assembly loaded from bytes) gives null, so FindLibrary Path.Combine throws ArgumentNullException as before (LIBMONGOCRYPT_PATH bypasses)
             candidatePaths.Add(basepath);
 
             switch (OperatingSystemHelper.CurrentOperatingSystem)
