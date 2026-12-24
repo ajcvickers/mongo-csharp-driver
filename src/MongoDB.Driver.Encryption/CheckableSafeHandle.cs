@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Runtime.ConstrainedExecution;
 using System.Runtime.InteropServices;

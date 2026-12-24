@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Runtime.InteropServices;
 
@@ -239,7 +241,7 @@ namespace MongoDB.Driver.Encryption
             get
             {
                 IntPtr p = mongocrypt_version(out _);
-                return Marshal.PtrToStringAnsi(p);
+                return Marshal.PtrToStringAnsi(p)!; // invariant: libmongocrypt returns a static non-null version string
             }
         }
 

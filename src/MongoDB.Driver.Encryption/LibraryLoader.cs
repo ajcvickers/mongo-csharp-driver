@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -27,7 +29,7 @@ namespace MongoDB.Driver.Encryption
     internal class LibraryLoader
     {
         private readonly ISharedLibraryLoader _loader;
-        private static readonly string __libmongocryptLibPath = Environment.GetEnvironmentVariable("LIBMONGOCRYPT_PATH");
+        private static readonly string? __libmongocryptLibPath = Environment.GetEnvironmentVariable("LIBMONGOCRYPT_PATH");
 
         public LibraryLoader()
         {
@@ -48,7 +50,7 @@ namespace MongoDB.Driver.Encryption
             // Also, when running locally, get the shared library from a relative path of this assembly
             var assembly = typeof(LibraryLoader).GetTypeInfo().Assembly;
             var location = assembly.Location;
-            string basepath = Path.GetDirectoryName(location);
+            string basepath = Path.GetDirectoryName(location)!; // invariant: the assembly was loaded from a file; exception: single-file (empty Location) adds null as before
             candidatePaths.Add(basepath);
 
             switch (OperatingSystemHelper.CurrentOperatingSystem)
@@ -103,7 +105,7 @@ namespace MongoDB.Driver.Encryption
         public class FunctionNotFoundException : Exception
 #pragma warning restore CA1032
         {
-            public FunctionNotFoundException(string message) : base(message) { }
+            public FunctionNotFoundException(string? message) : base(message) { }
         }
 
         private interface ISharedLibraryLoader
@@ -296,7 +298,7 @@ namespace MongoDB.Driver.Encryption
             public static extern IntPtr dlsym(IntPtr handle, string symbol);
 
             [DllImport(LibName)]
-            public static extern string dlerror();
+            public static extern string? dlerror();
 #pragma warning restore IDE1006 // Naming Styles
         }
 

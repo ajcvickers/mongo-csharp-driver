@@ -461,6 +461,163 @@ namespace MongoDB.Driver.Tests.Encryption
             new LibraryLoadingException(null).Message.Should().NotBeNull();
             new CryptException(Library.StatusType.MONGOCRYPT_STATUS_ERROR_CLIENT, 1, null).Message.Should().NotBeNull();
         }
+
+        // ---- Task 2: libmongocrypt P/Invoke layer, safe handles and crypto callbacks ----
+
+        // every reference-typed position (and Optional<reference type> argument) of ALL the members declared by the types,
+        // public or not (properties, fields, method and constructor parameters and results; compiler-generated members are
+        // skipped; for delegate types only Invoke), keyed like Sweep
+        private static List<string> SweepAll(IEnumerable<Type> types, string[] nullable, ICollection<string> failures)
+        {
+            var visited = new List<string>();
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            static bool IsGenerated(MemberInfo m) => m.Name.StartsWith("<") || m.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false);
+            static bool IsValueByRef(ParameterInfo p) => p.ParameterType.IsByRef && p.ParameterType.GetElementType().IsValueType; // ref uint, out uint, ref IntPtr
+            foreach (var type in types)
+            {
+                if (typeof(Delegate).IsAssignableFrom(type))
+                {
+                    var invoke = type.GetMethod("Invoke");
+                    if (invoke.ReturnType != typeof(void))
+                    {
+                        CheckPosition(__context.Create(invoke.ReturnParameter), $"{type.Name}.Invoke()", visited, failures, nullable);
+                    }
+
+                    foreach (var parameter in invoke.GetParameters().Where(p => !IsValueByRef(p)))
+                    {
+                        CheckPosition(__context.Create(parameter), $"{type.Name}.Invoke({parameter.Name})", visited, failures, nullable);
+                    }
+
+                    continue;
+                }
+
+                foreach (var property in type.GetProperties(flags).Where(p => !IsGenerated(p)))
+                {
+                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
+                }
+
+                foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && !IsGenerated(f)))
+                {
+                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                }
+
+                var methods = type.GetMethods(flags).Where(m => !IsGenerated(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
+                foreach (var method in methods.Concat(type.GetConstructors(flags).Where(c => !IsGenerated(c))))
+                {
+                    if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
+                    {
+                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
+                    }
+
+                    foreach (var parameter in method.GetParameters().Where(p => !IsValueByRef(p)))
+                    {
+                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
+                    }
+                }
+            }
+
+            return visited;
+        }
+
+        private static Type EncryptionType(string name) =>
+            typeof(ClientEncryption).Assembly.GetType("MongoDB.Driver.Encryption." + name, throwOnError: true);
+
+        // every type declared in the 18 Task 2 files, including the nested delegate types of Library.Delegates and the private
+        // nested loaders of LibraryLoader
+        private static Type[] Task2Types()
+        {
+            var library = EncryptionType("Library");
+            var delegates = EncryptionType("Library+Delegates");
+            var loader = EncryptionType("LibraryLoader");
+            var types = new List<Type> { library, delegates, EncryptionType("Library+StatusType"), loader };
+            types.AddRange(delegates.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).OrderBy(t => t.Name));
+            types.AddRange(new[] { "FunctionNotFoundException", "ISharedLibraryLoader", "DarwinLibraryLoader", "LinuxLibrary", "WindowsLibrary", "Libdl1", "Libdl2" }
+                .Select(n => EncryptionType("LibraryLoader+" + n)));
+            types.AddRange(new[]
+            {
+                "OperatingSystemPlatform", "OperatingSystemHelper", "LogLevel", "CheckableSafeHandle", "ContextSafeHandle", "MongoCryptSafeHandle",
+                "BinarySafeHandle", "StatusSafeHandle", "Binary", "PinnedBinary", "Status", "IStatus", "CryptMode", "CipherCallbacks", "HashCallback",
+                "HmacShaCallbacks", "SecureRandomCallback", "SigningRSAESPKCSCallback"
+            }.Select(EncryptionType));
+            return types.ToArray();
+        }
+
+        // the only nullable positions of the native layer: the LIBMONGOCRYPT_PATH override (unset by default), dlerror (null
+        // when there is no pending error), the exception message (the 1e exception rule) and Binary.ToString (null for a
+        // binary without data, O6 (a))
+        private static readonly string[] __task2Nullable =
+        {
+            "LibraryLoader.__libmongocryptLibPath", "Libdl1.dlerror()", "FunctionNotFoundException..ctor(message)", "Binary.ToString()"
+        };
+
+        [Fact]
+        public void Task2_native_layer_reflection_sweep()
+        {
+            var types = Task2Types();
+            types.Should().HaveCount(107); // Library, Delegates, StatusType, LibraryLoader + 78 delegate types + 7 LibraryLoader nested types + 18 types of the other 16 files
+
+            var failures = new List<string>();
+            var visited = SweepAll(types, __task2Nullable, failures);
+
+            visited.Should().HaveCount(309); // every reference position of the 107 types (independent of the annotations)
+            failures.Should().BeEmpty();
+            __task2Nullable.Should().OnlyContain(key => visited.Contains(key));
+        }
+
+        [Fact]
+        public void Task2_native_layer_pins()
+        {
+            // the marshaller always creates the SafeHandle (a native NULL gives IsInvalid), so handle results are non-null
+            var delegates = EncryptionType("Library+Delegates");
+            foreach (var name in new[] { "mongocrypt_new", "mongocrypt_status_new", "mongocrypt_binary_new", "mongocrypt_binary_new_from_data", "mongocrypt_ctx_new" })
+            {
+                Return(delegates.GetNestedType(name).GetMethod("Invoke")).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            // [MarshalAs(UnmanagedType.LPStr)] string parameters: every caller checks for null first or passes a guarded value
+            foreach (var name in new[] { "mongocrypt_setopt_append_crypt_shared_lib_search_path", "mongocrypt_setopt_set_crypt_shared_lib_path_override", "mongocrypt_ctx_setopt_algorithm", "mongocrypt_ctx_setopt_query_type" })
+            {
+                AssertParameters(delegates.GetNestedType(name).GetMethod("Invoke"));
+            }
+
+            Property(typeof(Library), "Version").ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(typeof(Binary), "ToString", Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.Nullable);
+            Return(Method(typeof(Binary), "ToArray", Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(Method(typeof(Status), "SetStatus", typeof(uint), typeof(string)));
+            Return(Method(EncryptionType("HashCallback"), "CalculateHash", typeof(byte[]))).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(EncryptionType("HmacShaCallbacks"), "CalculateHash", typeof(byte[]), typeof(byte[]), typeof(int))).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Method(EncryptionType("LibraryLoader+Libdl1"), "dlerror", Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.Nullable);
+            Field(EncryptionType("LibraryLoader"), "__libmongocryptLibPath").ReadState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void Library_Version_is_not_empty()
+        {
+            Library.Version.Should().NotBeNullOrEmpty();
+        }
+
+        [Fact]
+        public void Status_SetStatus_then_ThrowExceptionIfNeeded_throws_CryptException_with_the_message()
+        {
+            using var status = new Status();
+            status.ThrowExceptionIfNeeded(); // a new status is OK
+
+            status.SetStatus(1, "boom");
+
+            var exception = Record.Exception(() => status.ThrowExceptionIfNeeded());
+            exception.Should().BeOfType<CryptException>().Which.Message.Should().Be("boom");
+        }
+
+        [Fact]
+        public void Binary_without_data_has_an_empty_array_and_a_null_string()
+        {
+            using var binary = new Binary();
+
+            binary.Length.Should().Be(0);
+            binary.Data.Should().Be(IntPtr.Zero);
+            binary.ToArray().Should().BeEmpty();
+            binary.ToString().Should().BeNull(); // O6 (a): Marshal.PtrToStringAnsi(IntPtr.Zero) is null
+        }
     }
 }
 #endif

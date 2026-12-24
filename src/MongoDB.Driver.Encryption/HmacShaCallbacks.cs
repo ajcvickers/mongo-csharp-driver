@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Security.Cryptography;
 
@@ -46,7 +48,7 @@ namespace MongoDB.Driver.Encryption
             {
                 hmac.Initialize();
                 _ = hmac.TransformFinalBlock(inputBytes, 0, inputBytes.Length);
-                return hmac.Hash;
+                return hmac.Hash!; // invariant: TransformFinalBlock has computed the hash
             }
         }
 

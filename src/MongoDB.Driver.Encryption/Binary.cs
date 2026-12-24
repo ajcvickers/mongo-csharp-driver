@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -118,7 +120,7 @@ namespace MongoDB.Driver.Encryption
         /// <returns>
         /// A <see cref="System.String" /> that represents this instance.
         /// </returns>
-        public override string ToString()
+        public override string? ToString()
         {
             return Marshal.PtrToStringAnsi(Data);
         }
