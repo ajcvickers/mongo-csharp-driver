@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -42,7 +44,7 @@ namespace MongoDB.Driver.Authentication.AWS
             DateTime dateTime,
             string accessKeyId,
             string secretAccessKey,
-            string sessionToken,
+            string? sessionToken,
             byte[] salt,
             string host,
             out string authorizationHeader,
@@ -102,7 +104,7 @@ namespace MongoDB.Driver.Authentication.AWS
             string contentType,
             string host,
             string timestamp,
-            string sessionToken,
+            string? sessionToken,
             byte[] nonce)
         {
             var requestHeaders = new SortedDictionary<string, string>
