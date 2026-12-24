@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Net;
@@ -50,7 +52,7 @@ internal sealed class KmsConnectorStreamFactory : IStreamFactory
         return new KmsConnectionContext(dnsEndPoint.Host, dnsEndPoint.Port);
     }
 
-    private static Stream EnsureConnectResult(Stream stream, string methodName)
+    private static Stream EnsureConnectResult(Stream? stream, string methodName)
     {
         return stream ?? throw new InvalidOperationException($"{nameof(IKmsConnector)}.{methodName} returned null.");
     }

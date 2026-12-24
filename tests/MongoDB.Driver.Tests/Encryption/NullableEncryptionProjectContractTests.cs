@@ -772,6 +772,225 @@ namespace MongoDB.Driver.Tests.Encryption
             kmsKeyId.AlternateKeyNameBytes.Should().Equal(new byte[][] { null });
             Record.Exception(() => cryptClient.StartCreateDataKeyContext(kmsKeyId)).Should().BeOfType<NullReferenceException>();
         }
+
+        // ---- Task 4: controllers, KMS stream factory and mongocryptd factory ----
+
+        // every type declared in the 5 Task 4 files (the private NetworkStreamFactory is nested in LibMongoCryptControllerBase)
+        private static Type[] Task4Types() =>
+            new[]
+            {
+                "LibMongoCryptControllerBase", "LibMongoCryptControllerBase+NetworkStreamFactory", "AutoEncryptionLibMongoCryptController",
+                "ExplicitEncryptionLibMongoCryptController", "KmsConnectorStreamFactory", "MongocryptdFactory"
+            }.Select(EncryptionType).ToArray();
+
+        // the only nullable positions: the optional KMS connector (null connects directly), the database name of the state
+        // machine (decryption and the explicit contexts pass null, O6 (c)), the ProcessStates result (null for a DONE without
+        // READY, O2), ToBsonIfNotNull (O1), the auto controller's optional internal and metadata clients and crypt_shared
+        // version, the explicit controller's key lookups (null for a missing key) and optional options (O4) and blank
+        // alternate key names, the connector result checked by EnsureConnectResult, and the mongocryptd factory's optional
+        // inputs and out values (O1: [NotNullWhen(true)])
+        private static readonly string[] __task4Nullable =
+        {
+            "LibMongoCryptControllerBase..ctor(kmsConnector)",
+            "LibMongoCryptControllerBase.ProcessState(databaseName)", "LibMongoCryptControllerBase.ProcessStateAsync(databaseName)",
+            "LibMongoCryptControllerBase.ProcessStates(databaseName)", "LibMongoCryptControllerBase.ProcessStatesAsync(databaseName)",
+            "LibMongoCryptControllerBase.ProcessStates()",
+            "LibMongoCryptControllerBase.ToBsonIfNotNull()", "LibMongoCryptControllerBase.ToBsonIfNotNull(value)",
+            "AutoEncryptionLibMongoCryptController._internalClient", "AutoEncryptionLibMongoCryptController._metadataClient",
+            "AutoEncryptionLibMongoCryptController..ctor(internalClient)", "AutoEncryptionLibMongoCryptController..ctor(metadataClient)",
+            "AutoEncryptionLibMongoCryptController.CryptSharedLibraryVersion()",
+            "AutoEncryptionLibMongoCryptController.ProcessState(databaseName)", "AutoEncryptionLibMongoCryptController.ProcessStateAsync(databaseName)",
+            "AutoEncryptionLibMongoCryptController.ProcessNeedCollectionInfoState(databaseName)",
+            "AutoEncryptionLibMongoCryptController.ProcessNeedCollectionInfoStateAsync(databaseName)",
+            "AutoEncryptionLibMongoCryptController.ProcessNeedMongoMarkingsState(databaseName)",
+            "AutoEncryptionLibMongoCryptController.ProcessNeedMongoMarkingsStateAsync(databaseName)",
+            "ExplicitEncryptionLibMongoCryptController.AddAlternateKeyName()", "ExplicitEncryptionLibMongoCryptController.GetKey()",
+            "ExplicitEncryptionLibMongoCryptController.GetKeyByAlternateKeyName()", "ExplicitEncryptionLibMongoCryptController.RemoveAlternateKeyName()",
+            "ExplicitEncryptionLibMongoCryptController.CreateDataKey(dataKeyOptions)", "ExplicitEncryptionLibMongoCryptController.CreateDataKeyAsync(dataKeyOptions)",
+            "ExplicitEncryptionLibMongoCryptController.RewrapManyDataKey(options)", "ExplicitEncryptionLibMongoCryptController.RewrapManyDataKeyAsync(options)",
+            "ExplicitEncryptionLibMongoCryptController.GetKmsKeyId(kmsProvider)", "ExplicitEncryptionLibMongoCryptController.GetKmsKeyId(dataKeyOptions)",
+            "ExplicitEncryptionLibMongoCryptController.GetWrappedAlternateKeyNameBytes(value)",
+            "ExplicitEncryptionLibMongoCryptController.GetWrappedAlternateKeyNameBytes()",
+            "KmsConnectorStreamFactory.EnsureConnectResult(stream)",
+            "MongocryptdFactory._eventSubscriber", "MongocryptdFactory..ctor(extraOptions)", "MongocryptdFactory..ctor(eventSubscriber)",
+            "MongocryptdFactory.ShouldMongocryptdBeSpawned(path)", "MongocryptdFactory.ShouldMongocryptdBeSpawned(args)"
+        };
+
+        // the async twins of the nullable results: Task<byte[]?> and Task<BsonDocument?>
+        private static readonly string[] __task4NullableElements =
+        {
+            "LibMongoCryptControllerBase.ProcessStatesAsync() nested Byte[] is Nullable",
+            "ExplicitEncryptionLibMongoCryptController.AddAlternateKeyNameAsync() nested BsonDocument is Nullable",
+            "ExplicitEncryptionLibMongoCryptController.GetKeyAsync() nested BsonDocument is Nullable",
+            "ExplicitEncryptionLibMongoCryptController.GetKeyByAlternateKeyNameAsync() nested BsonDocument is Nullable",
+            "ExplicitEncryptionLibMongoCryptController.RemoveAlternateKeyNameAsync() nested BsonDocument is Nullable"
+        };
+
+        [Fact]
+        public void Task4_controllers_and_factories_reflection_sweep()
+        {
+            var types = Task4Types();
+
+            var failures = new List<string>();
+            var visited = SweepAll(types, __task4Nullable, failures);
+
+            visited.Should().HaveCount(178); // every reference position of the 6 types (independent of the annotations)
+            failures.Should().BeEquivalentTo(__task4NullableElements);
+            __task4Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task4Nullable.Contains(key)).Should().HaveCount(__task4Nullable.Length);
+        }
+
+        // The implementer's members carry the interface's nullability, nested type arguments included (CS8766/CS8767 otherwise).
+        private static void AssertInterfaceParity(Type implementer, Type @interface)
+        {
+            var map = implementer.GetInterfaceMap(@interface);
+            map.InterfaceMethods.Should().NotBeEmpty();
+            for (var i = 0; i < map.InterfaceMethods.Length; i++)
+            {
+                var interfaceMethod = map.InterfaceMethods[i];
+                var targetMethod = map.TargetMethods[i];
+                if (!interfaceMethod.ReturnType.IsValueType && interfaceMethod.ReturnType != typeof(void))
+                {
+                    var expected = Return(interfaceMethod);
+                    var actual = Return(targetMethod);
+                    actual.ReadState.Should().Be(expected.ReadState, $"{implementer.Name}.{targetMethod.Name} return vs {@interface.Name}");
+                    GenericArgumentStates(actual).Should().Equal(GenericArgumentStates(expected), $"{implementer.Name}.{targetMethod.Name} return type arguments vs {@interface.Name}");
+                }
+
+                var interfaceParameters = interfaceMethod.GetParameters();
+                var targetParameters = targetMethod.GetParameters();
+                for (var j = 0; j < interfaceParameters.Length; j++)
+                {
+                    if (interfaceParameters[j].ParameterType.IsValueType)
+                    {
+                        continue;
+                    }
+
+                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                }
+            }
+        }
+
+        [Fact]
+        public void Task4_interface_parity()
+        {
+            var autoController = EncryptionType("AutoEncryptionLibMongoCryptController");
+            AssertInterfaceParity(autoController, typeof(IAutoEncryptionLibMongoCryptController));
+            AssertInterfaceParity(autoController, typeof(MongoDB.Driver.Core.WireProtocol.IBinaryCommandFieldEncryptor));
+            AssertInterfaceParity(autoController, typeof(MongoDB.Driver.Core.WireProtocol.IBinaryDocumentFieldDecryptor));
+            AssertInterfaceParity(EncryptionType("KmsConnectorStreamFactory"), typeof(MongoDB.Driver.Core.Connections.IStreamFactory));
+            AssertInterfaceParity(EncryptionType("LibMongoCryptControllerBase+NetworkStreamFactory"), typeof(MongoDB.Driver.Core.Connections.IStreamFactory));
+        }
+
+        [Fact]
+        public void Task4_controllers_and_factories_pins()
+        {
+            var controllerBase = EncryptionType("LibMongoCryptControllerBase");
+            var processStates = Methods(controllerBase, "ProcessStates").Single();
+            Return(processStates).ReadState.Should().Be(NullabilityState.Nullable); // O2
+            AssertParameters(processStates, "databaseName");
+            var processStatesAsync = Methods(controllerBase, "ProcessStatesAsync").Single();
+            GenericArgumentStates(Return(processStatesAsync)).Should().Equal(NullabilityState.Nullable); // O2
+            AssertParameters(processStatesAsync, "databaseName");
+            AssertParameters(Methods(controllerBase, "ProcessState").Single(), "databaseName"); // O6 (c)
+            AssertParameters(Methods(controllerBase, "ProcessStateAsync").Single(), "databaseName");
+            var toBsonIfNotNull = Methods(controllerBase, "ToBsonIfNotNull").Single();
+            Return(toBsonIfNotNull).ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(toBsonIfNotNull, "value");
+            FlowAttributes(toBsonIfNotNull.ReturnParameter).Should().Equal("NotNullIfNotNullAttribute(value)"); // O1
+            AssertParameters(controllerBase.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single(), "kmsConnector");
+            Property(controllerBase, "KeyVaultClient").ReadState.Should().Be(NullabilityState.NotNull);
+
+            var autoController = EncryptionType("AutoEncryptionLibMongoCryptController");
+            AssertParameters(Methods(autoController, "Create").Single());
+            Return(Methods(autoController, "Create").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(autoController.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single(), "internalClient", "metadataClient");
+            Return(Methods(autoController, "CryptSharedLibraryVersion").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(Methods(autoController, "EncryptFields").Single());
+            Return(Methods(autoController, "EncryptFields").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(autoController, "DecryptFields").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var explicitController = typeof(ExplicitEncryptionLibMongoCryptController);
+            foreach (var name in new[] { "AddAlternateKeyName", "GetKey", "GetKeyByAlternateKeyName", "RemoveAlternateKeyName" })
+            {
+                Return(Methods(explicitController, name).Single()).ReadState.Should().Be(NullabilityState.Nullable, name);
+                GenericArgumentStates(Return(Methods(explicitController, name + "Async").Single())).Should().Equal(new[] { NullabilityState.Nullable }, name + "Async");
+            }
+
+            AssertParameters(Methods(explicitController, "CreateDataKey").Single(), "dataKeyOptions"); // O4
+            AssertParameters(Methods(explicitController, "CreateDataKeyAsync").Single(), "dataKeyOptions");
+            AssertParameters(Methods(explicitController, "RewrapManyDataKey").Single(), "options"); // O4
+            AssertParameters(Methods(explicitController, "RewrapManyDataKeyAsync").Single(), "options");
+            AssertParameters(explicitController.GetConstructors().Single());
+            Return(Methods(explicitController, "DecryptField").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(explicitController, "EncryptField").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(explicitController, "GetKeys").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            var streamFactory = EncryptionType("KmsConnectorStreamFactory");
+            AssertParameters(Methods(streamFactory, "EnsureConnectResult").Single(), "stream");
+            Return(Methods(streamFactory, "EnsureConnectResult").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(streamFactory.GetConstructors().Single());
+
+            AssertParameters(typeof(MongocryptdFactory).GetConstructors().Single(), "extraOptions", "eventSubscriber");
+            var shouldBeSpawned = Methods(typeof(MongocryptdFactory), "ShouldMongocryptdBeSpawned").Single();
+            AssertParameters(shouldBeSpawned, "path", "args");
+            foreach (var parameter in shouldBeSpawned.GetParameters())
+            {
+                FlowAttributes(parameter).Should().Equal(new[] { "NotNullWhenAttribute(True)" }, parameter.Name); // O1
+            }
+
+            AssertParameters(Methods(typeof(MongocryptdFactory), "StartProcess").Single());
+        }
+
+        [Fact]
+        public void KmsConnectorStreamFactory_rejects_a_null_connector_and_a_null_stream()
+        {
+            Record.Exception(() => new KmsConnectorStreamFactory(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("kmsConnector");
+
+            var connector = new Mock<IKmsConnector>();
+            connector.Setup(c => c.Connect(It.IsAny<KmsConnectionContext>(), It.IsAny<System.Threading.CancellationToken>())).Returns((System.IO.Stream)null);
+            connector.Setup(c => c.ConnectAsync(It.IsAny<KmsConnectionContext>(), It.IsAny<System.Threading.CancellationToken>())).ReturnsAsync((System.IO.Stream)null);
+            var subject = new KmsConnectorStreamFactory(connector.Object);
+            var endPoint = new System.Net.DnsEndPoint("h", 1);
+
+            var exception = Record.Exception(() => subject.CreateStream(endPoint, default));
+            var asyncException = Record.Exception(() => subject.CreateStreamAsync(endPoint, default).GetAwaiter().GetResult());
+
+            exception.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("IKmsConnector.Connect returned null.");
+            asyncException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("IKmsConnector.ConnectAsync returned null.");
+            connector.Verify(c => c.Connect(It.Is<KmsConnectionContext>(x => x.Host == "h" && x.Port == 1), default), Times.Once);
+        }
+
+        [Fact]
+        public void ToBsonIfNotNull_returns_null_only_for_null()
+        {
+            using var cryptClient = CreateLocalCryptClient();
+            var options = new ClientEncryptionOptions(Mock.Of<IMongoClient>(), __keyVaultNamespace, CreateLocalKmsProviders());
+            var subject = new ExplicitEncryptionLibMongoCryptController(cryptClient, options); // the constructor does not touch the key vault client
+            var toBsonIfNotNull = Methods(EncryptionType("LibMongoCryptControllerBase"), "ToBsonIfNotNull").Single();
+
+            toBsonIfNotNull.Invoke(subject, new object[] { null, 0 }).Should().BeNull();
+            toBsonIfNotNull.Invoke(subject, new object[] { new BsonDocument("x", 1), 0 }).Should().BeOfType<byte[]>().Which.Should().Equal(new BsonDocument("x", 1).ToBson());
+            subject.KeyVaultClient.Should().BeSameAs(options.KeyVaultClient);
+        }
+
+        [Fact]
+        public void MongocryptdFactory_null_tolerance()
+        {
+            var subject = new MongocryptdFactory(null, null);
+
+            subject.CreateMongocryptdConnectionString().Should().Be("mongodb://localhost:27020");
+            var settings = subject.CreateMongocryptdClientSettings();
+            settings.Server.Should().Be(new MongoServerAddress("localhost", 27020));
+
+            subject.ShouldMongocryptdBeSpawned(out var path, out var args).Should().BeTrue(); // never started here
+            path.Should().NotBeNullOrEmpty();
+            args.Should().NotBeNullOrEmpty();
+
+            new MongocryptdFactory(null, bypassQueryAnalysis: true).ShouldMongocryptdBeSpawned(out path, out args).Should().BeFalse();
+            path.Should().BeNull();
+            args.Should().BeNull();
+        }
     }
 }
 #endif

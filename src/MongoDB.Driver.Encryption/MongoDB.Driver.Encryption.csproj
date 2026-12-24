@@ -161,6 +161,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\MongoDB.Shared\NullableAttributes.cs" Link="Shared\NullableAttributes.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="MongoDB.Driver.Encryption.targets">
       <Pack>true</Pack>
       <PackagePath>build</PackagePath>

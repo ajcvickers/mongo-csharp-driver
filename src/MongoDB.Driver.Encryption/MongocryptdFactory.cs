@@ -13,10 +13,13 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using MongoDB.Driver.Core.Events;
 
@@ -25,10 +28,10 @@ namespace MongoDB.Driver.Encryption
     internal class MongocryptdFactory
     {
         private readonly bool? _bypassQueryAnalysis;
-        private readonly IEventSubscriber _eventSubscriber;
+        private readonly IEventSubscriber? _eventSubscriber;
         private readonly IReadOnlyDictionary<string, object> _extraOptions;
 
-        public MongocryptdFactory(IReadOnlyDictionary<string, object> extraOptions, bool? bypassQueryAnalysis, IEventSubscriber eventSubscriber = null)
+        public MongocryptdFactory(IReadOnlyDictionary<string, object>? extraOptions, bool? bypassQueryAnalysis, IEventSubscriber? eventSubscriber = null)
         {
             _bypassQueryAnalysis = bypassQueryAnalysis;
             _eventSubscriber = eventSubscriber;
@@ -75,7 +78,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        private bool ShouldMongocryptdBeSpawned(out string path, out string args)
+        private bool ShouldMongocryptdBeSpawned([NotNullWhen(true)] out string? path, [NotNullWhen(true)] out string? args)
         {
             path = null;
             args = null;
@@ -117,7 +120,7 @@ namespace MongoDB.Driver.Encryption
                         case IEnumerable enumerable:
                             foreach (var item in enumerable)
                             {
-                                args += $"--{item.ToString().TrimStart(' ').TrimStart('-')} ";
+                                args += $"--{item.ToString()!.TrimStart(' ').TrimStart('-')} "; // invariant: string and BsonValue spawn args have a non-null ToString() (string? on net6.0+); exception: a null one throws NullReferenceException as before
                             }
                             break;
                         default:

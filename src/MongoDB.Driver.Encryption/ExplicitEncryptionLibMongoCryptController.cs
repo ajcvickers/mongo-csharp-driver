@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -37,7 +39,7 @@ namespace MongoDB.Driver.Encryption
         {
         }
 
-        public BsonDocument AddAlternateKeyName(Guid id, string alternateKeyName, CancellationToken cancellationToken)
+        public BsonDocument? AddAlternateKeyName(Guid id, string alternateKeyName, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(alternateKeyName, nameof(alternateKeyName));
 
@@ -60,7 +62,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        public async Task<BsonDocument> AddAlternateKeyNameAsync(Guid id, string alternateKeyName, CancellationToken cancellationToken)
+        public async Task<BsonDocument?> AddAlternateKeyNameAsync(Guid id, string alternateKeyName, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(alternateKeyName, nameof(alternateKeyName));
 
@@ -87,7 +89,7 @@ namespace MongoDB.Driver.Encryption
 
         public Guid CreateDataKey(
             string kmsProvider,
-            DataKeyOptions dataKeyOptions,
+            DataKeyOptions? dataKeyOptions,
             CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(kmsProvider, nameof(kmsProvider));
@@ -98,7 +100,7 @@ namespace MongoDB.Driver.Encryption
 
                 using (var context = _cryptClient.StartCreateDataKeyContext(kmsKeyId))
                 {
-                    var wrappedKeyBytes = ProcessStates(context, _keyVaultNamespace.DatabaseNamespace.DatabaseName, cancellationToken);
+                    var wrappedKeyBytes = ProcessStates(context, _keyVaultNamespace.DatabaseNamespace.DatabaseName, cancellationToken)!; // invariant: libmongocrypt passes READY before DONE for data-key contexts; exception: a DONE without READY passes null on as before
 
                     var wrappedKeyDocument = BsonSerializer.Deserialize<BsonDocument>(wrappedKeyBytes);
                     var keyId = UnwrapKeyId(wrappedKeyDocument);
@@ -116,7 +118,7 @@ namespace MongoDB.Driver.Encryption
 
         public async Task<Guid> CreateDataKeyAsync(
             string kmsProvider,
-            DataKeyOptions dataKeyOptions,
+            DataKeyOptions? dataKeyOptions,
             CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(kmsProvider, nameof(kmsProvider));
@@ -127,7 +129,7 @@ namespace MongoDB.Driver.Encryption
 
                 using (var context = _cryptClient.StartCreateDataKeyContext(kmsKeyId))
                 {
-                    var wrappedKeyBytes = await ProcessStatesAsync(context, _keyVaultNamespace.DatabaseNamespace.DatabaseName, cancellationToken).ConfigureAwait(false);
+                    var wrappedKeyBytes = (await ProcessStatesAsync(context, _keyVaultNamespace.DatabaseNamespace.DatabaseName, cancellationToken).ConfigureAwait(false))!; // invariant: libmongocrypt passes READY before DONE for data-key contexts; exception: a DONE without READY passes null on as before
 
                     var wrappedKeyDocument = BsonSerializer.Deserialize<BsonDocument>(wrappedKeyBytes);
                     var keyId = UnwrapKeyId(wrappedKeyDocument);
@@ -153,7 +155,7 @@ namespace MongoDB.Driver.Encryption
 
                 using (var context = _cryptClient.StartExplicitDecryptionContext(wrappedValueBytes))
                 {
-                    var wrappedBytes = ProcessStates(context, databaseName: null, cancellationToken);
+                    var wrappedBytes = ProcessStates(context, databaseName: null, cancellationToken)!; // invariant: libmongocrypt passes READY before DONE for decryption contexts; exception: a DONE without READY passes null on as before
                     return UnwrapValue(wrappedBytes);
                 }
             }
@@ -173,7 +175,7 @@ namespace MongoDB.Driver.Encryption
 
                 using (var context = _cryptClient.StartExplicitDecryptionContext(wrappedValueBytes))
                 {
-                    var wrappedBytes = await ProcessStatesAsync(context, databaseName: null, cancellationToken).ConfigureAwait(false);
+                    var wrappedBytes = (await ProcessStatesAsync(context, databaseName: null, cancellationToken).ConfigureAwait(false))!; // invariant: libmongocrypt passes READY before DONE for decryption contexts; exception: a DONE without READY passes null on as before
                     return UnwrapValue(wrappedBytes);
                 }
             }
@@ -235,7 +237,7 @@ namespace MongoDB.Driver.Encryption
 
                 using (context)
                 {
-                    var wrappedBytes = ProcessStates(context, databaseName: null, cancellationToken);
+                    var wrappedBytes = ProcessStates(context, databaseName: null, cancellationToken)!; // invariant: libmongocrypt passes READY before DONE for encryption contexts; exception: a DONE without READY passes null on as before
                     return UnwrapValue(wrappedBytes);
                 }
             }
@@ -271,7 +273,7 @@ namespace MongoDB.Driver.Encryption
 
                 using (context)
                 {
-                    var wrappedBytes = await ProcessStatesAsync(context, databaseName: null, cancellationToken).ConfigureAwait(false);
+                    var wrappedBytes = (await ProcessStatesAsync(context, databaseName: null, cancellationToken).ConfigureAwait(false))!; // invariant: libmongocrypt passes READY before DONE for encryption contexts; exception: a DONE without READY passes null on as before
                     return UnwrapValue(wrappedBytes);
                 }
             }
@@ -281,7 +283,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        public BsonDocument GetKey(Guid id, CancellationToken cancellationToken)
+        public BsonDocument? GetKey(Guid id, CancellationToken cancellationToken)
         {
             try
             {
@@ -295,7 +297,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        public async Task<BsonDocument> GetKeyAsync(Guid id, CancellationToken cancellationToken)
+        public async Task<BsonDocument?> GetKeyAsync(Guid id, CancellationToken cancellationToken)
         {
             try
             {
@@ -309,7 +311,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        public BsonDocument GetKeyByAlternateKeyName(string alternateKeyName, CancellationToken cancellationToken)
+        public BsonDocument? GetKeyByAlternateKeyName(string alternateKeyName, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(alternateKeyName, nameof(alternateKeyName));
 
@@ -326,7 +328,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        public async Task<BsonDocument> GetKeyByAlternateKeyNameAsync(string alternateKeyName, CancellationToken cancellationToken)
+        public async Task<BsonDocument?> GetKeyByAlternateKeyNameAsync(string alternateKeyName, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(alternateKeyName, nameof(alternateKeyName));
 
@@ -369,7 +371,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        public BsonDocument RemoveAlternateKeyName(Guid id, string alternateKeyName, CancellationToken cancellationToken)
+        public BsonDocument? RemoveAlternateKeyName(Guid id, string alternateKeyName, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(alternateKeyName, nameof(alternateKeyName));
 
@@ -392,7 +394,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        public async Task<BsonDocument> RemoveAlternateKeyNameAsync(Guid id, string alternateKeyName, CancellationToken cancellationToken)
+        public async Task<BsonDocument?> RemoveAlternateKeyNameAsync(Guid id, string alternateKeyName, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(alternateKeyName, nameof(alternateKeyName));
 
@@ -419,7 +421,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        public RewrapManyDataKeyResult RewrapManyDataKey(FilterDefinition<BsonDocument> filter, RewrapManyDataKeyOptions options, CancellationToken cancellationToken)
+        public RewrapManyDataKeyResult RewrapManyDataKey(FilterDefinition<BsonDocument> filter, RewrapManyDataKeyOptions? options, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(filter, nameof(filter));
 
@@ -446,7 +448,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        public async Task<RewrapManyDataKeyResult> RewrapManyDataKeyAsync(FilterDefinition<BsonDocument> filter, RewrapManyDataKeyOptions options, CancellationToken cancellationToken)
+        public async Task<RewrapManyDataKeyResult> RewrapManyDataKeyAsync(FilterDefinition<BsonDocument> filter, RewrapManyDataKeyOptions? options, CancellationToken cancellationToken)
         {
             Ensure.IsNotNull(filter, nameof(filter));
 
@@ -515,11 +517,11 @@ namespace MongoDB.Driver.Encryption
                             .Set("masterKey", document["masterKey"])));
 #pragma warning restore CA1822
 
-        private KmsKeyId GetKmsKeyId(string kmsProvider, DataKeyOptions dataKeyOptions)
+        private KmsKeyId GetKmsKeyId(string? kmsProvider, DataKeyOptions? dataKeyOptions)
         {
             var wrappedAlternateKeyNamesBytes = dataKeyOptions?.AlternateKeyNames?.Select(GetWrappedAlternateKeyNameBytes);
 
-            BsonDocument dataKeyDocument = null;
+            BsonDocument? dataKeyDocument = null;
             if (kmsProvider != null)
             {
 #pragma warning disable CA1308
@@ -531,7 +533,7 @@ namespace MongoDB.Driver.Encryption
                 }
             }
 
-            BsonDocument keyMaterial = null;
+            BsonDocument? keyMaterial = null;
             if (dataKeyOptions?.KeyMaterial != null)
             {
                 keyMaterial = new BsonDocument("keyMaterial", dataKeyOptions.KeyMaterial);
@@ -542,7 +544,7 @@ namespace MongoDB.Driver.Encryption
                 keyMaterialBytes: ToBsonIfNotNull(keyMaterial));
         }
 
-        private byte[] GetWrappedAlternateKeyNameBytes(string value) => !string.IsNullOrWhiteSpace(value) ? ToBsonIfNotNull(new BsonDocument("keyAltName", value)) : null;
+        private byte[]? GetWrappedAlternateKeyNameBytes(string? value) => !string.IsNullOrWhiteSpace(value) ? ToBsonIfNotNull(new BsonDocument("keyAltName", value!)) : null; // invariant: IsNullOrWhiteSpace(value) was false (net472 does not annotate it)
 
         private byte[] GetWrappedValueBytes(BsonValue value)
         {

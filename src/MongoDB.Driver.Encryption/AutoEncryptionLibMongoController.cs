@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Diagnostics;
 using System.Linq;
@@ -29,7 +31,7 @@ namespace MongoDB.Driver.Encryption
         #region static
         public static IAutoEncryptionLibMongoCryptController Create(IMongoClient client, AutoEncryptionOptions autoEncryptionOptions)
         {
-            var cryptClient = CryptClientFactory.Create(client.Cluster.Settings.CryptClientSettings);
+            var cryptClient = CryptClientFactory.Create(client.Cluster.Settings.CryptClientSettings!); // invariant: MongoClient calls Create only with AutoEncryptionOptions, which set CryptClientSettings; exception: a ClusterConfigurator clearing them throws NullReferenceException as before
 
             var lazyInternalClient = new Lazy<IMongoClient>(() => CreateInternalClient());
             var keyVaultClient = autoEncryptionOptions.KeyVaultClient ?? lazyInternalClient.Value;
@@ -53,15 +55,15 @@ namespace MongoDB.Driver.Encryption
         }
         #endregion
 
-        private readonly IMongoClient _internalClient;
-        private readonly IMongoClient _metadataClient;
+        private readonly IMongoClient? _internalClient;
+        private readonly IMongoClient? _metadataClient;
         private readonly Lazy<IMongoClient> _mongocryptdClient;
         private readonly MongocryptdFactory _mongocryptdFactory;
 
         private AutoEncryptionLibMongoCryptController(
-            IMongoClient internalClient,
+            IMongoClient? internalClient,
             IMongoClient keyVaultClient,
-            IMongoClient metadataClient,
+            IMongoClient? metadataClient,
             CryptClient cryptClient,
             AutoEncryptionOptions autoEncryptionOptions)
             : base(cryptClient, keyVaultClient, autoEncryptionOptions.KeyVaultNamespace, autoEncryptionOptions.KmsProviders, autoEncryptionOptions.TlsOptions, autoEncryptionOptions.KmsConnector)
@@ -72,7 +74,7 @@ namespace MongoDB.Driver.Encryption
             _mongocryptdClient = new Lazy<IMongoClient>(() => _mongocryptdFactory.CreateMongocryptdClient(), isThreadSafe: true);
         }
 
-        public string CryptSharedLibraryVersion() => _cryptClient.CryptSharedLibraryVersion;
+        public string? CryptSharedLibraryVersion() => _cryptClient.CryptSharedLibraryVersion;
 
         public byte[] DecryptFields(byte[] encryptedDocumentBytes, CancellationToken cancellationToken)
         {
@@ -80,7 +82,7 @@ namespace MongoDB.Driver.Encryption
             {
                 using (var context = _cryptClient.StartDecryptionContext(encryptedDocumentBytes))
                 {
-                    return ProcessStates(context, databaseName: null, cancellationToken);
+                    return ProcessStates(context, databaseName: null, cancellationToken)!; // invariant: libmongocrypt passes READY before DONE for decryption contexts; exception: a DONE without READY returns null as before
                 }
             }
             catch (Exception ex)
@@ -95,7 +97,7 @@ namespace MongoDB.Driver.Encryption
             {
                 using (var context = _cryptClient.StartDecryptionContext(encryptedDocumentBytes))
                 {
-                    return await ProcessStatesAsync(context, databaseName: null, cancellationToken).ConfigureAwait(false);
+                    return (await ProcessStatesAsync(context, databaseName: null, cancellationToken).ConfigureAwait(false))!; // invariant: libmongocrypt passes READY before DONE for decryption contexts; exception: a DONE without READY returns null as before
                 }
             }
             catch (Exception ex)
@@ -110,7 +112,7 @@ namespace MongoDB.Driver.Encryption
             {
                 using (var context = _cryptClient.StartEncryptionContext(databaseName, unencryptedCommandBytes))
                 {
-                    return ProcessStates(context, databaseName, cancellationToken);
+                    return ProcessStates(context, databaseName, cancellationToken)!; // invariant: libmongocrypt passes READY before DONE for encryption contexts; exception: a DONE without READY returns null as before
                 }
             }
             catch (Exception ex)
@@ -125,7 +127,7 @@ namespace MongoDB.Driver.Encryption
             {
                 using (var context = _cryptClient.StartEncryptionContext(databaseName, unencryptedCommandBytes))
                 {
-                    return await ProcessStatesAsync(context, databaseName, cancellationToken).ConfigureAwait(false);
+                    return (await ProcessStatesAsync(context, databaseName, cancellationToken).ConfigureAwait(false))!; // invariant: libmongocrypt passes READY before DONE for encryption contexts; exception: a DONE without READY returns null as before
                 }
             }
             catch (Exception ex)
@@ -134,7 +136,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        protected override void ProcessState(CryptContext context, string databaseName, CancellationToken cancellationToken)
+        protected override void ProcessState(CryptContext context, string? databaseName, CancellationToken cancellationToken)
         {
             switch (context.State)
             {
@@ -150,7 +152,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        protected override async Task ProcessStateAsync(CryptContext context, string databaseName, CancellationToken cancellationToken)
+        protected override async Task ProcessStateAsync(CryptContext context, string? databaseName, CancellationToken cancellationToken)
         {
             switch (context.State)
             {
@@ -166,7 +168,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        private void ProcessNeedCollectionInfoState(CryptContext context, string databaseName, CancellationToken cancellationToken)
+        private void ProcessNeedCollectionInfoState(CryptContext context, string? databaseName, CancellationToken cancellationToken)
         {
             if (_metadataClient == null)
             {
@@ -174,7 +176,7 @@ namespace MongoDB.Driver.Encryption
                 throw new InvalidOperationException("Metadata client is null.");
             }
 
-            var database = _metadataClient.GetDatabase(databaseName);
+            var database = _metadataClient.GetDatabase(databaseName!); // invariant: libmongocrypt asks for collection info only in encryption contexts, which pass the database name; exception: a null name throws ArgumentNullException as before
             using var binary = context.GetOperation();
             var filterBytes = binary.ToArray();
             var filterDocument = BsonSerializer.Deserialize<BsonDocument>(filterBytes);
@@ -185,7 +187,7 @@ namespace MongoDB.Driver.Encryption
             FeedResults(context, results);
         }
 
-        private async Task ProcessNeedCollectionInfoStateAsync(CryptContext context, string databaseName, CancellationToken cancellationToken)
+        private async Task ProcessNeedCollectionInfoStateAsync(CryptContext context, string? databaseName, CancellationToken cancellationToken)
         {
             if (_metadataClient == null)
             {
@@ -193,7 +195,7 @@ namespace MongoDB.Driver.Encryption
                 throw new InvalidOperationException("Metadata client is null.");
             }
 
-            var database = _metadataClient.GetDatabase(databaseName);
+            var database = _metadataClient.GetDatabase(databaseName!); // invariant: libmongocrypt asks for collection info only in encryption contexts, which pass the database name; exception: a null name throws ArgumentNullException as before
             using var binary = context.GetOperation();
             var filterBytes = binary.ToArray();
             var filterDocument = BsonSerializer.Deserialize<BsonDocument>(filterBytes);
@@ -204,15 +206,15 @@ namespace MongoDB.Driver.Encryption
             FeedResults(context, results);
         }
 
-        private void ProcessNeedMongoMarkingsState(CryptContext context, string databaseName, CancellationToken cancellationToken)
+        private void ProcessNeedMongoMarkingsState(CryptContext context, string? databaseName, CancellationToken cancellationToken)
         {
-            var database = _mongocryptdClient.Value.GetDatabase(databaseName);
+            var database = _mongocryptdClient.Value.GetDatabase(databaseName!); // invariant: libmongocrypt asks for markings only in encryption contexts, which pass the database name; exception: a null name throws ArgumentNullException as before
             using var binary = context.GetOperation();
             var commandBytes = binary.ToArray();
             var commandDocument = BsonSerializer.Deserialize<BsonDocument>(commandBytes);
             var command = new BsonDocumentCommand<BsonDocument>(commandDocument);
 
-            BsonDocument response = null;
+            BsonDocument? response = null;
             for (var attempt = 1; response == null; attempt++)
             {
                 try
@@ -229,15 +231,15 @@ namespace MongoDB.Driver.Encryption
             FeedResult(context, response);
         }
 
-        private async Task ProcessNeedMongoMarkingsStateAsync(CryptContext context, string databaseName, CancellationToken cancellationToken)
+        private async Task ProcessNeedMongoMarkingsStateAsync(CryptContext context, string? databaseName, CancellationToken cancellationToken)
         {
-            var database = _mongocryptdClient.Value.GetDatabase(databaseName);
+            var database = _mongocryptdClient.Value.GetDatabase(databaseName!); // invariant: libmongocrypt asks for markings only in encryption contexts, which pass the database name; exception: a null name throws ArgumentNullException as before
             using var binary = context.GetOperation();
             var commandBytes = binary.ToArray();
             var commandDocument = BsonSerializer.Deserialize<BsonDocument>(commandBytes);
             var command = new BsonDocumentCommand<BsonDocument>(commandDocument);
 
-            BsonDocument response = null;
+            BsonDocument? response = null;
             for (var attempt = 1; response == null; attempt++)
             {
                 try

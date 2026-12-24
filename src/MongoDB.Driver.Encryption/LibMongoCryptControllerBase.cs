@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -48,7 +51,7 @@ namespace MongoDB.Driver.Encryption
              CollectionNamespace keyVaultNamespace,
              IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> kmsProviders,
              IReadOnlyDictionary<string, SslSettings> tlsOptions,
-             IKmsConnector kmsConnector)
+             IKmsConnector? kmsConnector)
         {
             _cryptClient = Ensure.IsNotNull(cryptClient, nameof(cryptClient));
             _keyVaultClient = Ensure.IsNotNull(keyVaultClient, nameof(keyVaultClient)); // _keyVaultClient might not be fully constructed at this point, don't call any instance methods on it yet
@@ -80,7 +83,7 @@ namespace MongoDB.Driver.Encryption
             context.MarkDone();
         }
 
-        protected virtual void ProcessState(CryptContext context, string databaseName, CancellationToken cancellationToken)
+        protected virtual void ProcessState(CryptContext context, string? databaseName, CancellationToken cancellationToken)
         {
             switch (context.State)
             {
@@ -98,7 +101,7 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        protected virtual async Task ProcessStateAsync(CryptContext context, string databaseName, CancellationToken cancellationToken)
+        protected virtual async Task ProcessStateAsync(CryptContext context, string? databaseName, CancellationToken cancellationToken)
         {
             switch (context.State)
             {
@@ -116,9 +119,9 @@ namespace MongoDB.Driver.Encryption
             }
         }
 
-        protected byte[] ProcessStates(CryptContext context, string databaseName, CancellationToken cancellationToken)
+        protected byte[]? ProcessStates(CryptContext context, string? databaseName, CancellationToken cancellationToken)
         {
-            byte[] result = null;
+            byte[]? result = null;
             while (context.State != CryptContext.StateCode.MONGOCRYPT_CTX_DONE)
             {
                 if (context.State == CryptContext.StateCode.MONGOCRYPT_CTX_READY)
@@ -133,9 +136,9 @@ namespace MongoDB.Driver.Encryption
             return result;
         }
 
-        protected async Task<byte[]> ProcessStatesAsync(CryptContext context, string databaseName, CancellationToken cancellationToken)
+        protected async Task<byte[]?> ProcessStatesAsync(CryptContext context, string? databaseName, CancellationToken cancellationToken)
         {
-            byte[] result = null;
+            byte[]? result = null;
             while (context.State != CryptContext.StateCode.MONGOCRYPT_CTX_DONE)
             {
                 if (context.State == CryptContext.StateCode.MONGOCRYPT_CTX_READY)
@@ -151,7 +154,8 @@ namespace MongoDB.Driver.Encryption
         }
 
 #pragma warning disable CA1822
-        protected byte[] ToBsonIfNotNull(BsonValue value, int estimatedBsonSize = 0)
+        [return: NotNullIfNotNull(nameof(value))]
+        protected byte[]? ToBsonIfNotNull(BsonValue? value, int estimatedBsonSize = 0)
         {
             if (value != null)
             {
