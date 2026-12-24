@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 
@@ -157,7 +159,7 @@ namespace MongoDB.Driver.Encryption
         /// <summary>
         /// Gets the next KMS message request
         /// </summary>
-        public KmsRequest GetNextKmsMessageRequest()
+        public KmsRequest? GetNextKmsMessageRequest()
         {
             var request = Library.mongocrypt_ctx_next_kms_ctx(_handle);
             return request == IntPtr.Zero ? null : new KmsRequest(request);

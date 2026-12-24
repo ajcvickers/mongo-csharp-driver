@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 
@@ -23,9 +25,9 @@ namespace MongoDB.Driver.Encryption
     /// </summary>
     internal class KmsKeyId
     {
-        private readonly IReadOnlyList<byte[]> _alternateKeyNameBytes;
-        private readonly byte[] _dataKeyOptionsBytes;
-        private readonly byte[] _keyMaterialBytes;
+        private readonly IReadOnlyList<byte[]?> _alternateKeyNameBytes;
+        private readonly byte[]? _dataKeyOptionsBytes;
+        private readonly byte[]? _keyMaterialBytes;
 
         /// <summary>
         /// Creates an <see cref="KmsKeyId"/> class.
@@ -34,29 +36,29 @@ namespace MongoDB.Driver.Encryption
         /// <param name="alternateKeyNameBytes">The byte representation of alternate keyName.</param>
         /// <param name="keyMaterialBytes">The byte representation of key material.</param>
         public KmsKeyId(
-            byte[] dataKeyOptionsBytes,
-            IEnumerable<byte[]> alternateKeyNameBytes = null,
-            byte[] keyMaterialBytes = null)
+            byte[]? dataKeyOptionsBytes,
+            IEnumerable<byte[]?>? alternateKeyNameBytes = null,
+            byte[]? keyMaterialBytes = null)
         {
             _dataKeyOptionsBytes = dataKeyOptionsBytes;
-            _alternateKeyNameBytes = (alternateKeyNameBytes ?? Enumerable.Empty<byte[]>()).ToList().AsReadOnly();
+            _alternateKeyNameBytes = (alternateKeyNameBytes ?? Enumerable.Empty<byte[]?>()).ToList().AsReadOnly();
             _keyMaterialBytes = keyMaterialBytes;
         }
 
         /// <summary>
         /// Alternate key name bytes.
         /// </summary>
-        public IReadOnlyList<byte[]> AlternateKeyNameBytes => _alternateKeyNameBytes;
+        public IReadOnlyList<byte[]?> AlternateKeyNameBytes => _alternateKeyNameBytes;
 
         /// <summary>
         /// Data key options bytes.
         /// </summary>
-        public byte[] DataKeyOptionsBytes => _dataKeyOptionsBytes;
+        public byte[]? DataKeyOptionsBytes => _dataKeyOptionsBytes;
 
         /// <summary>
         /// Key material bytes.
         /// </summary>
-        public byte[] KeyMaterialBytes => _keyMaterialBytes;
+        public byte[]? KeyMaterialBytes => _keyMaterialBytes;
 
         internal void SetCredentials(ContextSafeHandle context, Status status)
         {
@@ -74,7 +76,7 @@ namespace MongoDB.Driver.Encryption
         {
             foreach (var alternateKeyNameBytes in _alternateKeyNameBytes)
             {
-                PinnedBinary.RunAsPinnedBinary(context, alternateKeyNameBytes, status, (h, pb) => Library.mongocrypt_ctx_setopt_key_alt_name(h, pb));
+                PinnedBinary.RunAsPinnedBinary(context, alternateKeyNameBytes!, status, (h, pb) => Library.mongocrypt_ctx_setopt_key_alt_name(h, pb)); // invariant: alternate key names are not blank; exception: a blank name is null and throws NullReferenceException as before
             }
         }
 

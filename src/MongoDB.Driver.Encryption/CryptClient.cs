@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Runtime.InteropServices;
 using MongoDB.Bson.IO;
@@ -40,7 +42,7 @@ namespace MongoDB.Driver.Encryption
         /// Gets the crypt shared library version.
         /// </summary>
         /// <returns>A crypt shared library version.</returns>
-        public string CryptSharedLibraryVersion
+        public string? CryptSharedLibraryVersion
         {
             get
             {
@@ -100,7 +102,7 @@ namespace MongoDB.Driver.Encryption
         /// <summary>
         /// Starts an explicit encryption context.
         /// </summary>
-        public CryptContext StartExplicitEncryptionContext(byte[] keyId, byte[] keyAltName, string queryType, long? contentionFactor, string encryptionAlgorithm, byte[] message, byte[] rangeOptions, byte[] stringOptions, bool isExpressionMode = false)
+        public CryptContext StartExplicitEncryptionContext(byte[]? keyId, byte[]? keyAltName, string? queryType, long? contentionFactor, string encryptionAlgorithm, byte[] message, byte[]? rangeOptions, byte[]? stringOptions, bool isExpressionMode = false)
         {
             var handle = Library.mongocrypt_ctx_new(_handle);
 

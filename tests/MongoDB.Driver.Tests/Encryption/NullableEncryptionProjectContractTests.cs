@@ -23,6 +23,7 @@ using System.Net.Security;
 using System.Reflection;
 using FluentAssertions;
 using MongoDB.Bson;
+using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Encryption;
 using Moq;
 using Xunit;
@@ -617,6 +618,159 @@ namespace MongoDB.Driver.Tests.Encryption
             binary.Data.Should().Be(IntPtr.Zero);
             binary.ToArray().Should().BeEmpty();
             binary.ToString().Should().BeNull(); // O6 (a): Marshal.PtrToStringAnsi(IntPtr.Zero) is null
+        }
+
+        // ---- Task 3: crypt client, context, options and KMS primitives ----
+
+        // every type declared in the 9 Task 3 files
+        private static Type[] Task3Types() =>
+            new[]
+            {
+                "CryptClient", "CryptClientFactory", "CryptContext", "CryptContext+StateCode", "CryptOptions", "KmsCredentials", "KmsKeyId",
+                "KmsRequest", "KmsRequestCollection", "LibmongocryptExtensionsMethods"
+            }.Select(EncryptionType).ToArray();
+
+        // the only nullable positions: the crypt_shared version (null when crypt_shared is not loaded, O6 (a)), the optional
+        // explicit-encryption inputs (each is null-checked), the end of the KMS request sequence, the optional CryptOptions
+        // inputs (each is null-checked by CryptClientFactory.Create) and the optional KmsKeyId inputs
+        private static readonly string[] __task3Nullable =
+        {
+            "CryptClient.CryptSharedLibraryVersion",
+            "CryptClient.StartExplicitEncryptionContext(keyId)", "CryptClient.StartExplicitEncryptionContext(keyAltName)",
+            "CryptClient.StartExplicitEncryptionContext(queryType)", "CryptClient.StartExplicitEncryptionContext(rangeOptions)",
+            "CryptClient.StartExplicitEncryptionContext(stringOptions)",
+            "CryptContext.GetNextKmsMessageRequest()",
+            "CryptOptions.CryptSharedLibPath", "CryptOptions.CryptSharedLibSearchPath", "CryptOptions.EncryptedFieldsMap", "CryptOptions.Schema",
+            "CryptOptions..ctor(schema)", "CryptOptions..ctor(encryptedFieldsMap)", "CryptOptions..ctor(cryptSharedLibPath)",
+            "CryptOptions..ctor(cryptSharedLibSearchPath)",
+            "KmsKeyId._dataKeyOptionsBytes", "KmsKeyId._keyMaterialBytes", "KmsKeyId.DataKeyOptionsBytes", "KmsKeyId.KeyMaterialBytes",
+            "KmsKeyId..ctor(dataKeyOptionsBytes)", "KmsKeyId..ctor(alternateKeyNameBytes)", "KmsKeyId..ctor(keyMaterialBytes)"
+        };
+
+        // the alternate key name elements are nullable: a blank DataKeyOptions alternate key name is wrapped as null
+        private static readonly string[] __task3NullableElements =
+        {
+            "KmsKeyId._alternateKeyNameBytes nested Byte[] is Nullable", "KmsKeyId.AlternateKeyNameBytes nested Byte[] is Nullable",
+            "KmsKeyId..ctor(alternateKeyNameBytes) nested Byte[] is Nullable"
+        };
+
+        [Fact]
+        public void Task3_crypt_client_and_kms_reflection_sweep()
+        {
+            var types = Task3Types();
+
+            var failures = new List<string>();
+            var visited = SweepAll(types, __task3Nullable, failures);
+
+            visited.Should().HaveCount(99); // every reference position of the 10 types (independent of the annotations)
+            failures.Should().BeEquivalentTo(__task3NullableElements);
+            __task3Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task3Nullable.Contains(key)).Should().HaveCount(23); // CryptOptions..ctor(schema) is visited twice
+        }
+
+        [Fact]
+        public void Task3_crypt_client_and_kms_pins()
+        {
+            Property(typeof(CryptClient), "CryptSharedLibraryVersion").ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(
+                Method(typeof(CryptClient), "StartExplicitEncryptionContext", typeof(byte[]), typeof(byte[]), typeof(string), typeof(long?), typeof(string), typeof(byte[]), typeof(byte[]), typeof(byte[]), typeof(bool)),
+                "keyId", "keyAltName", "queryType", "rangeOptions", "stringOptions");
+            AssertParameters(Method(typeof(CryptClient), "StartRewrapMultipleDataKeysContext", typeof(KmsKeyId), typeof(byte[])));
+            AssertParameters(Method(typeof(CryptClientFactory), "Create", typeof(CryptClientSettings)));
+            Return(Method(typeof(CryptContext), "GetNextKmsMessageRequest", Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(Method(typeof(CryptContext), "SetCredentials", typeof(byte[])));
+            Property(typeof(KmsRequest), "Endpoint").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(KmsRequest), "KmsProvider").ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(typeof(KmsCredentials).GetConstructor(new[] { typeof(byte[]) }));
+            var kmsKeyIdConstructor = typeof(KmsKeyId).GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Single();
+            AssertParameters(kmsKeyIdConstructor, "dataKeyOptionsBytes", "alternateKeyNameBytes", "keyMaterialBytes");
+            Param(kmsKeyIdConstructor, "alternateKeyNameBytes").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(KmsKeyId), "AlternateKeyNameBytes").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(KmsKeyId), "AlternateKeyNameBytes").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.Nullable);
+        }
+
+        private static CryptClient CreateLocalCryptClient() =>
+            CryptClientFactory.Create(new CryptClientSettings(
+                bypassQueryAnalysis: null,
+                cryptSharedLibPath: null,
+                cryptSharedLibSearchPath: null,
+                encryptedFieldsMap: null,
+                isCryptSharedLibRequired: null,
+                kmsProviders: CreateLocalKmsProviders(),
+                schemaMap: null));
+
+        [Fact]
+        public void CryptClientFactory_Create_with_a_local_provider_has_no_crypt_shared_version()
+        {
+            using var cryptClient = CreateLocalCryptClient();
+
+            cryptClient.CryptSharedLibraryVersion.Should().BeNull(); // O6 (a): crypt_shared is not configured
+        }
+
+        [Fact]
+        public void CryptClientFactory_Create_without_a_kms_provider_throws()
+        {
+            var settings = new CryptClientSettings(null, null, null, null, null, kmsProviders: null, schemaMap: null);
+
+            var exception = Record.Exception(() => CryptClientFactory.Create(settings));
+
+            exception.Should().BeOfType<ArgumentException>();
+        }
+
+        [Fact]
+        public void CryptOptions_KmsCredentials_KmsKeyId_null_tolerance()
+        {
+            Record.Exception(() => new CryptOptions(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("credentials");
+            Record.Exception(() => new KmsCredentials(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("credentialsBytes");
+
+            var options = new CryptOptions(Array.Empty<KmsCredentials>());
+            options.Schema.Should().BeNull();
+            options.EncryptedFieldsMap.Should().BeNull();
+            options.CryptSharedLibPath.Should().BeNull();
+            options.CryptSharedLibSearchPath.Should().BeNull();
+
+            var kmsKeyId = new KmsKeyId(null);
+            kmsKeyId.DataKeyOptionsBytes.Should().BeNull();
+            kmsKeyId.KeyMaterialBytes.Should().BeNull();
+            kmsKeyId.AlternateKeyNameBytes.Should().BeEmpty();
+        }
+
+        [Fact]
+        public void A_create_data_key_context_for_the_local_provider_has_no_kms_request()
+        {
+            using var cryptClient = CreateLocalCryptClient();
+            using var context = cryptClient.StartCreateDataKeyContext(new KmsKeyId(new BsonDocument("provider", "local").ToBson()));
+
+            context.State.Should().NotBe(CryptContext.StateCode.MONGOCRYPT_CTX_NEED_KMS);
+            context.GetNextKmsMessageRequest().Should().BeNull();
+        }
+
+        [Fact]
+        public void A_create_data_key_context_for_aws_has_a_kms_request_with_an_endpoint_and_a_provider()
+        {
+            var awsCredentials = new KmsCredentials(new BsonDocument("aws", new BsonDocument { { "accessKeyId", "dummy" }, { "secretAccessKey", "dummy" } }).ToBson());
+            using var cryptClient = CryptClientFactory.Create(new CryptOptions(new[] { awsCredentials }));
+            var dataKeyOptions = new BsonDocument { { "provider", "aws" }, { "key", "cmk" }, { "region", "us-east-1" } };
+            using var context = cryptClient.StartCreateDataKeyContext(new KmsKeyId(dataKeyOptions.ToBson()));
+
+            context.State.Should().Be(CryptContext.StateCode.MONGOCRYPT_CTX_NEED_KMS);
+            using var request = context.GetNextKmsMessageRequest();
+            request.Should().NotBeNull();
+            request.Endpoint.Should().NotBeNullOrEmpty(); // O6 (a)
+            request.KmsProvider.Should().Be("aws"); // O6 (a)
+            using var message = request.GetMessage();
+            message.ToArray().Should().NotBeEmpty();
+        }
+
+        [Fact]
+        public void A_null_alternate_key_name_element_throws_NullReferenceException_when_the_context_starts()
+        {
+            // pre-existing: a blank DataKeyOptions alternate key name is wrapped as a null byte[] that reaches PinnedBinary
+            using var cryptClient = CreateLocalCryptClient();
+            var kmsKeyId = new KmsKeyId(new BsonDocument("provider", "local").ToBson(), new byte[][] { null });
+
+            kmsKeyId.AlternateKeyNameBytes.Should().Equal(new byte[][] { null });
+            Record.Exception(() => cryptClient.StartCreateDataKeyContext(kmsKeyId)).Should().BeOfType<NullReferenceException>();
         }
     }
 }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Runtime.InteropServices;
 
@@ -57,7 +59,7 @@ namespace MongoDB.Driver.Encryption
             {
                 IntPtr stringPointer = IntPtr.Zero;
                 Check(Library.mongocrypt_kms_ctx_endpoint(_id, ref stringPointer));
-                return Marshal.PtrToStringAnsi(stringPointer);
+                return Marshal.PtrToStringAnsi(stringPointer)!; // invariant: libmongocrypt sets the endpoint when the call succeeds
             }
         }
 
@@ -72,7 +74,7 @@ namespace MongoDB.Driver.Encryption
             get
             {
                 var kmsProviderNamePointer = Library.mongocrypt_kms_ctx_get_kms_provider(_id, length: out _);
-                return Marshal.PtrToStringAnsi(kmsProviderNamePointer);
+                return Marshal.PtrToStringAnsi(kmsProviderNamePointer)!; // invariant: every libmongocrypt KMS context names its provider
             }
         }
 

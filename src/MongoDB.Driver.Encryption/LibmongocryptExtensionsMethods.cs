@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Security.Cryptography.X509Certificates;
 using MongoDB.Driver.Core.Configuration;

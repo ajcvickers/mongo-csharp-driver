@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,7 +45,7 @@ namespace MongoDB.Driver.Encryption
 
         public static CryptClient Create(CryptClientSettings cryptClientSettings)
         {
-            List<KmsCredentials> kmsProviders = null;
+            List<KmsCredentials>? kmsProviders = null;
             if (cryptClientSettings.KmsProviders?.Count > 0)
             {
                 kmsProviders = new List<KmsCredentials>();
@@ -62,13 +64,13 @@ namespace MongoDB.Driver.Encryption
                 throw new ArgumentException("At least one kms provider must be specified");
             }
 
-            byte[] schemaBytes = null;
+            byte[]? schemaBytes = null;
             if (cryptClientSettings.SchemaMap != null)
             {
                 schemaBytes = GetBytesFromMap(cryptClientSettings.SchemaMap);
             }
 
-            byte[] encryptedFieldsBytes = null;
+            byte[]? encryptedFieldsBytes = null;
             if (cryptClientSettings.EncryptedFieldsMap != null)
             {
                 encryptedFieldsBytes = GetBytesFromMap(cryptClientSettings.EncryptedFieldsMap);
@@ -92,8 +94,8 @@ namespace MongoDB.Driver.Encryption
         /// <returns>A CryptClient</returns>
         public static CryptClient Create(CryptOptions options)
         {
-            MongoCryptSafeHandle handle = null;
-            Status status = null;
+            MongoCryptSafeHandle? handle = null;
+            Status? status = null;
 
             var cryptoAvailable = Version.Parse(Library.Version.Split('-', '+').First()) >= __mongocryptIsCryptoAvailableMinVersion && Library.mongocrypt_is_crypto_available();
 

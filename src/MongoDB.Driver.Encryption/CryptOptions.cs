@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -26,13 +28,13 @@ namespace MongoDB.Driver.Encryption
     internal class CryptOptions
     {
         public bool BypassQueryAnalysis { get; }
-        public string CryptSharedLibPath { get; }
-        public string CryptSharedLibSearchPath { get; }
+        public string? CryptSharedLibPath { get; }
+        public string? CryptSharedLibSearchPath { get; }
         public long? KeyExpirationMs { get; }
-        public byte[] EncryptedFieldsMap { get; }
+        public byte[]? EncryptedFieldsMap { get; }
         public bool IsCryptSharedLibRequired { get; }
         public IReadOnlyList<KmsCredentials> KmsCredentials { get; }
-        public byte[] Schema { get; }
+        public byte[]? Schema { get; }
 
         public CryptOptions(IEnumerable<KmsCredentials> credentials) : this(credentials, null)
         {
@@ -40,17 +42,17 @@ namespace MongoDB.Driver.Encryption
 
         public CryptOptions(
             IEnumerable<KmsCredentials> credentials,
-            byte[] schema) : this(credentials, null, schema, false, null, null, false, null)
+            byte[]? schema) : this(credentials, null, schema, false, null, null, false, null)
         {
         }
 
         public CryptOptions(
             IEnumerable<KmsCredentials> credentials,
-            byte[] encryptedFieldsMap,
-            byte[] schema,
+            byte[]? encryptedFieldsMap,
+            byte[]? schema,
             bool bypassQueryAnalysis,
-            string cryptSharedLibPath,
-            string cryptSharedLibSearchPath,
+            string? cryptSharedLibPath,
+            string? cryptSharedLibSearchPath,
             bool isCryptSharedLibRequired,
             long? keyExpirationMs)
         {
