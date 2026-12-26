@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 
@@ -26,7 +28,7 @@ namespace MongoDB.Driver.Core.Misc
         // pipeline, so a loosely typed collection (for example IMongoCollection<BsonValue>) would otherwise let a
         // BsonArray of pipeline stages be passed as a "replacement" and executed as update operators. A scalar is
         // rejected for the same reason: it is not a replacement, and it only produces a confusing server error.
-        public static void EnsureIsValidReplacement(object replacement, string paramName)
+        public static void EnsureIsValidReplacement(object? replacement, string paramName)
         {
             if (replacement is BsonValue bsonValue && bsonValue.BsonType != BsonType.Document)
             {

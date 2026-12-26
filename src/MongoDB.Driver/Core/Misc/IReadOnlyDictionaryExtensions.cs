@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 
@@ -20,7 +22,7 @@ namespace MongoDB.Driver.Core
 {
     internal static class IReadOnlyDictionaryExtensions
     {
-        public static bool IsEquivalentTo<TKey, TValue>(this IReadOnlyDictionary<TKey, TValue> x, IReadOnlyDictionary<TKey, TValue> y, Func<TValue, TValue, bool> equals)
+        public static bool IsEquivalentTo<TKey, TValue>(this IReadOnlyDictionary<TKey, TValue>? x, IReadOnlyDictionary<TKey, TValue>? y, Func<TValue, TValue, bool> equals)
         {
             if (object.ReferenceEquals(x, y))
             {
@@ -50,7 +52,7 @@ namespace MongoDB.Driver.Core
             return true;
         }
 
-        public static TValueResult GetValueOrDefault<TValueResult, TKey, TValue>(this IReadOnlyDictionary<TKey, TValue> dictionary, TKey key)
+        public static TValueResult? GetValueOrDefault<TValueResult, TKey, TValue>(this IReadOnlyDictionary<TKey, TValue>? dictionary, TKey key)
             where TValue : class
         {
             if (dictionary == null)
@@ -58,7 +60,7 @@ namespace MongoDB.Driver.Core
                 return default;
             }
 
-            if (dictionary.TryGetValue(key, out TValue value) && value is TValueResult result)
+            if (dictionary.TryGetValue(key, out TValue? value) && value is TValueResult result)
             {
                 return result;
             }

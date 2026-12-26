@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using MongoDB.Bson;
@@ -33,7 +35,7 @@ namespace MongoDB.Driver.Core.Misc
         /// <returns>
         /// The custom exception (or null if the response could not be mapped to a custom exception).
         /// </returns>
-        public static Exception Map(ConnectionId connectionId, BsonDocument response)
+        public static Exception? Map(ConnectionId connectionId, BsonDocument? response)
         {
             if (response != null)
             {
@@ -71,7 +73,7 @@ namespace MongoDB.Driver.Core.Misc
         /// <returns>
         /// The custom exception (or null if the writeConcernResult was not mapped to an exception).
         /// </returns>
-        public static Exception Map(ConnectionId connectionId, WriteConcernResult writeConcernResult)
+        public static Exception? Map(ConnectionId connectionId, WriteConcernResult? writeConcernResult)
         {
             if (writeConcernResult != null)
             {
@@ -120,7 +122,7 @@ namespace MongoDB.Driver.Core.Misc
         /// <param name="response">The server response.</param>
         /// <param name="errorMessageFieldName">Name of the error message field.</param>
         /// <returns>The exception, or null if no exception necessary.</returns>
-        public static Exception MapNotPrimaryOrNodeIsRecovering(ConnectionId connectionId, BsonDocument command, BsonDocument response, string errorMessageFieldName)
+        public static Exception? MapNotPrimaryOrNodeIsRecovering(ConnectionId connectionId, BsonDocument? command, BsonDocument response, string errorMessageFieldName)
         {
             if (response.TryGetValue("code", out var codeBsonValue) && codeBsonValue.IsNumeric)
             {
@@ -142,7 +144,7 @@ namespace MongoDB.Driver.Core.Misc
             }
             else if (response.TryGetValue(errorMessageFieldName, out var errorMessageBsonValue) && errorMessageBsonValue.IsString)
             {
-                var errorMessage = errorMessageBsonValue.ToString();
+                var errorMessage = errorMessageBsonValue.ToString()!; // invariant: IsString means a BsonString (non-null ToString); exception: a third-party BsonValue subclass returning null throws as before
                 if (errorMessage.IndexOf("node is recovering", StringComparison.OrdinalIgnoreCase) != -1 ||
                     errorMessage.IndexOf(OppressiveLanguageConstants.LegacyNotPrimaryOrSecondaryErrorMessage, StringComparison.OrdinalIgnoreCase) != -1)
                 {
@@ -159,16 +161,16 @@ namespace MongoDB.Driver.Core.Misc
 
         private static int? GetCode(BsonDocument response)
         {
-            BsonValue code;
+            BsonValue? code;
             if (!response.TryGetValue("code", out code))
             {
-                BsonValue err;
-                BsonValue errObjects;
+                BsonValue? err;
+                BsonValue? errObjects;
                 if (response.TryGetValue("err", out err) && response.TryGetValue("errObjects", out errObjects) && errObjects.IsBsonArray)
                 {
                     foreach (var errObject in errObjects.AsBsonArray.OfType<BsonDocument>())
                     {
-                        BsonValue currentErr = errObject.GetValue("err", null);
+                        BsonValue? currentErr = errObject.GetValue("err", null);
                         if (err.Equals(currentErr))
                         {
                             code = errObject.GetValue("code", null);

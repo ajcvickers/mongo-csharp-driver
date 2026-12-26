@@ -19,13 +19,22 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Text;
+using System.Threading.Tasks;
 using FluentAssertions;
+using MongoDB.Bson;
+using MongoDB.Driver.Core;
+using MongoDB.Driver.Core.Clusters;
+using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
+using MongoDB.Driver.Core.Servers;
 using Xunit;
+using SrvRecord = MongoDB.Driver.Core.Misc.SrvRecord;
+using TxtRecord = MongoDB.Driver.Core.Misc.TxtRecord;
 
 namespace MongoDB.Driver.Tests.Core
 {
@@ -431,6 +440,206 @@ namespace MongoDB.Driver.Tests.Core
             DefaultRandom.Instance.GenerateString(4, "ab").Should().HaveLength(4);
             ThreadStaticRandom.Next(1).Should().Be(0);
             SystemClock.Instance.UtcNow.Kind.Should().Be(DateTimeKind.Utc);
+        }
+
+        // ---- Task 2: Core/Misc helpers read by annotated code ----
+
+        // every type declared in the 10 Task 2 files (WireVersion.cs nests the private WireVersionInfo, EnvironmentVariableProvider.cs,
+        // FileWrapper.cs and FileSystemProvider.cs also declare their interfaces, IDnsResolver.cs also declares SrvRecord and TxtRecord)
+        private static readonly Type[] __task2Types =
+        {
+            typeof(ApplicationNameHelper), typeof(IReadOnlyDictionaryExtensions), typeof(ReplacementValidator), typeof(WireVersion),
+            typeof(WireVersion).GetNestedType("WireVersionInfo", BindingFlags.NonPublic), typeof(ExceptionMapper),
+            typeof(IEnvironmentVariableProvider), typeof(EnvironmentVariableProvider), typeof(IFile), typeof(FileWrapper),
+            typeof(IFileSystemProvider), typeof(FileSystemProvider), typeof(SrvRecord), typeof(TxtRecord), typeof(IDnsResolver),
+            typeof(DnsClientWrapper)
+        };
+
+        // the nullable reference positions the sweep can see (GetValueOrDefault's TValueResult? return is pinned through NullableFlag):
+        // Q1 ApplicationNameHelper takes and returns string? (every caller stores into a string? slot) and its out message is null
+        // when the name is valid; Q2 IsEquivalentTo/GetValueOrDefault test their dictionaries for null; the replacement validator
+        // tolerates null (is BsonValue); an unknown wire version has no server version; the mapper returns null when nothing maps
+        // and its command is optional; an unset environment variable is null; File.Exists takes [NotNullWhen(true)] string?
+        private static readonly string[] __task2Nullable =
+        {
+            "ApplicationNameHelper.EnsureApplicationNameIsValid()", "ApplicationNameHelper.EnsureApplicationNameIsValid(applicationName)",
+            "ApplicationNameHelper.IsApplicationNameValid(applicationName)", "ApplicationNameHelper.IsApplicationNameValid(message)",
+            "IReadOnlyDictionaryExtensions.IsEquivalentTo(x)", "IReadOnlyDictionaryExtensions.IsEquivalentTo(y)",
+            "IReadOnlyDictionaryExtensions.GetValueOrDefault(dictionary)", "ReplacementValidator.EnsureIsValidReplacement(replacement)",
+            "WireVersion.ToServerVersion()", "ExceptionMapper.Map()", "ExceptionMapper.Map(response)", "ExceptionMapper.Map(writeConcernResult)",
+            "ExceptionMapper.MapNotPrimaryOrNodeIsRecovering()", "ExceptionMapper.MapNotPrimaryOrNodeIsRecovering(command)",
+            "IEnvironmentVariableProvider.GetEnvironmentVariable()", "EnvironmentVariableProvider.GetEnvironmentVariable()",
+            "IFile.Exists(path)", "FileWrapper.Exists(path)"
+        };
+
+        [Fact]
+        public void Task2_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepAll(__task2Types, __task2Nullable, failures);
+
+            failures.Should().BeEmpty();
+            __task2Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task2Nullable.Contains(key)).Should().HaveCount(__task2Nullable.Length + 1); // "ExceptionMapper.Map()" is visited twice (both overloads)
+            visited.Should().HaveCount(76); // every reference position of the 16 types (independent of the annotations), counted by hand:
+            // ApplicationNameHelper 5, IReadOnlyDictionaryExtensions 4, ReplacementValidator 2, WireVersion 6, WireVersionInfo 1,
+            // ExceptionMapper 12, IEnvironmentVariableProvider 2, EnvironmentVariableProvider 4, IFile 5, FileWrapper 5,
+            // IFileSystemProvider 1, FileSystemProvider 2, SrvRecord 2, TxtRecord 2, IDnsResolver 8, DnsClientWrapper 15
+        }
+
+        [Fact]
+        public void Task2_pins()
+        {
+            // Q1: string? in and out, no [return: NotNullIfNotNull]; the out message is non-null when the name is invalid
+            var ensureApplicationNameIsValid = Methods(typeof(ApplicationNameHelper), "EnsureApplicationNameIsValid").Single();
+            AssertParameters(ensureApplicationNameIsValid, "applicationName");
+            Return(ensureApplicationNameIsValid).ReadState.Should().Be(NullabilityState.Nullable);
+            FlowAttributes(ensureApplicationNameIsValid.ReturnParameter).Should().BeEmpty();
+            var isApplicationNameValid = Methods(typeof(ApplicationNameHelper), "IsApplicationNameValid").Single();
+            AssertParameters(isApplicationNameValid, "applicationName", "message");
+            FlowAttributes(isApplicationNameValid.GetParameters().Single(p => p.Name == "message")).Should().Equal("NotNullWhenAttribute(False)");
+            FlowAttributes(isApplicationNameValid.GetParameters().Single(p => p.Name == "applicationName")).Should().BeEmpty();
+
+            // Q2: null-tolerant dictionaries; GetValueOrDefault returns TValueResult? (raw flag: unconstrained), not [return: MaybeNull]
+            AssertParameters(Methods(typeof(IReadOnlyDictionaryExtensions), "IsEquivalentTo").Single(), "x", "y");
+            var getValueOrDefault = Methods(typeof(IReadOnlyDictionaryExtensions), "GetValueOrDefault").Single();
+            AssertParameters(getValueOrDefault, "dictionary");
+            NullableFlag(getValueOrDefault.ReturnParameter, 0).Should().Be(2, "the result is TValueResult?");
+            FlowAttributes(getValueOrDefault.ReturnParameter).Should().BeEmpty();
+
+            AssertParameters(Methods(typeof(ReplacementValidator), "EnsureIsValidReplacement").Single(), "replacement");
+
+            Return(Methods(typeof(WireVersion), "ToServerVersion").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            Return(Methods(typeof(WireVersion), "GetServerVersionForErrorMessage").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(WireVersion), "SupportedWireVersionRange").ReadState.Should().Be(NullabilityState.NotNull);
+
+            var maps = Methods(typeof(ExceptionMapper), "Map");
+            maps.Should().HaveCount(2);
+            AssertParameters(maps.Single(m => m.GetParameters()[1].ParameterType == typeof(BsonDocument)), "response");
+            AssertParameters(maps.Single(m => m.GetParameters()[1].ParameterType == typeof(WriteConcernResult)), "writeConcernResult");
+            maps.Should().OnlyContain(m => Return(m).ReadState == NullabilityState.Nullable);
+            var mapNotPrimary = Methods(typeof(ExceptionMapper), "MapNotPrimaryOrNodeIsRecovering").Single();
+            AssertParameters(mapNotPrimary, "command"); // response is dereferenced
+            Return(mapNotPrimary).ReadState.Should().Be(NullabilityState.Nullable);
+
+            foreach (var type in new[] { typeof(IEnvironmentVariableProvider), typeof(EnvironmentVariableProvider) })
+            {
+                var getEnvironmentVariable = Methods(type, "GetEnvironmentVariable").Single();
+                AssertParameters(getEnvironmentVariable); // Environment.GetEnvironmentVariable throws for a null name
+                Return(getEnvironmentVariable).ReadState.Should().Be(NullabilityState.Nullable);
+            }
+
+            // IFile: Exists copies File.Exists([NotNullWhen(true)] string? path); ReadAllText(Async) throw for a null path
+            foreach (var type in new[] { typeof(IFile), typeof(FileWrapper) })
+            {
+                var exists = Methods(type, "Exists").Single();
+                AssertParameters(exists, "path");
+                FlowAttributes(exists.GetParameters().Single()).Should().Equal("NotNullWhenAttribute(True)");
+                AssertParameters(Methods(type, "ReadAllText").Single());
+                AssertParameters(Methods(type, "ReadAllTextAsync").Single());
+                GenericArgumentStates(Return(Methods(type, "ReadAllTextAsync").Single())).Should().Equal(NullabilityState.NotNull);
+            }
+
+            Property(typeof(TxtRecord), "Strings").GenericTypeArguments.Single().ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(DnsClientWrapper), "Instance").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(FileSystemProvider), "Instance").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(EnvironmentVariableProvider), "Instance").ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Task2_interface_parity()
+        {
+            AssertInterfaceParity(typeof(EnvironmentVariableProvider), typeof(IEnvironmentVariableProvider));
+            AssertInterfaceParity(typeof(FileSystemProvider), typeof(IFileSystemProvider));
+            AssertInterfaceParity(typeof(FileWrapper), typeof(IFile));
+            AssertInterfaceParity(typeof(DnsClientWrapper), typeof(IDnsResolver));
+        }
+
+        [Fact]
+        public void ApplicationNameHelper_accepts_null_and_rejects_long_names()
+        {
+            ApplicationNameHelper.EnsureApplicationNameIsValid(null, "p").Should().BeNull();
+            ApplicationNameHelper.IsApplicationNameValid(null, out var nullMessage).Should().BeTrue();
+            nullMessage.Should().BeNull();
+
+            var longName = new string('a', 129);
+            ApplicationNameHelper.IsApplicationNameValid(longName, out var longMessage).Should().BeFalse();
+            longMessage.Should().NotBeNull();
+            Record.Exception(() => ApplicationNameHelper.EnsureApplicationNameIsValid(longName, "p")).Should().BeOfType<ArgumentException>();
+        }
+
+        [Fact]
+        public void IReadOnlyDictionaryExtensions_tolerate_null_dictionaries()
+        {
+            IReadOnlyDictionary<string, object> dictionary = new Dictionary<string, object> { { "k", 1 } };
+
+            IReadOnlyDictionaryExtensions.IsEquivalentTo<string, object>(null, null, object.Equals).Should().BeTrue();
+            dictionary.IsEquivalentTo(null, object.Equals).Should().BeFalse();
+            IReadOnlyDictionaryExtensions.IsEquivalentTo(null, dictionary, object.Equals).Should().BeFalse();
+
+            IReadOnlyDictionaryExtensions.GetValueOrDefault<string, string, object>(null, "k").Should().BeNull();
+            dictionary.GetValueOrDefault<string, string, object>("k").Should().BeNull(); // mistyped value
+            dictionary.GetValueOrDefault<bool?, string, object>("k").Should().NotHaveValue(); // mistyped value
+            dictionary.GetValueOrDefault<string, string, object>("missing").Should().BeNull();
+            dictionary.GetValueOrDefault<int?, string, object>("k").Should().Be(1);
+        }
+
+        [Fact]
+        public void ReplacementValidator_tolerates_null_and_rejects_non_documents()
+        {
+            Record.Exception(() => ReplacementValidator.EnsureIsValidReplacement(null, "r")).Should().BeNull();
+            Record.Exception(() => ReplacementValidator.EnsureIsValidReplacement(new BsonArray(), "r")).Should().BeOfType<ArgumentException>();
+        }
+
+        [Fact]
+        public void WireVersion_returns_null_for_an_unknown_wire_version()
+        {
+            WireVersion.ToServerVersion(1000).Should().BeNull();
+            WireVersion.GetServerVersionForErrorMessage(1000).Should().Be("Unknown (wire version 1000)");
+            WireVersion.ToServerVersion(WireVersion.Server60).Should().Be(new SemanticVersion(6, 0, 0));
+        }
+
+        [Fact]
+        public void ExceptionMapper_returns_null_when_nothing_maps_and_accepts_a_null_command()
+        {
+            var connectionId = new ConnectionId(new ServerId(new ClusterId(0), new DnsEndPoint("localhost", 27017)), 0);
+
+            ExceptionMapper.Map(connectionId, (BsonDocument)null).Should().BeNull();
+            ExceptionMapper.Map(connectionId, (WriteConcernResult)null).Should().BeNull();
+            ExceptionMapper.Map(connectionId, new BsonDocument("ok", 1)).Should().BeNull();
+            ExceptionMapper.MapNotPrimaryOrNodeIsRecovering(connectionId, null, new BsonDocument("ok", 1), "errmsg").Should().BeNull();
+
+            var exception = ExceptionMapper.MapNotPrimaryOrNodeIsRecovering(connectionId, null, new BsonDocument("code", 10107), "errmsg");
+            exception.Should().BeOfType<MongoNotPrimaryException>();
+            ((MongoNotPrimaryException)exception).Command.Should().BeNull();
+        }
+
+        [Fact]
+        public void Providers_return_null_for_an_unset_variable_and_File_Exists_tolerates_null()
+        {
+            EnvironmentVariableProvider.Instance.GetEnvironmentVariable("NRT_" + Guid.NewGuid().ToString("N")).Should().BeNull();
+
+            var file = FileSystemProvider.Instance.File;
+            file.Exists(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).Should().BeFalse();
+            file.Exists(null).Should().BeFalse();
+            new FileWrapper().Exists(null).Should().BeFalse();
+        }
+
+        [Fact]
+        public async Task FileWrapper_ReadAllText_and_ReadAllTextAsync_throw_for_a_null_path()
+        {
+            var subject = new FileWrapper();
+
+            Record.Exception(() => subject.ReadAllText(null)).Should().BeOfType<ArgumentNullException>();
+            (await Record.ExceptionAsync(() => subject.ReadAllTextAsync(null))).Should().BeOfType<ArgumentNullException>();
+        }
+
+        [Fact]
+        public void SrvRecord_and_TxtRecord_guard_their_arguments()
+        {
+            Record.Exception(() => new TxtRecord(null)).Should().BeOfType<ArgumentNullException>();
+            Record.Exception(() => new SrvRecord(null, TimeSpan.Zero)).Should().BeOfType<ArgumentNullException>();
+            new TxtRecord(new List<string> { "a" }).Strings.Should().Equal("a");
         }
     }
 }

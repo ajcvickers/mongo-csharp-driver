@@ -13,16 +13,19 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson.IO;
 
 namespace MongoDB.Driver.Core.Misc
 {
     internal static class ApplicationNameHelper
     {
-        public static string EnsureApplicationNameIsValid(string applicationName, string paramName)
+        public static string? EnsureApplicationNameIsValid(string? applicationName, string paramName)
         {
-            string message;
+            string? message;
             if (!IsApplicationNameValid(applicationName, out message))
             {
                 throw new ArgumentException(message, paramName);
@@ -31,7 +34,7 @@ namespace MongoDB.Driver.Core.Misc
             return applicationName;
         }
 
-        public static bool IsApplicationNameValid(string applicationName, out string message)
+        public static bool IsApplicationNameValid(string? applicationName, [NotNullWhen(false)] out string? message)
         {
             if (applicationName != null)
             {

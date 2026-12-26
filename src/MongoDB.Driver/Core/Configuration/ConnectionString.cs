@@ -1006,7 +1006,7 @@ namespace MongoDB.Driver.Core.Configuration
             switch (name.ToLowerInvariant())
             {
                 case "appname":
-                    string invalidApplicationNameMessage;
+                    string? invalidApplicationNameMessage;
                     if (!ApplicationNameHelper.IsApplicationNameValid(value, out invalidApplicationNameMessage))
                     {
                         throw new MongoConfigurationException(invalidApplicationNameMessage);

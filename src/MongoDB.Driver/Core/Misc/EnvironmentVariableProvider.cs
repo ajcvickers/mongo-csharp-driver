@@ -13,13 +13,15 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Driver.Core.Misc
 {
     internal interface IEnvironmentVariableProvider
     {
-        string GetEnvironmentVariable(string name);
+        string? GetEnvironmentVariable(string name);
     }
 
     internal class EnvironmentVariableProvider : IEnvironmentVariableProvider
@@ -27,6 +29,6 @@ namespace MongoDB.Driver.Core.Misc
         private static readonly IEnvironmentVariableProvider __instance = new EnvironmentVariableProvider();
         public static IEnvironmentVariableProvider Instance => __instance;
 
-        public string GetEnvironmentVariable(string name) => Environment.GetEnvironmentVariable(name);
+        public string? GetEnvironmentVariable(string name) => Environment.GetEnvironmentVariable(name);
     }
 }

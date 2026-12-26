@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 
@@ -207,7 +209,7 @@ namespace MongoDB.Driver.Core.Misc
                 : $"Unknown (wire version {wireVersion})";
         }
 
-        public static SemanticVersion ToServerVersion(int wireVersion)
+        public static SemanticVersion? ToServerVersion(int wireVersion)
         {
             Ensure.IsGreaterThanOrEqualToZero(wireVersion, nameof(wireVersion));
 

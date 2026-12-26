@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -23,7 +26,7 @@ namespace MongoDB.Driver.Core.Misc
     /// </summary>
     internal interface IFile
     {
-        bool Exists(string path);
+        bool Exists([NotNullWhen(true)] string? path);
 
         string ReadAllText(string path);
 
@@ -32,7 +35,7 @@ namespace MongoDB.Driver.Core.Misc
 
     internal sealed class FileWrapper : IFile
     {
-        public bool Exists(string path) => File.Exists(path);
+        public bool Exists([NotNullWhen(true)] string? path) => File.Exists(path);
 
         public string ReadAllText(string path)
         {
