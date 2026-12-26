@@ -26,12 +26,17 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
+using MongoDB.Bson.IO;
+using MongoDB.Bson.Serialization;
+using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Compression;
 using MongoDB.Driver.Configuration;
 using MongoDB.Driver.Core;
+using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
@@ -823,6 +828,201 @@ namespace MongoDB.Driver.Tests.Core
             Record.Exception(() => new UnsupportedEndPoint().ToMongoServerAddress()).Should().BeOfType<NotSupportedException>();
 
             Record.Exception(() => StreamExtensionMethods.ReadBytes(null, new byte[1], 0, 1)).Should().BeOfType<ArgumentNullException>();
+        }
+
+        // ---- Task 4: root internals ----
+
+        // every type declared in the 5 Task 4 files (ClientSideProjectionSnippetsDeserializer.cs declares the static factory
+        // and the generic deserializer)
+        private static readonly Type[] __task4Types =
+        {
+            typeof(OperationContext), typeof(OperationContextExtensions), typeof(TargetFramework), typeof(AsyncCursorHelper),
+            typeof(ClientSideProjectionSnippetsDeserializer), typeof(ClientSideProjectionSnippetsDeserializer<>)
+        };
+
+        // the nullable reference positions the sweep can see (the unconstrained Task<T?> results are pinned through
+        // NullableFlag): Q5 the OpenTelemetry metadata is null unless the context was created with it, and only the collection
+        // name of ForkWithOperationMetadata may be null; the two cancellation token sources are created on first use
+        private static readonly string[] __task4Nullable =
+        {
+            "OperationContext.OperationName", "OperationContext.DatabaseName", "OperationContext.CollectionName",
+            "OperationContext.ForkWithOperationMetadata(collectionName)",
+            "OperationContext._remainingTimeoutCancellationTokenSource", "OperationContext._combinedCancellationTokenSource"
+        };
+
+        // the snippets are IBsonSerializer.Deserialize results (object?), so the array elements and the projector's
+        // parameter elements are nullable
+        private static readonly string[] __task4NullableNested =
+        {
+            "ClientSideProjectionSnippetsDeserializer`1._projector nested Object is Nullable",
+            "ClientSideProjectionSnippetsDeserializer`1..ctor(projector) nested Object is Nullable",
+            "ClientSideProjectionSnippetsDeserializer`1.DeserializeSnippets() nested Object is Nullable"
+        };
+
+        [Fact]
+        public void Task4_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepAll(__task4Types, __task4Nullable, failures);
+
+            failures.Should().BeEquivalentTo(__task4NullableNested);
+            __task4Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task4Nullable.Contains(key)).Should().HaveCount(__task4Nullable.Length);
+            visited.Should().HaveCount(46); // every reference position of the 6 types (independent of the annotations), counted by hand:
+            // OperationContext 22 (6 properties, 2 fields, 5 constructor parameters, Fork 1, ForkWithOperationMetadata 4, WaitTask 1,
+            // WaitTaskAsync 2, WithTimeout 1), OperationContextExtensions 2, TargetFramework 1, AsyncCursorHelper 10,
+            // ClientSideProjectionSnippetsDeserializer 4, ClientSideProjectionSnippetsDeserializer<TProjection> 7
+        }
+
+        [Fact]
+        public void Task4_pins()
+        {
+            // OperationContext: guarded constructors, non-null forks and session/root, Q5 metadata
+            foreach (var constructor in typeof(OperationContext).GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                AssertParameters(constructor);
+            }
+            Property(typeof(OperationContext), "RootContext").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(OperationContext), "Session").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(OperationContext), "OperationName").WriteState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(OperationContext), "DatabaseName").WriteState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(OperationContext), "CollectionName").WriteState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(Methods(typeof(OperationContext), "ForkWithOperationMetadata").Single(), "collectionName");
+            foreach (var name in new[] { "Fork", "ForkWithOperationMetadata", "WithTimeout", "WaitTaskAsync" })
+            {
+                Return(Methods(typeof(OperationContext), name).Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+            AssertParameters(Methods(typeof(OperationContext), "WaitTask").Single());
+            AssertParameters(Methods(typeof(OperationContext), "WaitTaskAsync").Single());
+            Field(typeof(OperationContext), "_remainingTimeoutCancellationTokenSource").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(OperationContext), "_combinedCancellationTokenSource").ReadState.Should().Be(NullabilityState.Nullable);
+
+            // OperationContextExtensions: the receiver is guarded
+            AssertParameters(Methods(typeof(OperationContextExtensions), "IsRootContextTimeoutConfigured").Single());
+            AssertParameters(Methods(typeof(OperationContextExtensions), "RemainingTimeoutOrDefault").Single());
+
+            Property(typeof(TargetFramework), "Moniker").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // AsyncCursorHelper: the *OrDefault results are Task<T?> (the 1e rule), the others Task<T>/Task<bool> (raw flag at
+            // position 1: unconstrained T)
+            foreach (var name in new[] { "AnyAsync", "FirstAsync", "FirstOrDefaultAsync", "SingleAsync", "SingleOrDefaultAsync" })
+            {
+                var method = Methods(typeof(AsyncCursorHelper), name).Single();
+                AssertParameters(method);
+                Param(method, "cursorTask").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull); // IAsyncCursor<T> (the bare T is not asserted)
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull);
+                if (name != "AnyAsync")
+                {
+                    NullableFlag(method.ReturnParameter, 1).Should().Be(name.EndsWith("OrDefaultAsync") ? (byte)2 : (byte)1, $"{name} result element");
+                }
+            }
+
+            // ClientSideProjectionSnippetsDeserializer: non-null in and out; the projector takes object?[]
+            var create = Methods(typeof(ClientSideProjectionSnippetsDeserializer), "Create").Single();
+            AssertParameters(create);
+            Return(create).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(create, "snippetDeserializers").ElementType.ReadState.Should().Be(NullabilityState.NotNull);
+            var constructor4 = typeof(ClientSideProjectionSnippetsDeserializer<>).GetConstructors().Single();
+            AssertParameters(constructor4);
+            Param(constructor4, "snippetDeserializers").ElementType.ReadState.Should().Be(NullabilityState.NotNull);
+            Param(constructor4, "projector").GenericTypeArguments[0].ElementType.ReadState.Should().Be(NullabilityState.Nullable);
+            NullableFlag(Methods(typeof(ClientSideProjectionSnippetsDeserializer<>), "Deserialize").Single().ReturnParameter, 0).Should().Be(1, "Deserialize returns a bare TProjection");
+        }
+
+        [Fact]
+        public void Task4_interface_parity()
+        {
+            // IClientSideProjectionDeserializer is an empty marker interface (no member to compare); the snippets deserializer
+            // implements it, as ClientSideProjectionHelper's "is IClientSideProjectionDeserializer" tests require
+            typeof(IClientSideProjectionDeserializer).GetMembers().Should().BeEmpty();
+            typeof(IClientSideProjectionDeserializer).IsAssignableFrom(typeof(ClientSideProjectionSnippetsDeserializer<int>)).Should().BeTrue();
+        }
+
+        [Fact]
+        public void OperationContext_metadata_is_null_unless_set_and_forks_keep_the_root()
+        {
+            using var context = new OperationContext(NoCoreSession.NewHandle());
+            context.OperationName.Should().BeNull();
+            context.DatabaseName.Should().BeNull();
+            context.CollectionName.Should().BeNull();
+            context.IsTracingEnabled.Should().BeFalse();
+            context.RootContext.Should().BeSameAs(context);
+            context.Timeout.HasValue.Should().BeFalse();
+            context.IsRootContextTimeoutConfigured().Should().BeFalse();
+            context.RemainingTimeoutOrDefault(TimeSpan.FromSeconds(7)).Should().Be(TimeSpan.FromSeconds(7));
+
+            using var forked = context.ForkWithOperationMetadata("op", "db", null, true);
+            forked.RootContext.Should().BeSameAs(context);
+            forked.OperationName.Should().Be("op");
+            forked.DatabaseName.Should().Be("db");
+            forked.CollectionName.Should().BeNull();
+            forked.IsTracingEnabled.Should().BeTrue();
+
+            using var withTimeout = forked.WithTimeout(TimeSpan.FromSeconds(1));
+            withTimeout.RootContext.Should().BeSameAs(context);
+            withTimeout.OperationName.Should().Be("op");
+            withTimeout.DatabaseName.Should().Be("db");
+            withTimeout.CollectionName.Should().BeNull();
+            withTimeout.IsTracingEnabled.Should().BeTrue();
+            withTimeout.Timeout.Should().Be(TimeSpan.FromSeconds(1));
+
+            context.Fork().RootContext.Should().BeSameAs(context);
+
+            // the token sources are created only when CombinedCancellationToken is read; Dispose tolerates their absence
+            var unused = new OperationContext(NoCoreSession.NewHandle(), TimeSpan.FromSeconds(1));
+            Record.Exception(() => unused.Dispose()).Should().BeNull();
+        }
+
+        [Fact]
+        public async Task AsyncCursorHelper_OrDefault_methods_return_null_for_an_empty_cursor()
+        {
+            (await AsyncCursorHelper.FirstOrDefaultAsync(Task.FromResult<IAsyncCursor<string>>(new EmptyCursor<string>()), default)).Should().BeNull();
+            (await AsyncCursorHelper.SingleOrDefaultAsync(Task.FromResult<IAsyncCursor<string>>(new EmptyCursor<string>()), default)).Should().BeNull();
+        }
+
+        [Fact]
+        public void ClientSideProjectionSnippetsDeserializer_Create_binds_the_projector_by_reflection()
+        {
+            var serializer = ClientSideProjectionSnippetsDeserializer.Create(
+                typeof(int),
+                new IBsonSerializer[] { Int32Serializer.Instance },
+                (Func<object[], int>)(a => (int)a[0]));
+            serializer.Should().BeOfType<ClientSideProjectionSnippetsDeserializer<int>>();
+
+            using (var reader = new BsonDocumentReader(new BsonDocument("_snippets", new BsonArray { 5 })))
+            {
+                serializer.Deserialize(BsonDeserializationContext.CreateRoot(reader)).Should().Be(5);
+            }
+
+            using (var reader = new BsonDocumentReader(new BsonDocument("_snippets", new BsonArray { 5, 6 })))
+            {
+                Record.Exception(() => serializer.Deserialize(BsonDeserializationContext.CreateRoot(reader))).Should().BeOfType<BsonSerializationException>();
+            }
+
+            // a null snippet reaches the projector as a null element
+            var nullable = ClientSideProjectionSnippetsDeserializer.Create(
+                typeof(string),
+                new IBsonSerializer[] { new StringSerializer() },
+                (Func<object[], string>)(a => a[0] == null ? "null" : (string)a[0]));
+            using (var reader = new BsonDocumentReader(new BsonDocument("_snippets", new BsonArray { BsonNull.Value })))
+            {
+                nullable.Deserialize(BsonDeserializationContext.CreateRoot(reader)).Should().Be("null");
+            }
+        }
+
+        [Fact]
+        public void TargetFramework_Moniker_starts_with_net()
+        {
+            TargetFramework.Moniker.Should().StartWith("net");
+        }
+
+        private sealed class EmptyCursor<T> : IAsyncCursor<T>
+        {
+            public IEnumerable<T> Current => throw new InvalidOperationException();
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => default;
+            public bool MoveNext(CancellationToken cancellationToken = default) => false;
+            public Task<bool> MoveNextAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
         }
 
         private sealed class UnsupportedEndPoint : EndPoint

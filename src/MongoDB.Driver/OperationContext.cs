@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,8 +25,8 @@ namespace MongoDB.Driver
 {
     internal sealed class OperationContext : IDisposable
     {
-        private CancellationTokenSource _remainingTimeoutCancellationTokenSource;
-        private CancellationTokenSource _combinedCancellationTokenSource;
+        private CancellationTokenSource? _remainingTimeoutCancellationTokenSource;
+        private CancellationTokenSource? _combinedCancellationTokenSource;
 
         public OperationContext(ICoreSessionHandle session, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
             : this(session, SystemClock.Instance, SystemClock.Instance.GetTimestamp(), timeout, cancellationToken)
@@ -51,9 +53,9 @@ namespace MongoDB.Driver
         public OperationContext RootContext { get; private init; }
 
         // OpenTelemetry operation metadata
-        internal string OperationName { get; init; }
-        internal string DatabaseName { get; init; }
-        internal string CollectionName { get; init; }
+        internal string? OperationName { get; init; }
+        internal string? DatabaseName { get; init; }
+        internal string? CollectionName { get; init; }
         internal bool IsTracingEnabled { get; init; }
 
         public TimeSpan RemainingTimeout
@@ -124,7 +126,7 @@ namespace MongoDB.Driver
                 RootContext = RootContext
             };
 
-        internal OperationContext ForkWithOperationMetadata(string operationName, string databaseName, string collectionName, bool isTracingEnabled) =>
+        internal OperationContext ForkWithOperationMetadata(string operationName, string databaseName, string? collectionName, bool isTracingEnabled) =>
             new(Session, Clock, InitialTimestamp, Timeout, CancellationToken)
             {
                 RootContext = RootContext,

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using System.Threading;
@@ -56,7 +58,7 @@ namespace MongoDB.Driver
             }
         }
 
-        public static async Task<T> FirstOrDefaultAsync<T>(Task<IAsyncCursor<T>> cursorTask, CancellationToken cancellationToken)
+        public static async Task<T?> FirstOrDefaultAsync<T>(Task<IAsyncCursor<T>> cursorTask, CancellationToken cancellationToken)
         {
             using (var cursor = await cursorTask.ConfigureAwait(false))
             {
@@ -90,7 +92,7 @@ namespace MongoDB.Driver
             }
         }
 
-        public static async Task<T> SingleOrDefaultAsync<T>(Task<IAsyncCursor<T>> cursorTask, CancellationToken cancellationToken)
+        public static async Task<T?> SingleOrDefaultAsync<T>(Task<IAsyncCursor<T>> cursorTask, CancellationToken cancellationToken)
         {
             using (var cursor = await cursorTask.ConfigureAwait(false))
             {

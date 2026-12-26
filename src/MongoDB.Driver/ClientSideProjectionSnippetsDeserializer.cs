@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
@@ -29,16 +31,16 @@ namespace MongoDB.Driver
             Delegate projector)
         {
             var deserializerType = typeof(ClientSideProjectionSnippetsDeserializer<>).MakeGenericType(projectionType);
-            return (IBsonSerializer)Activator.CreateInstance(deserializerType, [snippetDeserializers, projector]);
+            return (IBsonSerializer)Activator.CreateInstance(deserializerType, [snippetDeserializers, projector])!; // invariant: ClientSideProjectionSnippetsDeserializer<> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
         }
     }
 
     internal sealed class ClientSideProjectionSnippetsDeserializer<TProjection> : SerializerBase<TProjection>, IClientSideProjectionDeserializer
     {
         private readonly IBsonSerializer[] _snippetDeserializers;
-        private readonly Func<object[], TProjection> _projector;
+        private readonly Func<object?[], TProjection> _projector;
 
-        public ClientSideProjectionSnippetsDeserializer(IBsonSerializer[] snippetDeserializers, Func<object[], TProjection> projector)
+        public ClientSideProjectionSnippetsDeserializer(IBsonSerializer[] snippetDeserializers, Func<object?[], TProjection> projector)
         {
             _snippetDeserializers = snippetDeserializers;
             _projector = projector;
@@ -50,14 +52,14 @@ namespace MongoDB.Driver
             return _projector(snippets);
         }
 
-        private object[] DeserializeSnippets(BsonDeserializationContext context)
+        private object?[] DeserializeSnippets(BsonDeserializationContext context)
         {
             var reader = context.Reader;
 
             reader.ReadStartDocument();
             reader.ReadName("_snippets");
             reader.ReadStartArray();
-            var snippets = new object[_snippetDeserializers.Length];
+            var snippets = new object?[_snippetDeserializers.Length];
             var i = 0;
             while (reader.ReadBsonType() != BsonType.EndOfDocument)
             {
