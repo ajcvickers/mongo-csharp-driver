@@ -46,7 +46,7 @@ IBinding
 └── IReadWriteBinding    (combines both)
 ```
 
-A binding holds an `ICoreSessionHandle`. Concrete bindings include `ChannelReadBinding`, `ChannelReadWriteBinding`, `SingleServerReadBinding`, `SingleServerReadWriteBinding`, `ReadPreferenceBinding`, `WritableServerBinding`, `EndTransactionReadWriteBinding`. Some bindings (`ReadPreferenceBinding`, `WritableServerBinding`, `SingleServerReadBinding`) are decorators over a cluster-level binding that select a server; others (`ChannelReadBinding`, `ChannelReadWriteBinding`) are leaf bindings that hold an already-acquired pinned `IChannelHandle` (used post-pinning, e.g. inside transactions). The `Get*ChannelSource` methods also accept overloads for `IReadOnlyCollection<ServerDescription> deprioritizedServers` and (for writes) `IMayUseSecondaryCriteria` — both are part of the contract.
+No binding stores a session: a binding that needs one reads `operationContext.Session` (`EndTransactionReadWriteBinding.cs:140`, `WritableServerBinding.cs:152`). Concrete bindings include `ChannelReadBinding`, `ChannelReadWriteBinding`, `SingleServerReadBinding`, `SingleServerReadWriteBinding`, `ReadPreferenceBinding`, `WritableServerBinding`, `EndTransactionReadWriteBinding`. Some bindings (`ReadPreferenceBinding`, `WritableServerBinding`, `SingleServerReadBinding`) are decorators over a cluster-level binding that select a server; others (`ChannelReadBinding`, `ChannelReadWriteBinding`) are leaf bindings that hold an already-acquired pinned `IChannelHandle` (used post-pinning, e.g. inside transactions). The `Get*ChannelSource` methods also accept overloads for `IReadOnlyCollection<ServerDescription> deprioritizedServers` and (for writes) `IMayUseSecondaryCriteria` — both are part of the contract.
 
 `IChannelSource` represents a route to a specific server. `IChannelSourceHandle` is reference-counted (`Fork()`); `IChannelHandle` (`IChannel.cs`) is the actual wire-protocol channel — its `Command<TResult>` and `CommandAsync<TResult>` methods bundle session, read preference, validators, and response handling.
 
@@ -115,7 +115,7 @@ public TimeSpan RemainingTimeout { get; }            // Timeout - Elapsed, clamp
 public void ThrowIfTimedOutOrCanceled();
 ```
 
-It also carries optional OpenTelemetry metadata (operation name, db/collection names). It does **not** carry the binding or session — those are passed alongside.
+It also carries optional OpenTelemetry metadata (operation name, db/collection names). It also carries the `ICoreSessionHandle` (`Session`, `OperationContext.cs:80`, guarded non-null in the constructor), which is how bindings reach the session; it does **not** carry the binding, which is passed alongside.
 
 CSOT propagation: every layer (executor → operation → binding → channel → wire protocol) must pass the context unchanged on the retry/operation path. Don't replace or wrap it on that path. There are a few **narrow** escape hatches in `AsyncCursor` for bounded cleanup work that must complete even when the parent deadline has expired — don't copy these patterns elsewhere:
 

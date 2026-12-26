@@ -170,7 +170,7 @@ This file covers the **Server Discovery And Monitoring (SDAM)** topology layer, 
 
 ## 5. WireProtocol / OP_MSG and command messaging
 
-**Files:** `CommandWireProtocol.cs`, `CursorBatch.cs`, `Messages/`, `WireProtocolMessageEncoders/`.
+**Files:** `CommandWireProtocol.cs`, `CursorBatch.cs`, `Messages/` (with `Messages/Encoders/` and `Messages/Encoders/BinaryEncoders/`).
 
 ### Command wire protocol layers
 
@@ -203,7 +203,7 @@ This file covers the **Server Discovery And Monitoring (SDAM)** topology layer, 
 
 ### Encoders
 
-- `WireProtocolMessageEncoders/BinaryEncoders/` — encode/decode wire messages from/to BSON.
+- `Messages/Encoders/BinaryEncoders/` — encode/decode wire messages from/to BSON.
 - Each message type has an encoder. Encoders handle endianness, section encoding, compression/decompression.
 
 ---
