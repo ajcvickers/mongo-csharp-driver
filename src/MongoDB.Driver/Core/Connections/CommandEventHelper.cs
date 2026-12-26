@@ -256,7 +256,7 @@ namespace MongoDB.Driver.Core.Connections
 
             var originalType0Section = message.Sections.OfType<Type0CommandMessageSection>().Single();
             var originalCommand = (BsonDocument)originalType0Section.Document;
-            var databaseNamespace = originalType0Section.DatabaseNamespace;
+            var databaseNamespace = originalType0Section.DatabaseNamespace!; // invariant: request sections come from CommandWireProtocol.CreateType0Section, which passes it, or are copied by CommandMessageFieldEncryptor
             var sessionId = originalType0Section.SessionId;
             var transactionNumber = originalType0Section.TransactionNumber;
 

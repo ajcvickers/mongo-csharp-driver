@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -23,11 +25,11 @@ namespace MongoDB.Driver.Core.WireProtocol
     {
         private readonly long _cursorId;
         private readonly IReadOnlyList<TDocument> _documents;
-        private readonly BsonDocument _postBatchResumeToken;
+        private readonly BsonDocument? _postBatchResumeToken;
 
         public CursorBatch(
             long cursorId,
-            BsonDocument postBatchResumeToken,
+            BsonDocument? postBatchResumeToken,
             IReadOnlyList<TDocument> documents)
         {
             _cursorId = cursorId;
@@ -50,7 +52,7 @@ namespace MongoDB.Driver.Core.WireProtocol
             get { return _documents; }
         }
 
-        public BsonDocument PostBatchResumeToken
+        public BsonDocument? PostBatchResumeToken
         {
             get { return _postBatchResumeToken; }
         }

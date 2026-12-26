@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson.IO;
 
 namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders

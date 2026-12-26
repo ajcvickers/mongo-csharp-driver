@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 
@@ -20,9 +22,9 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages
 {
     internal readonly struct CommandMessageDisposer : IDisposable
     {
-        private readonly CommandMessage _message;
+        private readonly CommandMessage? _message;
 
-        public CommandMessageDisposer(CommandMessage message)
+        public CommandMessageDisposer(CommandMessage? message)
         {
             _message = message;
         }

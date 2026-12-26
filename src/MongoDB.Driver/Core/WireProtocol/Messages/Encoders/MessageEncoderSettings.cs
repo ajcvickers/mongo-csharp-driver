@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -41,9 +43,9 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders
         // other encoders (if any) might use additional settings
     }
 
-    internal sealed class MessageEncoderSettings : IEnumerable<KeyValuePair<string, object>>
+    internal sealed class MessageEncoderSettings : IEnumerable<KeyValuePair<string, object?>>
     {
-        private readonly Dictionary<string, object> _settings = new();
+        private readonly Dictionary<string, object?> _settings = new();
 
         public MessageEncoderSettings Add<T>(string name, T value)
         {
@@ -61,7 +63,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders
             return clone;
         }
 
-        public IEnumerator<KeyValuePair<string, object>> GetEnumerator()
+        public IEnumerator<KeyValuePair<string, object?>> GetEnumerator()
         {
             return _settings.GetEnumerator();
         }
@@ -73,10 +75,10 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders
 
         public T GetOrDefault<T>(string name, T defaultValue)
         {
-            object value;
+            object? value;
             if (_settings.TryGetValue(name, out value))
             {
-                return (T)value;
+                return (T)value!; // invariant: none (deliberate, unchanged): the value was added as the caller's T, null only when that T is nullable
             }
             else
             {

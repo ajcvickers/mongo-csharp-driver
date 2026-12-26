@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -39,7 +41,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages
 
         public bool ExhaustAllowed { get; set; }
 
-        public Action<IMessageEncoderPostProcessor> PostWriteAction { get; set; }
+        public Action<IMessageEncoderPostProcessor>? PostWriteAction { get; set; }
 
         public bool ResponseExpected => !MoreToCome;
 

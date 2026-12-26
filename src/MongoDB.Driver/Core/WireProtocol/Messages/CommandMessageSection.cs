@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson;
@@ -38,8 +40,8 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages
         public Type0CommandMessageSection(
             object document,
             IBsonSerializer documentSerializer,
-            DatabaseNamespace databaseNamespace = null,
-            BsonDocument sessionId = null,
+            DatabaseNamespace? databaseNamespace = null,
+            BsonDocument? sessionId = null,
             long? transactionNumber = null)
         {
             Ensure.IsNotNull((object)document, nameof(document));
@@ -50,11 +52,11 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages
             TransactionNumber = transactionNumber;
         }
 
-        public DatabaseNamespace DatabaseNamespace { get; }
+        public DatabaseNamespace? DatabaseNamespace { get; }
         public object Document { get; }
         public IBsonSerializer DocumentSerializer { get; }
         public override PayloadType PayloadType => PayloadType.Type0;
-        public BsonDocument SessionId { get; }
+        public BsonDocument? SessionId { get; }
         public long? TransactionNumber { get; }
     }
 
@@ -63,12 +65,12 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages
         public Type0CommandMessageSection(
             TDocument document,
             IBsonSerializer<TDocument> documentSerializer,
-            DatabaseNamespace databaseNamespace = null,
-            BsonDocument sessionId = null,
+            DatabaseNamespace? databaseNamespace = null,
+            BsonDocument? sessionId = null,
             long? transactionNumber = null)
-            : base(document, documentSerializer, databaseNamespace, sessionId, transactionNumber)
+            : base(document!, documentSerializer, databaseNamespace, sessionId, transactionNumber) // invariant: callers pass a document; exception: a null one is rejected by the base constructor's guard, as before
         {
-            Ensure.IsNotNull((object)document, nameof(document));
+            Ensure.IsNotNull((object?)document, nameof(document));
             Document = document;
             DocumentSerializer = Ensure.IsNotNull(documentSerializer, nameof(documentSerializer));
         }
@@ -141,7 +143,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages
     {
         public ClientBulkWriteOpsCommandMessageSection(
             IBatchableSource<BulkWriteModel> operations,
-            Dictionary<int, object> idsMap,
+            Dictionary<int, object?> idsMap,
             int? maxBatchCount,
             int? maxDocumentSize,
             RenderArgs<BsonDocument> renderArgs)
@@ -152,7 +154,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages
             RenderArgs = renderArgs;
         }
 
-        public Dictionary<int, object> IdsMap { get; }
+        public Dictionary<int, object?> IdsMap { get; }
         public new IBatchableSource<BulkWriteModel> Documents { get; }
         public RenderArgs<BsonDocument> RenderArgs { get; }
     }

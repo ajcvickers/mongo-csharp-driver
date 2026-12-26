@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson.IO;
 using MongoDB.Driver.Compression;
 using MongoDB.Driver.Core.Misc;
@@ -24,11 +26,11 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages
     {
         private readonly CompressorType _compressorType;
         private readonly MongoDBMessage _originalMessage;
-        private readonly BsonStream _originalMessageStream;  // not owned by this class
+        private readonly BsonStream? _originalMessageStream;  // not owned by this class
 
         public CompressedMessage(
             MongoDBMessage originalMessage,
-            BsonStream originalMessageStream,
+            BsonStream? originalMessageStream,
             CompressorType compressorType)
         {
             _originalMessage = Ensure.IsNotNull(originalMessage, nameof(originalMessage));
@@ -38,7 +40,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages
 
         public CompressorType CompressorType => _compressorType;
         public MongoDBMessage OriginalMessage => _originalMessage;
-        public BsonStream OriginalMessageStream => _originalMessageStream;
+        public BsonStream? OriginalMessageStream => _originalMessageStream;
 
         public override IMessageEncoder GetEncoder(IMessageEncoderFactory encoderFactory) =>
             encoderFactory.GetCompressedMessageEncoder();
