@@ -70,7 +70,7 @@ namespace MongoDB.Driver.Core.Misc
                         throw new InvalidOperationException("Enumeration already finished.");
                     }
 
-                    return _current!; // invariant: started and not completed means MoveNext assigned _current (a null element of a nullable T is returned as such); exception: default(T) if the first wrapped MoveNext threw
+                    return _current!; // invariant: started and not completed means MoveNext assigned _current (a null element of a nullable T is returned as such); exception: default(T) if the wrapped enumerator threw (MoveNext or Current) during the first MoveNext
                 }
             }
 
