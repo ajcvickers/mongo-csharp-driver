@@ -44,7 +44,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
 
         public IMessageEncoder GetCompressedMessageEncoder()
         {
-            return new CompressedMessageBinaryEncoder(_stream, _compressorSource!, _encoderSettings); // invariant: null-source creators (the send path, the CSFLE encryptor) request only the command encoder; exception: else the guard throws ArgumentNullException, as before
+            return new CompressedMessageBinaryEncoder(_stream, _compressorSource!, _encoderSettings); // invariant: the null-source creators (BinaryConnection's uncompressed send helper, the CSFLE encryptor) request only the command encoder; otherwise the ctor guard throws ArgumentNullException, as before
         }
     }
 }

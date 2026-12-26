@@ -68,7 +68,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages
             DatabaseNamespace? databaseNamespace = null,
             BsonDocument? sessionId = null,
             long? transactionNumber = null)
-            : base(document!, documentSerializer, databaseNamespace, sessionId, transactionNumber) // invariant: callers pass a document; exception: a null one is rejected by the base constructor's guard, as before
+            : base(document!, documentSerializer, databaseNamespace, sessionId, transactionNumber) // invariant: callers pass a document; a null is rejected by the base constructor's Ensure.IsNotNull, as before
         {
             Ensure.IsNotNull((object?)document, nameof(document));
             Document = document;

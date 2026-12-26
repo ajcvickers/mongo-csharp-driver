@@ -26,7 +26,7 @@ namespace MongoDB.Driver.Core.Bindings
         // TODO: Merge these extension methods in ICoreSession interface on major release
         public static void AbortTransaction(this ICoreSession session, AbortTransactionOptions? options, CancellationToken cancellationToken = default)
         {
-            if (options == null || session.Options!.DefaultTransactionOptions?.Timeout == options.Timeout) // invariant: product sessions given options are CoreSession-backed (Options non-null); exception: NoCoreSession (null Options) throws NullReferenceException before NotSupportedException, as before
+            if (options == null || session.Options!.DefaultTransactionOptions?.Timeout == options.Timeout) // invariant: product sessions given options are CoreSession-backed (Options non-null); exception: a NoCoreSession, or a handle over one (null Options), throws NullReferenceException before NotSupportedException, as before
             {
                 session.AbortTransaction(cancellationToken);
                 return;
@@ -37,7 +37,7 @@ namespace MongoDB.Driver.Core.Bindings
 
         public static Task AbortTransactionAsync(this ICoreSession session, AbortTransactionOptions? options, CancellationToken cancellationToken = default)
         {
-            if (options == null || session.Options!.DefaultTransactionOptions?.Timeout == options.Timeout) // invariant: product sessions given options are CoreSession-backed (Options non-null); exception: NoCoreSession (null Options) throws NullReferenceException before NotSupportedException, as before
+            if (options == null || session.Options!.DefaultTransactionOptions?.Timeout == options.Timeout) // invariant: product sessions given options are CoreSession-backed (Options non-null); exception: a NoCoreSession, or a handle over one (null Options), throws NullReferenceException before NotSupportedException, as before
             {
                 return session.AbortTransactionAsync(cancellationToken);
             }
@@ -47,7 +47,7 @@ namespace MongoDB.Driver.Core.Bindings
 
         public static void CommitTransaction(this ICoreSession session, CommitTransactionOptions? options, CancellationToken cancellationToken = default)
         {
-            if (options == null || session.Options!.DefaultTransactionOptions?.Timeout == options.Timeout) // invariant: product sessions given options are CoreSession-backed (Options non-null); exception: NoCoreSession (null Options) throws NullReferenceException before NotSupportedException, as before
+            if (options == null || session.Options!.DefaultTransactionOptions?.Timeout == options.Timeout) // invariant: product sessions given options are CoreSession-backed (Options non-null); exception: a NoCoreSession, or a handle over one (null Options), throws NullReferenceException before NotSupportedException, as before
             {
                 session.CommitTransaction(cancellationToken);
                 return;
@@ -58,7 +58,7 @@ namespace MongoDB.Driver.Core.Bindings
 
         public static Task CommitTransactionAsync(this ICoreSession session, CommitTransactionOptions? options, CancellationToken cancellationToken = default)
         {
-            if (options == null || session.Options!.DefaultTransactionOptions?.Timeout == options.Timeout) // invariant: product sessions given options are CoreSession-backed (Options non-null); exception: NoCoreSession (null Options) throws NullReferenceException before NotSupportedException, as before
+            if (options == null || session.Options!.DefaultTransactionOptions?.Timeout == options.Timeout) // invariant: product sessions given options are CoreSession-backed (Options non-null); exception: a NoCoreSession, or a handle over one (null Options), throws NullReferenceException before NotSupportedException, as before
             {
                 return session.CommitTransactionAsync(cancellationToken);
             }

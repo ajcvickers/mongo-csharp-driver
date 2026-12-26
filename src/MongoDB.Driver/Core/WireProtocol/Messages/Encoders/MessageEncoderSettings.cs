@@ -78,7 +78,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders
             object? value;
             if (_settings.TryGetValue(name, out value))
             {
-                return (T)value!; // invariant: none (deliberate, unchanged): the value was added as the caller's T, null only when that T is nullable
+                return (T)value!; // invariant: none (deliberate, unchanged): a stored null is returned as T (NullReferenceException for a value-type T), as before; product producers store non-null values
             }
             else
             {
