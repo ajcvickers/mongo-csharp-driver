@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Diagnostics;
 using System.Net;
@@ -33,28 +35,28 @@ namespace MongoDB.Driver.Core.Servers
         public static readonly TimeSpan MinHeartbeatInterval = TimeSpan.FromMilliseconds(500);
 
         private readonly ServerDescription _baseDescription;
-        private volatile IConnection _connection;
+        private volatile IConnection? _connection;
         private readonly IConnectionFactory _connectionFactory;
         private CancellationTokenSource _heartbeatCancellationTokenSource; // used to cancel an ongoing heartbeat
         private ServerDescription _currentDescription;
         private readonly EndPoint _endPoint;
-        private HeartbeatDelay _heartbeatDelay;
+        private HeartbeatDelay? _heartbeatDelay;
         private readonly bool _isStreamingEnabled;
         private readonly object _lock = new object();
         private readonly IEnvironmentVariableProvider _environmentVariableProvider;
         private readonly EventLogger<LogCategories.SDAM> _eventLoggerSdam;
-        private readonly ILogger<IServerMonitor> _logger;
+        private readonly ILogger<IServerMonitor>? _logger;
         private readonly CancellationToken _monitorCancellationToken; // used to cancel the entire monitor
         private readonly CancellationTokenSource _monitorCancellationTokenSource; // used to cancel the entire monitor
         private readonly IRoundTripTimeMonitor _roundTripTimeMonitor;
-        private readonly ServerApi _serverApi;
+        private readonly ServerApi? _serverApi;
         private readonly ServerId _serverId;
         private readonly InterlockedInt32 _state;
         private readonly ServerMonitorSettings _serverMonitorSettings;
 
-        private Thread _serverMonitorThread;
+        private Thread? _serverMonitorThread;
 
-        public event EventHandler<ServerDescriptionChangedEventArgs> DescriptionChanged;
+        public event EventHandler<ServerDescriptionChangedEventArgs>? DescriptionChanged;
 
         public ServerMonitor(
             ServerId serverId,
@@ -62,9 +64,9 @@ namespace MongoDB.Driver.Core.Servers
             IConnectionFactory connectionFactory,
             ServerMonitorSettings serverMonitorSettings,
             IEventSubscriber eventSubscriber,
-            ServerApi serverApi,
-            ILoggerFactory loggerFactory,
-            IEnvironmentVariableProvider environmentVariableProvider = null)
+            ServerApi? serverApi,
+            ILoggerFactory? loggerFactory,
+            IEnvironmentVariableProvider? environmentVariableProvider = null)
             : this(
                 serverId,
                 endPoint,
@@ -92,9 +94,9 @@ namespace MongoDB.Driver.Core.Servers
             ServerMonitorSettings serverMonitorSettings,
             IEventSubscriber eventSubscriber,
             IRoundTripTimeMonitor roundTripTimeMonitor,
-            ServerApi serverApi,
-            ILoggerFactory loggerFactory,
-            IEnvironmentVariableProvider environmentVariableProvider = null)
+            ServerApi? serverApi,
+            ILoggerFactory? loggerFactory,
+            IEnvironmentVariableProvider? environmentVariableProvider = null)
         {
             _monitorCancellationTokenSource = new CancellationTokenSource();
             _serverId = Ensure.IsNotNull(serverId, nameof(serverId));
@@ -125,7 +127,7 @@ namespace MongoDB.Driver.Core.Servers
             };
         }
 
-        public ServerDescription Description => Interlocked.CompareExchange(ref _currentDescription, null, null);
+        public ServerDescription Description => Interlocked.CompareExchange(ref _currentDescription, null!, null!); // invariant: value and comparand are both null and the field is never null, so nothing is ever stored; this is a volatile read
 
         public object Lock => _lock;
 
@@ -136,7 +138,7 @@ namespace MongoDB.Driver.Core.Servers
                 return;
             }
 
-            IConnection toDispose = null;
+            IConnection? toDispose = null;
             lock (_lock)
             {
                 if (!_heartbeatCancellationTokenSource.IsCancellationRequested)
@@ -193,9 +195,9 @@ namespace MongoDB.Driver.Core.Servers
                 _logger?.LogDebug(_serverId, "Initialized");
             }
 
-            void ThreadStart(object monitorCancellationToken)
+            void ThreadStart(object? monitorCancellationToken)
             {
-                MonitorServer((CancellationToken)monitorCancellationToken);
+                MonitorServer((CancellationToken)monitorCancellationToken!); // invariant: Initialize starts this thread with the boxed _monitorCancellationToken
             }
         }
 
@@ -221,7 +223,7 @@ namespace MongoDB.Driver.Core.Servers
                 // been shut down and we really don't need to wait.
                 connection.Open(openOperationContext);
 
-                _eventLoggerSdam.LogAndPublish(new ServerHeartbeatSucceededEvent(connection.ConnectionId, stopwatch.Elapsed, false, connection.Description.HelloResult.Wrapped));
+                _eventLoggerSdam.LogAndPublish(new ServerHeartbeatSucceededEvent(connection.ConnectionId, stopwatch.Elapsed, false, connection.Description!.HelloResult.Wrapped)); // invariant: Open returned, so the handshake assigned the description
             }
             catch (Exception exception)
             {
@@ -242,7 +244,7 @@ namespace MongoDB.Driver.Core.Servers
         {
             BsonDocument helloCommand;
             var commandResponseHandling = CommandResponseHandling.Return;
-            if (IsUsingStreamingProtocol(connection.Description.HelloResult))
+            if (IsUsingStreamingProtocol(connection.Description!.HelloResult)) // invariant: the monitor's connection was opened by InitializeConnection
             {
                 commandResponseHandling = CommandResponseHandling.ExhaustAllowed;
 
@@ -276,7 +278,7 @@ namespace MongoDB.Driver.Core.Servers
                    _environmentVariableProvider.GetEnvironmentVariable("VERCEL") != null;
         }
 
-        private bool IsUsingStreamingProtocol(HelloResult helloResult) => _isStreamingEnabled && helloResult?.TopologyVersion != null;
+        private bool IsUsingStreamingProtocol(HelloResult? helloResult) => _isStreamingEnabled && helloResult?.TopologyVersion != null;
 
         private HelloResult GetHelloResult(
             OperationContext operationContext,
@@ -284,7 +286,7 @@ namespace MongoDB.Driver.Core.Servers
             CommandWireProtocol<BsonDocument> helloProtocol)
         {
             var timeout = _serverMonitorSettings.HeartbeatTimeout;
-            if (IsUsingStreamingProtocol(connection.Description.HelloResult))
+            if (IsUsingStreamingProtocol(connection.Description!.HelloResult)) // invariant: the monitor's connection was opened by InitializeConnection
             {
                 timeout = _serverMonitorSettings.ConnectTimeout + _serverMonitorSettings.HeartbeatInterval;
             }
@@ -322,17 +324,17 @@ namespace MongoDB.Driver.Core.Servers
         {
             using var session = NoCoreSession.NewHandle();
             using var operationContext = new OperationContext(session, null, cancellationToken);
-            CommandWireProtocol<BsonDocument> helloProtocol = null;
+            CommandWireProtocol<BsonDocument>? helloProtocol = null;
             bool processAnother = true;
             while (processAnother && !cancellationToken.IsCancellationRequested)
             {
-                HelloResult heartbeatHelloResult = null;
-                Exception heartbeatException = null;
+                HelloResult? heartbeatHelloResult = null;
+                Exception? heartbeatException = null;
                 var previousDescription = _currentDescription;
 
                 try
                 {
-                    IConnection connection;
+                    IConnection? connection;
                     lock (_lock)
                     {
                         connection = _connection;
@@ -349,7 +351,7 @@ namespace MongoDB.Driver.Core.Servers
                                 throw new OperationCanceledException("The ServerMonitor has been disposed.");
                             }
                             _connection = initializedConnection;
-                            heartbeatHelloResult = _connection.Description.HelloResult;
+                            heartbeatHelloResult = _connection.Description!.HelloResult; // invariant: InitializeConnection opened this connection
                         }
                     }
                     else
@@ -372,7 +374,7 @@ namespace MongoDB.Driver.Core.Servers
                 }
                 catch (Exception ex)
                 {
-                    IConnection toDispose = null;
+                    IConnection? toDispose = null;
 
                     lock (_lock)
                     {
@@ -422,7 +424,7 @@ namespace MongoDB.Driver.Core.Servers
 
                 if (heartbeatException != null)
                 {
-                    var topologyVersion = default(Optional<TopologyVersion>);
+                    var topologyVersion = default(Optional<TopologyVersion?>);
                     if (heartbeatException is MongoCommandException heartbeatCommandException)
                     {
                         topologyVersion = TopologyVersion.FromMongoCommandException(heartbeatCommandException);
@@ -444,7 +446,7 @@ namespace MongoDB.Driver.Core.Servers
 
                 var connectionIsStreaming = helloProtocol != null && helloProtocol.MoreToCome;
                 var transitionedWithNetworkError =
-                    IsNetworkError(heartbeatException) && previousDescription.Type != ServerType.Unknown;
+                    IsNetworkError(heartbeatException) && previousDescription!.Type != ServerType.Unknown; // invariant: _currentDescription is never null; the ?. above is defensive
 
                 if (_isStreamingEnabled && serverSupportsStreaming && !_roundTripTimeMonitor.IsStarted)
                 {
@@ -455,7 +457,7 @@ namespace MongoDB.Driver.Core.Servers
                 processAnother = (_isStreamingEnabled && (serverSupportsStreaming || connectionIsStreaming)) || transitionedWithNetworkError;
             }
 
-            bool IsNetworkError(Exception ex)
+            bool IsNetworkError(Exception? ex)
             {
                 return ex is MongoConnectionException mongoConnectionException && mongoConnectionException.IsNetworkException;
             }
@@ -535,7 +537,7 @@ namespace MongoDB.Driver.Core.Servers
 
         private void SetDescription(ServerDescription newDescription)
         {
-            var oldDescription = Interlocked.CompareExchange(ref _currentDescription, null, null);
+            var oldDescription = Interlocked.CompareExchange(ref _currentDescription, null!, null!); // invariant: value and comparand are both null and the field is never null, so nothing is ever stored; this is a volatile read
             SetDescription(oldDescription, newDescription);
         }
 

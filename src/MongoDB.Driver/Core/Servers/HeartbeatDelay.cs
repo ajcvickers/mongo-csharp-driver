@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -75,7 +77,7 @@ namespace MongoDB.Driver.Core.Servers
             _taskCompletionSource.Task.Wait(cancellationToken);
         }
 
-        private void TimerCallback(object state)
+        private void TimerCallback(object? state)
         {
             _taskCompletionSource.TrySetResult(true);
         }

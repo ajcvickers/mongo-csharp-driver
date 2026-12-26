@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Diagnostics;
 using System.Net;
@@ -45,11 +47,11 @@ namespace MongoDB.Driver.Core.Servers
         private readonly EndPoint _endPoint;
         private readonly TimeSpan _heartbeatInterval;
         private readonly object _lock = new object();
-        private IConnection _roundTripTimeConnection;
-        private Thread _roundTripTimeMonitorThread;
-        private readonly ServerApi _serverApi;
+        private IConnection? _roundTripTimeConnection;
+        private Thread? _roundTripTimeMonitorThread;
+        private readonly ServerApi? _serverApi;
         private readonly ServerId _serverId;
-        private readonly ILogger<RoundTripTimeMonitor> _logger;
+        private readonly ILogger<RoundTripTimeMonitor>? _logger;
 
         public RoundTripTimeMonitor(
             IConnectionFactory connectionFactory,
@@ -57,8 +59,8 @@ namespace MongoDB.Driver.Core.Servers
             EndPoint endpoint,
             TimeSpan heartbeatInterval,
             TimeSpan connectTimeout,
-            ServerApi serverApi,
-            ILogger<RoundTripTimeMonitor> logger)
+            ServerApi? serverApi,
+            ILogger<RoundTripTimeMonitor>? logger)
         {
             _connectionFactory = Ensure.IsNotNull(connectionFactory, nameof(connectionFactory));
             _serverId = Ensure.IsNotNull(serverId, nameof(serverId));
@@ -149,7 +151,7 @@ namespace MongoDB.Driver.Core.Servers
                 }
                 catch (Exception ex)
                 {
-                    IConnection toDispose;
+                    IConnection? toDispose;
                     lock (_lock)
                     {
                         toDispose = _roundTripTimeConnection;

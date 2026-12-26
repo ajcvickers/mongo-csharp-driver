@@ -22,6 +22,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Threading;
 using FluentAssertions;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Clusters;
@@ -32,6 +33,7 @@ using MongoDB.Driver.Core.Events;
 using MongoDB.Driver.Core.Logging;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Servers;
+using Moq;
 using Xunit;
 
 namespace MongoDB.Driver.Tests.Core
@@ -229,11 +231,14 @@ namespace MongoDB.Driver.Tests.Core
         }
 
         // The implementer's members carry the interface's nullability, nested type arguments included (tuple elements of a
-        // value-tuple result too) and the flow attributes (CS8764-CS8767/CS8633 otherwise).
-        private static void AssertInterfaceParity(Type implementer, Type @interface)
+        // value-tuple result too) and the flow attributes (CS8764-CS8767/CS8633 otherwise). The widened parameters, keyed
+        // "Method(parameter)", are the deliberate exceptions: Nullable on the implementer and NotNull on the interface (a
+        // nullable field-like event implementing a non-null interface event, C7; the compiler accepts the wider parameter).
+        private static void AssertInterfaceParity(Type implementer, Type @interface, params string[] widenedParameters)
         {
             var map = implementer.GetInterfaceMap(@interface);
             map.InterfaceMethods.Should().NotBeEmpty();
+            var widenedSeen = new List<string>();
             for (var i = 0; i < map.InterfaceMethods.Length; i++)
             {
                 var interfaceMethod = map.InterfaceMethods[i];
@@ -261,9 +266,19 @@ namespace MongoDB.Driver.Tests.Core
                         continue;
                     }
 
+                    if (widenedParameters.Contains($"{interfaceMethod.Name}({interfaceParameters[j].Name})"))
+                    {
+                        widenedSeen.Add($"{interfaceMethod.Name}({interfaceParameters[j].Name})");
+                        __context.Create(targetParameters[j]).ReadState.Should().Be(NullabilityState.Nullable, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} (widened)");
+                        __context.Create(interfaceParameters[j]).ReadState.Should().Be(NullabilityState.NotNull, $"{@interface.Name}.{interfaceMethod.Name} parameter {interfaceParameters[j].Name} (widened)");
+                        continue;
+                    }
+
                     __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
                 }
             }
+
+            widenedSeen.Should().BeEquivalentTo(widenedParameters, $"every widened parameter of {implementer.Name} vs {@interface.Name} should exist");
         }
 
         // ---- Task 1: Core/Connections contracts, client metadata and handshake helpers ----
@@ -750,6 +765,205 @@ namespace MongoDB.Driver.Tests.Core
             comparer.Compare(v4, v6).Should().Be(1);
             comparer.Compare(v4, v4).Should().Be(0);
             new EndPoint[] { v4, v6 }.OrderBy(x => x, comparer).Should().Equal(v6, v4);
+        }
+
+        // ---- Task 3: server monitoring (server monitor, round-trip-time monitor, heartbeat delay) ----
+
+        private static MethodInfo LocalFunction(Type type, string name) =>
+            type.GetMethods(AllDeclared).Single(m => m.Name.Contains("g__" + name + "|"));
+
+        private static ServerMonitorSettings CreateServerMonitorSettings() =>
+            new ServerMonitorSettings(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10), Timeout.InfiniteTimeSpan);
+
+        // every type declared in the 7 Task 3 files (RoundTripTimeMonitor.cs also declares IRoundTripTimeMonitor), the
+        // private nested ServerMonitor.State included
+        private static readonly Type[] __task3Types =
+        {
+            typeof(IServerMonitor), typeof(IServerMonitorFactory), typeof(ServerMonitorSettings), typeof(HeartbeatDelay),
+            typeof(IRoundTripTimeMonitor), typeof(RoundTripTimeMonitor),
+            typeof(ServerMonitor), Nested(typeof(ServerMonitor), "State"),
+            typeof(ServerMonitorFactory)
+        };
+
+        // the nullable reference positions: C2 (no logger factory or logger when logging is not configured), C9 (no Stable
+        // API declared), C5 (the optional environment-variable provider), the state a monitor assigns after construction
+        // (the heartbeat connection, the heartbeat delay and the monitor threads), the optional hello result
+        // IsUsingStreamingProtocol tests with ?. and the TimerCallback state (the timer is created with a null state)
+        private static readonly string[] __task3Nullable =
+        {
+            "ServerMonitor._connection", "ServerMonitor._heartbeatDelay", "ServerMonitor._logger", "ServerMonitor._serverApi",
+            "ServerMonitor._serverMonitorThread",
+            "ServerMonitor..ctor(serverApi)", "ServerMonitor..ctor(loggerFactory)", "ServerMonitor..ctor(environmentVariableProvider)", // both constructors
+            "ServerMonitor.IsUsingStreamingProtocol(helloResult)",
+            "RoundTripTimeMonitor._roundTripTimeConnection", "RoundTripTimeMonitor._roundTripTimeMonitorThread",
+            "RoundTripTimeMonitor._serverApi", "RoundTripTimeMonitor._logger",
+            "RoundTripTimeMonitor..ctor(serverApi)", "RoundTripTimeMonitor..ctor(logger)",
+            "ServerMonitorFactory._loggerFactory", "ServerMonitorFactory._serverApi",
+            "ServerMonitorFactory..ctor(serverApi)", "ServerMonitorFactory..ctor(loggerFactory)",
+            "HeartbeatDelay.TimerCallback(state)"
+        };
+
+        [Fact]
+        public void Task3_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepAll(__task3Types, __task3Nullable, failures);
+
+            failures.Should().BeEmpty();
+            __task3Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task3Nullable.Contains(key)).Should().HaveCount(__task3Nullable.Length + 3); // three ServerMonitor constructor keys twice
+            visited.Should().HaveCount(90); // every reference position of the 9 types (independent of the annotations), counted by hand:
+            // IServerMonitor 2 (Description, Lock; the event accessors are compiler-generated), IServerMonitorFactory 3, ServerMonitorSettings 0
+            // (value-typed positions; the synthesized record members are compiler-generated), HeartbeatDelay 4, IRoundTripTimeMonitor 0,
+            // RoundTripTimeMonitor 16 (10 fields, 6 method positions), ServerMonitor 52 (18 fields, 2 properties, 17 constructor
+            // positions, 15 method positions; the field-like event and the local functions are compiler-generated), State 0,
+            // ServerMonitorFactory 13
+        }
+
+        [Fact]
+        public void Task3_pins()
+        {
+            // C2/C5/C9 on both ServerMonitor constructors, the RoundTripTimeMonitor constructor and the factory
+            var serverMonitorConstructors = typeof(ServerMonitor).GetConstructors();
+            serverMonitorConstructors.Should().HaveCount(2);
+            foreach (var constructor in serverMonitorConstructors)
+            {
+                AssertParameters(constructor, "serverApi", "loggerFactory", "environmentVariableProvider");
+            }
+
+            AssertParameters(typeof(RoundTripTimeMonitor).GetConstructors().Single(), "serverApi", "logger");
+            AssertParameters(typeof(ServerMonitorFactory).GetConstructors().Single(), "serverApi", "loggerFactory");
+            var create = Methods(typeof(ServerMonitorFactory), "Create").Single();
+            AssertParameters(create);
+            Return(create).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the state a monitor assigns after construction
+            foreach (var name in new[] { "_connection", "_heartbeatDelay", "_serverMonitorThread", "_logger", "_serverApi" })
+            {
+                Field(typeof(ServerMonitor), name).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+
+            foreach (var name in new[] { "_roundTripTimeConnection", "_roundTripTimeMonitorThread", "_logger", "_serverApi" })
+            {
+                Field(typeof(RoundTripTimeMonitor), name).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+
+            // C8: the current description is never null (the volatile-read idiom stores nothing)
+            Field(typeof(ServerMonitor), "_currentDescription").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(ServerMonitor), "Description").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // C7: the field-like event (and its backing field) is null until someone subscribes; the interface event stays non-null
+            __context.Create(typeof(ServerMonitor).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(ServerMonitor), "DescriptionChanged").ReadState.Should().Be(NullabilityState.Nullable);
+            __context.Create(typeof(IServerMonitor).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the optional hello result, the heartbeat exception (null after a successful heartbeat) and the callback states
+            AssertParameters(Methods(typeof(ServerMonitor), "IsUsingStreamingProtocol").Single(), "helloResult");
+            AssertParameters(LocalFunction(typeof(ServerMonitor), "IsNetworkError"), "ex");
+            AssertParameters(LocalFunction(typeof(ServerMonitor), "ThreadStart"), "monitorCancellationToken");
+            AssertParameters(Methods(typeof(HeartbeatDelay), "TimerCallback").Single(), "state");
+
+            // the description plumbing is non-null in and out
+            foreach (var name in new[] { "SetDescription", "OnDescriptionChanged", "TryCancelAndDispose", "InitializeConnection", "InitializeHelloProtocol", "GetHelloResult" })
+            {
+                foreach (var method in Methods(typeof(ServerMonitor), name))
+                {
+                    AssertParameters(method);
+                    if (method.ReturnType != typeof(void))
+                    {
+                        Return(method).ReadState.Should().Be(NullabilityState.NotNull, name);
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void Task3_interface_parity()
+        {
+            AssertInterfaceParity(typeof(ServerMonitor), typeof(IServerMonitor), "add_DescriptionChanged(value)", "remove_DescriptionChanged(value)");
+            AssertInterfaceParity(typeof(ServerMonitorFactory), typeof(IServerMonitorFactory));
+            AssertInterfaceParity(typeof(RoundTripTimeMonitor), typeof(IRoundTripTimeMonitor));
+        }
+
+        [Fact]
+        public void ServerMonitorFactory_accepts_null_collaborators_and_creates_a_monitor_with_the_initial_description()
+        {
+            var factory = new ServerMonitorFactory(CreateServerMonitorSettings(), Mock.Of<IConnectionFactory>(), new EventAggregator(), null, null);
+            var serverId = new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017));
+
+            var monitor = factory.Create(serverId, serverId.EndPoint); // never initialized: no thread, no connection
+            try
+            {
+                monitor.Should().BeOfType<ServerMonitor>();
+                monitor.Description.Should().NotBeNull();
+                monitor.Description.Type.Should().Be(ServerType.Unknown);
+                monitor.Description.ReasonChanged.Should().Be("InitialDescription");
+                monitor.CancelCurrentCheck(); // no heartbeat connection yet: nothing to dispose
+            }
+            finally
+            {
+                monitor.Dispose(); // no connection, no heartbeat delay, no thread
+            }
+
+            var exception = Record.Exception(() => monitor.Dispose());
+            exception.Should().BeNull();
+        }
+
+        [Fact]
+        public void RoundTripTimeMonitor_with_a_null_logger_and_server_api_is_not_started_and_disposes()
+        {
+            var serverId = new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017));
+            var monitor = new RoundTripTimeMonitor(Mock.Of<IConnectionFactory>(), serverId, serverId.EndPoint, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10), null, null);
+            try
+            {
+                monitor.IsStarted.Should().BeFalse();
+                monitor.AddSample(TimeSpan.FromMilliseconds(10));
+                monitor.Average.Should().Be(TimeSpan.FromMilliseconds(10));
+                monitor.Reset();
+            }
+            finally
+            {
+                var exception = Record.Exception(() => monitor.Dispose()); // no connection, no logger
+                exception.Should().BeNull();
+            }
+        }
+
+        [Fact]
+        public void HeartbeatDelay_can_request_a_heartbeat_and_dispose()
+        {
+            var delay = new HeartbeatDelay(TimeSpan.FromMinutes(1), TimeSpan.FromMilliseconds(500));
+            try
+            {
+                delay.RequestHeartbeat(); // too early: the timer is moved to the earliest allowed heartbeat
+                delay.Task.IsCompleted.Should().BeFalse();
+            }
+            finally
+            {
+                delay.Dispose();
+            }
+
+            var immediate = new HeartbeatDelay(TimeSpan.FromMinutes(1), TimeSpan.Zero);
+            try
+            {
+                immediate.RequestHeartbeat(); // the minimum interval has passed: the heartbeat is due at once
+                immediate.Task.IsCompleted.Should().BeTrue();
+            }
+            finally
+            {
+                immediate.Dispose();
+            }
+
+            // the timer is created with a null state, which TimerCallback ignores
+            var callback = new HeartbeatDelay(TimeSpan.FromMinutes(1), TimeSpan.FromMilliseconds(500));
+            try
+            {
+                Methods(typeof(HeartbeatDelay), "TimerCallback").Single().Invoke(callback, new object[] { null });
+                callback.Task.IsCompleted.Should().BeTrue();
+            }
+            finally
+            {
+                callback.Dispose();
+            }
         }
     }
 }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Net;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver.Core.Connections;
@@ -25,16 +27,16 @@ namespace MongoDB.Driver.Core.Servers
     {
         private readonly IConnectionFactory _connectionFactory;
         private readonly IEventSubscriber _eventSubscriber;
-        private readonly ILoggerFactory _loggerFactory;
+        private readonly ILoggerFactory? _loggerFactory;
         private readonly ServerMonitorSettings _serverMonitorSettings;
-        private readonly ServerApi _serverApi;
+        private readonly ServerApi? _serverApi;
 
         public ServerMonitorFactory(
             ServerMonitorSettings serverMonitorSettings,
             IConnectionFactory connectionFactory,
             IEventSubscriber eventSubscriber,
-            ServerApi serverApi,
-            ILoggerFactory loggerFactory)
+            ServerApi? serverApi,
+            ILoggerFactory? loggerFactory)
         {
             _serverMonitorSettings = Ensure.IsNotNull(serverMonitorSettings, nameof(serverMonitorSettings));
             _connectionFactory = Ensure.IsNotNull(connectionFactory, nameof(connectionFactory));
