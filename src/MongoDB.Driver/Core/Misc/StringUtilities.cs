@@ -13,10 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Driver.Core.Misc;
 
 internal class StringUtilities
 {
-    public static bool ContainsNul(string str) =>
+    public static bool ContainsNul(string? str) =>
         str?.IndexOf('\0') >= 0;
 }

@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Text;
@@ -63,11 +66,11 @@ namespace MongoDB.Driver.Core.Misc
             return result;
         }
 
-        public static bool TryParse(string value, out TimeSpan result)
+        public static bool TryParse([NotNullWhen(true)] string? value, out TimeSpan result)
         {
             if (!string.IsNullOrEmpty(value))
             {
-                value = value.ToLowerInvariant();
+                value = value!.ToLowerInvariant(); // invariant: the enclosing if tests !string.IsNullOrEmpty(value) (needed on net472 only)
                 var end = value.Length - 1;
 
                 var multiplier = 1000; // default units are seconds

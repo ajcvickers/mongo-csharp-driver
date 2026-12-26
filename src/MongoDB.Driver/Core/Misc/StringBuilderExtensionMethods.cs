@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Text;
 
@@ -20,7 +22,7 @@ namespace MongoDB.Driver.Core.Misc
 {
     internal static class StringBuilderExtensionMethods
     {
-        public static StringBuilder AppendIf(this StringBuilder sb, bool condition, string value)
+        public static StringBuilder AppendIf(this StringBuilder sb, bool condition, string? value)
         {
             if (condition)
             {
@@ -30,7 +32,7 @@ namespace MongoDB.Driver.Core.Misc
             return sb;
         }
 
-        public static StringBuilder AppendFormatIf(this StringBuilder sb, bool condition, string format, params object[] args)
+        public static StringBuilder AppendFormatIf(this StringBuilder sb, bool condition, string format, params object?[] args)
         {
             if (condition)
             {

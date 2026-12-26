@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -22,7 +24,7 @@ namespace MongoDB.Driver.Core.Misc
     internal class CachedEnumerable<T> : IEnumerable<T>
     {
         private readonly IEnumerable<T> _enumerable;
-        private IReadOnlyList<T> _cached;
+        private IReadOnlyList<T>? _cached;
 
         public CachedEnumerable(IEnumerable<T> enumerable)
         {

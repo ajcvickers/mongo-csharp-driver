@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Driver.Core.Misc
@@ -20,7 +22,7 @@ namespace MongoDB.Driver.Core.Misc
     internal static class ThreadStaticRandom
     {
         [ThreadStatic]
-        private static Random __threadStaticRandom;
+        private static Random? __threadStaticRandom;
 
         public static int Next(int maxValue)
         {

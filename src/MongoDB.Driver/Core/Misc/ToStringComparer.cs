@@ -13,13 +13,15 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 
 namespace MongoDB.Driver.Core.Misc
 {
     internal class ToStringComparer<T> : IComparer<T>
     {
-        public int Compare(T x, T y)
+        public int Compare(T? x, T? y)
         {
             if (object.ReferenceEquals(x, null) && object.ReferenceEquals(y, null))
             {
@@ -33,7 +35,7 @@ namespace MongoDB.Driver.Core.Misc
             {
                 return 1;
             }
-            return x.ToString().CompareTo(y.ToString());
+            return x.ToString()!.CompareTo(y.ToString()); // invariant: x is not null and the only T, EndPoint, has a non-null ToString (needed on net6.0+ only); exception: a custom EndPoint whose ToString returns null throws as before
         }
     }
 }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -47,8 +49,8 @@ namespace MongoDB.Driver.Core.Misc
             private bool _hasNext;
             private bool _hasStarted;
             private bool _hasCompleted;
-            private T _current;
-            private T _next;
+            private T? _current;
+            private T? _next;
 
             internal ReadAheadEnumerator(IEnumerator<T> wrapped)
             {
@@ -68,11 +70,11 @@ namespace MongoDB.Driver.Core.Misc
                         throw new InvalidOperationException("Enumeration already finished.");
                     }
 
-                    return _current;
+                    return _current!; // invariant: started and not completed means MoveNext assigned _current (a null element of a nullable T is returned as such); exception: default(T) if the first wrapped MoveNext threw
                 }
             }
 
-            object IEnumerator.Current => Current;
+            object? IEnumerator.Current => Current;
 
             public bool HasNext => _hasNext;
 
