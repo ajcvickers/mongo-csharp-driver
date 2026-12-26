@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.IO;
 using MongoDB.Driver.Compression;
 using MongoDB.Driver.Core.Misc;
@@ -21,14 +23,14 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
 {
     internal class BinaryMessageEncoderFactory : IMessageEncoderFactory
     {
-        private readonly ICompressorSource _compressorSource;
-        private readonly MessageEncoderSettings _encoderSettings;
+        private readonly ICompressorSource? _compressorSource;
+        private readonly MessageEncoderSettings? _encoderSettings;
         private readonly Stream _stream;
 
         public BinaryMessageEncoderFactory(
             Stream stream,
-            MessageEncoderSettings encoderSettings,
-            ICompressorSource compressorSource = null)
+            MessageEncoderSettings? encoderSettings,
+            ICompressorSource? compressorSource = null)
         {
             _compressorSource = compressorSource;
             _stream = Ensure.IsNotNull(stream, nameof(stream));
@@ -42,7 +44,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
 
         public IMessageEncoder GetCompressedMessageEncoder()
         {
-            return new CompressedMessageBinaryEncoder(_stream, _compressorSource, _encoderSettings);
+            return new CompressedMessageBinaryEncoder(_stream, _compressorSource!, _encoderSettings); // invariant: null-source creators (the send path, the CSFLE encryptor) request only the command encoder; exception: else the guard throws ArgumentNullException, as before
         }
     }
 }

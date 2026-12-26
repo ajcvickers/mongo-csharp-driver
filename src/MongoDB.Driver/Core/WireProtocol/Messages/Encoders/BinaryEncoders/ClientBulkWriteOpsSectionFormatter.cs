@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -29,10 +31,10 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
     {
         private readonly long? _maxSize;
         private readonly Dictionary<string, int> _nsInfos;
-        private MemoryStream _nsInfoMemoryStream;
-        private BsonBinaryWriter _nsInfoWriter;
-        private IBsonSerializerRegistry _serializerRegistry;
-        private Dictionary<int, object> _idsMap;
+        private MemoryStream? _nsInfoMemoryStream;
+        private BsonBinaryWriter? _nsInfoWriter;
+        private IBsonSerializerRegistry? _serializerRegistry;
+        private Dictionary<int, object?>? _idsMap;
         private int _currentIndex;
 
         public ClientBulkWriteOpsSectionFormatter(long? maxSize)
@@ -76,7 +78,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
             var maxDocumentSize = section.MaxDocumentSize ?? binaryWriter.Settings.MaxDocumentSize;
             binaryWriter.PushSettings(s => ((BsonBinaryWriterSettings)s).MaxDocumentSize = int.MaxValue);
             binaryWriter.PushElementNameValidator(NoOpElementNameValidator.Instance);
-            _nsInfoWriter.PushSettings(s => ((BsonBinaryWriterSettings)s).MaxDocumentSize = maxDocumentSize);
+            _nsInfoWriter!.PushSettings(s => ((BsonBinaryWriterSettings)s).MaxDocumentSize = maxDocumentSize); // invariant: set by the constructor; Dispose (which nulls it) runs only after FormatSection
             try
             {
                 var maxBatchCount = Math.Min(batch.Count, section.MaxBatchCount ?? int.MaxValue);
@@ -126,7 +128,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
         public void RenderDeleteMany<TDocument>(RenderArgs<BsonDocument> renderArgs, BsonSerializationContext serializationContext, BulkWriteDeleteManyModel<TDocument> model)
         {
             WriteStartModel(serializationContext, "delete", model);
-            var documentSerializer = _serializerRegistry.GetSerializer<TDocument>();
+            var documentSerializer = _serializerRegistry!.GetSerializer<TDocument>(); // invariant: Render* run only from FormatSection's model.Render, after FormatSection assigned it
             WriteFilter(serializationContext, renderArgs, model.Filter, documentSerializer);
             WriteBoolean(serializationContext, "multi", true);
             WriteHint(serializationContext, model.Hint);
@@ -137,7 +139,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
         public void RenderDeleteOne<TDocument>(RenderArgs<BsonDocument> renderArgs, BsonSerializationContext serializationContext, BulkWriteDeleteOneModel<TDocument> model)
         {
             WriteStartModel(serializationContext, "delete", model);
-            var documentSerializer = _serializerRegistry.GetSerializer<TDocument>();
+            var documentSerializer = _serializerRegistry!.GetSerializer<TDocument>(); // invariant: Render* run only from FormatSection's model.Render, after FormatSection assigned it
             WriteFilter(serializationContext, renderArgs, model.Filter, documentSerializer);
             WriteBoolean(serializationContext, "multi", false);
             WriteHint(serializationContext, model.Hint);
@@ -148,9 +150,9 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
         public void RenderInsertOne<TDocument>(RenderArgs<BsonDocument> renderArgs, BsonSerializationContext serializationContext, BulkWriteInsertOneModel<TDocument> model)
         {
             WriteStartModel(serializationContext, "insert", model);
-            var documentSerializer = _serializerRegistry.GetSerializer<TDocument>();
+            var documentSerializer = _serializerRegistry!.GetSerializer<TDocument>(); // invariant: Render* run only from FormatSection's model.Render, after FormatSection assigned it
             var documentId = documentSerializer.SetDocumentIdIfMissing(null, model.Document);
-            _idsMap[_currentIndex] = documentId;
+            _idsMap![_currentIndex] = documentId; // invariant: Render* run only from FormatSection's model.Render, after FormatSection assigned it
             serializationContext.Writer.WriteName("document");
             documentSerializer.Serialize(serializationContext, model.Document);
             WriteEndModel(serializationContext);
@@ -159,7 +161,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
         public void RenderReplaceOne<TDocument>(RenderArgs<BsonDocument> renderArgs, BsonSerializationContext serializationContext, BulkWriteReplaceOneModel<TDocument> model)
         {
             WriteStartModel(serializationContext, "update", model);
-            var documentSerializer = _serializerRegistry.GetSerializer<TDocument>();
+            var documentSerializer = _serializerRegistry!.GetSerializer<TDocument>(); // invariant: Render* run only from FormatSection's model.Render, after FormatSection assigned it
             WriteFilter(serializationContext, renderArgs, model.Filter, documentSerializer);
             WriteUpdate(serializationContext, model.Replacement, documentSerializer, UpdateType.Replacement);
             if (model.IsUpsert)
@@ -177,7 +179,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
         public void RenderUpdateMany<TDocument>(RenderArgs<BsonDocument> renderArgs, BsonSerializationContext serializationContext, BulkWriteUpdateManyModel<TDocument> model)
         {
             WriteStartModel(serializationContext, "update", model);
-            var documentSerializer = _serializerRegistry.GetSerializer<TDocument>();
+            var documentSerializer = _serializerRegistry!.GetSerializer<TDocument>(); // invariant: Render* run only from FormatSection's model.Render, after FormatSection assigned it
             WriteFilter(serializationContext, renderArgs, model.Filter, documentSerializer);
             WriteUpdate(serializationContext, renderArgs, model.Update, documentSerializer);
             if (model.IsUpsert)
@@ -195,7 +197,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
         public void RenderUpdateOne<TDocument>(RenderArgs<BsonDocument> renderArgs, BsonSerializationContext serializationContext, BulkWriteUpdateOneModel<TDocument> model)
         {
             WriteStartModel(serializationContext, "update", model);
-            var documentSerializer = _serializerRegistry.GetSerializer<TDocument>();
+            var documentSerializer = _serializerRegistry!.GetSerializer<TDocument>(); // invariant: Render* run only from FormatSection's model.Render, after FormatSection assigned it
             WriteFilter(serializationContext, renderArgs, model.Filter, documentSerializer);
             WriteUpdate(serializationContext, renderArgs, model.Update, documentSerializer);
             if (model.IsUpsert)
@@ -218,7 +220,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
                 index = _nsInfos.Count;
                 _nsInfos.Add(nsName, index);
 
-                _nsInfoWriter.WriteStartDocument();
+                _nsInfoWriter!.WriteStartDocument(); // invariant: reached only from FormatSection's Render* callbacks, before Dispose
                 _nsInfoWriter.WriteName("ns");
                 _nsInfoWriter.WriteString(nsName);
                 _nsInfoWriter.WriteEndDocument();
@@ -227,7 +229,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
             return index;
         }
 
-        private void WriteArrayFilters(BsonSerializationContext serializationContext, IEnumerable<ArrayFilterDefinition> arrayFilters)
+        private void WriteArrayFilters(BsonSerializationContext serializationContext, IEnumerable<ArrayFilterDefinition>? arrayFilters)
         {
             if (arrayFilters == null)
             {
@@ -238,7 +240,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
             serializationContext.Writer.WriteStartArray();
             foreach (var arrayFilter in arrayFilters)
             {
-                var renderedArrayFilter = arrayFilter.Render(null, _serializerRegistry);
+                var renderedArrayFilter = arrayFilter.Render(null, _serializerRegistry!); // invariant: reached only from the Render* callbacks, after FormatSection assigned it
                 BsonDocumentSerializer.Instance.Serialize(serializationContext, renderedArrayFilter);
             }
             serializationContext.Writer.WriteEndArray();
@@ -251,7 +253,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
             writer.WriteBoolean(value);
         }
 
-        private void WriteCollation(BsonSerializationContext serializationContext, Collation collation)
+        private void WriteCollation(BsonSerializationContext serializationContext, Collation? collation)
         {
             if (collation == null)
             {
@@ -271,7 +273,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
             BsonDocumentSerializer.Instance.Serialize(serializationContext, filterDocument);
         }
 
-        private void WriteHint(BsonSerializationContext serializationContext, BsonValue hint)
+        private void WriteHint(BsonSerializationContext serializationContext, BsonValue? hint)
         {
             if (hint == null)
             {
@@ -282,7 +284,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
             BsonValueSerializer.Instance.Serialize(serializationContext, hint);
         }
 
-        private void WriteSort<TDocument>(BsonSerializationContext serializationContext, RenderArgs<BsonDocument> renderArgs, SortDefinition<TDocument> sortDefinition, IBsonSerializer<TDocument> documentSerializer)
+        private void WriteSort<TDocument>(BsonSerializationContext serializationContext, RenderArgs<BsonDocument> renderArgs, SortDefinition<TDocument>? sortDefinition, IBsonSerializer<TDocument> documentSerializer)
         {
             if (sortDefinition == null)
             {

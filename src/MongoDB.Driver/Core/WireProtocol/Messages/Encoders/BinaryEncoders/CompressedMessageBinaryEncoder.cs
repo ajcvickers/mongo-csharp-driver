@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 using MongoDB.Bson.IO;
@@ -24,13 +26,13 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
     internal sealed class CompressedMessageBinaryEncoder : MessageBinaryEncoderBase, IMessageEncoder
     {
         private readonly ICompressorSource _compressorSource;
-        private readonly MessageEncoderSettings _encoderSettings;
+        private readonly MessageEncoderSettings? _encoderSettings;
         private const int MessageHeaderLength = 16;
 
         public CompressedMessageBinaryEncoder(
             Stream stream,
             ICompressorSource compressorSource,
-            MessageEncoderSettings encoderSettings)
+            MessageEncoderSettings? encoderSettings)
             : base(stream, encoderSettings)
         {
             _compressorSource = Ensure.IsNotNull(compressorSource, nameof(compressorSource));
@@ -80,7 +82,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
             var writer = CreateBinaryWriter();
             var stream = writer.BsonStream;
 
-            var uncompressedMessageStream = message.OriginalMessageStream;
+            var uncompressedMessageStream = message.OriginalMessageStream!; // invariant: write-side compressed messages come only from BinaryConnection.CompressMessage, which passes the uncompressed stream
             var uncompressedMessageLength = uncompressedMessageStream.ReadInt32();
             var requestId = uncompressedMessageStream.ReadInt32();
             var responseTo = uncompressedMessageStream.ReadInt32();

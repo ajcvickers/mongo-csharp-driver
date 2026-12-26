@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -30,7 +32,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
         private const int EncryptedMaxBatchSize = 2 * 1024 * 1024; // 2 MiB
         private static readonly ICommandMessageSectionFormatter<Type0CommandMessageSection> __type0SectionFormatter = new Type0SectionFormatter();
 
-        public CommandMessageBinaryEncoder(Stream stream, MessageEncoderSettings encoderSettings)
+        public CommandMessageBinaryEncoder(Stream stream, MessageEncoderSettings? encoderSettings)
             : base(stream, encoderSettings)
         {
         }

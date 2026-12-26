@@ -18,8 +18,11 @@
 #if NET6_0_OR_GREATER
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Serializers;
@@ -28,6 +31,7 @@ using MongoDB.Driver.Core.WireProtocol;
 using MongoDB.Driver.Core.WireProtocol.Messages;
 using MongoDB.Driver.Core.WireProtocol.Messages.Encoders;
 using MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders;
+using Moq;
 using Xunit;
 
 namespace MongoDB.Driver.Tests.Core
@@ -484,6 +488,203 @@ namespace MongoDB.Driver.Tests.Core
             var clone = settings.Clone();
             clone.GetOrDefault<object>("k", "d").Should().BeNull();
             clone.Should().ContainSingle().Which.Should().Be(new KeyValuePair<string, object>("k", null));
+        }
+
+        // ---- Task 2: binary encoders, section formatters and CSFLE field cryptors ----
+
+        // every type declared in the 9 Task 2 files (CommandMessageBinaryEncoder.cs also declares the private nested
+        // PostProcessor)
+        private static Type[] Task2Types() => new[]
+        {
+            typeof(MessageBinaryEncoderBase), typeof(Type0SectionFormatter), typeof(Type1SectionFormatter),
+            typeof(ClientBulkWriteOpsSectionFormatter), typeof(CommandMessageBinaryEncoder),
+            Nested(typeof(CommandMessageBinaryEncoder), "PostProcessor"), typeof(CompressedMessageBinaryEncoder),
+            typeof(BinaryMessageEncoderFactory), typeof(CommandMessageFieldEncryptor), typeof(CommandMessageFieldDecryptor)
+        };
+
+        // the nullable reference positions: D8, the encoder settings (every reader tests them for null; the handshake,
+        // heartbeat and getLastError protocols pass none) and the factory's compressor source (null on the send path and in
+        // the CSFLE encryptor); D9, the formatter state that Dispose nulls (_nsInfoMemoryStream, _nsInfoWriter) or that
+        // FormatSection assigns (_serializerRegistry, _idsMap), and the optional model parts that the Write* helpers test
+        private static readonly string[] __task2Nullable =
+        {
+            "MessageBinaryEncoderBase._encoderSettings", "MessageBinaryEncoderBase..ctor(encoderSettings)",
+            "CommandMessageBinaryEncoder..ctor(encoderSettings)",
+            "CompressedMessageBinaryEncoder._encoderSettings", "CompressedMessageBinaryEncoder..ctor(encoderSettings)",
+            "BinaryMessageEncoderFactory._compressorSource", "BinaryMessageEncoderFactory._encoderSettings",
+            "BinaryMessageEncoderFactory..ctor(encoderSettings)", "BinaryMessageEncoderFactory..ctor(compressorSource)",
+            "ClientBulkWriteOpsSectionFormatter._nsInfoMemoryStream", "ClientBulkWriteOpsSectionFormatter._nsInfoWriter",
+            "ClientBulkWriteOpsSectionFormatter._serializerRegistry", "ClientBulkWriteOpsSectionFormatter._idsMap",
+            "ClientBulkWriteOpsSectionFormatter.WriteArrayFilters(arrayFilters)", "ClientBulkWriteOpsSectionFormatter.WriteCollation(collation)",
+            "ClientBulkWriteOpsSectionFormatter.WriteHint(hint)", "ClientBulkWriteOpsSectionFormatter.WriteSort(sortDefinition)"
+        };
+
+        // nested nullable position: the formatter's ids map stores SetDocumentIdIfMissing's object? result (D6)
+        private static readonly string[] __task2NullableNested =
+        {
+            "ClientBulkWriteOpsSectionFormatter._idsMap nested Object is Nullable"
+        };
+
+        [Fact]
+        public void Task2_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepAll(Task2Types(), __task2Nullable, failures);
+
+            failures.Should().BeEquivalentTo(__task2NullableNested);
+            __task2Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task2Nullable.Contains(key)).Should().HaveCount(__task2Nullable.Length);
+            visited.Should().HaveCount(137); // every reference position of the 10 types (independent of the annotations), counted by hand:
+            // MessageBinaryEncoderBase 7, Type0SectionFormatter 2, Type1SectionFormatter 2, ClientBulkWriteOpsSectionFormatter 43
+            // (the two WriteUpdate overloads share their keys), CommandMessageBinaryEncoder 23, PostProcessor 4,
+            // CompressedMessageBinaryEncoder 9, BinaryMessageEncoderFactory 8, CommandMessageFieldEncryptor 28,
+            // CommandMessageFieldDecryptor 11
+        }
+
+        [Fact]
+        public void Task2_pins()
+        {
+            // D8: the encoder settings are optional on every encoder and on the factory; the stream is guarded, and so is the
+            // compressed encoder's compressor source, while the factory's source is optional (null on the send path and in the
+            // CSFLE encryptor, which only request the command encoder)
+            AssertParameters(typeof(MessageBinaryEncoderBase).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single(), "encoderSettings");
+            AssertParameters(typeof(CommandMessageBinaryEncoder).GetConstructors().Single(), "encoderSettings");
+            AssertParameters(typeof(CompressedMessageBinaryEncoder).GetConstructors().Single(), "encoderSettings");
+            AssertParameters(typeof(BinaryMessageEncoderFactory).GetConstructors().Single(), "encoderSettings", "compressorSource");
+            Field(typeof(MessageBinaryEncoderBase), "_encoderSettings").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(CompressedMessageBinaryEncoder), "_encoderSettings").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(CompressedMessageBinaryEncoder), "_compressorSource").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(typeof(BinaryMessageEncoderFactory), "_encoderSettings").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(BinaryMessageEncoderFactory), "_compressorSource").ReadState.Should().Be(NullabilityState.Nullable);
+
+            // the encoders read and write non-null messages
+            foreach (var type in new[] { typeof(CommandMessageBinaryEncoder), typeof(CompressedMessageBinaryEncoder) })
+            {
+                Return(Methods(type, "ReadMessage").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+                AssertParameters(Methods(type, "WriteMessage").Single());
+            }
+
+            // D9: Dispose nulls the nsInfo stream and writer; FormatSection assigns the serializer registry and the ids map,
+            // which the IBulkWriteModelRenderer callbacks (invoked by model.Render from inside FormatSection) read
+            foreach (var name in new[] { "_nsInfoMemoryStream", "_nsInfoWriter", "_serializerRegistry", "_idsMap" })
+            {
+                Field(typeof(ClientBulkWriteOpsSectionFormatter), name).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+
+            GenericArgumentStates(Field(typeof(ClientBulkWriteOpsSectionFormatter), "_idsMap")).Should().Equal(NullabilityState.NotNull, NullabilityState.Nullable);
+
+            // D9 (P3): the four Write* helpers test the optional model part they write
+            AssertParameters(Methods(typeof(ClientBulkWriteOpsSectionFormatter), "WriteHint").Single(), "hint");
+            AssertParameters(Methods(typeof(ClientBulkWriteOpsSectionFormatter), "WriteCollation").Single(), "collation");
+            AssertParameters(Methods(typeof(ClientBulkWriteOpsSectionFormatter), "WriteSort").Single(), "sortDefinition");
+            AssertParameters(Methods(typeof(ClientBulkWriteOpsSectionFormatter), "WriteArrayFilters").Single(), "arrayFilters");
+
+            // the field cryptors: an encryptor exists only when the MessageEncoderSettings carry one, so its settings are
+            // required (CommandWireProtocol creates it only then); the decryptor's collaborator is non-null
+            AssertParameters(typeof(CommandMessageFieldEncryptor).GetConstructors().Single());
+            Field(typeof(CommandMessageFieldEncryptor), "_messageEncoderSettings").ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(typeof(CommandMessageFieldDecryptor).GetConstructors().Single());
+            Return(Methods(typeof(CommandMessageFieldEncryptor), "EncryptFields").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            GenericArgumentStates(Return(Methods(typeof(CommandMessageFieldEncryptor), "EncryptFieldsAsync").Single())).Should().Equal(NullabilityState.NotNull);
+            Return(Methods(typeof(CommandMessageFieldDecryptor), "DecryptFields").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            GenericArgumentStates(Return(Methods(typeof(CommandMessageFieldDecryptor), "DecryptFieldsAsync").Single())).Should().Equal(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Task2_interface_parity()
+        {
+            AssertInterfaceParity(typeof(CommandMessageBinaryEncoder), typeof(IMessageEncoder));
+            AssertInterfaceParity(typeof(CompressedMessageBinaryEncoder), typeof(IMessageEncoder));
+            AssertInterfaceParity(typeof(BinaryMessageEncoderFactory), typeof(IMessageEncoderFactory));
+            AssertInterfaceParity(typeof(ClientBulkWriteOpsSectionFormatter), typeof(IBulkWriteModelRenderer));
+            AssertInterfaceParity(typeof(ClientBulkWriteOpsSectionFormatter), typeof(IDisposable));
+            AssertInterfaceParity(Nested(typeof(CommandMessageBinaryEncoder), "PostProcessor"), typeof(IMessageEncoderPostProcessor));
+
+            // ICommandMessageSectionFormatter<TSection> substitutes an unconstrained type parameter, which reflection reads as
+            // Nullable or Unknown on the constructed interface whatever the annotations, so the three formatters are pinned
+            // directly: each implements the interface with a non-null section type and takes non-null arguments (the
+            // zero-warning build rules out CS8767)
+            foreach (var (formatter, section) in new[]
+            {
+                (typeof(Type0SectionFormatter), typeof(Type0CommandMessageSection)),
+                (typeof(Type1SectionFormatter), typeof(Type1CommandMessageSection)),
+                (typeof(ClientBulkWriteOpsSectionFormatter), typeof(ClientBulkWriteOpsCommandMessageSection))
+            })
+            {
+                formatter.GetInterfaces().Should().Contain(typeof(ICommandMessageSectionFormatter<>).MakeGenericType(section));
+                AssertParameters(Methods(formatter, "FormatSection").Single());
+            }
+        }
+
+        [Fact]
+        public void BinaryMessageEncoderFactory_without_settings_round_trips_a_command_message_and_rejects_a_missing_compressor_source()
+        {
+            var document = new BsonDocument { { "ping", 1 }, { "$db", "admin" } };
+            var request = new RequestCommandMessage(1, new[] { new Type0CommandMessageSection<BsonDocument>(document, BsonDocumentSerializer.Instance) }, moreToCome: false);
+            using var stream = new MemoryStream();
+
+            new BinaryMessageEncoderFactory(stream, null).GetCommandMessageEncoder().WriteMessage(request);
+            stream.Position = 0;
+            var message = (ResponseCommandMessage)new BinaryMessageEncoderFactory(stream, null).GetCommandMessageEncoder().ReadMessage();
+            using var disposer = new CommandMessageDisposer(message);
+
+            message.RequestId.Should().Be(1);
+            message.ResponseTo.Should().Be(0);
+            message.MoreToCome.Should().BeFalse();
+            var section = message.Sections.Should().ContainSingle().Which.Should().BeOfType<Type0CommandMessageSection<RawBsonDocument>>().Subject;
+            section.Document.Equals(document).Should().BeTrue();
+            stream.Position.Should().Be(stream.Length);
+
+            // D8: a factory without a compressor source cannot create the compressed encoder (the null-source creators only
+            // request the command encoder)
+            var exception = Record.Exception(() => new BinaryMessageEncoderFactory(stream, null).GetCompressedMessageEncoder());
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("compressorSource");
+        }
+
+        [Fact]
+        public void ClientBulkWriteOpsSectionFormatter_without_a_size_limit_can_be_disposed_twice()
+        {
+            var formatter = new ClientBulkWriteOpsSectionFormatter(null);
+
+            formatter.Dispose();
+            Record.Exception(() => formatter.Dispose()).Should().BeNull();
+        }
+
+        [Fact]
+        public async Task CommandMessageFieldDecryptor_replaces_the_reply_document_with_the_decrypted_bytes()
+        {
+            var encryptedBytes = new BsonDocument("encrypted", 1).ToBson();
+            var decryptedBytes = new BsonDocument("ok", 1).ToBson();
+            var documentFieldDecryptor = new Mock<IBinaryDocumentFieldDecryptor>();
+            documentFieldDecryptor.Setup(d => d.DecryptFields(It.IsAny<byte[]>(), It.IsAny<CancellationToken>())).Returns(decryptedBytes);
+            documentFieldDecryptor.Setup(d => d.DecryptFieldsAsync(It.IsAny<byte[]>(), It.IsAny<CancellationToken>())).ReturnsAsync(decryptedBytes);
+            using var encryptedDocument = new RawBsonDocument(encryptedBytes);
+            var encryptedMessage = new ResponseCommandMessage(2, 1, new[] { new Type0CommandMessageSection<RawBsonDocument>(encryptedDocument, RawBsonDocumentSerializer.Instance) }, moreToCome: false);
+            var messageFieldDecryptor = new CommandMessageFieldDecryptor(documentFieldDecryptor.Object);
+
+            var decryptedMessages = new[]
+            {
+                messageFieldDecryptor.DecryptFields(encryptedMessage, CancellationToken.None),
+                await messageFieldDecryptor.DecryptFieldsAsync(encryptedMessage, CancellationToken.None)
+            };
+
+            foreach (var decryptedMessage in decryptedMessages)
+            {
+                using var disposer = new CommandMessageDisposer(decryptedMessage);
+                decryptedMessage.RequestId.Should().Be(2);
+                decryptedMessage.ResponseTo.Should().Be(1);
+                decryptedMessage.MoreToCome.Should().BeFalse();
+                var section = decryptedMessage.Sections.Should().ContainSingle().Which.Should().BeOfType<Type0CommandMessageSection<RawBsonDocument>>().Subject;
+                section.DatabaseNamespace.Should().BeNull();
+                section.SessionId.Should().BeNull();
+                var slice = section.Document.Slice;
+                var bytes = new byte[slice.Length];
+                slice.GetBytes(0, bytes, 0, bytes.Length);
+                bytes.Should().Equal(decryptedBytes);
+            }
+
+            documentFieldDecryptor.Verify(d => d.DecryptFields(It.Is<byte[]>(b => b.SequenceEqual(encryptedBytes)), CancellationToken.None), Times.Once);
+            documentFieldDecryptor.Verify(d => d.DecryptFieldsAsync(It.Is<byte[]>(b => b.SequenceEqual(encryptedBytes)), CancellationToken.None), Times.Once);
         }
     }
 }

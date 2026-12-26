@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.IO;
 using System.Text;
 using MongoDB.Bson;
@@ -23,10 +25,10 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
 {
     internal abstract class MessageBinaryEncoderBase
     {
-        private readonly MessageEncoderSettings _encoderSettings;
+        private readonly MessageEncoderSettings? _encoderSettings;
         private readonly Stream _stream;
 
-        protected MessageBinaryEncoderBase(Stream stream, MessageEncoderSettings encoderSettings)
+        protected MessageBinaryEncoderBase(Stream stream, MessageEncoderSettings? encoderSettings)
         {
             _stream = Ensure.IsNotNull(stream, nameof(stream));
             _encoderSettings = encoderSettings;
@@ -51,7 +53,7 @@ namespace MongoDB.Driver.Core.WireProtocol.Messages.Encoders.BinaryEncoders
         {
             get
             {
-                return _encoderSettings?.GetOrDefault<IBinaryCommandFieldEncryptor>(MessageEncoderSettingsName.BinaryDocumentFieldEncryptor, null) != null;
+                return _encoderSettings?.GetOrDefault<IBinaryCommandFieldEncryptor?>(MessageEncoderSettingsName.BinaryDocumentFieldEncryptor, null) != null;
             }
         }
 
