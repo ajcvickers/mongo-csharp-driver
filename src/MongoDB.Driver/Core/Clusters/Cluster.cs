@@ -388,7 +388,7 @@ namespace MongoDB.Driver.Core.Clusters
                 get
                 {
                     EnsureConnectedServersInitialized();
-                    return _connectedServerDescriptions!; // invariant: EnsureConnectedServersInitialized assigns it, before _connectedServers, under the lock
+                    return _connectedServerDescriptions!; // invariant: assigned before _connectedServers under the lock; exception: the lock-free path relies on that load ordering (non-volatile, pre-existing)
                 }
             }
 

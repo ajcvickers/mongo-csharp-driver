@@ -84,7 +84,7 @@ namespace MongoDB.Driver.Core.Servers
                 }
 
                 if (ShouldClearConnectionPoolForChannelException(ex) &&
-                    connection.Description!.ServiceId.HasValue) // invariant: the handshake completed, so the connection has a description (ServiceId: this value will be always filled in this place, adding this here just in case)
+                    connection.Description!.ServiceId.HasValue) // invariant: the handshake completed, so the connection has a description
                 {
                     // when requiring the connection pool to be cleared, MUST only clear connections for the serviceId.
                     ConnectionPool.Clear(connection.Description.ServiceId.Value);

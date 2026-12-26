@@ -330,7 +330,7 @@ namespace MongoDB.Driver.Core.Clusters
                         lock (_serversLock)
                         {
                             var server = _servers.SingleOrDefault(x => EndPointHelper.Equals(args.NewServerDescription.EndPoint, x.EndPoint));
-                            server!.Invalidate("ReportedPrimaryIsStale", args.NewServerDescription.TopologyVersion); // invariant: checked present at the start (same lock); exception: EnsureServers (a primary not in its own hosts) or a racing Dispose removed it, and the NullReferenceException is caught by ServerDescriptionChangedHandler as before
+                            server!.Invalidate("ReportedPrimaryIsStale", args.NewServerDescription.TopologyVersion); // invariant: checked present at the start under _updateClusterDescriptionLock (Dispose takes only _serversLock); exception: EnsureServers (a primary not in its own hosts) or a racing Dispose removed it, and the NullReferenceException is caught by ServerDescriptionChangedHandler as before
 
                             _clusterEventLogger.LogAndPublish(new SdamInformationEvent(
                                 @"Invalidating server: Setting ServerType to ""Unknown"" for {0} because it " +

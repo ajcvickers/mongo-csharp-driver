@@ -45,7 +45,8 @@ namespace MongoDB.Driver.Tests.Core
     // Contract tests for the nullable rollout of the Driver's internal Core/Connections, Core/Servers and Core/Clusters
     // types (Pass 2c): annotations that encode a deliberate decision must be visible through reflection. Every type here
     // is internal (reached through the test project's InternalsVisibleTo, or through BindingFlags.NonPublic for private
-    // members). These tests never connect to a server, never open a socket or a connection, start no thread or timer,
+    // members). These tests never connect to a server, never open a socket or a connection, start no thread,
+    // dispose every timer they create (HeartbeatDelay),
     // never replace ClientDocumentHelper's static providers and register nothing globally.
     public class NullableInternalTopologyContractTests
     {
@@ -592,7 +593,7 @@ namespace MongoDB.Driver.Tests.Core
         }
 
         // every type declared in the 6 Task 2 files, the private nested helpers included
-        private static readonly Type[] __task2Types =
+        private static Type[] Task2Types() => new[]
         {
             typeof(Socks5Helper), typeof(Socks5ProxyStreamFactory),
             typeof(TcpStreamFactory), Nested(typeof(TcpStreamFactory), "PreferredAddressFamilyComparer"),
@@ -633,7 +634,7 @@ namespace MongoDB.Driver.Tests.Core
         public void Task2_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(__task2Types, __task2Nullable, failures);
+            var visited = SweepAll(Task2Types(), __task2Nullable, failures);
 
             failures.Should().BeEmpty();
             __task2Nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -783,7 +784,7 @@ namespace MongoDB.Driver.Tests.Core
 
         // every type declared in the 7 Task 3 files (RoundTripTimeMonitor.cs also declares IRoundTripTimeMonitor), the
         // private nested ServerMonitor.State included
-        private static readonly Type[] __task3Types =
+        private static Type[] Task3Types() => new[]
         {
             typeof(IServerMonitor), typeof(IServerMonitorFactory), typeof(ServerMonitorSettings), typeof(HeartbeatDelay),
             typeof(IRoundTripTimeMonitor), typeof(RoundTripTimeMonitor),
@@ -813,7 +814,7 @@ namespace MongoDB.Driver.Tests.Core
         public void Task3_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(__task3Types, __task3Nullable, failures);
+            var visited = SweepAll(Task3Types(), __task3Nullable, failures);
 
             failures.Should().BeEmpty();
             __task3Nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -937,7 +938,7 @@ namespace MongoDB.Driver.Tests.Core
         [Fact]
         public void HeartbeatDelay_can_request_a_heartbeat_and_dispose()
         {
-            var delay = new HeartbeatDelay(TimeSpan.FromMinutes(1), TimeSpan.FromMilliseconds(500));
+            var delay = new HeartbeatDelay(TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(30));
             try
             {
                 delay.RequestHeartbeat(); // too early: the timer is moved to the earliest allowed heartbeat
