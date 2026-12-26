@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Events;
@@ -23,11 +25,11 @@ namespace MongoDB.Driver.Core.Logging
 {
     internal static class LoggerExtensions
     {
-        public static EventLogger<T> ToEventLogger<T>(this ILogger<T> logger, IEventSubscriber eventSubscriber)
+        public static EventLogger<T> ToEventLogger<T>(this ILogger<T>? logger, IEventSubscriber? eventSubscriber)
             where T : LogCategories.EventCategory =>
             new EventLogger<T>(eventSubscriber, logger);
 
-        public static EventLogger<T> ToEventLogger<T>(this IEventSubscriber eventSubscriber)
+        public static EventLogger<T> ToEventLogger<T>(this IEventSubscriber? eventSubscriber)
             where T : LogCategories.EventCategory =>
             new EventLogger<T>(eventSubscriber, null);
 
@@ -47,7 +49,7 @@ namespace MongoDB.Driver.Core.Logging
             }
         }
 
-        public static void LogDebug<T>(this ILogger<T> logger, string format, ClusterId clusterId, string message, object arg1)
+        public static void LogDebug<T>(this ILogger<T> logger, string format, ClusterId clusterId, string message, object? arg1)
         {
             if (logger.IsEnabled(LogLevel.Debug))
             {
@@ -55,7 +57,7 @@ namespace MongoDB.Driver.Core.Logging
             }
         }
 
-        public static void LogTrace<T>(this ILogger<T> logger, string format, ClusterId clusterId, string message, object arg1)
+        public static void LogTrace<T>(this ILogger<T> logger, string format, ClusterId clusterId, string message, object? arg1)
         {
             if (logger.IsEnabled(LogLevel.Trace))
             {
@@ -71,7 +73,7 @@ namespace MongoDB.Driver.Core.Logging
             }
         }
 
-        public static void LogDebug<T>(this ILogger<T> logger, string format, ServerId serverId, string message, object arg1)
+        public static void LogDebug<T>(this ILogger<T> logger, string format, ServerId serverId, string message, object? arg1)
         {
             if (logger.IsEnabled(LogLevel.Debug))
             {

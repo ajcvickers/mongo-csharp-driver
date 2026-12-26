@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver.Core.Events;
 

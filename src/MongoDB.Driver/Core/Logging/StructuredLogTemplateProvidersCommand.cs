@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using Microsoft.Extensions.Logging;
@@ -88,7 +90,7 @@ namespace MongoDB.Driver.Core.Logging
                 (e, s) => e.ServiceId == null ? s.Templates[0] : s.Templates[1]);
         }
 
-        private static string FormatCommandException(Exception exception, EventLogFormattingOptions eventLogFormattingOptions)
+        private static string? FormatCommandException(Exception? exception, EventLogFormattingOptions eventLogFormattingOptions)
         {
             if (exception == null)
             {

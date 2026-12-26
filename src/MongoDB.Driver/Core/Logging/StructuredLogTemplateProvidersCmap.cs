@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.Events;
@@ -128,7 +130,7 @@ namespace MongoDB.Driver.Core.Logging
                 (e, _) => GetParams(e.ServerId, "Connection pool closed"));
         }
 
-        private static string GetCheckoutFailedReason(ConnectionCheckOutFailedReason connectionCheckOutFailedReason) =>
+        private static string? GetCheckoutFailedReason(ConnectionCheckOutFailedReason connectionCheckOutFailedReason) =>
             connectionCheckOutFailedReason switch
             {
                 ConnectionCheckOutFailedReason.ConnectionError => "An error occurred while trying to establish a new connection",

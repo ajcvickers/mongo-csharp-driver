@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver.Core.Configuration;
 
@@ -20,14 +22,14 @@ namespace MongoDB.Driver.Core.Logging
 {
     internal static class LoggingSettingsExtensions
     {
-        public static ILoggerFactory ToInternalLoggerFactory(this LoggingSettings loggingSettings) =>
+        public static ILoggerFactory? ToInternalLoggerFactory(this LoggingSettings? loggingSettings) =>
             loggingSettings?.LoggerFactory switch
             {
                 _ when loggingSettings?.LoggerFactory != null => new LoggerFactoryCategoryDecorator(loggingSettings.LoggerFactory, loggingSettings),
                 _ => null
             };
 
-        public static ILogger<TCategory> CreateLogger<TCategory>(this LoggingSettings loggingSettings) =>
+        public static ILogger<TCategory>? CreateLogger<TCategory>(this LoggingSettings? loggingSettings) =>
             loggingSettings?.LoggerFactory switch
             {
                 _ when loggingSettings?.LoggerFactory != null => new LoggerFactoryCategoryDecorator(loggingSettings.LoggerFactory, loggingSettings).CreateLogger<TCategory>(),

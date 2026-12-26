@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver.Core.Events;
@@ -21,20 +23,20 @@ namespace MongoDB.Driver.Core.Logging
 {
     internal sealed class EventLogger<T> where T : LogCategories.EventCategory
     {
-        private readonly EventPublisher _eventPublisher;
-        private readonly ILogger<T> _logger;
+        private readonly EventPublisher? _eventPublisher;
+        private readonly ILogger<T>? _logger;
         private readonly EventLogFormattingOptions _eventLogFormattingOptions;
 
         public static EventLogger<T> Empty { get; } = new EventLogger<T>(null, null);
 
-        public EventLogger(IEventSubscriber eventSubscriber, ILogger<T> logger, EventLogFormattingOptions eventLogFormattingOptions = null)
+        public EventLogger(IEventSubscriber? eventSubscriber, ILogger<T>? logger, EventLogFormattingOptions? eventLogFormattingOptions = null)
         {
             _logger = logger;
             _eventPublisher = eventSubscriber != null ? new EventPublisher(eventSubscriber) : null;
             _eventLogFormattingOptions = eventLogFormattingOptions ?? new EventLogFormattingOptions(0);
         }
 
-        public ILogger<T> Logger => _logger;
+        public ILogger<T>? Logger => _logger;
 
         public bool IsEventTracked<TEvent>() where TEvent : struct, IEvent =>
             Logger?.IsEnabled(GetEventVerbosity<TEvent>()) == true ||
@@ -46,7 +48,7 @@ namespace MongoDB.Driver.Core.Logging
         public void LogAndPublish<TEvent>(TEvent @event, bool skipLogging = false) where TEvent : struct, IEvent
           => LogAndPublish(null, @event, skipLogging);
 
-        public void LogAndPublish<TEvent>(Exception exception, TEvent @event, bool skipLogging = false) where TEvent : struct, IEvent
+        public void LogAndPublish<TEvent>(Exception? exception, TEvent @event, bool skipLogging = false) where TEvent : struct, IEvent
         {
             if (!skipLogging)
             {
@@ -79,7 +81,7 @@ namespace MongoDB.Driver.Core.Logging
             _eventPublisher?.Publish(@event);
         }
 
-        private void Log(LogLevel logLevel, string template, Exception exception, object[] @params)
+        private void Log(LogLevel logLevel, string template, Exception? exception, object?[] @params)
         {
             switch (logLevel)
             {

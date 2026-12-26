@@ -27,9 +27,15 @@ using System.Reflection;
 using FluentAssertions;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Clusters.ServerSelectors;
+using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.Events;
 using MongoDB.Driver.Core.Events.Diagnostics;
+using MongoDB.Driver.Core.Logging;
+using MongoDB.Driver.Core.Servers;
 using Xunit;
+using DriverLoggerExtensions = MongoDB.Driver.Core.Logging.LoggerExtensions;
+using DriverLoggerFactoryExtensions = MongoDB.Driver.Core.Logging.LoggerFactoryExtensions;
+using ILoggerFactory = Microsoft.Extensions.Logging.ILoggerFactory;
 
 namespace MongoDB.Driver.Tests.Core
 {
@@ -464,6 +470,276 @@ namespace MongoDB.Driver.Tests.Core
         {
             TraceSourceEventHelper.Format(new DnsEndPoint("h", 1)).Should().Be("h:1");
             TraceSourceEventHelper.Format(new IPEndPoint(IPAddress.Loopback, 2)).Should().Be("127.0.0.1:2");
+        }
+
+        // ---- Task 2: Core/Logging ----
+
+        // every type declared in the 13 Task 2 files (the 6 StructuredLogTemplateProviders partial files declare one class,
+        // which nests LogTemplateProvider); EventLogger<T> is swept as its generic definition
+        private static readonly Type[] __task2Types =
+        {
+            typeof(EventLogFormattingOptions), typeof(LogCategoryHelper), typeof(EventLogger<>), typeof(DriverLoggerExtensions),
+            typeof(LoggerFactoryCategoryDecorator), typeof(DriverLoggerFactoryExtensions), typeof(LoggingSettingsExtensions),
+            typeof(StructuredLogTemplateProviders), typeof(StructuredLogTemplateProviders.LogTemplateProvider)
+        };
+
+        // the nullable reference positions: B1 (every object parameter of the structured-log GetParams overloads and of the
+        // LoggerExtensions helpers: a null host, boxed nullable ids, a null operation name or a null formatted value is
+        // logged as null), the private format helpers (null in, null out) and GetCheckoutFailedReason (unknown reason),
+        // the optional template extractor (B2), B3 (EventLogger collaborators and the exception), B4 (logging extension
+        // receivers and results)
+        private static readonly string[] __task2Nullable =
+        {
+            "StructuredLogTemplateProviders.GetParams(message)",
+            "StructuredLogTemplateProviders.GetParams(arg1)", "StructuredLogTemplateProviders.GetParams(arg2)",
+            "StructuredLogTemplateProviders.GetParams(arg3)", "StructuredLogTemplateProviders.GetParams(arg4)",
+            "StructuredLogTemplateProviders.GetParams(arg5)", "StructuredLogTemplateProviders.GetParams(arg6)",
+            "StructuredLogTemplateProviders.GetParams(arg7)",
+            "StructuredLogTemplateProviders.GetParamsOmitNull(arg1)", "StructuredLogTemplateProviders.GetParamsOmitNull(arg2)",
+            "StructuredLogTemplateProviders.GetParamsOmitNull(arg3)", "StructuredLogTemplateProviders.GetParamsOmitNull(arg4)",
+            "StructuredLogTemplateProviders.GetParamsOmitNull(arg5)", "StructuredLogTemplateProviders.GetParamsOmitNull(arg6)",
+            "StructuredLogTemplateProviders.GetParamsOmitNull(arg7)", "StructuredLogTemplateProviders.GetParamsOmitNull(ommitableParam)",
+            "StructuredLogTemplateProviders.DocumentToString()", "StructuredLogTemplateProviders.DocumentToString(document)",
+            "StructuredLogTemplateProviders.FormatException()", "StructuredLogTemplateProviders.FormatException(exception)",
+            "StructuredLogTemplateProviders.FormatCommandException()", "StructuredLogTemplateProviders.FormatCommandException(exception)",
+            "StructuredLogTemplateProviders.GetCheckoutFailedReason()",
+            "LogTemplateProvider.TemplateExtractor", "LogTemplateProvider..ctor(templateExtractor)",
+            "EventLogger`1._eventPublisher", "EventLogger`1._logger", "EventLogger`1.Logger",
+            "EventLogger`1..ctor(eventSubscriber)", "EventLogger`1..ctor(logger)", "EventLogger`1..ctor(eventLogFormattingOptions)",
+            "EventLogger`1.LogAndPublish(exception)", "EventLogger`1.Log(exception)",
+            "LoggerExtensions.ToEventLogger(logger)", "LoggerExtensions.ToEventLogger(eventSubscriber)", // both overloads
+            "LoggerExtensions.LogDebug(arg1)", "LoggerExtensions.LogTrace(arg1)",
+            "LoggerFactoryExtensions.CreateEventLogger(loggerFactory)", "LoggerFactoryExtensions.CreateEventLogger(eventSubscriber)",
+            "LoggingSettingsExtensions.ToInternalLoggerFactory()", "LoggingSettingsExtensions.ToInternalLoggerFactory(loggingSettings)",
+            "LoggingSettingsExtensions.CreateLogger()", "LoggingSettingsExtensions.CreateLogger(loggingSettings)"
+        };
+
+        // B1: the object?[] parameter arrays (results and the EventLogger.Log argument; the private extractor delegates are
+        // pinned by their raw flags in Task2_pins)
+        private static readonly string[] __task2NullableNested =
+        {
+            "StructuredLogTemplateProviders.GetParams() nested Object is Nullable",
+            "StructuredLogTemplateProviders.GetParamsOmitNull() nested Object is Nullable",
+            "LogTemplateProvider.GetParams() nested Object is Nullable",
+            "EventLogger`1.Log(params) nested Object is Nullable"
+        };
+
+        [Fact]
+        public void Task2_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepAll(__task2Types, __task2Nullable, failures);
+
+            // NullabilityInfoContext misreads the type arguments that follow the struct-constrained TEvent in the three private
+            // registration delegates (the compiler emits a 0 byte for TEvent; the result is TFM-variable), so their nested
+            // positions are pinned by the raw NullableAttribute bytes in Task2_pins instead
+            failures.RemoveAll(f => f.StartsWith("StructuredLogTemplateProviders.AddTemplateProvider(extractor) nested") ||
+                f.StartsWith("StructuredLogTemplateProviders.AddTemplateProvider(templateExtractor) nested") ||
+                f.StartsWith("StructuredLogTemplateProviders.AddTemplate(extractor) nested"));
+            failures.Distinct().Should().BeEquivalentTo(__task2NullableNested);
+            failures.Should().HaveCount(21); // GetParams 16 overloads, GetParamsOmitNull 2, LogTemplateProvider.GetParams 2, Log 1
+            __task2Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task2Nullable.Contains(key)).Should().HaveCount(95); // 66 GetParams/GetParamsOmitNull object parameters,
+            // 7 format-helper positions, 2 LogTemplateProvider, 8 EventLogger, 6 LoggerExtensions, 2 LoggerFactoryExtensions, 4 LoggingSettingsExtensions
+            visited.Should().HaveCount(263); // every reference position of the 9 types (independent of the annotations), counted by hand:
+            // LogCategoryHelper 10, EventLogger 12, LoggerExtensions 29, LoggerFactoryCategoryDecorator 8, LoggerFactoryExtensions 3,
+            // LoggingSettingsExtensions 4, StructuredLogTemplateProviders 186 (42 fields, 106 in the 18 GetParams/GetParamsOmitNull
+            // overloads, 38 in the other methods), LogTemplateProvider 11; EventLogFormattingOptions has none
+        }
+
+        [Fact]
+        public void Task2_pins()
+        {
+            // B1: every object parameter of the 13 files is object? (69: 66 in the GetParams/GetParamsOmitNull overloads,
+            // 3 LoggerExtensions arg1), and every GetParams result is object?[]
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            var objectParameters = __task2Types
+                .SelectMany(t => t.GetMethods(flags))
+                .SelectMany(m => m.GetParameters())
+                .Where(p => p.ParameterType == typeof(object))
+                .ToArray();
+            objectParameters.Should().HaveCount(69);
+            objectParameters.Should().OnlyContain(p => __context.Create(p).ReadState == NullabilityState.Nullable);
+            var paramsResults = Methods(typeof(StructuredLogTemplateProviders), "GetParams")
+                .Concat(Methods(typeof(StructuredLogTemplateProviders), "GetParamsOmitNull"))
+                .Concat(Methods(typeof(StructuredLogTemplateProviders.LogTemplateProvider), "GetParams"))
+                .ToArray();
+            paramsResults.Should().HaveCount(20);
+            foreach (var method in paramsResults)
+            {
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull);
+                Return(method).ElementType.ReadState.Should().Be(NullabilityState.Nullable, $"{method.Name} returns object?[]");
+            }
+
+            // B1: the private extractor delegates are Func<TEvent, EventLogFormattingOptions, object?[]> (raw bytes: Func 1,
+            // TEvent 0, EventLogFormattingOptions 1, array 1, element 2) and Func<TEvent, EventLogFormattingOptions, TArg, object?[]>
+            // (TArg 1 between them); the template extractor is Func<TEvent, LogTemplateProvider, string> (all 1)
+            var addTemplateProviders = Methods(typeof(StructuredLogTemplateProviders), "AddTemplateProvider").Where(m => m.GetParameters().Any(p => p.Name == "extractor")).ToArray();
+            addTemplateProviders.Should().HaveCount(2);
+            foreach (var method in addTemplateProviders)
+            {
+                var extractor = method.GetParameters().Single(p => p.Name == "extractor");
+                Enumerable.Range(0, 5).Select(i => NullableFlag(extractor, i)).Should().Equal(new byte[] { 1, 0, 1, 1, 2 }, "AddTemplateProvider extractor returns object?[]");
+                var templateExtractor = method.GetParameters().SingleOrDefault(p => p.Name == "templateExtractor");
+                if (templateExtractor != null)
+                {
+                    Enumerable.Range(0, 4).Select(i => NullableFlag(templateExtractor, i)).Should().Equal(new byte[] { 1, 0, 1, 1 });
+                }
+            }
+
+            var addTemplateExtractor = Methods(typeof(StructuredLogTemplateProviders), "AddTemplate").Single().GetParameters().Single(p => p.Name == "extractor");
+            Enumerable.Range(0, 6).Select(i => NullableFlag(addTemplateExtractor, i)).Should().Equal(new byte[] { 1, 0, 1, 1, 1, 2 }, "AddTemplate extractor returns object?[]");
+
+            // B2: the template-provider table has non-null elements; the template extractor is optional
+            Field(typeof(StructuredLogTemplateProviders), "__eventTemplateProviders").ElementType.ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(StructuredLogTemplateProviders), "GetTemplateProvider").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            var providerConstructor = typeof(StructuredLogTemplateProviders.LogTemplateProvider).GetConstructors().Single();
+            AssertParameters(providerConstructor, "templateExtractor");
+            Property(typeof(StructuredLogTemplateProviders.LogTemplateProvider), "TemplateExtractor").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(StructuredLogTemplateProviders.LogTemplateProvider), "ParametersExtractor").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the private format helpers: null in, null out (row 67: no NotNullIfNotNull, every result lands in an object?[])
+            foreach (var name in new[] { "DocumentToString", "FormatException", "FormatCommandException" })
+            {
+                var helper = Methods(typeof(StructuredLogTemplateProviders), name).Single();
+                Return(helper).ReadState.Should().Be(NullabilityState.Nullable, name);
+                FlowAttributes(helper.ReturnParameter).Should().BeEmpty(name);
+                AssertParameters(helper, helper.GetParameters()[0].Name);
+            }
+
+            Return(Methods(typeof(StructuredLogTemplateProviders), "GetCheckoutFailedReason").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            var truncate = Methods(typeof(StructuredLogTemplateProviders), "TruncateIfNeeded").Single();
+            Return(truncate).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(truncate);
+
+            // B3: EventLogger<T> collaborators are nullable; Empty is not; LogAndPublish's exception is optional
+            var eventLogger = typeof(EventLogger<>);
+            AssertParameters(eventLogger.GetConstructors().Single(), "eventSubscriber", "logger", "eventLogFormattingOptions");
+            Field(eventLogger, "_eventPublisher").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(eventLogger, "_logger").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(eventLogger, "_eventLogFormattingOptions").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(eventLogger, "Logger").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(eventLogger, "Empty").ReadState.Should().Be(NullabilityState.NotNull);
+            NullableFlag(eventLogger.GetField("_logger", flags), 0).Should().Be(2, "ILogger<T>? _logger");
+            NullableFlag(eventLogger.GetConstructors().Single().GetParameters().Single(p => p.Name == "logger"), 0).Should().Be(2, "ILogger<T>? logger");
+            var logAndPublishWithException = Methods(eventLogger, "LogAndPublish").Single(m => m.GetParameters().Any(p => p.Name == "exception"));
+            AssertParameters(logAndPublishWithException, "exception");
+            var logAndPublishWithArg = Methods(eventLogger, "LogAndPublish").Single(m => m.GetGenericArguments().Length == 2);
+            NullableFlag(logAndPublishWithArg.GetParameters().Single(p => p.Name == "arg"), 0).Should().Be(1, "LogAndPublish<TEvent, TArg> takes a bare TArg (caller-chosen generic)");
+            var log = Methods(eventLogger, "Log").Single();
+            AssertParameters(log, "exception");
+            Param(log, "params").ElementType.ReadState.Should().Be(NullabilityState.Nullable);
+
+            // B4: logging extension receivers and results
+            foreach (var name in new[] { "ToInternalLoggerFactory", "CreateLogger" })
+            {
+                var extension = Methods(typeof(LoggingSettingsExtensions), name).Single();
+                AssertParameters(extension, "loggingSettings");
+                Return(extension).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+
+            var createEventLogger = Methods(typeof(DriverLoggerFactoryExtensions), "CreateEventLogger").Single();
+            AssertParameters(createEventLogger, "loggerFactory", "eventSubscriber");
+            Return(createEventLogger).ReadState.Should().Be(NullabilityState.NotNull);
+            var toEventLoggers = Methods(typeof(DriverLoggerExtensions), "ToEventLogger");
+            toEventLoggers.Should().HaveCount(2);
+            foreach (var toEventLogger in toEventLoggers)
+            {
+                AssertParameters(toEventLogger, toEventLogger.GetParameters().Select(p => p.Name).ToArray()); // DnsMonitor passes a null logger without a factory
+                Return(toEventLogger).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+
+            // LogDebug/LogTrace dereference the logger; message, format and the ids are non-null; arg1 is object? (B1)
+            foreach (var method in Methods(typeof(DriverLoggerExtensions), "LogDebug").Concat(Methods(typeof(DriverLoggerExtensions), "LogTrace")))
+            {
+                AssertParameters(method, method.GetParameters().Any(p => p.Name == "arg1") ? new[] { "arg1" } : Array.Empty<string>());
+            }
+
+            // LogCategoryHelper and the decorator are non-null in and out
+            var decorate = Methods(typeof(LogCategoryHelper), "DecorateCategoryName").Single();
+            AssertParameters(decorate);
+            Return(decorate).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(LogCategoryHelper), "GetCategoryName").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(typeof(LoggerFactoryCategoryDecorator).GetConstructors().Single());
+            Return(Methods(typeof(LoggerFactoryCategoryDecorator), "CreateLogger").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void StructuredLogTemplateProviders_has_a_provider_for_every_EventType()
+        {
+            foreach (EventType eventType in Enum.GetValues(typeof(EventType)))
+            {
+                StructuredLogTemplateProviders.GetTemplateProvider(eventType).Should().NotBeNull(eventType.ToString()); // EventLogger dereferences it
+            }
+        }
+
+        [Fact]
+        public void StructuredLogTemplateProviders_GetParams_logs_a_null_host_for_an_unknown_EndPoint()
+        {
+            var serverId = new ServerId(new ClusterId(1), new UnknownEndPoint());
+
+            var result = StructuredLogTemplateProviders.GetParams(serverId, "m");
+
+            result.Should().Equal(1, null, 0, "m");
+        }
+
+        [Fact]
+        public void StructuredLogTemplateProviders_format_helpers_return_null_for_null()
+        {
+            var options = new EventLogFormattingOptions(10);
+            foreach (var name in new[] { "DocumentToString", "FormatException", "FormatCommandException" })
+            {
+                var helper = Methods(typeof(StructuredLogTemplateProviders), name).Single();
+                helper.Invoke(null, new object[] { null, options }).Should().BeNull(name);
+            }
+
+            var getCheckoutFailedReason = Methods(typeof(StructuredLogTemplateProviders), "GetCheckoutFailedReason").Single();
+            getCheckoutFailedReason.Invoke(null, new object[] { (ConnectionCheckOutFailedReason)99 }).Should().BeNull();
+            getCheckoutFailedReason.Invoke(null, new object[] { ConnectionCheckOutFailedReason.PoolClosed }).Should().Be("Connection pool was closed");
+            var formatException = Methods(typeof(StructuredLogTemplateProviders), "FormatException").Single();
+            ((string)formatException.Invoke(null, new object[] { new Exception("a long message"), options })).Should().EndWith("...").And.HaveLength(13);
+        }
+
+        [Fact]
+        public void LogCategoryHelper_guards_the_category_name_and_decorates_driver_categories()
+        {
+            Record.Exception(() => LogCategoryHelper.DecorateCategoryName(null)).Should().BeOfType<ArgumentNullException>();
+            Record.Exception(() => LogCategoryHelper.DecorateCategoryName("")).Should().BeOfType<ArgumentException>();
+            LogCategoryHelper.GetCategoryName<LogCategories.Command>().Should().Be("MongoDB.Command");
+            LogCategoryHelper.DecorateCategoryName("Other.Category").Should().Be("Other.Category");
+        }
+
+        [Fact]
+        public void Logging_extensions_return_null_without_a_logger_factory()
+        {
+            LoggingSettingsExtensions.ToInternalLoggerFactory(null).Should().BeNull();
+            new LoggingSettings().ToInternalLoggerFactory().Should().BeNull();
+            LoggingSettingsExtensions.CreateLogger<LogCategories.Client>(null).Should().BeNull();
+            DriverLoggerFactoryExtensions.CreateEventLogger<LogCategories.Command>((ILoggerFactory)null, null).Logger.Should().BeNull();
+            DriverLoggerExtensions.ToEventLogger<LogCategories.Command>(null, null).Logger.Should().BeNull();
+        }
+
+        [Fact]
+        public void EventLogger_Empty_tracks_nothing_and_publishes_nothing()
+        {
+            var subject = EventLogger<LogCategories.Command>.Empty;
+
+            subject.Logger.Should().BeNull();
+            subject.IsEventTracked<CommandStartedEvent>().Should().BeFalse();
+            Record.Exception(() => subject.LogAndPublish(default(CommandStartedEvent))).Should().BeNull();
+            Record.Exception(() => subject.LogAndPublish(null, default(CommandStartedEvent))).Should().BeNull();
+        }
+
+        [Fact]
+        public void EventLogFormattingOptions_guards_the_size()
+        {
+            Record.Exception(() => new EventLogFormattingOptions(-1)).Should().BeOfType<ArgumentOutOfRangeException>();
+            new EventLogFormattingOptions(0).MaxDocumentSize.Should().Be(0);
+        }
+
+        // an EndPoint type the driver does not know (GetHostAndPort yields a null host); never connected to
+        private sealed class UnknownEndPoint : EndPoint
+        {
         }
     }
 }

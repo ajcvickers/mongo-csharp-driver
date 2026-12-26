@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -42,7 +44,7 @@ namespace MongoDB.Driver.Core.Logging
             "MongoDB.Driver.Core.TestHelpers"
         };
 
-        private static readonly string __specCategoryPrefix = typeof(LogCategories).FullName;
+        private static readonly string __specCategoryPrefix = typeof(LogCategories).FullName!; // invariant: a non-generic class always has a FullName (needed on net6.0+ only)
 
         private const string PrefixSpec = "MongoDB";
         private const string PrefixInternal = "MongoDB.Internal";
@@ -76,7 +78,7 @@ namespace MongoDB.Driver.Core.Logging
             var type = typeof(T);
             if (!__catergories.TryGetValue(type, out var result))
             {
-                result = DecorateCategoryName(type.FullName.Replace('+', '.'));
+                result = DecorateCategoryName(type.FullName!.Replace('+', '.')); // invariant: typeof(T) is a closed runtime type, which always has a FullName (needed on net6.0+ only)
                 __catergories.Add(type, result);
             }
 

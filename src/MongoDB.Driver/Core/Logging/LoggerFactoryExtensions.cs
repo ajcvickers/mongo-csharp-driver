@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver.Core.Events;
 
@@ -20,7 +22,7 @@ namespace MongoDB.Driver.Core.Logging
 {
     internal static class LoggerFactoryExtensions
     {
-        public static EventLogger<T> CreateEventLogger<T>(this ILoggerFactory loggerFactory, IEventSubscriber eventSubscriber)
+        public static EventLogger<T> CreateEventLogger<T>(this ILoggerFactory? loggerFactory, IEventSubscriber? eventSubscriber)
             where T : LogCategories.EventCategory
         {
             var loggingSettings = (loggerFactory as LoggerFactoryCategoryDecorator)?.LoggingSettings;
