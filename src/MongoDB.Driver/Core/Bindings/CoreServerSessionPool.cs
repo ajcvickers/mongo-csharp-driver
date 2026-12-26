@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -33,7 +35,7 @@ namespace MongoDB.Driver
     internal sealed class CoreServerSessionPool : ICoreServerSessionPool
     {
         private readonly ICluster _cluster;
-        private readonly ILogger<LogCategories.Client> _logger;
+        private readonly ILogger<LogCategories.Client>? _logger;
         private readonly ConcurrentStack<ICoreServerSession> _pool = new();
         private volatile bool _isDisposed = false;
         private long _sessionsCreated;
@@ -41,7 +43,7 @@ namespace MongoDB.Driver
         private long _sessionsAcquired;
         private long _sessionsReturned;
 
-        public CoreServerSessionPool(ICluster cluster, ILogger<LogCategories.Client> logger)
+        public CoreServerSessionPool(ICluster cluster, ILogger<LogCategories.Client>? logger)
         {
             _logger = logger;
             _cluster = Ensure.IsNotNull(cluster, nameof(cluster));
@@ -50,7 +52,7 @@ namespace MongoDB.Driver
         public ICoreServerSession AcquireSession()
         {
             ThrowIfDisposed();
-            ICoreServerSession session = null;
+            ICoreServerSession? session = null;
             while (session == null && _pool.TryPop(out session))
             {
                 if (IsAboutToExpireOrDirty(session))
@@ -124,7 +126,7 @@ namespace MongoDB.Driver
                         return;
                     }
 
-                    var endSessionCommand = new BsonDocument("endSessions", new BsonArray(batch.Take(batchSize).Select(s => s.Id)));
+                    var endSessionCommand = new BsonDocument("endSessions", new BsonArray(batch.Take(batchSize).Select(s => s.Id!))); // invariant: the pool holds only the CoreServerSessions AcquireSession created and ReleaseOnDisposeCoreServerSession returned; their Id is set in the constructor
                     using var session = NoCoreSession.NewHandle();
                     using var operationContext = new OperationContext(session);
                     using var channel = server.GetChannel(operationContext);

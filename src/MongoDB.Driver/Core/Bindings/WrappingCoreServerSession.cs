@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -31,7 +33,7 @@ namespace MongoDB.Driver
             _ownsWrapped = ownsWrapped;
         }
 
-        public BsonDocument Id
+        public BsonDocument? Id
         {
             get
             {

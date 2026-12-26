@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,9 +23,9 @@ namespace MongoDB.Driver.Core.Bindings;
 // TODO: Merge this interface into ICoreSession on major release
 internal interface ICoreSessionInternal
 {
-    void AbortTransaction(AbortTransactionOptions options, CancellationToken cancellationToken = default);
-    Task AbortTransactionAsync(AbortTransactionOptions options, CancellationToken cancellationToken = default);
-    void CommitTransaction(CommitTransactionOptions options, CancellationToken cancellationToken = default);
-    Task CommitTransactionAsync(CommitTransactionOptions options, CancellationToken cancellationToken = default);
-    void StartTransaction(TransactionOptions transactionOptions, bool isTracingEnabled);
+    void AbortTransaction(AbortTransactionOptions? options, CancellationToken cancellationToken = default);
+    Task AbortTransactionAsync(AbortTransactionOptions? options, CancellationToken cancellationToken = default);
+    void CommitTransaction(CommitTransactionOptions? options, CancellationToken cancellationToken = default);
+    Task CommitTransactionAsync(CommitTransactionOptions? options, CancellationToken cancellationToken = default);
+    void StartTransaction(TransactionOptions? transactionOptions, bool isTracingEnabled);
 }

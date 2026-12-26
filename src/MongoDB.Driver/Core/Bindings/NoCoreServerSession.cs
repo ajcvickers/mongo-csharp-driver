@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 
@@ -26,7 +28,7 @@ namespace MongoDB.Driver.Core.Bindings
         public static ICoreServerSession Instance => __instance;
         #endregion
 
-        public BsonDocument Id => null;
+        public BsonDocument? Id => null;
 
         public bool IsDirty => false;
 

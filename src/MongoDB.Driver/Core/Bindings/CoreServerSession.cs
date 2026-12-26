@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 
@@ -45,7 +47,7 @@ namespace MongoDB.Driver
         }
 
         /// <inheritdoc />
-        public BsonDocument Id => _id;
+        public BsonDocument? Id => _id;
 
         /// <inheritdoc />
         public bool IsDirty => _isDirty;

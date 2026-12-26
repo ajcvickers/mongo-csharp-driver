@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Diagnostics;
 
@@ -25,7 +27,7 @@ namespace MongoDB.Driver.Core.Bindings
     /// </summary>
     internal sealed class TransactionActivityScope : IDisposable
     {
-        private readonly Activity _originalActivity;
+        private readonly Activity? _originalActivity;
 
         private TransactionActivityScope(Activity transactionActivity)
         {
@@ -33,7 +35,7 @@ namespace MongoDB.Driver.Core.Bindings
             Activity.Current = transactionActivity;
         }
 
-        public static TransactionActivityScope CreateIfNeeded(CoreTransaction transaction)
+        public static TransactionActivityScope? CreateIfNeeded(CoreTransaction? transaction)
         {
             var transactionActivity = transaction?.TransactionActivity;
             return transactionActivity != null

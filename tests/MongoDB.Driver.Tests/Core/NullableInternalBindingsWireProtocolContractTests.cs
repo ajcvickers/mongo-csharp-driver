@@ -1103,6 +1103,148 @@ namespace MongoDB.Driver.Tests.Core
 
             exception.Should().BeNull();
         }
+
+        // ---- Task 5: server sessions, session pool and core-session plumbing ----
+
+        // every type declared in the 10 Task 5 files (CoreServerSessionPool.cs also declares the nested
+        // ReleaseOnDisposeCoreServerSession)
+        private static Type[] Task5Types() => new[]
+        {
+            typeof(ICoreServerSessionPool), typeof(CoreServerSession), typeof(NoCoreServerSession), typeof(WrappingCoreServerSession),
+            typeof(CoreServerSessionPool), typeof(CoreServerSessionPool.ReleaseOnDisposeCoreServerSession), typeof(ICoreSessionInternal),
+            typeof(ICoreSessionExtensions), typeof(NonDisposingCoreSessionHandle), typeof(ReferenceCountedCoreSession),
+            typeof(TransactionActivityScope)
+        };
+
+        // the nullable reference positions: D14, the options of ICoreSessionInternal (copying its annotated implementers)
+        // and of ICoreSessionExtensions (each body tests options == null), and TransactionActivityScope (the callers pass the
+        // nullable CurrentTransaction, a null or activity-less transaction gives no scope, Activity.Current may be null);
+        // D15, the server session Ids (copying ICoreServerSession.Id; NoCoreServerSession returns null) and the pool's
+        // logger (Cluster and LoadBalancedCluster pass a null logger when logging is not configured)
+        private static string[] Task5Nullable() => new[]
+        {
+            "ICoreSessionInternal.AbortTransaction(options)", "ICoreSessionInternal.AbortTransactionAsync(options)",
+            "ICoreSessionInternal.CommitTransaction(options)", "ICoreSessionInternal.CommitTransactionAsync(options)",
+            "ICoreSessionInternal.StartTransaction(transactionOptions)",
+            "ICoreSessionExtensions.AbortTransaction(options)", "ICoreSessionExtensions.AbortTransactionAsync(options)",
+            "ICoreSessionExtensions.CommitTransaction(options)", "ICoreSessionExtensions.CommitTransactionAsync(options)",
+            "TransactionActivityScope.CreateIfNeeded(transaction)", "TransactionActivityScope.CreateIfNeeded()",
+            "TransactionActivityScope._originalActivity",
+            "CoreServerSession.Id", "NoCoreServerSession.Id", "WrappingCoreServerSession.Id",
+            "CoreServerSessionPool..ctor(logger)", "CoreServerSessionPool._logger"
+        };
+
+        [Fact]
+        public void Task5_reflection_sweep()
+        {
+            var nullable = Task5Nullable();
+            nullable.Should().HaveCount(17).And.OnlyHaveUniqueItems(); // D14 12 + D15 5
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task5Types(), nullable, failures);
+
+            failures.Should().BeEmpty();
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Should().HaveCount(52); // every reference position of the 11 types (independent of the annotations), counted by hand:
+            // ICoreServerSessionPool 3, CoreServerSession 3, NoCoreServerSession 3, WrappingCoreServerSession 4,
+            // CoreServerSessionPool 10, ReleaseOnDisposeCoreServerSession 3, ICoreSessionInternal 7, ICoreSessionExtensions 10,
+            // NonDisposingCoreSessionHandle 3, ReferenceCountedCoreSession 2, TransactionActivityScope 4
+        }
+
+        [Fact]
+        public void Task5_interface_parity()
+        {
+            // the interfaces are annotated (oblivious positions on both sides would compare equal)
+            Return(Methods(typeof(ICoreServerSessionPool), "AcquireSession").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Methods(typeof(ICoreServerSessionPool), "ReleaseSession").Single(), "serverSession").ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Methods(typeof(ICoreSessionInternal), "AbortTransaction").Single(), "options").ReadState.Should().Be(NullabilityState.Nullable);
+
+            foreach (var type in new[] { typeof(CoreServerSession), typeof(NoCoreServerSession), typeof(WrappingCoreServerSession), typeof(CoreServerSessionPool.ReleaseOnDisposeCoreServerSession) })
+            {
+                AssertInterfaceParity(type, typeof(ICoreServerSession));
+                AssertInterfaceParity(type, typeof(IDisposable));
+            }
+
+            AssertInterfaceParity(typeof(CoreServerSessionPool), typeof(ICoreServerSessionPool));
+
+            // the explicit ICoreSessionInternal implementations of the 1g sessions
+            foreach (var type in new[] { typeof(CoreSession), typeof(NoCoreSession), typeof(WrappingCoreSession) })
+            {
+                AssertInterfaceParity(type, typeof(ICoreSessionInternal));
+            }
+
+            AssertInterfaceParity(typeof(NonDisposingCoreSessionHandle), typeof(ICoreSessionHandle));
+            AssertInterfaceParity(typeof(ReferenceCountedCoreSession), typeof(ICoreSession));
+        }
+
+        [Fact]
+        public void Server_session_Ids_and_a_transaction_activity_scope_without_a_transaction()
+        {
+            // D15: only NoCoreServerSession has no Id
+            new NoCoreServerSession().Id.Should().BeNull();
+            new CoreServerSession().Id.Should().NotBeNull();
+
+            // D14: no scope without a transaction or without a transaction activity, and Activity.Current is restored
+            var original = System.Diagnostics.Activity.Current;
+            try
+            {
+                TransactionActivityScope.CreateIfNeeded(null).Should().BeNull();
+                TransactionActivityScope.CreateIfNeeded(new CoreTransaction(1, new TransactionOptions())).Should().BeNull();
+
+                using var activity = new System.Diagnostics.Activity("transaction").Start(); // Activity.Current ignores an activity that was never started
+                System.Diagnostics.Activity.Current = original;
+                var transaction = new CoreTransaction(1, new TransactionOptions()) { TransactionActivity = activity };
+                using (var scope = TransactionActivityScope.CreateIfNeeded(transaction))
+                {
+                    scope.Should().NotBeNull();
+                    System.Diagnostics.Activity.Current.Should().BeSameAs(activity);
+                }
+
+                System.Diagnostics.Activity.Current.Should().BeSameAs(original);
+            }
+            finally
+            {
+                System.Diagnostics.Activity.Current = original;
+            }
+        }
+
+        [Fact]
+        public void CoreServerSessionPool_without_a_logger_reuses_a_released_session()
+        {
+            // D15: a null logger (Cluster/LoadBalancedCluster without logging); a load-balanced cluster never expires sessions,
+            // so the released session is pooled and handed out again; no server is involved (CloseAndDispose is never called)
+            var cluster = new Mock<ICluster>();
+            cluster.SetupGet(c => c.Description).Returns(new ClusterDescription(new ClusterId(), false, null, ClusterType.LoadBalanced, null));
+            var pool = new CoreServerSessionPool(cluster.Object, null);
+
+            BsonDocument firstId;
+            using (var first = pool.AcquireSession())
+            {
+                firstId = first.Id;
+                firstId.Should().NotBeNull();
+            }
+
+            using var second = pool.AcquireSession();
+            second.Id.Should().BeSameAs(firstId);
+        }
+
+        [Fact]
+        public void ICoreSessionExtensions_without_options_forward_and_with_options_on_NoCoreSession_throw_as_before()
+        {
+            // D14: null options take the plain overload (the session's Options is not read)
+            using var cancellationTokenSource = new CancellationTokenSource();
+            var token = cancellationTokenSource.Token;
+            var session = new Mock<ICoreSession>();
+            ICoreSessionExtensions.AbortTransaction(session.Object, null, token);
+            session.Verify(s => s.AbortTransaction(token), Times.Once);
+            session.VerifyGet(s => s.Options, Times.Never);
+
+            // the hybrid '!': NoCoreSession (Options null) with non-null options throws NullReferenceException before its
+            // NotSupportedException, as before (the pre-existing 1g issue)
+            var options = new AbortTransactionOptions(TimeSpan.FromSeconds(1));
+            Record.Exception(() => ICoreSessionExtensions.AbortTransaction(NoCoreSession.Instance, options)).Should().BeOfType<NullReferenceException>();
+            Record.Exception(() => { _ = ICoreSessionExtensions.CommitTransactionAsync(NoCoreSession.Instance, new CommitTransactionOptions(TimeSpan.FromSeconds(1))); }).Should().BeOfType<NullReferenceException>();
+        }
     }
 }
 #endif
