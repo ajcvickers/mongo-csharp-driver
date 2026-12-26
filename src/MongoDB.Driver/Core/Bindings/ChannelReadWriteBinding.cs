@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -59,12 +61,12 @@ namespace MongoDB.Driver.Core.Bindings
             return Task.FromResult(GetChannelSourceHelper());
         }
 
-        public IChannelSourceHandle GetReadChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public IChannelSourceHandle GetReadChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             return GetReadChannelSource(operationContext);
         }
 
-        public Task<IChannelSourceHandle> GetReadChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public Task<IChannelSourceHandle> GetReadChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             return GetReadChannelSourceAsync(operationContext);
         }
@@ -75,7 +77,7 @@ namespace MongoDB.Driver.Core.Bindings
             return GetChannelSourceHelper();
         }
 
-        public IChannelSourceHandle GetWriteChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public IChannelSourceHandle GetWriteChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             return GetWriteChannelSource(operationContext);
         }
@@ -85,7 +87,7 @@ namespace MongoDB.Driver.Core.Bindings
             return GetWriteChannelSource(operationContext); // ignore mayUseSecondary
         }
 
-        public IChannelSourceHandle GetWriteChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers, IMayUseSecondaryCriteria mayUseSecondary)
+        public IChannelSourceHandle GetWriteChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers, IMayUseSecondaryCriteria mayUseSecondary)
         {
             return GetWriteChannelSource(operationContext, mayUseSecondary);
         }
@@ -96,7 +98,7 @@ namespace MongoDB.Driver.Core.Bindings
             return Task.FromResult(GetChannelSourceHelper());
         }
 
-        public Task<IChannelSourceHandle> GetWriteChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public Task<IChannelSourceHandle> GetWriteChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             return GetWriteChannelSourceAsync(operationContext);
         }
@@ -106,7 +108,7 @@ namespace MongoDB.Driver.Core.Bindings
             return GetWriteChannelSourceAsync(operationContext); // ignore mayUseSecondary
         }
 
-        public Task<IChannelSourceHandle> GetWriteChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers, IMayUseSecondaryCriteria mayUseSecondary)
+        public Task<IChannelSourceHandle> GetWriteChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers, IMayUseSecondaryCriteria mayUseSecondary)
         {
             return GetWriteChannelSourceAsync(operationContext, mayUseSecondary);
         }

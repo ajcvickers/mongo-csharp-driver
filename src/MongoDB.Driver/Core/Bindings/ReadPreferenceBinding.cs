@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -54,14 +56,14 @@ namespace MongoDB.Driver.Core.Bindings
             return GetReadChannelSourceAsync(operationContext, null);
         }
 
-        public IChannelSourceHandle GetReadChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public IChannelSourceHandle GetReadChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             ThrowIfDisposed();
             var server = _cluster.SelectServerAndPinIfNeeded(operationContext, _serverSelector, deprioritizedServers);
             return GetChannelSourceHelper(server);
         }
 
-        public async Task<IChannelSourceHandle> GetReadChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public async Task<IChannelSourceHandle> GetReadChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             ThrowIfDisposed();
             var server = await _cluster.SelectServerAndPinIfNeededAsync(operationContext, _serverSelector, deprioritizedServers).ConfigureAwait(false);

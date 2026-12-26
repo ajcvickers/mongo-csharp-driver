@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Misc;
@@ -30,7 +33,7 @@ namespace MongoDB.Driver.Core.Bindings
         private readonly IClusterInternal _cluster;
 #pragma warning restore CA2213 // Disposable fields should be disposed
         private bool _disposed;
-        private IReadWriteBindingHandle _innerBinding;
+        private IReadWriteBindingHandle? _innerBinding;
 
         public EndTransactionReadWriteBinding(IClusterInternal cluster)
         {
@@ -68,13 +71,13 @@ namespace MongoDB.Driver.Core.Bindings
             return _innerBinding.GetReadChannelSourceAsync(operationContext);
         }
 
-        public IChannelSourceHandle GetReadChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public IChannelSourceHandle GetReadChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             EnsureInnerBinding(operationContext);
             return _innerBinding.GetReadChannelSource(operationContext, deprioritizedServers);
         }
 
-        public Task<IChannelSourceHandle> GetReadChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public Task<IChannelSourceHandle> GetReadChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             EnsureInnerBinding(operationContext);
             return _innerBinding.GetReadChannelSourceAsync(operationContext, deprioritizedServers);
@@ -86,7 +89,7 @@ namespace MongoDB.Driver.Core.Bindings
             return _innerBinding.GetWriteChannelSource(operationContext);
         }
 
-        public IChannelSourceHandle GetWriteChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public IChannelSourceHandle GetWriteChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             EnsureInnerBinding(operationContext);
             return _innerBinding.GetWriteChannelSource(operationContext, deprioritizedServers);
@@ -98,7 +101,7 @@ namespace MongoDB.Driver.Core.Bindings
             return _innerBinding.GetWriteChannelSource(operationContext, mayUseSecondary);
         }
 
-        public IChannelSourceHandle GetWriteChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers, IMayUseSecondaryCriteria mayUseSecondary)
+        public IChannelSourceHandle GetWriteChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers, IMayUseSecondaryCriteria mayUseSecondary)
         {
             EnsureInnerBinding(operationContext);
             return _innerBinding.GetWriteChannelSource(operationContext, deprioritizedServers, mayUseSecondary);
@@ -110,7 +113,7 @@ namespace MongoDB.Driver.Core.Bindings
             return _innerBinding.GetWriteChannelSourceAsync(operationContext);
         }
 
-        public Task<IChannelSourceHandle> GetWriteChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public Task<IChannelSourceHandle> GetWriteChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             EnsureInnerBinding(operationContext);
             return _innerBinding.GetWriteChannelSourceAsync(operationContext, deprioritizedServers);
@@ -122,12 +125,13 @@ namespace MongoDB.Driver.Core.Bindings
             return _innerBinding.GetWriteChannelSourceAsync(operationContext, mayUseSecondary);
         }
 
-        public Task<IChannelSourceHandle> GetWriteChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers, IMayUseSecondaryCriteria mayUseSecondary)
+        public Task<IChannelSourceHandle> GetWriteChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers, IMayUseSecondaryCriteria mayUseSecondary)
         {
             EnsureInnerBinding(operationContext);
             return _innerBinding.GetWriteChannelSourceAsync(operationContext, deprioritizedServers, mayUseSecondary);
         }
 
+        [MemberNotNull(nameof(_innerBinding))]
         private void EnsureInnerBinding(OperationContext operationContext)
         {
             ThrowIfDisposed();

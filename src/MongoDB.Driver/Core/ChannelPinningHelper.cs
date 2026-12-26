@@ -34,7 +34,7 @@ namespace MongoDB.Driver.Core
                 session.CurrentTransaction.State != CoreTransactionState.Starting)
             {
                 readBinding = new ChannelReadWriteBinding(
-                    session.CurrentTransaction.PinnedServer,
+                    session.CurrentTransaction.PinnedServer!, // invariant: the channel is pinned, so the server is too: PinChannellIfRequired (the only PinChannel caller) sets both, and only UnpinAll clears them
                     session.CurrentTransaction.PinnedChannel!.Fork()); // invariant: IsChannelPinned(session.CurrentTransaction) in the condition above returned true (PinnedChannel != null), and a session is not used concurrently, so nothing unpins it in between
             }
             else
@@ -58,7 +58,7 @@ namespace MongoDB.Driver.Core
                 session.CurrentTransaction.State != CoreTransactionState.Starting)
             {
                 readWriteBinding = new ChannelReadWriteBinding(
-                    session.CurrentTransaction.PinnedServer,
+                    session.CurrentTransaction.PinnedServer!, // invariant: the channel is pinned, so the server is too: PinChannellIfRequired (the only PinChannel caller) sets both, and only UnpinAll clears them
                     session.CurrentTransaction.PinnedChannel!.Fork()); // invariant: IsChannelPinned(session.CurrentTransaction) in the condition above returned true (PinnedChannel != null), and a session is not used concurrently, so nothing unpins it in between
             }
             else

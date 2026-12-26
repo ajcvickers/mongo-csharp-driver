@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -50,14 +52,14 @@ namespace MongoDB.Driver.Core.Bindings
             return GetReadChannelSourceAsync(operationContext, null);
         }
 
-        public IChannelSourceHandle GetReadChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public IChannelSourceHandle GetReadChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             ThrowIfDisposed();
             var server = _cluster.SelectServerAndPinIfNeeded(operationContext, WritableServerSelector.Instance, deprioritizedServers);
             return CreateServerChannelSource(server);
         }
 
-        public async Task<IChannelSourceHandle> GetReadChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public async Task<IChannelSourceHandle> GetReadChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             ThrowIfDisposed();
             var server = await _cluster.SelectServerAndPinIfNeededAsync(operationContext, WritableServerSelector.Instance, deprioritizedServers).ConfigureAwait(false);
@@ -69,7 +71,7 @@ namespace MongoDB.Driver.Core.Bindings
             return GetWriteChannelSource(operationContext, deprioritizedServers: null);
         }
 
-        public IChannelSourceHandle GetWriteChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public IChannelSourceHandle GetWriteChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             ThrowIfDisposed();
             var server = _cluster.SelectServerAndPinIfNeeded(operationContext, WritableServerSelector.Instance, deprioritizedServers);
@@ -81,7 +83,7 @@ namespace MongoDB.Driver.Core.Bindings
             return GetWriteChannelSource(operationContext, null, mayUseSecondary);
         }
 
-        public IChannelSourceHandle GetWriteChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers, IMayUseSecondaryCriteria mayUseSecondary)
+        public IChannelSourceHandle GetWriteChannelSource(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers, IMayUseSecondaryCriteria mayUseSecondary)
         {
             if (IsSessionPinnedToServer(operationContext))
             {
@@ -103,7 +105,7 @@ namespace MongoDB.Driver.Core.Bindings
             return GetWriteChannelSourceAsync(operationContext, deprioritizedServers: null);
         }
 
-        public async Task<IChannelSourceHandle> GetWriteChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public async Task<IChannelSourceHandle> GetWriteChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             ThrowIfDisposed();
             var server = await _cluster.SelectServerAndPinIfNeededAsync(operationContext, WritableServerSelector.Instance, deprioritizedServers).ConfigureAwait(false);
@@ -115,7 +117,7 @@ namespace MongoDB.Driver.Core.Bindings
             return GetWriteChannelSourceAsync(operationContext, null, mayUseSecondary);
         }
 
-        public async Task<IChannelSourceHandle> GetWriteChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers, IMayUseSecondaryCriteria mayUseSecondary)
+        public async Task<IChannelSourceHandle> GetWriteChannelSourceAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers, IMayUseSecondaryCriteria mayUseSecondary)
         {
             if (IsSessionPinnedToServer(operationContext))
             {

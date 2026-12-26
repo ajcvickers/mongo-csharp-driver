@@ -896,6 +896,213 @@ namespace MongoDB.Driver.Tests.Core
             var document = new RawBsonDocument(new BsonDocument("ok", 1).ToBson());
             return new ResponseCommandMessage(responseTo + 1, responseTo, new[] { new Type0CommandMessageSection<RawBsonDocument>(document, RawBsonDocumentSerializer.Instance) }, moreToCome: false);
         }
+
+        // ---- Task 4: channel sources, bindings and binding handles ----
+
+        // every type declared in the 14 Task 4 files (IBinding.cs declares the eight binding interfaces and
+        // IMayUseSecondaryCriteria, IChannelSource.cs also declares IChannelSourceHandle)
+        private static Type[] Task4Types() => new[]
+        {
+            typeof(IBinding), typeof(IReadBinding), typeof(IWriteBinding), typeof(IReadWriteBinding), typeof(IReadBindingHandle),
+            typeof(IWriteBindingHandle), typeof(IReadWriteBindingHandle), typeof(IMayUseSecondaryCriteria), typeof(IChannelSource),
+            typeof(IChannelSourceHandle), typeof(ServerChannelSource), typeof(ChannelChannelSource), typeof(ChannelSourceHandle),
+            typeof(ChannelReadBinding), typeof(ChannelReadWriteBinding), typeof(SingleServerReadBinding),
+            typeof(SingleServerReadWriteBinding), typeof(ReadPreferenceBinding), typeof(WritableServerBinding),
+            typeof(EndTransactionReadWriteBinding), typeof(ReadBindingHandle), typeof(ReadWriteBindingHandle)
+        };
+
+        // the binding types that declare the IReadBinding and the IWriteBinding overloads
+        private static Type[] Task4ReadBindingTypes() => new[]
+        {
+            typeof(IReadBinding), typeof(ChannelReadBinding), typeof(ChannelReadWriteBinding), typeof(SingleServerReadBinding),
+            typeof(SingleServerReadWriteBinding), typeof(ReadPreferenceBinding), typeof(WritableServerBinding),
+            typeof(EndTransactionReadWriteBinding), typeof(ReadBindingHandle), typeof(ReadWriteBindingHandle)
+        };
+
+        private static Type[] Task4WriteBindingTypes() => new[]
+        {
+            typeof(IWriteBinding), typeof(ChannelReadWriteBinding), typeof(SingleServerReadWriteBinding), typeof(WritableServerBinding),
+            typeof(EndTransactionReadWriteBinding), typeof(ReadWriteBindingHandle)
+        };
+
+        // the GetWriteChannelSource(Async) overloads are keyed by arity: two of them take two parameters (deprioritizedServers
+        // or mayUseSecondary) and two take deprioritizedServers
+        private static string[] Task4ArityKeyed() =>
+            Task4WriteBindingTypes().SelectMany(t => new[] { $"{t.Name}.GetWriteChannelSource", $"{t.Name}.GetWriteChannelSourceAsync" }).ToArray();
+
+        // the nullable reference positions: D11, the deprioritized servers of the two IReadBinding and four IWriteBinding
+        // overloads and of every implementer (ReadPreferenceBinding and WritableServerBinding pass null from their short
+        // overloads, IClusterExtensions and the selector wrapping test it, the channel and single-server bindings ignore it);
+        // D13, EndTransactionReadWriteBinding's inner binding (null until first use and after RebuildInnerBinding)
+        private static string[] Task4Nullable() =>
+            Task4ReadBindingTypes().SelectMany(t => new[] { $"{t.Name}.GetReadChannelSource(deprioritizedServers)", $"{t.Name}.GetReadChannelSourceAsync(deprioritizedServers)" })
+                .Concat(Task4WriteBindingTypes().SelectMany(t => new[]
+                {
+                    $"{t.Name}.GetWriteChannelSource/2(deprioritizedServers)", $"{t.Name}.GetWriteChannelSource/3(deprioritizedServers)",
+                    $"{t.Name}.GetWriteChannelSourceAsync/2(deprioritizedServers)", $"{t.Name}.GetWriteChannelSourceAsync/3(deprioritizedServers)"
+                }))
+                .Append("EndTransactionReadWriteBinding._innerBinding")
+                .ToArray();
+
+        [Fact]
+        public void Task4_reflection_sweep()
+        {
+            var nullable = Task4Nullable();
+            nullable.Should().HaveCount(45).And.OnlyHaveUniqueItems(); // 6 interface positions + 38 implementer positions + _innerBinding
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task4Types(), nullable, failures, arityKeyed: Task4ArityKeyed());
+
+            failures.Should().BeEmpty();
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => nullable.Contains(key)).Should().HaveCount(nullable.Length);
+            visited.Should().HaveCount(343); // every reference position of the 22 types (independent of the annotations), counted by hand:
+            // the four GetReadChannelSource(Async) overloads 10 positions per declaring type, the eight GetWriteChannelSource(Async)
+            // overloads 24; IReadBinding 11, IWriteBinding 24, the three handle interfaces 1 each, IMayUseSecondaryCriteria 3,
+            // IChannelSource 6, IChannelSourceHandle 1, ServerChannelSource 8, ChannelChannelSource 11, ChannelSourceHandle 10,
+            // ChannelReadBinding 18, ChannelReadWriteBinding 40, SingleServerReadBinding 17, SingleServerReadWriteBinding 38,
+            // ReadPreferenceBinding 18, WritableServerBinding 40, EndTransactionReadWriteBinding 39, ReadBindingHandle 15,
+            // ReadWriteBindingHandle 41; IBinding and IReadWriteBinding 0
+        }
+
+        [Fact]
+        public void Task4_pins()
+        {
+            // D11: the deprioritized servers are optional on every overload that takes them; the operation context and the
+            // may-use-secondary criteria (RetryableWriteContext calls those overloads only with non-null criteria) are not
+            foreach (var type in Task4ReadBindingTypes().Concat(Task4WriteBindingTypes()).Distinct())
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => m.Name.StartsWith("Get") && m.Name.Contains("ChannelSource")))
+                {
+                    var expected = method.GetParameters().Where(p => p.Name == "deprioritizedServers").Select(p => p.Name).ToArray();
+                    AssertParameters(method, expected);
+                    Return(method).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{method.Name}");
+                }
+            }
+
+            // IMayUseSecondaryCriteria stays non-null (its only implementer, AggregateToCollectionOperation.MayUseSecondary, is
+            // created with the operation's read preference), so WritableServerSelector needs no '!'
+            Property(typeof(IMayUseSecondaryCriteria), "ReadPreference").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(IMayUseSecondaryCriteria), "EffectiveReadPreference").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(IMayUseSecondaryCriteria), "EffectiveReadPreference").WriteState.Should().Be(NullabilityState.NotNull);
+
+            // the channel sources and every Fork() are non-null; D12: ChannelReadWriteBinding guards its server and channel
+            Property(typeof(IChannelSource), "Server").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(IChannelSource), "ServerDescription").ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(IChannelSource), "GetChannel").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(IChannelSource), "GetChannelAsync").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var type in new[] { typeof(IChannelSourceHandle), typeof(IReadBindingHandle), typeof(IWriteBindingHandle), typeof(IReadWriteBindingHandle) })
+            {
+                Return(Methods(type, "Fork").Single()).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+
+            AssertParameters(typeof(ChannelReadWriteBinding).GetConstructors().Single());
+            AssertParameters(typeof(ChannelReadBinding).GetConstructors().Single());
+            AssertParameters(typeof(ChannelChannelSource).GetConstructors().Single());
+
+            // D13: the inner binding is nullable, and the private EnsureInnerBinding proves it non-null for the delegating reads
+            Field(typeof(EndTransactionReadWriteBinding), "_innerBinding").ReadState.Should().Be(NullabilityState.Nullable);
+            Methods(typeof(EndTransactionReadWriteBinding), "EnsureInnerBinding").Single().CustomAttributes
+                .Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis")
+                .Select(a => a.AttributeType.Name + "(" + string.Join(",", a.ConstructorArguments.Select(c => c.Value)) + ")")
+                .Should().Equal("MemberNotNullAttribute(_innerBinding)");
+        }
+
+        [Fact]
+        public void Task4_interface_parity()
+        {
+            // the interfaces are annotated (oblivious positions on both sides would compare equal)
+            Param(Methods(typeof(IWriteBinding), "GetWriteChannelSource").Single(m => m.GetParameters().Length == 3), "mayUseSecondary").ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(IChannelSourceHandle), "Fork").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            foreach (var type in new[] { typeof(ChannelReadBinding), typeof(SingleServerReadBinding), typeof(ReadPreferenceBinding) })
+            {
+                AssertInterfaceParity(type, typeof(IReadBinding));
+                AssertInterfaceParity(type, typeof(IDisposable));
+            }
+
+            foreach (var type in new[] { typeof(ChannelReadWriteBinding), typeof(SingleServerReadWriteBinding), typeof(WritableServerBinding), typeof(EndTransactionReadWriteBinding) })
+            {
+                AssertInterfaceParity(type, typeof(IReadBinding));
+                AssertInterfaceParity(type, typeof(IWriteBinding));
+                AssertInterfaceParity(type, typeof(IDisposable));
+            }
+
+            foreach (var @interface in new[] { typeof(IReadBindingHandle), typeof(IReadBinding), typeof(IDisposable) })
+            {
+                AssertInterfaceParity(typeof(ReadBindingHandle), @interface);
+            }
+
+            foreach (var @interface in new[] { typeof(IReadWriteBindingHandle), typeof(IReadBindingHandle), typeof(IWriteBindingHandle), typeof(IReadBinding), typeof(IWriteBinding), typeof(IDisposable) })
+            {
+                AssertInterfaceParity(typeof(ReadWriteBindingHandle), @interface);
+            }
+
+            foreach (var type in new[] { typeof(ServerChannelSource), typeof(ChannelChannelSource), typeof(ChannelSourceHandle) })
+            {
+                AssertInterfaceParity(type, typeof(IChannelSource));
+                AssertInterfaceParity(type, typeof(IDisposable));
+            }
+
+            AssertInterfaceParity(typeof(ChannelSourceHandle), typeof(IChannelSourceHandle));
+        }
+
+        [Fact]
+        public void ChannelReadWriteBinding_guards_its_server_and_hands_out_sources_for_it_without_deprioritized_servers()
+        {
+            // D12: the pinned server reaches a guarded constructor
+            var channel = new Mock<IChannelHandle>();
+            channel.Setup(c => c.Fork()).Returns(channel.Object);
+            var exception = Record.Exception(() => new ChannelReadWriteBinding(null, channel.Object));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("server");
+
+            // D11: a null deprioritizedServers is ignored; no network (the channel is a Moq handle whose Fork returns itself)
+            var server = new Mock<IServer>().Object;
+            using var operationContext = new OperationContext(NoCoreSession.NewHandle());
+            using var binding = new ChannelReadWriteBinding(server, channel.Object);
+            using (var source = binding.GetReadChannelSource(operationContext, null))
+            {
+                source.Server.Should().BeSameAs(server);
+            }
+
+            using (var source = binding.GetWriteChannelSource(operationContext, deprioritizedServers: null))
+            {
+                source.Server.Should().BeSameAs(server);
+            }
+        }
+
+        [Fact]
+        public void ReadPreferenceBinding_and_WritableServerBinding_report_their_read_preference()
+        {
+            var cluster = new Mock<IClusterInternal>().Object;
+
+            using (var binding = new ReadPreferenceBinding(cluster, ReadPreference.Secondary))
+            {
+                binding.ReadPreference.Should().BeSameAs(ReadPreference.Secondary);
+            }
+
+            using (var binding = new WritableServerBinding(cluster))
+            {
+                binding.ReadPreference.Should().BeSameAs(ReadPreference.Primary);
+            }
+        }
+
+        [Fact]
+        public void EndTransactionReadWriteBinding_can_be_rebuilt_before_first_use_and_disposed_twice()
+        {
+            // D13: RebuildInnerBinding and Dispose tolerate the null inner binding
+            var binding = new EndTransactionReadWriteBinding(new Mock<IClusterInternal>().Object);
+            binding.ReadPreference.Should().BeSameAs(ReadPreference.Primary);
+
+            var exception = Record.Exception(() =>
+            {
+                binding.RebuildInnerBinding();
+                binding.Dispose();
+                binding.Dispose();
+            });
+
+            exception.Should().BeNull();
+        }
     }
 }
 #endif
