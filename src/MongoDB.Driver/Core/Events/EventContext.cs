@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using MongoDB.Driver.Core.Misc;
@@ -23,9 +25,9 @@ namespace MongoDB.Driver.Core.Events
     {
         private static readonly AsyncLocal<int?> __findOperationBatchSize = new AsyncLocal<int?>();
         private static readonly AsyncLocal<int?> __findOperationLimit = new AsyncLocal<int?>();
-        private static readonly AsyncLocal<CollectionNamespace> __killCursorsCollectionNamespace = new AsyncLocal<CollectionNamespace>();
+        private static readonly AsyncLocal<CollectionNamespace?> __killCursorsCollectionNamespace = new AsyncLocal<CollectionNamespace?>();
         private static readonly AsyncLocal<long?> __operationId = new AsyncLocal<long?>();
-        private static readonly AsyncLocal<string> __operationName = new AsyncLocal<string>();
+        private static readonly AsyncLocal<string?> __operationName = new AsyncLocal<string?>();
 
         public static int? FindOperationBatchSize
         {
@@ -51,7 +53,7 @@ namespace MongoDB.Driver.Core.Events
             }
         }
 
-        public static CollectionNamespace KillCursorsCollectionNamespace
+        public static CollectionNamespace? KillCursorsCollectionNamespace
         {
             get
             {
@@ -75,7 +77,7 @@ namespace MongoDB.Driver.Core.Events
             }
         }
 
-        public static string OperationName
+        public static string? OperationName
         {
             get
             {
@@ -103,12 +105,12 @@ namespace MongoDB.Driver.Core.Events
 
         public static OperationIdDisposer BeginOperation() => BeginOperation(null, null);
 
-        public static OperationNameDisposer BeginOperation(string commandName)
+        public static OperationNameDisposer BeginOperation(string? commandName)
         {
             return commandName != null ? new OperationNameDisposer(commandName) : default;
         }
 
-        public static OperationIdDisposer BeginOperation(long? operationId, string commandName = null)
+        public static OperationIdDisposer BeginOperation(long? operationId, string? commandName = null)
         {
             return OperationId == null ?
                 new OperationIdDisposer(operationId ?? LongIdGenerator<OperationIdDisposer>.GetNextId(), commandName) :
@@ -159,7 +161,7 @@ namespace MongoDB.Driver.Core.Events
         {
             private readonly bool _isActive;
 
-            public OperationIdDisposer(long operationId, string operationName)
+            public OperationIdDisposer(long operationId, string? operationName)
             {
                 _isActive = true;
                 EventContext.OperationId = operationId;
@@ -180,7 +182,7 @@ namespace MongoDB.Driver.Core.Events
         {
             private readonly bool _isActive;
 
-            public OperationNameDisposer(string operationName)
+            public OperationNameDisposer(string? operationName)
             {
                 _isActive = true;
                 EventContext.OperationName = operationName;

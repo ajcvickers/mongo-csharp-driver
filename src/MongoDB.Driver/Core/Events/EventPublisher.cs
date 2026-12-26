@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Core.Misc;
 
@@ -23,7 +25,7 @@ namespace MongoDB.Driver.Core.Events
         private static readonly Delegate __eventHandlerNull = new Action(() => { });
         private static readonly int __eventTypesCount = Enum.GetValues(typeof(EventType)).Length;
 
-        private readonly Delegate[] _eventHandlers;
+        private readonly Delegate?[] _eventHandlers;
         private readonly IEventSubscriber _eventSubscriber;
 
         public EventPublisher(IEventSubscriber eventSubscriber)

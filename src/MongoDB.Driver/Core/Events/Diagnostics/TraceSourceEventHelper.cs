@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -73,7 +75,7 @@ namespace MongoDB.Driver.Core.Events.Diagnostics
                     dnsEndPoint.Port.ToString());
             }
 
-            return endPoint.ToString();
+            return endPoint.ToString()!; // invariant: DnsEndPoint is handled above and IPEndPoint has a non-null ToString (needed on net6.0+ only); exception: a custom EndPoint's null ToString is returned as before
         }
     }
 }

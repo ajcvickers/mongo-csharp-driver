@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Clusters.ServerSelectors;
@@ -26,7 +28,7 @@ namespace MongoDB.Driver.Core.Events
     {
         public ClusterDescription ClusterDescription { get; }
         public long? OperationId { get; }
-        public string OperationName { get; }
+        public string? OperationName { get; }
         public IServerSelector ServerSelector { get; }
         public TimeSpan RemainingTimeout { get; }
         public DateTime Timestamp { get; }
@@ -34,7 +36,7 @@ namespace MongoDB.Driver.Core.Events
         public ClusterId ClusterId => ClusterDescription.ClusterId;
         EventType IEvent.Type => EventType.ClusterEnteredSelectionWaitQueue;
 
-        public ClusterEnteredSelectionQueueEvent(ClusterDescription clusterDescription, IServerSelector serverSelector, long? operationId, string operationName, TimeSpan remainingTimeout)
+        public ClusterEnteredSelectionQueueEvent(ClusterDescription clusterDescription, IServerSelector serverSelector, long? operationId, string? operationName, TimeSpan remainingTimeout)
         {
             ClusterDescription = clusterDescription;
             ServerSelector = serverSelector;

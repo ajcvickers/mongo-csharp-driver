@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 #if NET472
 namespace MongoDB.Driver.Core.Events.Diagnostics.PerformanceCounters
 {

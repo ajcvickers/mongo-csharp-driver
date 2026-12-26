@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 #if NET472
 using System;
 using System.Collections.Generic;
@@ -28,10 +30,12 @@ namespace MongoDB.Driver.Core.Events.Diagnostics.PerformanceCounters
 
         private volatile bool _disposed;
 
+#pragma warning disable CS8618 // Initialize assigns every counter property through reflection (PropertyInfo.SetValue)
         public PerformanceCounterPackage(string instanceName)
         {
             Initialize(instanceName);
         }
+#pragma warning restore CS8618
 
         [PerformanceCounter(
             "Average Connection LifeTime (sec)",

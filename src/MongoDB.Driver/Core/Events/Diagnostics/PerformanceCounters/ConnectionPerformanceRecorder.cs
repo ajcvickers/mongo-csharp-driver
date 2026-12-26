@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 #if NET472
 using System.Diagnostics;
 
@@ -22,7 +24,7 @@ namespace MongoDB.Driver.Core.Events.Diagnostics.PerformanceCounters
     {
         private readonly PerformanceCounterPackage _appPackage;
         private readonly PerformanceCounterPackage _serverPackage;
-        private Stopwatch _stopwatch;
+        private Stopwatch? _stopwatch;
 
         public ConnectionPerformanceRecorder(PerformanceCounterPackage appPackage, PerformanceCounterPackage serverPackage)
         {
@@ -40,7 +42,7 @@ namespace MongoDB.Driver.Core.Events.Diagnostics.PerformanceCounters
 
         public void Closed()
         {
-            _stopwatch.Stop();
+            _stopwatch!.Stop(); // invariant: the subscriber calls Opened() right after TryAdd and Closed() only after TryRemove; exception: a close racing that window throws as before
 
             var elapsed = _stopwatch.Elapsed.Seconds;
             _appPackage.AverageConnectionLifeTime.IncrementBy(elapsed);
