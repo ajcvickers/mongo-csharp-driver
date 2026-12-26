@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -30,7 +32,7 @@ namespace MongoDB.Driver.Core.Connections
 {
     internal static class HelloHelper
     {
-        internal static BsonDocument AddClientDocumentToCommand(BsonDocument command, BsonDocument clientDocument)
+        internal static BsonDocument AddClientDocumentToCommand(BsonDocument command, BsonDocument? clientDocument)
         {
             return command.Add("client", clientDocument, clientDocument != null);
         }
@@ -42,7 +44,7 @@ namespace MongoDB.Driver.Core.Connections
             return command.Add("compression", compressorsArray);
         }
 
-        internal static BsonDocument CreateCommand(ServerApi serverApi, bool helloOk = false, TopologyVersion topologyVersion = null, TimeSpan? maxAwaitTime = null, bool loadBalanced = false)
+        internal static BsonDocument CreateCommand(ServerApi? serverApi, bool helloOk = false, TopologyVersion? topologyVersion = null, TimeSpan? maxAwaitTime = null, bool loadBalanced = false)
         {
             Ensure.That(
                 (topologyVersion == null && !maxAwaitTime.HasValue) ||
@@ -54,14 +56,14 @@ namespace MongoDB.Driver.Core.Connections
             {
                 { helloCommandName, 1 },
                 { "helloOk", true },
-                { "topologyVersion", () => topologyVersion.ToBsonDocument(), topologyVersion != null },
-                { "maxAwaitTimeMS", () => (long)maxAwaitTime.Value.TotalMilliseconds, maxAwaitTime.HasValue },
+                { "topologyVersion", () => topologyVersion!.ToBsonDocument(), topologyVersion != null }, // invariant: the conditional Add calls the factory only when topologyVersion != null
+                { "maxAwaitTimeMS", () => (long)maxAwaitTime!.Value.TotalMilliseconds, maxAwaitTime.HasValue }, // invariant: the conditional Add calls the factory only when maxAwaitTime.HasValue
                 { "loadBalanced", true, loadBalanced },
                 { "backpressure", "2" }
             };
         }
 
-        internal static BsonDocument CustomizeCommand(OperationContext operationContext, BsonDocument command, IAuthenticator authenticator)
+        internal static BsonDocument CustomizeCommand(OperationContext operationContext, BsonDocument command, IAuthenticator? authenticator)
         {
             return authenticator != null
                 ? authenticator.CustomizeInitialHelloCommand(operationContext, command)
@@ -70,7 +72,7 @@ namespace MongoDB.Driver.Core.Connections
 
         internal static CommandWireProtocol<BsonDocument> CreateProtocol(
             BsonDocument helloCommand,
-            ServerApi serverApi,
+            ServerApi? serverApi,
             CommandResponseHandling commandResponseHandling = CommandResponseHandling.Return)
         {
             return new CommandWireProtocol<BsonDocument>(

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading.Tasks;
 using MongoDB.Driver.Authentication;
 using MongoDB.Driver.Core.Misc;
@@ -21,13 +23,13 @@ namespace MongoDB.Driver.Core.Connections
 {
     internal sealed class ConnectionInitializerContext
     {
-        public ConnectionInitializerContext(ConnectionDescription description, IAuthenticator authenticator)
+        public ConnectionInitializerContext(ConnectionDescription description, IAuthenticator? authenticator)
         {
             Description = Ensure.IsNotNull(description, nameof(description));
             Authenticator = authenticator;
         }
 
-        public IAuthenticator Authenticator { get; }
+        public IAuthenticator? Authenticator { get; }
         public ConnectionDescription Description { get; }
     }
 

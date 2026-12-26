@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -32,12 +34,12 @@ namespace MongoDB.Driver.Core.Connections
     {
         private readonly ClientMetadata _clientMetadata;
         private readonly IReadOnlyList<CompressorConfiguration> _compressors;
-        private readonly ServerApi _serverApi;
+        private readonly ServerApi? _serverApi;
 
         public ConnectionInitializer(
             ClientMetadata clientMetadata,
             IReadOnlyList<CompressorConfiguration> compressors,
-            ServerApi serverApi)
+            ServerApi? serverApi)
         {
             _clientMetadata = Ensure.IsNotNull(clientMetadata, nameof(clientMetadata));
             _compressors = Ensure.IsNotNull(compressors, nameof(compressors));
@@ -150,7 +152,7 @@ namespace MongoDB.Driver.Core.Connections
             return new(new ConnectionDescription(connection.ConnectionId, helloResult), authenticator);
         }
 
-        private CommandWireProtocol<BsonDocument> CreateGetLastErrorProtocol(ServerApi serverApi)
+        private CommandWireProtocol<BsonDocument> CreateGetLastErrorProtocol(ServerApi? serverApi)
         {
             var getLastErrorCommand = new BsonDocument("getLastError", 1);
             var getLastErrorProtocol = new CommandWireProtocol<BsonDocument>(
@@ -163,7 +165,7 @@ namespace MongoDB.Driver.Core.Connections
             return getLastErrorProtocol;
         }
 
-        private BsonDocument CreateInitialHelloCommand(OperationContext operationContext, IAuthenticator authenticator, bool loadBalanced = false)
+        private BsonDocument CreateInitialHelloCommand(OperationContext operationContext, IAuthenticator? authenticator, bool loadBalanced = false)
         {
             var command = HelloHelper.CreateCommand(_serverApi, loadBalanced: loadBalanced);
             HelloHelper.AddClientDocumentToCommand(command, _clientMetadata.GetClientDocument());
@@ -171,7 +173,7 @@ namespace MongoDB.Driver.Core.Connections
             return HelloHelper.CustomizeCommand(operationContext, command, authenticator);
         }
 
-        private IAuthenticator CreateAuthenticator(IConnection connection)
+        private IAuthenticator? CreateAuthenticator(IConnection connection)
         {
             if (connection.Description.IsInitialized())
             {

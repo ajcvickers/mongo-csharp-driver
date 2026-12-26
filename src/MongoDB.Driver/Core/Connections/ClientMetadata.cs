@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Configuration;
@@ -22,18 +24,18 @@ namespace MongoDB.Driver.Core.Connections;
 
 internal sealed class ClientMetadata
 {
-    private readonly string _applicationName;
+    private readonly string? _applicationName;
     private readonly object _lock = new();
     private volatile LibraryInfo[] _libraryInfos;
-    private volatile BsonDocument _clientDocument;
+    private volatile BsonDocument? _clientDocument;
 
-    public ClientMetadata(string applicationName, LibraryInfo libraryInfo)
+    public ClientMetadata(string? applicationName, LibraryInfo? libraryInfo)
     {
         _applicationName = applicationName;
         _libraryInfos = libraryInfo != null ? [libraryInfo] : [];
     }
 
-    public BsonDocument GetClientDocument()
+    public BsonDocument? GetClientDocument()
     {
         var clientDocument = _clientDocument;
         if (clientDocument != null)

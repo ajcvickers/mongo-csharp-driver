@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Driver.Core.Connections
 {
     /// <summary>
@@ -20,7 +22,7 @@ namespace MongoDB.Driver.Core.Connections
     /// </summary>
     internal static class ConnectionDescriptionExtensions
     {
-        public static bool IsInitialized(this ConnectionDescription description)
+        public static bool IsInitialized(this ConnectionDescription? description)
             => description?.ConnectionId?.LongServerValue.HasValue ?? false;
     }
 }

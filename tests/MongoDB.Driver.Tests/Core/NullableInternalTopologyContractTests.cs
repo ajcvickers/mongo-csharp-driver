@@ -1,0 +1,551 @@
+/* Copyright 2010-present MongoDB Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// NullabilityInfoContext does not exist on net472, so these contract tests are compiled out there;
+// net472 relies on the four-TFM library build (zero warnings) for annotation coverage.
+#if NET6_0_OR_GREATER
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Reflection;
+using FluentAssertions;
+using MongoDB.Bson;
+using MongoDB.Driver.Core.Clusters;
+using MongoDB.Driver.Core.ConnectionPools;
+using MongoDB.Driver.Core.Connections;
+using MongoDB.Driver.Core.Misc;
+using MongoDB.Driver.Core.Servers;
+using Xunit;
+
+namespace MongoDB.Driver.Tests.Core
+{
+    // Contract tests for the nullable rollout of the Driver's internal Core/Connections, Core/Servers and Core/Clusters
+    // types (Pass 2c): annotations that encode a deliberate decision must be visible through reflection. Every type here
+    // is internal (reached through the test project's InternalsVisibleTo, or through BindingFlags.NonPublic for private
+    // members). These tests never connect to a server, never open a socket or a connection, start no thread or timer,
+    // never replace ClientDocumentHelper's static providers and register nothing globally.
+    public class NullableInternalTopologyContractTests
+    {
+        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+
+        private static NullabilityInfo Param(MethodBase method, string name) =>
+            __context.Create(method.GetParameters().Single(p => p.Name == name));
+
+        private static NullabilityInfo Return(MethodInfo method) =>
+            __context.Create(method.ReturnParameter);
+
+        private static NullabilityInfo Property(Type type, string name)
+        {
+            var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
+            property.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return __context.Create(property);
+        }
+
+        private static NullabilityInfo Field(Type type, string name)
+        {
+            var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
+            field.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return __context.Create(field);
+        }
+
+        private static MethodInfo[] Methods(Type type, string name)
+        {
+            var methods = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(m => m.Name == name)
+                .ToArray();
+            methods.Should().NotBeEmpty($"{type.Name}.{name} should exist");
+            return methods;
+        }
+
+        // Every reference-typed parameter of the method is NotNull except the named ones, which are Nullable. Value types
+        // and bare generic type parameters are skipped.
+        private static void AssertParameters(MethodBase method, params string[] nullable)
+        {
+            foreach (var parameter in method.GetParameters())
+            {
+                var type = parameter.ParameterType.IsByRef ? parameter.ParameterType.GetElementType() : parameter.ParameterType;
+                if (type.IsValueType || type.IsGenericParameter)
+                {
+                    continue;
+                }
+
+                var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
+                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+            }
+
+            foreach (var name in nullable)
+            {
+                method.GetParameters().Should().Contain(p => p.Name == name, $"{method.DeclaringType.Name}.{method.Name} should have a parameter {name}");
+            }
+        }
+
+        // The nullable flow attributes (System.Diagnostics.CodeAnalysis) on a parameter or return parameter, as "Name(args)".
+        private static string[] FlowAttributes(ParameterInfo parameter) =>
+            parameter.CustomAttributes
+                .Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis")
+                .Select(a => a.AttributeType.Name + "(" + string.Join(",", a.ConstructorArguments.Select(c => c.Value)) + ")")
+                .OrderBy(s => s)
+                .ToArray();
+
+        // The read states of the nested type arguments, depth first (value types read NotNull, Nullable<T> reads Nullable).
+        private static NullabilityState[] GenericArgumentStates(NullabilityInfo info) =>
+            info.GenericTypeArguments.SelectMany(a => new[] { a.ReadState }.Concat(GenericArgumentStates(a))).ToArray();
+
+        // The compiler's nullable flag for one position of a member's type (0 oblivious, 1 not annotated, 2 annotated
+        // with '?'), falling back to NullableContextAttribute on the member and its declaring types when the per-position
+        // NullableAttribute was compressed away. Needed for unconstrained generic positions, where NullabilityInfoContext
+        // reports Unknown or Nullable whether or not '?' was written (copied from NullableRootFacadesContractTests.cs).
+        private static byte NullableFlag(IEnumerable<CustomAttributeData> attributes, MemberInfo member, int position)
+        {
+            var attribute = attributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableAttribute");
+            if (attribute != null)
+            {
+                var argument = attribute.ConstructorArguments[0];
+                return argument.Value is byte b
+                    ? b
+                    : (byte)((IReadOnlyCollection<CustomAttributeTypedArgument>)argument.Value).ElementAt(position).Value;
+            }
+
+            for (var current = member; current != null; current = current.DeclaringType)
+            {
+                var context = current.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableContextAttribute");
+                if (context != null)
+                {
+                    return (byte)context.ConstructorArguments[0].Value;
+                }
+            }
+
+            return 0;
+        }
+
+        private static byte NullableFlag(ParameterInfo parameter, int position) =>
+            NullableFlag(parameter.CustomAttributes, parameter.Member, position);
+
+        private static byte NullableFlag(FieldInfo field, int position) =>
+            NullableFlag(field.CustomAttributes, field, position);
+
+        // nested positions (array elements, type arguments) that are not NotNull; bare type parameters are skipped (Unknown, TFM-variable)
+        private static IEnumerable<string> NestedNotNotNull(NullabilityInfo info, string key)
+        {
+            var nested = (info.ElementType != null ? new[] { info.ElementType } : Array.Empty<NullabilityInfo>()).Concat(info.GenericTypeArguments);
+            foreach (var position in nested)
+            {
+                if (position.Type.IsGenericParameter)
+                {
+                    continue;
+                }
+
+                if (position.ReadState != NullabilityState.NotNull && Nullable.GetUnderlyingType(position.Type) == null)
+                {
+                    yield return $"{key} nested {position.Type.Name} is {position.ReadState}";
+                }
+
+                foreach (var failure in NestedNotNotNull(position, key))
+                {
+                    yield return failure;
+                }
+            }
+        }
+
+        private static void CheckPosition(NullabilityInfo info, string key, ICollection<string> visited, ICollection<string> failures, string[] nullable, bool checkWriteState = false)
+        {
+            if (info.Type.IsValueType || info.Type.IsGenericParameter)
+            {
+                return;
+            }
+
+            visited.Add(key);
+            var expected = nullable.Contains(key) ? NullabilityState.Nullable : NullabilityState.NotNull;
+            if (info.ReadState != expected)
+            {
+                failures.Add($"{key} is {info.ReadState}, expected {expected}");
+            }
+
+            if (checkWriteState && info.WriteState != expected)
+            {
+                failures.Add($"{key} write state is {info.WriteState}, expected {expected}");
+            }
+
+            foreach (var failure in NestedNotNotNull(info, key))
+            {
+                failures.Add(failure);
+            }
+        }
+
+        // every reference-typed position of ALL the members declared by the types, public or not (properties, fields, method
+        // and constructor parameters and results; compiler-generated members are skipped), keyed "Type.Property",
+        // "Type.Method(parameter)", "Type.Method()" (return)
+        private static List<string> SweepAll(IEnumerable<Type> types, string[] nullable, ICollection<string> failures)
+        {
+            var visited = new List<string>();
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            static bool IsGenerated(MemberInfo m) => m.Name.StartsWith("<") || m.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false);
+            static bool IsValueByRef(ParameterInfo p) => p.ParameterType.IsByRef && p.ParameterType.GetElementType().IsValueType;
+            foreach (var type in types)
+            {
+                foreach (var property in type.GetProperties(flags).Where(p => !IsGenerated(p)))
+                {
+                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
+                }
+
+                foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && !IsGenerated(f)))
+                {
+                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                }
+
+                var methods = type.GetMethods(flags).Where(m => !IsGenerated(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
+                foreach (var method in methods.Concat(type.GetConstructors(flags).Where(c => !IsGenerated(c))))
+                {
+                    if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
+                    {
+                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
+                    }
+
+                    foreach (var parameter in method.GetParameters().Where(p => !IsValueByRef(p)))
+                    {
+                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
+                    }
+                }
+            }
+
+            return visited;
+        }
+
+        // The implementer's members carry the interface's nullability, nested type arguments included (tuple elements of a
+        // value-tuple result too) and the flow attributes (CS8764-CS8767/CS8633 otherwise).
+        private static void AssertInterfaceParity(Type implementer, Type @interface)
+        {
+            var map = implementer.GetInterfaceMap(@interface);
+            map.InterfaceMethods.Should().NotBeEmpty();
+            for (var i = 0; i < map.InterfaceMethods.Length; i++)
+            {
+                var interfaceMethod = map.InterfaceMethods[i];
+                var targetMethod = map.TargetMethods[i];
+                if (interfaceMethod.ReturnType != typeof(void))
+                {
+                    var expected = Return(interfaceMethod);
+                    var actual = Return(targetMethod);
+                    if (!interfaceMethod.ReturnType.IsValueType)
+                    {
+                        actual.ReadState.Should().Be(expected.ReadState, $"{implementer.Name}.{targetMethod.Name} return vs {@interface.Name}");
+                    }
+
+                    GenericArgumentStates(actual).Should().Equal(GenericArgumentStates(expected), $"{implementer.Name}.{targetMethod.Name} return type arguments vs {@interface.Name}");
+                    FlowAttributes(targetMethod.ReturnParameter).Should().Equal(FlowAttributes(interfaceMethod.ReturnParameter), $"{implementer.Name}.{targetMethod.Name} return flow attributes vs {@interface.Name}");
+                }
+
+                var interfaceParameters = interfaceMethod.GetParameters();
+                var targetParameters = targetMethod.GetParameters();
+                for (var j = 0; j < interfaceParameters.Length; j++)
+                {
+                    FlowAttributes(targetParameters[j]).Should().Equal(FlowAttributes(interfaceParameters[j]), $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} flow attributes vs {@interface.Name}");
+                    if (interfaceParameters[j].ParameterType.IsValueType)
+                    {
+                        continue;
+                    }
+
+                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                }
+            }
+        }
+
+        // ---- Task 1: Core/Connections contracts, client metadata and handshake helpers ----
+
+        // every type declared in the 9 Task 1 files (IConnection.cs also declares IConnectionHandle, and
+        // IConnectionInitializer.cs declares ConnectionInitializerContext)
+        private static readonly Type[] __task1Types =
+        {
+            typeof(IConnection), typeof(IConnectionHandle), typeof(IConnectionFactory), typeof(IConnectionInitializer),
+            typeof(ConnectionInitializerContext), typeof(ConnectionDescriptionExtensions), typeof(KeepAliveValues),
+            typeof(ClientMetadata), typeof(ClientDocumentHelper), typeof(HelloHelper), typeof(ConnectionInitializer)
+        };
+
+        // the nullable reference positions: C1 (a connection has no description until Open completes, and IsInitialized
+        // accepts that), the optional authenticator (null without a credential), C9 (no Stable API declared, no topology
+        // version outside streaming hello, ClientMetadata's optional application name and library info), C5 (the
+        // environment-variable helpers), the nullable optional inputs that the ClientDocumentHelper bodies test, and the
+        // client document itself, which is null when the 512-byte truncation cannot shrink it enough (the hello then
+        // carries no "client" element)
+        private static readonly string[] __task1Nullable =
+        {
+            "IConnection.Description",
+            "ConnectionInitializerContext.Authenticator", "ConnectionInitializerContext..ctor(authenticator)",
+            "ConnectionDescriptionExtensions.IsInitialized(description)",
+            "ClientMetadata._applicationName", "ClientMetadata._clientDocument",
+            "ClientMetadata..ctor(applicationName)", "ClientMetadata..ctor(libraryInfo)", "ClientMetadata.GetClientDocument()",
+            "ClientDocumentHelper.CreateClientDocument()", // both overloads
+            "ClientDocumentHelper.CreateClientDocument(applicationName)", // both overloads
+            "ClientDocumentHelper.CreateClientDocument(libraryInfos)", // both overloads
+            "ClientDocumentHelper.CreateClientDocument(envDocument)",
+            "ClientDocumentHelper.CreateEnvDocument()",
+            "ClientDocumentHelper.CreateOSDocument(architecture)", "ClientDocumentHelper.CreateOSDocument(osVersion)",
+            "ClientDocumentHelper.RemoveOneOptionalField()",
+            "ClientDocumentHelper.RemoveOptionalFieldsUntilDocumentIsLessThan512Bytes()",
+            "ClientDocumentHelper.RemoveOptionalFieldsUntilDocumentIsLessThan512Bytes(clientDocument)",
+            "ClientDocumentHelper.AppendLibraryInfosToDriverDocument(libraryInfos)",
+            "ClientDocumentHelper.AppendLibraryPlatformsToPlatformString(libraryInfos)",
+            "ClientDocumentHelper.GetAgent()", "ClientDocumentHelper.GetNormalizedEnvironmentVariable()",
+            "ClientDocumentHelper.TryGetType(type)",
+            "HelloHelper.AddClientDocumentToCommand(clientDocument)",
+            "HelloHelper.CreateCommand(serverApi)", "HelloHelper.CreateCommand(topologyVersion)",
+            "HelloHelper.CustomizeCommand(authenticator)", "HelloHelper.CreateProtocol(serverApi)",
+            "ConnectionInitializer._serverApi", "ConnectionInitializer..ctor(serverApi)",
+            "ConnectionInitializer.CreateGetLastErrorProtocol(serverApi)",
+            "ConnectionInitializer.CreateInitialHelloCommand(authenticator)", "ConnectionInitializer.CreateAuthenticator()"
+        };
+
+        // C5: the cached environment document is null outside FaaS and AI-agent environments
+        private static readonly string[] __task1NullableNested =
+        {
+            "ClientDocumentHelper.__envDocument nested BsonDocument is Nullable"
+        };
+
+        [Fact]
+        public void Task1_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepAll(__task1Types, __task1Nullable, failures);
+
+            failures.Should().BeEquivalentTo(__task1NullableNested);
+            __task1Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task1Nullable.Contains(key)).Should().HaveCount(__task1Nullable.Length + 3); // three CreateClientDocument keys twice
+            visited.Should().HaveCount(162); // every reference position of the 11 types (independent of the annotations), counted by hand:
+            // IConnection 24, IConnectionHandle 1, IConnectionFactory 4, IConnectionInitializer 14, ConnectionInitializerContext 4,
+            // ConnectionDescriptionExtensions 1, KeepAliveValues 1, ClientMetadata 8, ClientDocumentHelper 49 (7 fields, 42 method
+            // positions), HelloHelper 24, ConnectionInitializer 32
+        }
+
+        [Fact]
+        public void Task1_pins()
+        {
+            // C1: no description until Open completes; the other connection members are non-null
+            Property(typeof(IConnection), "Description").ReadState.Should().Be(NullabilityState.Nullable);
+            foreach (var name in new[] { "ConnectionId", "EndPoint", "Settings" })
+            {
+                Property(typeof(IConnection), name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            AssertParameters(Methods(typeof(IConnection), "CompleteCommandActivityWithException").Single()); // callers pass the caught exception
+            Return(Methods(typeof(IConnectionHandle), "Fork").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(Methods(typeof(ConnectionDescriptionExtensions), "IsInitialized").Single(), "description");
+
+            // the optional authenticator; the description is guarded
+            Property(typeof(ConnectionInitializerContext), "Authenticator").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(ConnectionInitializerContext), "Description").ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(typeof(ConnectionInitializerContext).GetConstructors().Single(), "authenticator");
+            foreach (var method in typeof(IConnectionInitializer).GetMethods())
+            {
+                AssertParameters(method);
+                var result = Return(method);
+                (method.ReturnType.IsGenericType ? result.GenericTypeArguments.Single() : result).ReadState.Should().Be(NullabilityState.NotNull, method.Name);
+            }
+
+            // C9: ClientMetadata's optional application name and library info; Append is guarded; the client document is
+            // null when the truncation cannot shrink it below 512 bytes
+            AssertParameters(typeof(ClientMetadata).GetConstructors().Single(), "applicationName", "libraryInfo");
+            AssertParameters(Methods(typeof(ClientMetadata), "Append").Single());
+            Return(Methods(typeof(ClientMetadata), "GetClientDocument").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+
+            // C10: the six static fields stay non-null through [MemberNotNull] on Initialize (called by the static constructor);
+            // six single-member attributes, because the params string[] constructor is not CLS-compliant (CS3016)
+            var initialize = Methods(typeof(ClientDocumentHelper), "Initialize").Single();
+            initialize.CustomAttributes.Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis")
+                .Select(a => a.AttributeType.Name + "(" + string.Join(",", a.ConstructorArguments.Select(c => c.Value)) + ")")
+                .Should().BeEquivalentTo(
+                    "MemberNotNullAttribute(__driverDocument)", "MemberNotNullAttribute(__envDocument)", "MemberNotNullAttribute(__osDocument)",
+                    "MemberNotNullAttribute(__platformString)", "MemberNotNullAttribute(__environmentVariableProvider)", "MemberNotNullAttribute(__fileSystemProvider)");
+            foreach (var name in new[] { "__driverDocument", "__envDocument", "__osDocument", "__platformString", "__environmentVariableProvider", "__fileSystemProvider" })
+            {
+                Field(typeof(ClientDocumentHelper), name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            GenericArgumentStates(Field(typeof(ClientDocumentHelper), "__envDocument")).Should().Equal(NullabilityState.Nullable);
+            AssertParameters(Methods(typeof(ClientDocumentHelper), "SetEnvironmentVariableProvider").Single()); // test seams (row 80)
+            AssertParameters(Methods(typeof(ClientDocumentHelper), "SetFileSystemProvider").Single());
+
+            // the client document builders: nullable optional inputs, nullable results (the 512-byte truncation)
+            foreach (var createClientDocument in Methods(typeof(ClientDocumentHelper), "CreateClientDocument"))
+            {
+                AssertParameters(createClientDocument, createClientDocument.GetParameters().Length == 2
+                    ? new[] { "applicationName", "libraryInfos" }
+                    : new[] { "applicationName", "envDocument", "libraryInfos" });
+                Return(createClientDocument).ReadState.Should().Be(NullabilityState.Nullable);
+            }
+
+            AssertParameters(Methods(typeof(ClientDocumentHelper), "CreateOSDocument").Single(m => m.GetParameters().Length == 4), "architecture", "osVersion");
+            Return(Methods(typeof(ClientDocumentHelper), "CreateEnvDocument").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            Return(Methods(typeof(ClientDocumentHelper), "RemoveOneOptionalField").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(Methods(typeof(ClientDocumentHelper), "RemoveOneOptionalField").Single());
+            var removeUntil = Methods(typeof(ClientDocumentHelper), "RemoveOptionalFieldsUntilDocumentIsLessThan512Bytes").Single();
+            AssertParameters(removeUntil, "clientDocument");
+            Return(removeUntil).ReadState.Should().Be(NullabilityState.Nullable);
+            Return(Methods(typeof(ClientDocumentHelper), "GetPlatformString").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the C5 environment-variable helpers (GetAgent and GetNormalizedEnvironmentVariable, and the CreateEnvDocument
+            // local functions, which the sweep skips); TruncateToUtf8ByteCount is non-null in and out
+            Return(Methods(typeof(ClientDocumentHelper), "GetAgent").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            var getNormalized = Methods(typeof(ClientDocumentHelper), "GetNormalizedEnvironmentVariable").Single();
+            Return(getNormalized).ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(getNormalized);
+            var truncate = Methods(typeof(ClientDocumentHelper), "TruncateToUtf8ByteCount").Single();
+            Return(truncate).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(truncate);
+            var localFunctions = typeof(ClientDocumentHelper).GetMethods(BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(m => m.Name.Contains(">g__"))
+                .ToDictionary(m => m.Name.Substring(m.Name.IndexOf(">g__", StringComparison.Ordinal) + 4).Split('|')[0]);
+            localFunctions.Keys.Should().BeEquivalentTo("GetName", "GetRegion", "GetMemoryMb", "GetTimeoutSec", "GetContainerDocument", "GetIntValue", "TryRemoveElement", "TryRemoveAllElementsExcept");
+            Return(localFunctions["GetName"]).ReadState.Should().Be(NullabilityState.Nullable);
+            Return(localFunctions["GetRegion"]).ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(localFunctions["GetRegion"], "name");
+            AssertParameters(localFunctions["GetMemoryMb"], "name"); // an AI-agent-only environment has no FaaS name
+            AssertParameters(localFunctions["GetTimeoutSec"], "name");
+            Return(localFunctions["GetContainerDocument"]).ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(localFunctions["GetIntValue"]);
+            AssertParameters(localFunctions["TryRemoveElement"]);
+            AssertParameters(localFunctions["TryRemoveAllElementsExcept"]);
+
+            // the Try* rule on the private type probe; GetAssemblyVersion stays string (MongoTelemetry stores it in a string field)
+            var tryGetType = Methods(typeof(ClientDocumentHelper), "TryGetType").Single();
+            AssertParameters(tryGetType, "type");
+            FlowAttributes(tryGetType.GetParameters().Single(p => p.Name == "type")).Should().Equal("NotNullWhenAttribute(True)");
+            var getAssemblyVersion = Methods(typeof(ClientDocumentHelper), "GetAssemblyVersion").Single();
+            Return(getAssemblyVersion).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(getAssemblyVersion);
+
+            // HelloHelper (C9): no Stable API declared, no topology version outside streaming hello, no authenticator
+            // without a credential; the client document may be absent (see GetClientDocument)
+            AssertParameters(Methods(typeof(HelloHelper), "CreateCommand").Single(), "serverApi", "topologyVersion");
+            AssertParameters(Methods(typeof(HelloHelper), "CreateProtocol").Single(), "serverApi");
+            AssertParameters(Methods(typeof(HelloHelper), "CustomizeCommand").Single(), "authenticator");
+            AssertParameters(Methods(typeof(HelloHelper), "AddClientDocumentToCommand").Single(), "clientDocument");
+            AssertParameters(Methods(typeof(HelloHelper), "AddCompressorsToCommand").Single());
+            foreach (var name in new[] { "AddClientDocumentToCommand", "AddCompressorsToCommand", "CreateCommand", "CustomizeCommand", "CreateProtocol", "GetResult" })
+            {
+                Return(Methods(typeof(HelloHelper), name).Single()).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            Return(Methods(typeof(HelloHelper), "GetResultAsync").Single()).GenericTypeArguments.Single().ReadState.Should().Be(NullabilityState.NotNull);
+
+            // ConnectionInitializer: ServerApi? (C9) and the private IAuthenticator? positions; the collaborators are guarded
+            Field(typeof(ConnectionInitializer), "_serverApi").ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(typeof(ConnectionInitializer).GetConstructors().Single(), "serverApi");
+            AssertParameters(Methods(typeof(ConnectionInitializer), "CreateGetLastErrorProtocol").Single(), "serverApi");
+            AssertParameters(Methods(typeof(ConnectionInitializer), "CreateInitialHelloCommand").Single(), "authenticator");
+            Return(Methods(typeof(ConnectionInitializer), "CreateAuthenticator").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            foreach (var updateConnectionId in Methods(typeof(ConnectionInitializer), "UpdateConnectionIdWithServerValue"))
+            {
+                AssertParameters(updateConnectionId);
+                Return(updateConnectionId).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+        }
+
+        [Fact]
+        public void Task1_interface_parity()
+        {
+            AssertInterfaceParity(typeof(ConnectionInitializer), typeof(IConnectionInitializer));
+
+            // C1: the 2b pooled handles already declare ConnectionDescription? (B8), so they now match IConnection
+            var acquiredConnectionType = typeof(ExclusiveConnectionPool).GetNestedType("AcquiredConnection", BindingFlags.NonPublic);
+            AssertInterfaceParity(typeof(ExclusiveConnectionPool.PooledConnection), typeof(IConnection));
+            AssertInterfaceParity(acquiredConnectionType, typeof(IConnection));
+            AssertInterfaceParity(acquiredConnectionType, typeof(IConnectionHandle));
+        }
+
+        [Fact]
+        public void ConnectionDescriptionExtensions_IsInitialized_is_false_for_a_null_description()
+        {
+            ((ConnectionDescription)null).IsInitialized().Should().BeFalse();
+        }
+
+        [Fact]
+        public void ClientMetadata_without_application_name_or_library_info_builds_a_client_document_without_application()
+        {
+            var clientDocument = new ClientMetadata(null, null).GetClientDocument();
+
+            clientDocument.Should().NotBeNull();
+            clientDocument.Contains("application").Should().BeFalse();
+            clientDocument.Contains("driver").Should().BeTrue();
+            clientDocument.Contains("os").Should().BeTrue();
+            clientDocument.Contains("platform").Should().BeTrue();
+        }
+
+        [Fact]
+        public void HelloHelper_CreateCommand_accepts_a_null_server_api_and_topology_version()
+        {
+            var legacy = HelloHelper.CreateCommand(null);
+            legacy.GetElement(0).Name.Should().Be(OppressiveLanguageConstants.LegacyHelloCommandName);
+            legacy.Contains("topologyVersion").Should().BeFalse();
+            legacy.Contains("maxAwaitTimeMS").Should().BeFalse();
+
+            HelloHelper.CreateCommand(new ServerApi(ServerApiVersion.V1)).GetElement(0).Name.Should().Be("hello");
+
+            var topologyVersion = new TopologyVersion(ObjectId.GenerateNewId(), 1);
+            var streaming = HelloHelper.CreateCommand(null, topologyVersion: topologyVersion, maxAwaitTime: TimeSpan.FromSeconds(1));
+            streaming["topologyVersion"].Should().Be(topologyVersion.ToBsonDocument());
+            streaming["maxAwaitTimeMS"].Should().Be(new BsonInt64(1000));
+        }
+
+        [Fact]
+        public void HelloHelper_CustomizeCommand_and_AddClientDocumentToCommand_accept_null()
+        {
+            var command = new BsonDocument("hello", 1);
+
+            HelloHelper.CustomizeCommand(null, command, null).Should().BeSameAs(command); // the operation context is unused without an authenticator
+            HelloHelper.AddClientDocumentToCommand(command, null).Should().BeSameAs(command);
+            command.Contains("client").Should().BeFalse();
+        }
+
+        [Fact]
+        public void ConnectionInitializerContext_accepts_a_null_authenticator_and_guards_the_description()
+        {
+            var serverId = new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017));
+            var description = new ConnectionDescription(new ConnectionId(serverId), new HelloResult(new BsonDocument()));
+
+            new ConnectionInitializerContext(description, null).Authenticator.Should().BeNull();
+            var exception = Record.Exception(() => new ConnectionInitializerContext(null, null));
+            exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("description");
+        }
+
+        [Fact]
+        public void ClientDocumentHelper_pure_builders_omit_absent_optional_fields()
+        {
+            var osDocument = ClientDocumentHelper.CreateOSDocument("Linux", "n", null, null);
+            osDocument.Contains("architecture").Should().BeFalse();
+            osDocument.Contains("version").Should().BeFalse();
+
+            var driverDocument = new BsonDocument { { "name", "d" }, { "version", "1" } };
+            var clientDocument = ClientDocumentHelper.CreateClientDocument(null, driverDocument, osDocument, "p", null, null);
+            clientDocument.Contains("application").Should().BeFalse();
+            clientDocument.Contains("env").Should().BeFalse();
+            clientDocument["platform"].Should().Be(new BsonString("p"));
+
+            var version = ClientDocumentHelper.GetAssemblyVersion(typeof(MongoClient).Assembly);
+            version.Should().NotBeNullOrEmpty();
+        }
+
+        [Fact]
+        public void ClientDocumentHelper_returns_null_when_the_client_document_cannot_be_truncated_below_512_bytes()
+        {
+            // the driver and application elements are never removed, so an oversized driver name leaves nothing to drop
+            var driverDocument = new BsonDocument { { "name", new string('d', 600) }, { "version", "1" } };
+            var osDocument = ClientDocumentHelper.CreateOSDocument("Linux", "n", "x86_64", "1.0");
+
+            ClientDocumentHelper.CreateClientDocument("app", driverDocument, osDocument, "p", null, null).Should().BeNull();
+            ClientDocumentHelper.RemoveOptionalFieldsUntilDocumentIsLessThan512Bytes(null).Should().BeNull();
+        }
+    }
+}
+#endif

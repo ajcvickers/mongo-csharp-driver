@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Net;
 using System.Threading.Tasks;
@@ -25,7 +27,7 @@ namespace MongoDB.Driver.Core.Connections
     internal interface IConnection : IDisposable
     {
         ConnectionId ConnectionId { get; }
-        ConnectionDescription Description { get; }
+        ConnectionDescription? Description { get; }
         EndPoint EndPoint { get; }
         int Generation { get; }
         bool IsExpired { get; }

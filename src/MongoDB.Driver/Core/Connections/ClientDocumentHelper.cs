@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -29,7 +32,7 @@ namespace MongoDB.Driver.Core.Connections
     {
         #region static
         private static Lazy<BsonDocument> __driverDocument;
-        private static Lazy<BsonDocument> __envDocument;
+        private static Lazy<BsonDocument?> __envDocument;
         private static Lazy<BsonDocument> __osDocument;
         private static Lazy<string> __platformString;
         private static readonly KeyValuePair<string, string>[] __knownAgentVariables =
@@ -50,10 +53,16 @@ namespace MongoDB.Driver.Core.Connections
         private static IEnvironmentVariableProvider __environmentVariableProvider;
         private static IFileSystemProvider __fileSystemProvider;
 
+        [MemberNotNull(nameof(__driverDocument))]
+        [MemberNotNull(nameof(__envDocument))]
+        [MemberNotNull(nameof(__osDocument))]
+        [MemberNotNull(nameof(__platformString))]
+        [MemberNotNull(nameof(__environmentVariableProvider))]
+        [MemberNotNull(nameof(__fileSystemProvider))]
         internal static void Initialize()
         {
             __driverDocument = new Lazy<BsonDocument>(CreateDriverDocument);
-            __envDocument = new Lazy<BsonDocument>(CreateEnvDocument);
+            __envDocument = new Lazy<BsonDocument?>(CreateEnvDocument);
             __osDocument = new Lazy<BsonDocument>(CreateOSDocument);
             __platformString = new Lazy<string>(GetPlatformString);
             __environmentVariableProvider = EnvironmentVariableProvider.Instance;
@@ -72,23 +81,23 @@ namespace MongoDB.Driver.Core.Connections
             __fileSystemProvider = fileSystemProvider;
         }
 
-        internal static BsonDocument CreateClientDocument(string applicationName, IReadOnlyList<LibraryInfo> libraryInfos)
+        internal static BsonDocument? CreateClientDocument(string? applicationName, IReadOnlyList<LibraryInfo>? libraryInfos)
         {
             return CreateClientDocument(applicationName, __driverDocument.Value, __osDocument.Value, __platformString.Value, __envDocument.Value, libraryInfos);
         }
 
-        internal static BsonDocument CreateClientDocument(string applicationName, BsonDocument driverDocument, BsonDocument osDocument, string platformString, BsonDocument envDocument, IReadOnlyList<LibraryInfo> libraryInfos)
+        internal static BsonDocument? CreateClientDocument(string? applicationName, BsonDocument driverDocument, BsonDocument osDocument, string platformString, BsonDocument? envDocument, IReadOnlyList<LibraryInfo>? libraryInfos)
         {
             driverDocument = AppendLibraryInfosToDriverDocument(driverDocument, libraryInfos);
             platformString = AppendLibraryPlatformsToPlatformString(platformString, libraryInfos);
 
             var clientDocument = new BsonDocument
             {
-                { "application", () => new BsonDocument("name", applicationName), applicationName != null },
+                { "application", () => new BsonDocument("name", applicationName!), applicationName != null }, // invariant: the conditional Add calls the factory only when applicationName != null
                 { "driver", driverDocument },
                 { "os", osDocument.Clone() }, // clone because we might be removing optional fields from this particular clientDocument
                 { "platform", platformString },
-                { "env", () => envDocument.Clone(), envDocument != null }
+                { "env", () => envDocument!.Clone(), envDocument != null } // invariant: the conditional Add calls the factory only when envDocument != null
             };
 
             return RemoveOptionalFieldsUntilDocumentIsLessThan512Bytes(clientDocument);
@@ -126,7 +135,7 @@ namespace MongoDB.Driver.Core.Connections
             };
         }
 
-        internal static BsonDocument CreateEnvDocument()
+        internal static BsonDocument? CreateEnvDocument()
         {
             const string awsLambdaName = "aws.lambda";
             const string azureFuncName = "azure.func";
@@ -156,9 +165,9 @@ namespace MongoDB.Driver.Core.Connections
                 { "container", container, container != null }
             };
 
-            string GetName()
+            string? GetName()
             {
-                string result = null;
+                string? result = null;
 
                 if ((__environmentVariableProvider.GetEnvironmentVariable("AWS_EXECUTION_ENV")?.StartsWith("AWS_Lambda_") ?? false) ||
                     __environmentVariableProvider.GetEnvironmentVariable("AWS_LAMBDA_RUNTIME_API") != null)
@@ -187,7 +196,7 @@ namespace MongoDB.Driver.Core.Connections
                 return result;
             }
 
-            string GetRegion(string name) =>
+            string? GetRegion(string? name) =>
                 name switch
                 {
                     awsLambdaName => __environmentVariableProvider.GetEnvironmentVariable("AWS_REGION"),
@@ -196,7 +205,7 @@ namespace MongoDB.Driver.Core.Connections
                     _ => null
                 };
 
-            int? GetMemoryMb(string name) =>
+            int? GetMemoryMb(string? name) =>
                 name switch
                 {
                     awsLambdaName => GetIntValue("AWS_LAMBDA_FUNCTION_MEMORY_SIZE"),
@@ -204,14 +213,14 @@ namespace MongoDB.Driver.Core.Connections
                     _ => null,
                 };
 
-            int? GetTimeoutSec(string name) =>
+            int? GetTimeoutSec(string? name) =>
                 name switch
                 {
                     gcpFuncName => GetIntValue("FUNCTION_TIMEOUT_SEC"),
                     _ => null,
                 };
 
-            BsonDocument GetContainerDocument()
+            BsonDocument? GetContainerDocument()
             {
                 var isExecutionContainerDocker = __fileSystemProvider.File.Exists("/.dockerenv");
                 var isOrchestratorKubernetes = __environmentVariableProvider.GetEnvironmentVariable("KUBERNETES_SERVICE_HOST") != null;
@@ -236,8 +245,8 @@ namespace MongoDB.Driver.Core.Connections
         {
             string osType;
             string osName;
-            string architecture;
-            string osVersion;
+            string? architecture;
+            string? osVersion;
 
             if (TryGetType("Mono.Runtime", out _))
             {
@@ -335,7 +344,7 @@ namespace MongoDB.Driver.Core.Connections
             return CreateOSDocument(osType, osName, architecture, osVersion);
         }
 
-        internal static BsonDocument CreateOSDocument(string osType, string osName, string architecture, string osVersion)
+        internal static BsonDocument CreateOSDocument(string osType, string osName, string? architecture, string? osVersion)
         {
             return new BsonDocument
             {
@@ -351,7 +360,7 @@ namespace MongoDB.Driver.Core.Connections
             return RuntimeInformation.FrameworkDescription;
         }
 
-        internal static BsonDocument RemoveOneOptionalField(BsonDocument clientDocument)
+        internal static BsonDocument? RemoveOneOptionalField(BsonDocument clientDocument)
         {
             var envDocument = clientDocument.TryGetValue("env", out var env) ? env.AsBsonDocument : null;
 
@@ -415,7 +424,7 @@ namespace MongoDB.Driver.Core.Connections
             }
         }
 
-        internal static BsonDocument RemoveOptionalFieldsUntilDocumentIsLessThan512Bytes(BsonDocument clientDocument)
+        internal static BsonDocument? RemoveOptionalFieldsUntilDocumentIsLessThan512Bytes(BsonDocument? clientDocument)
         {
             while (clientDocument != null && clientDocument.ToBson().Length > 512)
             {
@@ -425,7 +434,7 @@ namespace MongoDB.Driver.Core.Connections
             return clientDocument;
         }
 
-        private static BsonDocument AppendLibraryInfosToDriverDocument(BsonDocument driverDocument, IReadOnlyList<LibraryInfo> libraryInfos)
+        private static BsonDocument AppendLibraryInfosToDriverDocument(BsonDocument driverDocument, IReadOnlyList<LibraryInfo>? libraryInfos)
         {
             if (libraryInfos == null || libraryInfos.Count == 0)
             {
@@ -448,7 +457,7 @@ namespace MongoDB.Driver.Core.Connections
             };
         }
 
-        private static string AppendLibraryPlatformsToPlatformString(string platformString, IReadOnlyList<LibraryInfo> libraryInfos)
+        private static string AppendLibraryPlatformsToPlatformString(string platformString, IReadOnlyList<LibraryInfo>? libraryInfos)
         {
             if (libraryInfos == null)
             {
@@ -466,7 +475,7 @@ namespace MongoDB.Driver.Core.Connections
             return platformString;
         }
 
-        private static string GetAgent()
+        private static string? GetAgent()
         {
             foreach (var knownAgentVariable in __knownAgentVariables)
             {
@@ -485,7 +494,7 @@ namespace MongoDB.Driver.Core.Connections
             return genericValue is "1" or "true" ? "ai_agent" : TruncateToUtf8ByteCount(genericValue, maxByteCount: 64);
         }
 
-        private static string GetNormalizedEnvironmentVariable(string environmentVariable)
+        private static string? GetNormalizedEnvironmentVariable(string environmentVariable)
         {
             var value = __environmentVariableProvider.GetEnvironmentVariable(environmentVariable)?.Trim().ToLowerInvariant();
             return string.IsNullOrEmpty(value) ? null : value;
@@ -508,7 +517,7 @@ namespace MongoDB.Driver.Core.Connections
             return Encoding.UTF8.GetString(bytes, 0, byteCount);
         }
 
-        private static bool TryGetType(string typeName, out Type type)
+        private static bool TryGetType(string typeName, [NotNullWhen(true)] out Type? type)
         {
             try
             {
@@ -526,7 +535,7 @@ namespace MongoDB.Driver.Core.Connections
         internal static string GetAssemblyVersion(Assembly assembly)
         {
             var versionAttribute = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
-            var hashIndex = versionAttribute.InformationalVersion.IndexOf('+');
+            var hashIndex = versionAttribute!.InformationalVersion.IndexOf('+'); // invariant: the SDK-built driver/OData/EF Core assemblies carry it; exception: one without it throws NullReferenceException as before
             if (hashIndex == -1)
             {
                 return versionAttribute.InformationalVersion;
