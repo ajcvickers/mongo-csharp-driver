@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using MongoDB.Driver.Core.Misc;
@@ -29,8 +31,8 @@ namespace MongoDB.Driver.Core.ConnectionPools
         private readonly CancellationToken _globalCancellationToken;
         private readonly CancellationTokenSource _globalCancellationTokenSource;
         private readonly TimeSpan _interval;
-        private MaintenanceExecutingContext _maintenanceExecutingContext;
-        private Thread _maintenanceThread;
+        private MaintenanceExecutingContext? _maintenanceExecutingContext;
+        private Thread? _maintenanceThread;
 
         public MaintenanceHelper(ExclusiveConnectionPool connectionPool, TimeSpan interval)
         {
@@ -51,7 +53,7 @@ namespace MongoDB.Driver.Core.ConnectionPools
 
             _maintenanceThread = null;
 
-            _maintenanceExecutingContext.Cancel(maxGenerationToReap);
+            _maintenanceExecutingContext!.Cancel(maxGenerationToReap); // invariant: IsRunning means Start assigned the context before the thread
             _maintenanceExecutingContext.Dispose();
         }
 
@@ -67,9 +69,9 @@ namespace MongoDB.Driver.Core.ConnectionPools
             _maintenanceThread = new Thread(new ParameterizedThreadStart(ThreadStart)) { IsBackground = true };
             _maintenanceThread.Start(_maintenanceExecutingContext);
 
-            void ThreadStart(object maintenanceExecutingContextObj)
+            void ThreadStart(object? maintenanceExecutingContextObj)
             {
-                var maintenanceExecutingContext = (MaintenanceExecutingContext)maintenanceExecutingContextObj;
+                var maintenanceExecutingContext = (MaintenanceExecutingContext)maintenanceExecutingContextObj!; // invariant: Thread.Start above passes the non-null context
 
                 RunMaintenance(maintenanceExecutingContext);
             }

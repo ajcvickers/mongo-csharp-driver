@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net;
 using System.Threading;
@@ -356,7 +359,7 @@ namespace MongoDB.Driver.Core.ConnectionPools
                 get { return _connection.ConnectionId; }
             }
 
-            public ConnectionDescription Description
+            public ConnectionDescription? Description
             {
                 get { return _connection.Description; }
             }
@@ -564,7 +567,7 @@ namespace MongoDB.Driver.Core.ConnectionPools
                 ex.ServiceId = _connection?.Description?.ServiceId;
             }
 
-            private void SetEffectiveGenerationIfRequired(ConnectionDescription description)
+            private void SetEffectiveGenerationIfRequired(ConnectionDescription? description)
             {
                 if (_connectionPool._serviceStates.TryGetGeneration(description?.ServiceId, out var effectiveGeneration))
                 {
@@ -598,7 +601,7 @@ namespace MongoDB.Driver.Core.ConnectionPools
                 get { return _reference.Instance.ConnectionId; }
             }
 
-            public ConnectionDescription Description
+            public ConnectionDescription? Description
             {
                 get { return _reference.Instance.Description; }
             }
@@ -802,9 +805,9 @@ namespace MongoDB.Driver.Core.ConnectionPools
                 }
             }
 
-            public PooledConnection Acquire()
+            public PooledConnection? Acquire()
             {
-                PooledConnection result = null;
+                PooledConnection? result = null;
 
                 lock (_lock)
                 {
@@ -907,7 +910,7 @@ namespace MongoDB.Driver.Core.ConnectionPools
         {
             private readonly ExclusiveConnectionPool _pool;
 
-            private PooledConnection _connection;
+            private PooledConnection? _connection;
             private bool _disposeConnection;
 
             private SemaphoreSlimSignalable.SemaphoreWaitResult _connectingWaitStatus;
@@ -1053,6 +1056,7 @@ namespace MongoDB.Driver.Core.ConnectionPools
                 return _connection;
             }
 
+            [MemberNotNull(nameof(_connection))]
             private Stopwatch StartCreating(OperationContext operationContext)
             {
                 _pool._eventLogger.LogAndPublish(new ConnectionPoolAddingConnectionEvent(_pool._serverId, EventContext.OperationId));
@@ -1064,10 +1068,10 @@ namespace MongoDB.Driver.Core.ConnectionPools
                 return stopwatch;
             }
 
-            private void FinishCreating(ConnectionDescription description, Stopwatch stopwatch)
+            private void FinishCreating(ConnectionDescription? description, Stopwatch stopwatch)
             {
                 stopwatch.Stop();
-                _pool._eventLogger.LogAndPublish(new ConnectionPoolAddedConnectionEvent(_connection.ConnectionId, stopwatch.Elapsed, EventContext.OperationId));
+                _pool._eventLogger.LogAndPublish(new ConnectionPoolAddedConnectionEvent(_connection!.ConnectionId, stopwatch.Elapsed, EventContext.OperationId)); // invariant: called only after StartCreating assigned _connection
 
                 // Only if reached this stage, connection should not be disposed
                 _disposeConnection = false;

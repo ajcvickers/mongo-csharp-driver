@@ -13,7 +13,6 @@
  * limitations under the License.
  */
 
-
 // NullabilityInfoContext does not exist on net472, so these contract tests are compiled out there;
 // net472 relies on the four-TFM library build (zero warnings) for annotation coverage. The four
 // Core/Events/Diagnostics/PerformanceCounters types compile only on net472, so they are covered by that build and the
@@ -28,14 +27,18 @@ using FluentAssertions;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Clusters.ServerSelectors;
 using MongoDB.Driver.Core.Configuration;
+using MongoDB.Driver.Core.ConnectionPools;
+using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Events;
 using MongoDB.Driver.Core.Events.Diagnostics;
 using MongoDB.Driver.Core.Logging;
 using MongoDB.Driver.Core.Servers;
+using Moq;
 using Xunit;
 using DriverLoggerExtensions = MongoDB.Driver.Core.Logging.LoggerExtensions;
 using DriverLoggerFactoryExtensions = MongoDB.Driver.Core.Logging.LoggerFactoryExtensions;
 using ILoggerFactory = Microsoft.Extensions.Logging.ILoggerFactory;
+using SemaphoreSlimSignalable = MongoDB.Driver.Core.Misc.SemaphoreSlimSignalable;
 
 namespace MongoDB.Driver.Tests.Core
 {
@@ -736,6 +739,215 @@ namespace MongoDB.Driver.Tests.Core
             Record.Exception(() => new EventLogFormattingOptions(-1)).Should().BeOfType<ArgumentOutOfRangeException>();
             new EventLogFormattingOptions(0).MaxDocumentSize.Should().Be(0);
         }
+
+        // ---- Task 3: Core/ConnectionPools ----
+
+        private static readonly Type __acquireConnectionHelperType = typeof(ExclusiveConnectionPool).GetNestedType("AcquireConnectionHelper", BindingFlags.NonPublic);
+        private static readonly Type __acquiredConnectionType = typeof(ExclusiveConnectionPool).GetNestedType("AcquiredConnection", BindingFlags.NonPublic);
+        private static readonly Type __serviceStateType = typeof(ServiceStates).GetNestedType("ServiceState", BindingFlags.NonPublic);
+
+        // every type declared in the 8 Task 3 files (the two ExclusiveConnectionPool partial files declare one class, which
+        // nests State, PoolState, PooledConnection, ListConnectionHolder, ConnectionCreator and the private
+        // AcquireConnectionHelper and AcquiredConnection; ServiceStates nests the private ServiceState)
+        private static readonly Type[] __task3Types =
+        {
+            typeof(CheckOutReason), typeof(ICheckOutReasonTracker), typeof(CheckOutReasonCounter),
+            typeof(ServiceStates), __serviceStateType,
+            typeof(IConnectionPool), typeof(IConnectionExceptionHandler), typeof(IConnectionPoolFactory),
+            typeof(MaintenanceHelper), typeof(MaintenanceExecutingContext),
+            typeof(ExclusiveConnectionPool), typeof(ExclusiveConnectionPool.State), typeof(ExclusiveConnectionPool.PoolState),
+            __acquireConnectionHelperType, typeof(ExclusiveConnectionPool.PooledConnection), __acquiredConnectionType,
+            typeof(ExclusiveConnectionPool.ListConnectionHolder), typeof(ExclusiveConnectionPool.ConnectionCreator),
+            typeof(ExclusiveConnectionPoolFactory)
+        };
+
+        // the nullable reference positions: B8 (a pooled or acquired connection forwards the wrapped connection's
+        // description, which BinaryConnection leaves null until Open completes, and the two private helpers that read
+        // description?.ServiceId), the holder's Acquire (no reusable connection), the connection creator's connection (null
+        // until StartCreating), the maintenance helper's context and thread (null until Start; the thread is null again after
+        // Stop) and B4 (the logger factory is null without logging settings)
+        private static readonly string[] __task3Nullable =
+        {
+            "PooledConnection.Description", "AcquiredConnection.Description",
+            "PooledConnection.SetEffectiveGenerationIfRequired(description)", "ConnectionCreator.FinishCreating(description)",
+            "ListConnectionHolder.Acquire()",
+            "ConnectionCreator._connection",
+            "MaintenanceHelper._maintenanceExecutingContext", "MaintenanceHelper._maintenanceThread",
+            "ExclusiveConnectionPoolFactory._loggerFactory", "ExclusiveConnectionPoolFactory..ctor(loggerFactory)"
+        };
+
+        [Fact]
+        public void Task3_reflection_sweep()
+        {
+            __acquireConnectionHelperType.Should().NotBeNull();
+            __acquiredConnectionType.Should().NotBeNull();
+            __serviceStateType.Should().NotBeNull();
+            var failures = new List<string>();
+            var visited = SweepAll(__task3Types, __task3Nullable, failures);
+
+            failures.Should().BeEmpty();
+            __task3Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task3Nullable.Contains(key)).Should().HaveCount(__task3Nullable.Length);
+            visited.Should().HaveCount(173); // every reference position of the 19 types (independent of the annotations), counted by hand:
+            // ServiceStates 2, IConnectionPool 5, IConnectionExceptionHandler 1, IConnectionPoolFactory 4, MaintenanceHelper 6,
+            // MaintenanceExecutingContext 2, ExclusiveConnectionPool 32 (13 fields, 3 properties, 10 in methods, 6 constructor),
+            // PoolState 4, AcquireConnectionHelper 14, PooledConnection 32, AcquiredConnection 29, ListConnectionHolder 13,
+            // ConnectionCreator 17, ExclusiveConnectionPoolFactory 12; CheckOutReason, ICheckOutReasonTracker,
+            // CheckOutReasonCounter, ServiceState and State have none (the compiler-generated local functions are pinned in Task3_pins)
+        }
+
+        [Fact]
+        public void Task3_pins()
+        {
+            // B8: the pooled and acquired connections forward a description that is null before Open completes
+            Property(typeof(ExclusiveConnectionPool.PooledConnection), "Description").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(__acquiredConnectionType, "Description").ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(Methods(typeof(ExclusiveConnectionPool.PooledConnection), "SetEffectiveGenerationIfRequired").Single(), "description");
+            AssertParameters(Methods(typeof(ExclusiveConnectionPool.ConnectionCreator), "FinishCreating").Single(), "description");
+            AssertParameters(typeof(ExclusiveConnectionPool.PooledConnection).GetConstructors().Single()); // the only creator, CreateNewConnection, passes non-null
+            AssertParameters(__acquiredConnectionType.GetConstructors().Single());
+
+            // the holder returns null when no pooled connection can be reused
+            Return(Methods(typeof(ExclusiveConnectionPool.ListConnectionHolder), "Acquire").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(typeof(ExclusiveConnectionPool.ListConnectionHolder).GetConstructors().Single());
+
+            // the connection creator: _connection is null until StartCreating, which carries [MemberNotNull(_connection)]
+            Field(typeof(ExclusiveConnectionPool.ConnectionCreator), "_connection").ReadState.Should().Be(NullabilityState.Nullable);
+            var startCreating = Methods(typeof(ExclusiveConnectionPool.ConnectionCreator), "StartCreating").Single();
+            startCreating.CustomAttributes
+                .Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis")
+                .Select(a => a.AttributeType.Name + "(" + string.Join(",", a.ConstructorArguments.Select(c => c.Value)) + ")")
+                .Should().Equal("MemberNotNullAttribute(_connection)");
+            foreach (var name in new[] { "CreateOpened", "CreateOpenedOrReuse", "CreateOpenedOrReuseAsync", "CreateOpenedInternal", "CreateOpenedInternalAsync" })
+            {
+                Return(Methods(typeof(ExclusiveConnectionPool.ConnectionCreator), name).Single()).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            // the maintenance helper: context and thread are null until Start; IsRunning carries no flow attribute; the
+            // ParameterizedThreadStart local function takes object? (the net6.0+ delegate shape)
+            Field(typeof(MaintenanceHelper), "_maintenanceExecutingContext").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(MaintenanceHelper), "_maintenanceThread").ReadState.Should().Be(NullabilityState.Nullable);
+            typeof(MaintenanceHelper).GetProperty("IsRunning").GetMethod.CustomAttributes
+                .Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis").Should().BeEmpty();
+            var threadStart = typeof(MaintenanceHelper).GetMethods(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Single(m => m.Name.Contains("g__ThreadStart"));
+            Param(threadStart, "maintenanceExecutingContextObj").ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(Methods(typeof(MaintenanceHelper), "RunMaintenance").Single());
+            AssertParameters(typeof(MaintenanceHelper).GetConstructors().Single());
+
+            // B4: the factory's logger factory is optional; the other collaborators are guarded
+            var factoryConstructor = typeof(ExclusiveConnectionPoolFactory).GetConstructors().Single();
+            AssertParameters(factoryConstructor, "loggerFactory");
+            Field(typeof(ExclusiveConnectionPoolFactory), "_loggerFactory").ReadState.Should().Be(NullabilityState.Nullable);
+            var createConnectionPool = Methods(typeof(ExclusiveConnectionPoolFactory), "CreateConnectionPool").Single();
+            AssertParameters(createConnectionPool);
+            Return(createConnectionPool).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the pool, its state and the interfaces are non-null throughout
+            AssertParameters(typeof(ExclusiveConnectionPool).GetConstructors().Single());
+            AssertParameters(typeof(ExclusiveConnectionPool.PoolState).GetConstructors(BindingFlags.Public | BindingFlags.Instance).Single()); // EndPointHelper.ToString
+            Return(Methods(typeof(IConnectionPool), "AcquireConnection").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(Methods(typeof(IConnectionExceptionHandler), "HandleExceptionOnOpen").Single());
+        }
+
+        [Fact]
+        public void Task3_interface_parity()
+        {
+            AssertInterfaceParity(typeof(ExclusiveConnectionPool), typeof(IConnectionPool));
+            AssertInterfaceParity(typeof(ExclusiveConnectionPoolFactory), typeof(IConnectionPoolFactory));
+            AssertInterfaceParity(typeof(ExclusiveConnectionPool.PooledConnection), typeof(ICheckOutReasonTracker));
+            AssertInterfaceParity(__acquiredConnectionType, typeof(ICheckOutReasonTracker));
+        }
+
+        [Fact]
+        public void ServiceStates_and_CheckOutReasonCounter_tolerate_a_missing_service_id_and_reason()
+        {
+            new ServiceStates().TryGetGeneration(null, out var generation).Should().BeFalse();
+            generation.Should().Be(0);
+
+            var counter = new CheckOutReasonCounter();
+            Record.Exception(() => counter.Decrement(null)).Should().BeNull();
+            counter.GetCheckOutsCount(CheckOutReason.Cursor).Should().Be(0);
+            counter.GetCheckOutsCount(CheckOutReason.Transaction).Should().Be(0);
+        }
+
+        [Fact]
+        public void ListConnectionHolder_Acquire_returns_null_when_empty()
+        {
+            using var semaphore = new SemaphoreSlimSignalable(1);
+            var subject = new ExclusiveConnectionPool.ListConnectionHolder(EventLogger<LogCategories.Connection>.Empty, semaphore);
+
+            subject.Acquire().Should().BeNull();
+            subject.Count.Should().Be(0);
+        }
+
+        [Fact]
+        public void MaintenanceHelper_never_started_is_not_running_and_stops_and_disposes_quietly()
+        {
+            var pool = CreateUninitializedPool();
+            try
+            {
+                var subject = new MaintenanceHelper(pool, TimeSpan.FromMinutes(1)); // never started: no thread
+
+                subject.IsRunning.Should().BeFalse();
+                Record.Exception(() => subject.Stop(null)).Should().BeNull();
+                subject.IsRunning.Should().BeFalse();
+                Record.Exception(() => subject.Dispose()).Should().BeNull(); // once: a second Dispose would cancel a disposed token source
+            }
+            finally
+            {
+                pool.Dispose();
+            }
+        }
+
+        [Fact]
+        public void ExclusiveConnectionPoolFactory_creates_a_pool_without_a_logger_factory()
+        {
+            var subject = new ExclusiveConnectionPoolFactory(new ConnectionPoolSettings(), Mock.Of<IConnectionFactory>(), new EventAggregator(), null);
+
+            var pool = subject.CreateConnectionPool(new ServerId(new ClusterId(1), new DnsEndPoint("localhost", 27017)), new DnsEndPoint("localhost", 27017), Mock.Of<IConnectionExceptionHandler>());
+            try
+            {
+                pool.Should().BeOfType<ExclusiveConnectionPool>(); // never initialized: no maintenance thread, no connection
+                pool.Generation.Should().Be(0);
+            }
+            finally
+            {
+                pool.Dispose();
+            }
+        }
+
+        [Fact]
+        public void ConnectionCreator_disposes_without_a_connection_and_PooledConnection_forwards_a_null_description()
+        {
+            var pool = CreateUninitializedPool();
+            try
+            {
+                Record.Exception(() => new ExclusiveConnectionPool.ConnectionCreator(pool).Dispose()).Should().BeNull();
+
+                // B8: a connection that was never opened has no description (a Moq IConnection stands in for BinaryConnection)
+                var connection = new Mock<IConnection>();
+                connection.SetupGet(c => c.Description).Returns((ConnectionDescription)null);
+                var subject = new ExclusiveConnectionPool.PooledConnection(pool, connection.Object);
+
+                subject.Description.Should().BeNull();
+                subject.IsExpired.Should().BeFalse();
+            }
+            finally
+            {
+                pool.Dispose();
+            }
+        }
+
+        // a pool that is never initialized (no maintenance thread, no connection); the caller disposes it
+        private static ExclusiveConnectionPool CreateUninitializedPool() =>
+            new ExclusiveConnectionPool(
+                new ServerId(new ClusterId(1), new DnsEndPoint("localhost", 27017)),
+                new DnsEndPoint("localhost", 27017),
+                new ConnectionPoolSettings(),
+                Mock.Of<IConnectionFactory>(),
+                Mock.Of<IConnectionExceptionHandler>(),
+                EventLogger<LogCategories.Connection>.Empty);
 
         // an EndPoint type the driver does not know (GetHostAndPort yields a null host); never connected to
         private sealed class UnknownEndPoint : EndPoint
