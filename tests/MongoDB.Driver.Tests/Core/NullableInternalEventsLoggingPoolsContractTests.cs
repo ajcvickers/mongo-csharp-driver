@@ -765,7 +765,8 @@ namespace MongoDB.Driver.Tests.Core
         // description, which BinaryConnection leaves null until Open completes, and the two private helpers that read
         // description?.ServiceId), the holder's Acquire (no reusable connection), the connection creator's connection (null
         // until StartCreating), the maintenance helper's context and thread (null until Start; the thread is null again after
-        // Stop) and B4 (the logger factory is null without logging settings)
+        // Stop), B4 (the logger factory is null without logging settings) and, since Pass 2c Task 2, the forwarded
+        // messageEncoderSettings (IConnection takes MessageEncoderSettings?: the hello and getLastError protocols pass null)
         private static readonly string[] __task3Nullable =
         {
             "PooledConnection.Description", "AcquiredConnection.Description",
@@ -773,7 +774,11 @@ namespace MongoDB.Driver.Tests.Core
             "ListConnectionHolder.Acquire()",
             "ConnectionCreator._connection",
             "MaintenanceHelper._maintenanceExecutingContext", "MaintenanceHelper._maintenanceThread",
-            "ExclusiveConnectionPoolFactory._loggerFactory", "ExclusiveConnectionPoolFactory..ctor(loggerFactory)"
+            "ExclusiveConnectionPoolFactory._loggerFactory", "ExclusiveConnectionPoolFactory..ctor(loggerFactory)",
+            "PooledConnection.ReceiveMessage(messageEncoderSettings)", "PooledConnection.ReceiveMessageAsync(messageEncoderSettings)",
+            "PooledConnection.SendMessage(messageEncoderSettings)", "PooledConnection.SendMessageAsync(messageEncoderSettings)",
+            "AcquiredConnection.ReceiveMessage(messageEncoderSettings)", "AcquiredConnection.ReceiveMessageAsync(messageEncoderSettings)",
+            "AcquiredConnection.SendMessage(messageEncoderSettings)", "AcquiredConnection.SendMessageAsync(messageEncoderSettings)"
         };
 
         [Fact]
@@ -806,6 +811,12 @@ namespace MongoDB.Driver.Tests.Core
             AssertParameters(Methods(typeof(ExclusiveConnectionPool.ConnectionCreator), "FinishCreating").Single(), "description");
             AssertParameters(typeof(ExclusiveConnectionPool.PooledConnection).GetConstructors().Single()); // the only creator, CreateNewConnection, passes non-null
             AssertParameters(__acquiredConnectionType.GetConstructors().Single());
+            foreach (var name in new[] { "ReceiveMessage", "ReceiveMessageAsync", "SendMessage", "SendMessageAsync" })
+            {
+                // Pass 2c Task 2: the handles forward IConnection's MessageEncoderSettings? (null from the hello and getLastError protocols)
+                AssertParameters(Methods(typeof(ExclusiveConnectionPool.PooledConnection), name).Single(), "messageEncoderSettings");
+                AssertParameters(Methods(__acquiredConnectionType, name).Single(), "messageEncoderSettings");
+            }
 
             // the holder returns null when no pooled connection can be reused
             Return(Methods(typeof(ExclusiveConnectionPool.ListConnectionHolder), "Acquire").Single()).ReadState.Should().Be(NullabilityState.Nullable);
@@ -857,6 +868,11 @@ namespace MongoDB.Driver.Tests.Core
             AssertInterfaceParity(typeof(ExclusiveConnectionPoolFactory), typeof(IConnectionPoolFactory));
             AssertInterfaceParity(typeof(ExclusiveConnectionPool.PooledConnection), typeof(ICheckOutReasonTracker));
             AssertInterfaceParity(__acquiredConnectionType, typeof(ICheckOutReasonTracker));
+
+            // Pass 2c: IConnection is annotated (C1 Description, Task 2 MessageEncoderSettings?), so the handles are checked against it too
+            AssertInterfaceParity(typeof(ExclusiveConnectionPool.PooledConnection), typeof(IConnection));
+            AssertInterfaceParity(__acquiredConnectionType, typeof(IConnection));
+            AssertInterfaceParity(__acquiredConnectionType, typeof(IConnectionHandle));
         }
 
         [Fact]

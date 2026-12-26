@@ -20,12 +20,16 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
 using FluentAssertions;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Clusters;
+using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.ConnectionPools;
 using MongoDB.Driver.Core.Connections;
+using MongoDB.Driver.Core.Events;
+using MongoDB.Driver.Core.Logging;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Servers;
 using Xunit;
@@ -274,7 +278,8 @@ namespace MongoDB.Driver.Tests.Core
         };
 
         // the nullable reference positions: C1 (a connection has no description until Open completes, and IsInitialized
-        // accepts that), the optional authenticator (null without a credential), C9 (no Stable API declared, no topology
+        // accepts that), the message encoder settings (the hello and getLastError protocols pass null; Task 2 Ruling,
+        // review finding I1), the optional authenticator (null without a credential), C9 (no Stable API declared, no topology
         // version outside streaming hello, ClientMetadata's optional application name and library info), C5 (the
         // environment-variable helpers), the nullable optional inputs that the ClientDocumentHelper bodies test, and the
         // client document itself, which is null when the 512-byte truncation cannot shrink it enough (the hello then
@@ -282,6 +287,8 @@ namespace MongoDB.Driver.Tests.Core
         private static readonly string[] __task1Nullable =
         {
             "IConnection.Description",
+            "IConnection.ReceiveMessage(messageEncoderSettings)", "IConnection.ReceiveMessageAsync(messageEncoderSettings)",
+            "IConnection.SendMessage(messageEncoderSettings)", "IConnection.SendMessageAsync(messageEncoderSettings)",
             "ConnectionInitializerContext.Authenticator", "ConnectionInitializerContext..ctor(authenticator)",
             "ConnectionDescriptionExtensions.IsInitialized(description)",
             "ClientMetadata._applicationName", "ClientMetadata._clientDocument",
@@ -339,6 +346,11 @@ namespace MongoDB.Driver.Tests.Core
             }
 
             AssertParameters(Methods(typeof(IConnection), "CompleteCommandActivityWithException").Single()); // callers pass the caught exception
+            foreach (var name in new[] { "ReceiveMessage", "ReceiveMessageAsync", "SendMessage", "SendMessageAsync" })
+            {
+                AssertParameters(Methods(typeof(IConnection), name).Single(), "messageEncoderSettings"); // Task 2 Ruling (I1)
+            }
+
             Return(Methods(typeof(IConnectionHandle), "Fork").Single()).ReadState.Should().Be(NullabilityState.NotNull);
             AssertParameters(Methods(typeof(ConnectionDescriptionExtensions), "IsInitialized").Single(), "description");
 
@@ -545,6 +557,199 @@ namespace MongoDB.Driver.Tests.Core
 
             ClientDocumentHelper.CreateClientDocument("app", driverDocument, osDocument, "p", null, null).Should().BeNull();
             ClientDocumentHelper.RemoveOptionalFieldsUntilDocumentIsLessThan512Bytes(null).Should().BeNull();
+        }
+
+        // ---- Task 2: stream factories, command event helper and BinaryConnection ----
+
+        private const BindingFlags AllDeclared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+        private static Type Nested(Type type, string name)
+        {
+            var nested = type.GetNestedType(name, BindingFlags.NonPublic);
+            nested.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return nested;
+        }
+
+        // every type declared in the 6 Task 2 files, the private nested helpers included
+        private static readonly Type[] __task2Types =
+        {
+            typeof(Socks5Helper), typeof(Socks5ProxyStreamFactory),
+            typeof(TcpStreamFactory), Nested(typeof(TcpStreamFactory), "PreferredAddressFamilyComparer"),
+            typeof(CommandEventHelper), Nested(typeof(CommandEventHelper), "CommandState"), Nested(typeof(CommandEventHelper), "ExpectedResponseType"),
+            typeof(BinaryConnection), Nested(typeof(BinaryConnection), "OpenConnectionHelper"), Nested(typeof(BinaryConnection), "ReceiveMessageHelper"),
+            Nested(typeof(BinaryConnection), "SendMessageHelper"), Nested(typeof(BinaryConnection), "State"),
+            typeof(BinaryConnectionFactory)
+        };
+
+        // the nullable reference positions: C1 (no description until Open completes), the state that Open assigns
+        // (stream, initializer context, open task), C2/C9 (no logger factory when logging is not configured, no tracing
+        // options, no Stable API declared), the exceptions WrapExceptionIfRequired does not wrap, the helpers' stopwatches
+        // (started by the first helper call, not the constructor), the command state dictionary and activity (created on
+        // demand), the optional reply and session id, the BCL IComparer<T> shape, and the message encoder settings that
+        // IConnection now takes as MessageEncoderSettings? (Ruling, review finding I1: the hello and getLastError protocols pass null)
+        private static readonly string[] __task2Nullable =
+        {
+            "BinaryConnection._connectionInitializerContext", "BinaryConnection._description", "BinaryConnection._openTask", "BinaryConnection._stream",
+            "BinaryConnection.Description",
+            "BinaryConnection..ctor(loggerFactory)", "BinaryConnection..ctor(tracingOptions)",
+            "BinaryConnection.WrapExceptionIfRequired()", "BinaryConnection.AddBackpressureErrorLabelsIfRequired(exception)",
+            "OpenConnectionHelper._stopwatch", "ReceiveMessageHelper._stopwatch", "SendMessageHelper._networkStopwatch",
+            "BinaryConnectionFactory._loggerFactory", "BinaryConnectionFactory._tracingOptions",
+            "BinaryConnectionFactory..ctor(serverApi)", "BinaryConnectionFactory..ctor(loggerFactory)", "BinaryConnectionFactory..ctor(tracingOptions)",
+            "CommandEventHelper._state", "CommandEventHelper._currentCommandActivity", "CommandEventHelper..ctor(tracingOptions)",
+            "CommandEventHelper.CompleteCommandActivityWithSuccess(reply)", "CommandEventHelper.TrackCommandState(sessionId)",
+            "BinaryConnection.ReceiveMessage(messageEncoderSettings)", "BinaryConnection.ReceiveMessageAsync(messageEncoderSettings)",
+            "BinaryConnection.SendMessage(messageEncoderSettings)", "BinaryConnection.SendMessageAsync(messageEncoderSettings)",
+            "BinaryConnection.CompressMessage(messageEncoderSettings)", // both overloads
+            "ReceiveMessageHelper._messageEncoderSettings", "ReceiveMessageHelper..ctor(messageEncoderSettings)",
+            "SendMessageHelper._messageEncoderSettings", "SendMessageHelper..ctor(messageEncoderSettings)",
+            "CommandEventHelper.BeforeSending(encoderSettings)", "CommandEventHelper.AfterReceiving(encoderSettings)",
+            "CommandEventHelper.ProcessCommandResponseMessage(encoderSettings)",
+            "PreferredAddressFamilyComparer.Compare(x)", "PreferredAddressFamilyComparer.Compare(y)"
+        };
+
+        [Fact]
+        public void Task2_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepAll(__task2Types, __task2Nullable, failures);
+
+            failures.Should().BeEmpty();
+            __task2Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task2Nullable.Contains(key)).Should().HaveCount(__task2Nullable.Length + 1); // CompressMessage(messageEncoderSettings) twice
+            visited.Should().HaveCount(222); // every reference position of the 13 types (independent of the annotations), counted by hand:
+            // Socks5Helper 19, Socks5ProxyStreamFactory 8, TcpStreamFactory 20, PreferredAddressFamilyComparer 2, CommandEventHelper 45
+            // (3 fields, 42 method positions), CommandState 3, ExpectedResponseType 0, BinaryConnection 77 (14 fields, 4 properties,
+            // 59 method positions), OpenConnectionHelper 4, ReceiveMessageHelper 14, SendMessageHelper 13, State 0, BinaryConnectionFactory 17
+        }
+
+        [Fact]
+        public void Task2_pins()
+        {
+            // C1 and the state Open assigns; the handshake collaborators are guarded
+            Property(typeof(BinaryConnection), "Description").ReadState.Should().Be(NullabilityState.Nullable);
+            foreach (var name in new[] { "_description", "_stream", "_connectionInitializerContext", "_openTask" })
+            {
+                Field(typeof(BinaryConnection), name).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+
+            AssertParameters(typeof(BinaryConnection).GetConstructors().Single(), "loggerFactory", "tracingOptions");
+            Return(Methods(typeof(BinaryConnection), "WrapExceptionIfRequired").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(Methods(typeof(BinaryConnection), "AddBackpressureErrorLabelsIfRequired").Single(), "exception");
+
+            // EncodeMessage resets its out parameter to null first and assigns the sent message before every normal return
+            var encodeMessage = Methods(Nested(typeof(BinaryConnection), "SendMessageHelper"), "EncodeMessage").Single();
+            var sentMessage = encodeMessage.GetParameters().Single(p => p.Name == "sentMessage");
+            FlowAttributes(sentMessage).Should().Equal("NotNullAttribute()");
+            __context.Create(sentMessage).WriteState.Should().Be(NullabilityState.Nullable);
+            __context.Create(sentMessage).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // C2/C9 on the factory
+            AssertParameters(typeof(BinaryConnectionFactory).GetConstructors().Single(), "serverApi", "loggerFactory", "tracingOptions");
+            Field(typeof(BinaryConnectionFactory), "_loggerFactory").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(BinaryConnectionFactory), "_tracingOptions").ReadState.Should().Be(NullabilityState.Nullable);
+            var createConnection = Methods(typeof(BinaryConnectionFactory), "CreateConnection").Single();
+            AssertParameters(createConnection);
+            Return(createConnection).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // CommandEventHelper: on-demand state and activity, optional tracing options and reply; the command state's
+            // fields are set by its only creator (TrackCommandState's object initializer); the redaction input is non-null
+            AssertParameters(typeof(CommandEventHelper).GetConstructors().Single(), "tracingOptions");
+            Field(typeof(CommandEventHelper), "_state").ReadState.Should().Be(NullabilityState.Nullable);
+            GenericArgumentStates(Field(typeof(CommandEventHelper), "_state")).Should().Equal(NullabilityState.NotNull, NullabilityState.NotNull);
+            Field(typeof(CommandEventHelper), "_currentCommandActivity").ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(Methods(typeof(CommandEventHelper), "CompleteCommandActivityWithSuccess").Single(), "reply");
+            AssertParameters(Methods(typeof(CommandEventHelper), "TrackCommandState").Single(), "sessionId");
+            AssertParameters(Methods(typeof(CommandEventHelper), "ShouldRedactCommand").Single());
+            foreach (var name in new[] { "CommandName", "Stopwatch", "QueryNamespace" })
+            {
+                Field(Nested(typeof(CommandEventHelper), "CommandState"), name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            // the stream factories keep IStreamFactory's non-null shapes; the SOCKS5 helpers are non-null in and out
+            foreach (var type in new[] { typeof(TcpStreamFactory), typeof(Socks5ProxyStreamFactory) })
+            {
+                foreach (var name in new[] { "CreateStream", "CreateStreamAsync" })
+                {
+                    var method = Methods(type, name).Single();
+                    AssertParameters(method);
+                    var result = Return(method);
+                    (method.ReturnType.IsGenericType ? result.GenericTypeArguments.Single() : result).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{name}");
+                }
+            }
+
+            foreach (var method in typeof(Socks5Helper).GetMethods(AllDeclared))
+            {
+                AssertParameters(method);
+            }
+
+            AssertParameters(Methods(Nested(typeof(TcpStreamFactory), "PreferredAddressFamilyComparer"), "Compare").Single(), "x", "y");
+        }
+
+        [Fact]
+        public void Task2_interface_parity()
+        {
+            AssertInterfaceParity(typeof(BinaryConnection), typeof(IConnection));
+            AssertInterfaceParity(typeof(BinaryConnectionFactory), typeof(IConnectionFactory));
+            AssertInterfaceParity(typeof(TcpStreamFactory), typeof(IStreamFactory));
+            AssertInterfaceParity(typeof(Socks5ProxyStreamFactory), typeof(IStreamFactory));
+            AssertInterfaceParity(Nested(typeof(TcpStreamFactory), "PreferredAddressFamilyComparer"), typeof(IComparer<EndPoint>));
+        }
+
+        [Fact]
+        public void BinaryConnectionFactory_accepts_null_collaborators_and_creates_a_connection_without_a_description()
+        {
+            var factory = new BinaryConnectionFactory(new ConnectionSettings(), new TcpStreamFactory(), new EventAggregator(), null, new ClientMetadata(null, null), null, null, TimeSpan.Zero, TimeSpan.Zero);
+            var serverId = new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017));
+
+            var connection = factory.CreateConnection(serverId, serverId.EndPoint); // never opened: no socket
+            try
+            {
+                connection.Should().BeOfType<BinaryConnection>();
+                connection.Description.Should().BeNull();
+            }
+            finally
+            {
+                connection.Dispose();
+            }
+        }
+
+        [Fact]
+        public void CommandEventHelper_accepts_null_tracing_options_and_redacts_authentication_commands()
+        {
+            var helper = new CommandEventHelper(EventLogger<LogCategories.Command>.Empty, null);
+            helper.ShouldCallConnectionFailed.Should().BeFalse(); // no command state without subscribers or listeners
+            helper.EnsureCommandActivityCompleted(); // no activity: nothing to complete
+
+            var shouldRedactCommand = typeof(CommandEventHelper).GetMethod("ShouldRedactCommand", BindingFlags.NonPublic | BindingFlags.Static);
+            ((bool)shouldRedactCommand.Invoke(null, new object[] { new BsonDocument("saslStart", 1) })).Should().BeTrue();
+            ((bool)shouldRedactCommand.Invoke(null, new object[] { new BsonDocument("find", "c") })).Should().BeFalse();
+        }
+
+        [Fact]
+        public void HelloHelper_CreateProtocol_passes_null_message_encoder_settings_to_the_connection()
+        {
+            // the source of the null behind IConnection's MessageEncoderSettings? (Ruling, review finding I1): the hello
+            // protocol is built without encoder settings and CommandWireProtocol forwards its field to Send/ReceiveMessage
+            var protocol = HelloHelper.CreateProtocol(HelloHelper.CreateCommand(null), null);
+
+            var field = protocol.GetType().GetField("_messageEncoderSettings", BindingFlags.NonPublic | BindingFlags.Instance);
+            field.Should().NotBeNull();
+            field.GetValue(protocol).Should().BeNull();
+        }
+
+        [Fact]
+        public void PreferredAddressFamilyComparer_orders_the_preferred_address_family_first()
+        {
+            var comparerType = Nested(typeof(TcpStreamFactory), "PreferredAddressFamilyComparer");
+            var comparer = (IComparer<EndPoint>)Activator.CreateInstance(comparerType, AddressFamily.InterNetworkV6);
+            var v4 = new IPEndPoint(IPAddress.Loopback, 27017);
+            var v6 = new IPEndPoint(IPAddress.IPv6Loopback, 27017);
+
+            comparer.Compare(v6, v4).Should().Be(-1);
+            comparer.Compare(v4, v6).Should().Be(1);
+            comparer.Compare(v4, v4).Should().Be(0);
+            new EndPoint[] { v4, v6 }.OrderBy(x => x, comparer).Should().Equal(v6, v4);
         }
     }
 }

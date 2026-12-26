@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
@@ -117,7 +119,7 @@ internal static class Socks5Helper
                 ProcessAuthenticationResponse(buffer);
             }
 
-            var connectRequestLength = CreateConnectRequest(buffer, targetHost, targetPort);
+            var connectRequestLength = CreateConnectRequest(buffer, targetHost!, targetPort); // invariant: product endpoints are DnsEndPoint or IPEndPoint; exception: a custom EndPoint has no host and EncodeString throws IOException as before
             stream.Write(buffer, 0, connectRequestLength);
 
             stream.ReadBytes(buffer, 0, 5, cancellationToken: cancellationToken);
@@ -154,7 +156,7 @@ internal static class Socks5Helper
                 ProcessAuthenticationResponse(buffer);
             }
 
-            var connectRequestLength = CreateConnectRequest(buffer, targetHost, targetPort);
+            var connectRequestLength = CreateConnectRequest(buffer, targetHost!, targetPort); // invariant: product endpoints are DnsEndPoint or IPEndPoint; exception: a custom EndPoint has no host and EncodeString throws IOException as before
             await stream.WriteAsync(buffer, 0, connectRequestLength, cancellationToken).ConfigureAwait(false);
 
             await stream.ReadBytesAsync(buffer, 0, 5, cancellationToken: cancellationToken).ConfigureAwait(false);

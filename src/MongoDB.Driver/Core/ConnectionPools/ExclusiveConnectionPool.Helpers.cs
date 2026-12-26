@@ -466,7 +466,7 @@ namespace MongoDB.Driver.Core.ConnectionPools
                 }
             }
 
-            public ResponseCommandMessage ReceiveMessage(OperationContext operationContext, int responseTo, MessageEncoderSettings messageEncoderSettings)
+            public ResponseCommandMessage ReceiveMessage(OperationContext operationContext, int responseTo, MessageEncoderSettings? messageEncoderSettings)
             {
                 try
                 {
@@ -483,7 +483,7 @@ namespace MongoDB.Driver.Core.ConnectionPools
                 }
             }
 
-            public async Task<ResponseCommandMessage> ReceiveMessageAsync(OperationContext operationContext, int responseTo, MessageEncoderSettings messageEncoderSettings)
+            public async Task<ResponseCommandMessage> ReceiveMessageAsync(OperationContext operationContext, int responseTo, MessageEncoderSettings? messageEncoderSettings)
             {
                 try
                 {
@@ -500,7 +500,7 @@ namespace MongoDB.Driver.Core.ConnectionPools
                 }
             }
 
-            public void SendMessage(OperationContext operationContext, RequestCommandMessage message, MessageEncoderSettings messageEncoderSettings)
+            public void SendMessage(OperationContext operationContext, RequestCommandMessage message, MessageEncoderSettings? messageEncoderSettings)
             {
                 try
                 {
@@ -517,7 +517,7 @@ namespace MongoDB.Driver.Core.ConnectionPools
                 }
             }
 
-            public async Task SendMessageAsync(OperationContext operationContext, RequestCommandMessage message, MessageEncoderSettings messageEncoderSettings)
+            public async Task SendMessageAsync(OperationContext operationContext, RequestCommandMessage message, MessageEncoderSettings? messageEncoderSettings)
             {
                 try
                 {
@@ -669,25 +669,25 @@ namespace MongoDB.Driver.Core.ConnectionPools
                 return _reference.Instance.ReauthenticateAsync(operationContext);
             }
 
-            public Task<ResponseCommandMessage> ReceiveMessageAsync(OperationContext operationContext, int responseTo, MessageEncoderSettings messageEncoderSettings)
+            public Task<ResponseCommandMessage> ReceiveMessageAsync(OperationContext operationContext, int responseTo, MessageEncoderSettings? messageEncoderSettings)
             {
                 ThrowIfDisposed();
                 return _reference.Instance.ReceiveMessageAsync(operationContext, responseTo, messageEncoderSettings);
             }
 
-            public ResponseCommandMessage ReceiveMessage(OperationContext operationContext, int responseTo, MessageEncoderSettings messageEncoderSettings)
+            public ResponseCommandMessage ReceiveMessage(OperationContext operationContext, int responseTo, MessageEncoderSettings? messageEncoderSettings)
             {
                 ThrowIfDisposed();
                 return _reference.Instance.ReceiveMessage(operationContext, responseTo, messageEncoderSettings);
             }
 
-            public void SendMessage(OperationContext operationContext, RequestCommandMessage message, MessageEncoderSettings messageEncoderSettings)
+            public void SendMessage(OperationContext operationContext, RequestCommandMessage message, MessageEncoderSettings? messageEncoderSettings)
             {
                 ThrowIfDisposed();
                 _reference.Instance.SendMessage(operationContext, message, messageEncoderSettings);
             }
 
-            public Task SendMessageAsync(OperationContext operationContext, RequestCommandMessage message, MessageEncoderSettings messageEncoderSettings)
+            public Task SendMessageAsync(OperationContext operationContext, RequestCommandMessage message, MessageEncoderSettings? messageEncoderSettings)
             {
                 ThrowIfDisposed();
                 return _reference.Instance.SendMessageAsync(operationContext, message, messageEncoderSettings);

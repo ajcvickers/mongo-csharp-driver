@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Net;
 using System.Threading;
@@ -41,20 +44,20 @@ namespace MongoDB.Driver.Core.Connections
         private readonly ICompressorSource _compressorSource;
         private ConnectionId _connectionId;
         private readonly IConnectionInitializer _connectionInitializer;
-        private ConnectionInitializerContext _connectionInitializerContext;
+        private ConnectionInitializerContext? _connectionInitializerContext;
         private readonly EndPoint _endPoint;
-        private ConnectionDescription _description;
+        private ConnectionDescription? _description;
         private bool _failedEventHasBeenRaised;
         private DateTime _lastUsedAtUtc;
         private DateTime _openedAtUtc;
         private readonly object _openLock = new object();
-        private Task _openTask;
+        private Task? _openTask;
         private CompressorType? _sendCompressorType;
         private readonly ConnectionSettings _settings;
         private readonly TimeSpan _socketReadTimeout;
         private readonly TimeSpan _socketWriteTimeout;
         private readonly InterlockedInt32 _state;
-        private Stream _stream;
+        private Stream? _stream;
         private readonly IStreamFactory _streamFactory;
         private readonly EventLogger<LogCategories.Connection> _eventLogger;
 
@@ -65,8 +68,8 @@ namespace MongoDB.Driver.Core.Connections
             IStreamFactory streamFactory,
             IConnectionInitializer connectionInitializer,
             IEventSubscriber eventSubscriber,
-            ILoggerFactory loggerFactory,
-            TracingOptions tracingOptions,
+            ILoggerFactory? loggerFactory,
+            TracingOptions? tracingOptions,
             TimeSpan socketReadTimeout,
             TimeSpan socketWriteTimeout)
         {
@@ -92,7 +95,7 @@ namespace MongoDB.Driver.Core.Connections
             get { return _connectionId; }
         }
 
-        public ConnectionDescription Description
+        public ConnectionDescription? Description
         {
             get { return _description; }
         }
@@ -206,7 +209,7 @@ namespace MongoDB.Driver.Core.Connections
         {
             ThrowIfCancelledOrDisposed(operationContext);
 
-            TaskCompletionSource<bool> taskCompletionSource = null;
+            TaskCompletionSource<bool>? taskCompletionSource = null;
             var connecting = false;
             lock (_openLock)
             {
@@ -225,17 +228,17 @@ namespace MongoDB.Driver.Core.Connections
                 try
                 {
                     OpenHelper(operationContext);
-                    taskCompletionSource.TrySetResult(true);
+                    taskCompletionSource!.TrySetResult(true); // invariant: connecting is set only where taskCompletionSource is assigned
                 }
                 catch (Exception ex)
                 {
-                    taskCompletionSource.TrySetException(ex);
+                    taskCompletionSource!.TrySetException(ex); // invariant: connecting is set only where taskCompletionSource is assigned
                     throw;
                 }
             }
             else
             {
-                _openTask.GetAwaiter().GetResult();
+                _openTask!.GetAwaiter().GetResult(); // invariant: the Connecting transition assigns it under _openLock; exception: a Dispose racing this Open leaves it null and throws NullReferenceException as before
             }
         }
 
@@ -250,14 +253,14 @@ namespace MongoDB.Driver.Core.Connections
                     _openedAtUtc = DateTime.UtcNow;
                     _openTask = OpenHelperAsync(operationContext);
                 }
-                return _openTask;
+                return _openTask!; // invariant: the Connecting transition assigns it under _openLock; exception: a Dispose racing this OpenAsync returns null as before
             }
         }
 
         private void OpenHelper(OperationContext operationContext)
         {
             var helper = new OpenConnectionHelper(this);
-            ConnectionDescription handshakeDescription = null;
+            ConnectionDescription? handshakeDescription = null;
             try
             {
                 helper.OpeningConnection();
@@ -304,7 +307,7 @@ namespace MongoDB.Driver.Core.Connections
         private async Task OpenHelperAsync(OperationContext operationContext)
         {
             var helper = new OpenConnectionHelper(this);
-            ConnectionDescription handshakeDescription = null;
+            ConnectionDescription? handshakeDescription = null;
             try
             {
                 helper.OpeningConnection();
@@ -350,13 +353,13 @@ namespace MongoDB.Driver.Core.Connections
         public void Reauthenticate(OperationContext operationContext)
         {
             InvalidateAuthenticator();
-            _connectionInitializerContext = _connectionInitializer.Authenticate(operationContext, this, _connectionInitializerContext);
+            _connectionInitializerContext = _connectionInitializer.Authenticate(operationContext, this, _connectionInitializerContext!); // invariant: SendHello stored it; exception: a reauthentication error on the hello itself passes null and Authenticate throws ArgumentNullException as before
         }
 
         public async Task ReauthenticateAsync(OperationContext operationContext)
         {
             InvalidateAuthenticator();
-            _connectionInitializerContext = await _connectionInitializer.AuthenticateAsync(operationContext, this, _connectionInitializerContext).ConfigureAwait(false);
+            _connectionInitializerContext = await _connectionInitializer.AuthenticateAsync(operationContext, this, _connectionInitializerContext!).ConfigureAwait(false); // invariant: SendHelloAsync stored it; exception: a reauthentication error on the hello itself passes null and AuthenticateAsync throws ArgumentNullException as before
         }
 
         private void InvalidateAuthenticator()
@@ -372,14 +375,14 @@ namespace MongoDB.Driver.Core.Connections
             try
             {
                 var messageSizeBytes = new byte[4];
-                _stream.ReadBytes(messageSizeBytes, 0, 4, (int)operationContext.RemainingTimeoutOrDefault(_socketReadTimeout).TotalMilliseconds, operationContext.CancellationToken);
+                _stream!.ReadBytes(messageSizeBytes, 0, 4, (int)operationContext.RemainingTimeoutOrDefault(_socketReadTimeout).TotalMilliseconds, operationContext.CancellationToken); // invariant: the caller saw state Initializing or Open, which Open sets only after assigning _stream
                 var messageSize = BinaryPrimitives.ReadInt32LittleEndian(messageSizeBytes);
                 EnsureMessageSizeIsValid(messageSize);
                 var inputBufferChunkSource = new InputBufferChunkSource(BsonChunkPool.Default);
                 var buffer = ByteBufferFactory.Create(inputBufferChunkSource, messageSize);
                 buffer.Length = messageSize;
                 buffer.SetBytes(0, messageSizeBytes, 0, 4);
-                _stream.ReadBytes(buffer, 4, messageSize - 4, (int)operationContext.RemainingTimeoutOrDefault(_socketReadTimeout).TotalMilliseconds, operationContext.CancellationToken);
+                _stream!.ReadBytes(buffer, 4, messageSize - 4, (int)operationContext.RemainingTimeoutOrDefault(_socketReadTimeout).TotalMilliseconds, operationContext.CancellationToken); // invariant: the caller saw state Initializing or Open, which Open sets only after assigning _stream
                 _lastUsedAtUtc = DateTime.UtcNow;
                 buffer.MakeReadOnly();
                 return buffer;
@@ -404,14 +407,14 @@ namespace MongoDB.Driver.Core.Connections
             try
             {
                 var messageSizeBytes = new byte[4];
-                await _stream.ReadBytesAsync(messageSizeBytes, 0, 4, (int)operationContext.RemainingTimeoutOrDefault(_socketReadTimeout).TotalMilliseconds, operationContext.CancellationToken).ConfigureAwait(false);
+                await _stream!.ReadBytesAsync(messageSizeBytes, 0, 4, (int)operationContext.RemainingTimeoutOrDefault(_socketReadTimeout).TotalMilliseconds, operationContext.CancellationToken).ConfigureAwait(false); // invariant: the caller saw state Initializing or Open, which Open sets only after assigning _stream
                 var messageSize = BinaryPrimitives.ReadInt32LittleEndian(messageSizeBytes);
                 EnsureMessageSizeIsValid(messageSize);
                 var inputBufferChunkSource = new InputBufferChunkSource(BsonChunkPool.Default);
                 var buffer = ByteBufferFactory.Create(inputBufferChunkSource, messageSize);
                 buffer.Length = messageSize;
                 buffer.SetBytes(0, messageSizeBytes, 0, 4);
-                await _stream.ReadBytesAsync(buffer, 4, messageSize - 4, (int)operationContext.RemainingTimeoutOrDefault(_socketReadTimeout).TotalMilliseconds, operationContext.CancellationToken).ConfigureAwait(false);
+                await _stream!.ReadBytesAsync(buffer, 4, messageSize - 4, (int)operationContext.RemainingTimeoutOrDefault(_socketReadTimeout).TotalMilliseconds, operationContext.CancellationToken).ConfigureAwait(false); // invariant: the caller saw state Initializing or Open, which Open sets only after assigning _stream
                 _lastUsedAtUtc = DateTime.UtcNow;
                 buffer.MakeReadOnly();
                 return buffer;
@@ -434,7 +437,7 @@ namespace MongoDB.Driver.Core.Connections
         public ResponseCommandMessage ReceiveMessage(
             OperationContext operationContext,
             int responseTo,
-            MessageEncoderSettings messageEncoderSettings)
+            MessageEncoderSettings? messageEncoderSettings)
         {
             ThrowIfCancelledOrDisposedOrNotOpen(operationContext);
 
@@ -467,7 +470,7 @@ namespace MongoDB.Driver.Core.Connections
         public async Task<ResponseCommandMessage> ReceiveMessageAsync(
             OperationContext operationContext,
             int responseTo,
-            MessageEncoderSettings messageEncoderSettings)
+            MessageEncoderSettings? messageEncoderSettings)
         {
             ThrowIfCancelledOrDisposedOrNotOpen(operationContext);
 
@@ -513,7 +516,7 @@ namespace MongoDB.Driver.Core.Connections
             try
             {
                 var timeout = operationContext.RemainingTimeoutOrDefault(_socketWriteTimeout);
-                _stream.WriteBytes(buffer, 0, buffer.Length, (int)timeout.TotalMilliseconds, operationContext.CancellationToken);
+                _stream!.WriteBytes(buffer, 0, buffer.Length, (int)timeout.TotalMilliseconds, operationContext.CancellationToken); // invariant: the caller saw state Initializing or Open, which Open sets only after assigning _stream
                 _lastUsedAtUtc = DateTime.UtcNow;
             }
             catch (Exception ex)
@@ -541,7 +544,7 @@ namespace MongoDB.Driver.Core.Connections
             try
             {
                 var timeout = operationContext.RemainingTimeoutOrDefault(_socketWriteTimeout);
-                await _stream.WriteBytesAsync(buffer, 0, buffer.Length, (int)timeout.TotalMilliseconds, operationContext.CancellationToken).ConfigureAwait(false);
+                await _stream!.WriteBytesAsync(buffer, 0, buffer.Length, (int)timeout.TotalMilliseconds, operationContext.CancellationToken).ConfigureAwait(false); // invariant: the caller saw state Initializing or Open, which Open sets only after assigning _stream
                 _lastUsedAtUtc = DateTime.UtcNow;
             }
             catch (Exception ex)
@@ -559,7 +562,7 @@ namespace MongoDB.Driver.Core.Connections
             }
         }
 
-        public void SendMessage(OperationContext operationContext, RequestCommandMessage message, MessageEncoderSettings messageEncoderSettings)
+        public void SendMessage(OperationContext operationContext, RequestCommandMessage message, MessageEncoderSettings? messageEncoderSettings)
         {
             Ensure.IsNotNull(message, nameof(message));
             ThrowIfCancelledOrDisposedOrNotOpen(operationContext);
@@ -595,7 +598,7 @@ namespace MongoDB.Driver.Core.Connections
             }
         }
 
-        public async Task SendMessageAsync(OperationContext operationContext, RequestCommandMessage message, MessageEncoderSettings messageEncoderSettings)
+        public async Task SendMessageAsync(OperationContext operationContext, RequestCommandMessage message, MessageEncoderSettings? messageEncoderSettings)
         {
             Ensure.IsNotNull(message, nameof(message));
             ThrowIfCancelledOrDisposedOrNotOpen(operationContext);
@@ -641,7 +644,7 @@ namespace MongoDB.Driver.Core.Connections
             _commandEventHelper.EnsureCommandActivityCompleted();
         }
 
-        private void AddBackpressureErrorLabelsIfRequired(MongoConnectionException exception)
+        private void AddBackpressureErrorLabelsIfRequired(MongoConnectionException? exception)
         {
             if (exception == null)
             {
@@ -674,7 +677,7 @@ namespace MongoDB.Driver.Core.Connections
         private IByteBuffer CompressMessage(
             CommandMessage message,
             IByteBuffer uncompressedBuffer,
-            MessageEncoderSettings messageEncoderSettings)
+            MessageEncoderSettings? messageEncoderSettings)
         {
             var outputBufferChunkSource = new OutputBufferChunkSource(BsonChunkPool.Default);
             var compressedBuffer = new MultiChunkBuffer(outputBufferChunkSource);
@@ -708,9 +711,9 @@ namespace MongoDB.Driver.Core.Connections
             CommandMessage message,
             ByteBufferStream uncompressedMessageStream,
             ByteBufferStream compressedStream,
-            MessageEncoderSettings messageEncoderSettings)
+            MessageEncoderSettings? messageEncoderSettings)
         {
-            var compressedMessage = new CompressedMessage(message, uncompressedMessageStream, _sendCompressorType.Value);
+            var compressedMessage = new CompressedMessage(message, uncompressedMessageStream, _sendCompressorType!.Value); // invariant: reached only when ShouldBeCompressed saw HasValue, and only Open assigns the field
             var compressedMessageEncoderFactory = new BinaryMessageEncoderFactory(compressedStream, messageEncoderSettings, _compressorSource);
             var compressedMessageEncoder = compressedMessageEncoderFactory.GetCompressedMessageEncoder();
             compressedMessageEncoder.WriteMessage(compressedMessage);
@@ -743,7 +746,7 @@ namespace MongoDB.Driver.Core.Connections
             }
         }
 
-        private MongoConnectionException WrapExceptionIfRequired(OperationContext operationContext, Exception ex, string action)
+        private MongoConnectionException? WrapExceptionIfRequired(OperationContext operationContext, Exception ex, string action)
         {
             if (ex is TimeoutException && operationContext.IsRootContextTimeoutConfigured())
             {
@@ -772,7 +775,7 @@ namespace MongoDB.Driver.Core.Connections
         private class OpenConnectionHelper
         {
             private readonly BinaryConnection _connection;
-            private Stopwatch _stopwatch;
+            private Stopwatch? _stopwatch;
 
             public OpenConnectionHelper(BinaryConnection connection)
             {
@@ -811,8 +814,8 @@ namespace MongoDB.Driver.Core.Connections
 
             public void OpenedConnection()
             {
-                _stopwatch.Stop();
-                _connection._connectionId = _connection._description.ConnectionId;
+                _stopwatch!.Stop(); // invariant: OpenHelper(Async) call OpeningConnection first
+                _connection._connectionId = _connection._description!.ConnectionId; // invariant: OpenHelper(Async) assign the handshake description just before calling this
 
                 if (!_connection._state.TryChange(State.Initializing, State.Open))
                 {
@@ -843,12 +846,12 @@ namespace MongoDB.Driver.Core.Connections
             private readonly ICompressorSource _compressorSource;
             private readonly BinaryConnection _connection;
             private TimeSpan _deserializationDuration;
-            private readonly MessageEncoderSettings _messageEncoderSettings;
+            private readonly MessageEncoderSettings? _messageEncoderSettings;
             private TimeSpan _networkDuration;
             private readonly int _responseTo;
-            private Stopwatch _stopwatch;
+            private Stopwatch? _stopwatch;
 
-            public ReceiveMessageHelper(BinaryConnection connection, int responseTo, MessageEncoderSettings messageEncoderSettings, ICompressorSource compressorSource)
+            public ReceiveMessageHelper(BinaryConnection connection, int responseTo, MessageEncoderSettings? messageEncoderSettings, ICompressorSource compressorSource)
             {
                 _compressorSource = compressorSource;
                 _connection = connection;
@@ -860,7 +863,7 @@ namespace MongoDB.Driver.Core.Connections
             {
                 operationContext.ThrowIfTimedOutOrCanceled();
 
-                _stopwatch.Stop();
+                _stopwatch!.Stop(); // invariant: ReceiveMessage(Async) call ReceivingMessage first
                 _networkDuration = _stopwatch.Elapsed;
 
                 ResponseCommandMessage message;
@@ -929,12 +932,12 @@ namespace MongoDB.Driver.Core.Connections
         {
             private readonly Stopwatch _commandStopwatch;
             private readonly BinaryConnection _connection;
-            private readonly MessageEncoderSettings _messageEncoderSettings;
+            private readonly MessageEncoderSettings? _messageEncoderSettings;
             private readonly RequestCommandMessage _message;
             private TimeSpan _serializationDuration;
-            private Stopwatch _networkStopwatch;
+            private Stopwatch? _networkStopwatch;
 
-            public SendMessageHelper(BinaryConnection connection, RequestCommandMessage message, MessageEncoderSettings messageEncoderSettings)
+            public SendMessageHelper(BinaryConnection connection, RequestCommandMessage message, MessageEncoderSettings? messageEncoderSettings)
             {
                 _connection = connection;
                 _message = message;
@@ -943,7 +946,7 @@ namespace MongoDB.Driver.Core.Connections
                 _commandStopwatch = Stopwatch.StartNew();
             }
 
-            public IByteBuffer EncodeMessage(OperationContext operationContext, out RequestCommandMessage sentMessage)
+            public IByteBuffer EncodeMessage(OperationContext operationContext, [NotNull] out RequestCommandMessage? sentMessage)
             {
                 sentMessage = null;
                 operationContext.ThrowIfTimedOutOrCanceled();
@@ -1001,7 +1004,7 @@ namespace MongoDB.Driver.Core.Connections
 
             public void SentMessage(int bufferLength)
             {
-                _networkStopwatch.Stop();
+                _networkStopwatch!.Stop(); // invariant: SendMessage(Async) call SendingMessage first
                 var networkDuration = _networkStopwatch.Elapsed;
 
                 if (_connection._commandEventHelper.ShouldCallAfterSending)

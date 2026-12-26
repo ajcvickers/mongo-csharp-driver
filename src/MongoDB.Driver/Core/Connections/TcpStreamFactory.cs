@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -46,8 +48,8 @@ namespace MongoDB.Driver.Core.Connections
         public Stream CreateStream(EndPoint endPoint, CancellationToken cancellationToken)
         {
 #if NET472
-            Socket socket = null;
-            NetworkStream stream = null;
+            Socket? socket = null;
+            NetworkStream? stream = null;
 
             try
             {
@@ -68,8 +70,8 @@ namespace MongoDB.Driver.Core.Connections
             var resolved = ResolveEndPoints(endPoint);
             for (var i = 0; i < resolved.Length; i++)
             {
-                Socket socket = null;
-                NetworkStream stream = null;
+                Socket? socket = null;
+                NetworkStream? stream = null;
 
                 try
                 {
@@ -100,8 +102,8 @@ namespace MongoDB.Driver.Core.Connections
         public async Task<Stream> CreateStreamAsync(EndPoint endPoint, CancellationToken cancellationToken)
         {
 #if NET472
-            Socket socket = null;
-            NetworkStream stream = null;
+            Socket? socket = null;
+            NetworkStream? stream = null;
 
             try
             {
@@ -121,8 +123,8 @@ namespace MongoDB.Driver.Core.Connections
             var resolved = await ResolveEndPointsAsync(endPoint).ConfigureAwait(false);
             for (int i = 0; i < resolved.Length; i++)
             {
-                Socket socket = null;
-                NetworkStream stream = null;
+                Socket? socket = null;
+                NetworkStream? stream = null;
 
                 try
                 {
@@ -351,9 +353,9 @@ namespace MongoDB.Driver.Core.Connections
                 _preferred = preferred;
             }
 
-            public int Compare(EndPoint x, EndPoint y)
+            public int Compare(EndPoint? x, EndPoint? y)
             {
-                if (x.AddressFamily == y.AddressFamily)
+                if (x!.AddressFamily == y!.AddressFamily) // invariant: the only use is OrderBy over non-null IPEndPoints
                 {
                     return 0;
                 }

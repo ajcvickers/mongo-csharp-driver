@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Net;
@@ -36,11 +38,11 @@ internal sealed class Socks5ProxyStreamFactory : IStreamFactory
 
     public Stream CreateStream(EndPoint endPoint, CancellationToken cancellationToken)
     {
-        Stream stream = null;
+        Stream? stream = null;
 
         try
         {
-            var proxyEndpoint = new DnsEndPoint(_settings.Socks5ProxySettings.Host, _settings.Socks5ProxySettings.Port);
+            var proxyEndpoint = new DnsEndPoint(_settings.Socks5ProxySettings!.Host, _settings.Socks5ProxySettings.Port); // invariant: ClusterBuilder configures it when it creates this factory; exception: ConfigureSocks5Proxy(s => s) leaves it null and the NullReferenceException is wrapped as before
             stream = _wrapped.CreateStream(proxyEndpoint, cancellationToken);
             Socks5Helper.PerformSocks5Handshake(stream, endPoint, _settings.Socks5ProxySettings.Authentication, cancellationToken);
             return stream;
@@ -54,11 +56,11 @@ internal sealed class Socks5ProxyStreamFactory : IStreamFactory
 
     public async Task<Stream> CreateStreamAsync(EndPoint endPoint, CancellationToken cancellationToken)
     {
-        Stream stream = null;
+        Stream? stream = null;
 
         try
         {
-            var proxyEndpoint = new DnsEndPoint(_settings.Socks5ProxySettings.Host, _settings.Socks5ProxySettings.Port);
+            var proxyEndpoint = new DnsEndPoint(_settings.Socks5ProxySettings!.Host, _settings.Socks5ProxySettings.Port); // invariant: ClusterBuilder configures it when it creates this factory; exception: ConfigureSocks5Proxy(s => s) leaves it null and the NullReferenceException is wrapped as before
             stream = await _wrapped.CreateStreamAsync(proxyEndpoint, cancellationToken).ConfigureAwait(false);
             await Socks5Helper.PerformSocks5HandshakeAsync(stream, endPoint, _settings.Socks5ProxySettings.Authentication, cancellationToken).ConfigureAwait(false);
             return stream;

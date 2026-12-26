@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Net;
 using System.Threading;
@@ -28,10 +30,10 @@ namespace MongoDB.Driver.Core.Connections
     {
         private readonly IConnectionInitializer _connectionInitializer;
         private readonly IEventSubscriber _eventSubscriber;
-        private readonly ILoggerFactory _loggerFactory;
+        private readonly ILoggerFactory? _loggerFactory;
         private readonly ConnectionSettings _settings;
         private readonly IStreamFactory _streamFactory;
-        private readonly TracingOptions _tracingOptions;
+        private readonly TracingOptions? _tracingOptions;
         // TODO: CSOT: temporary here, remove on the next major release, together with socketTimeout
         private readonly TimeSpan _socketReadTimeout;
         private readonly TimeSpan _socketWriteTimeout;
@@ -40,10 +42,10 @@ namespace MongoDB.Driver.Core.Connections
             ConnectionSettings settings,
             IStreamFactory streamFactory,
             IEventSubscriber eventSubscriber,
-            ServerApi serverApi,
+            ServerApi? serverApi,
             ClientMetadata clientMetadata,
-            ILoggerFactory loggerFactory,
-            TracingOptions tracingOptions,
+            ILoggerFactory? loggerFactory,
+            TracingOptions? tracingOptions,
             TimeSpan? socketReadTimeout,
             TimeSpan? socketWriteTimeout)
         {

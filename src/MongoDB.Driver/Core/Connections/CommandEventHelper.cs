@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.Core.Connections
     internal class CommandEventHelper
     {
         private readonly EventLogger<LogCategories.Command> _eventLogger;
-        private ConcurrentDictionary<int, CommandState> _state;
+        private ConcurrentDictionary<int, CommandState>? _state;
 
         private readonly bool _eventsNeedBeforeSending;
         private readonly bool _shouldTrackStarted;
@@ -42,9 +44,9 @@ namespace MongoDB.Driver.Core.Connections
         private readonly bool _tracingDisabled;
         private readonly int _queryTextMaxLength;
 
-        private Activity _currentCommandActivity;
+        private Activity? _currentCommandActivity;
 
-        public CommandEventHelper(EventLogger<LogCategories.Command> eventLogger, TracingOptions tracingOptions = null)
+        public CommandEventHelper(EventLogger<LogCategories.Command> eventLogger, TracingOptions? tracingOptions = null)
         {
             _eventLogger = eventLogger;
 
@@ -105,7 +107,7 @@ namespace MongoDB.Driver.Core.Connections
             ConnectionId connectionId,
             ObjectId? serviceId,
             IByteBuffer buffer,
-            MessageEncoderSettings encoderSettings,
+            MessageEncoderSettings? encoderSettings,
             Stopwatch stopwatch,
             bool skipLogging)
         {
@@ -173,7 +175,7 @@ namespace MongoDB.Driver.Core.Connections
             }
         }
 
-        public void AfterReceiving(ResponseCommandMessage message, IByteBuffer buffer, ConnectionId connectionId, ObjectId? serviceId, MessageEncoderSettings encoderSettings, bool skipLogging)
+        public void AfterReceiving(ResponseCommandMessage message, IByteBuffer buffer, ConnectionId connectionId, ObjectId? serviceId, MessageEncoderSettings? encoderSettings, bool skipLogging)
         {
             if (_state == null)
             {
@@ -222,10 +224,10 @@ namespace MongoDB.Driver.Core.Connections
         {
             CompleteFailedCommandActivity(exception);
 
-            var requestIds = _state.Keys;
+            var requestIds = _state!.Keys; // invariant: the only caller checks ShouldCallConnectionFailed, which requires _state != null, and _state is never reset
             foreach (var requestId in requestIds)
             {
-                CommandState state;
+                CommandState? state;
                 if (_state.TryRemove(requestId, out state))
                 {
                     state.Stopwatch.Stop();
@@ -339,12 +341,12 @@ namespace MongoDB.Driver.Core.Connections
             }
         }
 
-        private void ProcessCommandResponseMessage(CommandState state, ResponseCommandMessage message, IByteBuffer buffer, ConnectionId connectionId, ObjectId? serviceId, MessageEncoderSettings encoderSettings, bool skipLogging)
+        private void ProcessCommandResponseMessage(CommandState state, ResponseCommandMessage message, IByteBuffer buffer, ConnectionId connectionId, ObjectId? serviceId, MessageEncoderSettings? encoderSettings, bool skipLogging)
         {
             var type0Section = message.Sections.OfType<Type0CommandMessageSection<RawBsonDocument>>().Single();
             var reply = (BsonDocument)type0Section.Document;
 
-            BsonValue ok;
+            BsonValue? ok;
             if (!reply.TryGetValue("ok", out ok))
             {
                 // this is a degenerate case with the server and
@@ -415,7 +417,7 @@ namespace MongoDB.Driver.Core.Connections
             DatabaseNamespace databaseNamespace,
             ConnectionId connectionId,
             bool skipLogging,
-            BsonDocument sessionId,
+            BsonDocument? sessionId,
             long? transactionNumber)
         {
             var shouldTraceCommand = ShouldTraceWithActivityListener() && !shouldRedactCommand && !skipLogging;
@@ -452,7 +454,7 @@ namespace MongoDB.Driver.Core.Connections
             _state.TryAdd(requestId, commandState);
         }
 
-        private void CompleteCommandActivityWithSuccess(BsonDocument reply = null)
+        private void CompleteCommandActivityWithSuccess(BsonDocument? reply = null)
         {
             if (_currentCommandActivity is not null)
             {
@@ -503,10 +505,12 @@ namespace MongoDB.Driver.Core.Connections
 
         private class CommandState
         {
+#pragma warning disable CS8618 // TrackCommandState's object initializer, the only creator, sets these three fields to non-null values
             public string CommandName;
             public long? OperationId;
             public Stopwatch Stopwatch;
             public CollectionNamespace QueryNamespace;
+#pragma warning restore CS8618
             public ExpectedResponseType ExpectedResponseType;
             public bool ShouldRedactReply;
         }
