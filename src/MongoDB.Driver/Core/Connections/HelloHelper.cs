@@ -93,7 +93,7 @@ namespace MongoDB.Driver.Core.Connections
             try
             {
                 var helloResultDocument = helloProtocol.Execute(operationContext, connection);
-                return new HelloResult(helloResultDocument);
+                return new HelloResult(helloResultDocument!); // invariant: hello protocols use Return or ExhaustAllowed, which always deserialize the reply; only NoResponseExpected yields null
             }
             catch (MongoCommandException ex) when (ex.Code == 11)
             {
@@ -112,7 +112,7 @@ namespace MongoDB.Driver.Core.Connections
             try
             {
                 var helloResultDocument = await helloProtocol.ExecuteAsync(operationContext, connection).ConfigureAwait(false);
-                return new HelloResult(helloResultDocument);
+                return new HelloResult(helloResultDocument!); // invariant: hello protocols use Return or ExhaustAllowed, which always deserialize the reply; only NoResponseExpected yields null
             }
             catch (MongoCommandException ex) when (ex.Code == 11)
             {

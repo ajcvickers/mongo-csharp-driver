@@ -48,7 +48,7 @@ namespace MongoDB.Driver.Core.Servers
 
         public ConnectionDescription ConnectionDescription => _connection.Description!; // invariant: pool-acquired handles (and their forks) wrap opened connections, which have a description
 
-        public TResult Command<TResult>(
+        public TResult? Command<TResult>(
             OperationContext operationContext,
             ReadPreference? readPreference,
             DatabaseNamespace databaseNamespace,
@@ -87,7 +87,7 @@ namespace MongoDB.Driver.Core.Servers
             return ExecuteProtocol(operationContext, protocol, operationContext.Session);
         }
 
-        public Task<TResult> CommandAsync<TResult>(
+        public Task<TResult?> CommandAsync<TResult>(
             OperationContext operationContext,
             ReadPreference? readPreference,
             DatabaseNamespace databaseNamespace,
@@ -139,7 +139,7 @@ namespace MongoDB.Driver.Core.Servers
             }
         }
 
-        private TResult ExecuteProtocol<TResult>(OperationContext operationContext, IWireProtocol<TResult> protocol, ICoreSession session)
+        private TResult? ExecuteProtocol<TResult>(OperationContext operationContext, IWireProtocol<TResult> protocol, ICoreSession session)
         {
             try
             {
@@ -153,7 +153,7 @@ namespace MongoDB.Driver.Core.Servers
             }
         }
 
-        private async Task<TResult> ExecuteProtocolAsync<TResult>(OperationContext operationContext, IWireProtocol<TResult> protocol, ICoreSession session)
+        private async Task<TResult?> ExecuteProtocolAsync<TResult>(OperationContext operationContext, IWireProtocol<TResult> protocol, ICoreSession session)
         {
             try
             {

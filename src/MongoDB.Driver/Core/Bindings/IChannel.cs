@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -30,27 +32,27 @@ namespace MongoDB.Driver.Core.Bindings
         IConnectionHandle Connection { get; }
         ConnectionDescription ConnectionDescription { get; }
 
-        TResult Command<TResult>(
+        TResult? Command<TResult>(
             OperationContext operationContext,
-            ReadPreference readPreference,
+            ReadPreference? readPreference,
             DatabaseNamespace databaseNamespace,
             BsonDocument command,
-            IEnumerable<BatchableCommandMessageSection> commandPayloads,
-            Action<IMessageEncoderPostProcessor> postWriteAction,
+            IEnumerable<BatchableCommandMessageSection>? commandPayloads,
+            Action<IMessageEncoderPostProcessor>? postWriteAction,
             CommandResponseHandling responseHandling,
             IBsonSerializer<TResult> resultSerializer,
-            MessageEncoderSettings messageEncoderSettings);
+            MessageEncoderSettings? messageEncoderSettings);
 
-        Task<TResult> CommandAsync<TResult>(
+        Task<TResult?> CommandAsync<TResult>(
             OperationContext operationContext,
-            ReadPreference readPreference,
+            ReadPreference? readPreference,
             DatabaseNamespace databaseNamespace,
             BsonDocument command,
-            IEnumerable<BatchableCommandMessageSection> commandPayloads,
-            Action<IMessageEncoderPostProcessor> postWriteAction,
+            IEnumerable<BatchableCommandMessageSection>? commandPayloads,
+            Action<IMessageEncoderPostProcessor>? postWriteAction,
             CommandResponseHandling responseHandling,
             IBsonSerializer<TResult> resultSerializer,
-            MessageEncoderSettings messageEncoderSettings);
+            MessageEncoderSettings? messageEncoderSettings);
     }
 
     internal interface IChannelHandle : IChannel

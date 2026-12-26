@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading.Tasks;
 using MongoDB.Driver.Core.Connections;
 
@@ -28,7 +30,7 @@ namespace MongoDB.Driver.Core.WireProtocol
     internal interface IWireProtocol<TResult>
     {
         bool MoreToCome { get; }
-        TResult Execute(OperationContext operationContext, IConnection connection);
-        Task<TResult> ExecuteAsync(OperationContext operationContext, IConnection connection);
+        TResult? Execute(OperationContext operationContext, IConnection connection);
+        Task<TResult?> ExecuteAsync(OperationContext operationContext, IConnection connection);
     }
 }

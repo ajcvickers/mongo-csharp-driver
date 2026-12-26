@@ -20,6 +20,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,6 +28,10 @@ using FluentAssertions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Compression;
+using MongoDB.Driver.Core.Bindings;
+using MongoDB.Driver.Core.Clusters;
+using MongoDB.Driver.Core.Connections;
+using MongoDB.Driver.Core.Servers;
 using MongoDB.Driver.Core.WireProtocol;
 using MongoDB.Driver.Core.WireProtocol.Messages;
 using MongoDB.Driver.Core.WireProtocol.Messages.Encoders;
@@ -685,6 +690,211 @@ namespace MongoDB.Driver.Tests.Core
 
             documentFieldDecryptor.Verify(d => d.DecryptFields(It.Is<byte[]>(b => b.SequenceEqual(encryptedBytes)), CancellationToken.None), Times.Once);
             documentFieldDecryptor.Verify(d => d.DecryptFieldsAsync(It.Is<byte[]>(b => b.SequenceEqual(encryptedBytes)), CancellationToken.None), Times.Once);
+        }
+
+        // ---- Task 3: command wire protocol and channel contracts ----
+
+        // every type declared in the 3 Task 3 files (IWireProtocol.cs declares the non-generic and the generic interface,
+        // IChannel.cs also declares IChannelHandle)
+        private static Type[] Task3Types() => new[]
+        {
+            typeof(IWireProtocol), typeof(IWireProtocol<>), typeof(CommandWireProtocol<>), typeof(IChannel), typeof(IChannelHandle)
+        };
+
+        // the nullable reference positions: D1, the IChannel.Command inputs that product callers pass as null (the read
+        // preference of killCursors, the command payloads and post-write action of every non-batched command, the encoder
+        // settings of endSessions); D4, the protocol's optional collaborators (no encoder settings and no Stable API on the
+        // handshake, heartbeat, getLastError and authentication protocols; no cluster clock, read preference, payloads or
+        // post-write action from the short constructors) and the streamable state's connection id (null before the first
+        // execution); D2, the connection description (null during the handshake inside Open) carried by the private helpers;
+        // the request message of the send helpers (null on the moreToCome path)
+        private static readonly string[] __task3Nullable =
+        {
+            "IChannel.Command(readPreference)", "IChannel.Command(commandPayloads)", "IChannel.Command(postWriteAction)",
+            "IChannel.Command(messageEncoderSettings)",
+            "IChannel.CommandAsync(readPreference)", "IChannel.CommandAsync(commandPayloads)", "IChannel.CommandAsync(postWriteAction)",
+            "IChannel.CommandAsync(messageEncoderSettings)",
+            "CommandWireProtocol`1._commandPayloads", "CommandWireProtocol`1._documentFieldDecryptor", "CommandWireProtocol`1._documentFieldEncryptor",
+            "CommandWireProtocol`1._messageEncoderSettings", "CommandWireProtocol`1._postWriteAction", "CommandWireProtocol`1._readPreference",
+            "CommandWireProtocol`1._serverApi", "CommandWireProtocol`1._clusterClock", "CommandWireProtocol`1._lastConnectionId",
+            "CommandWireProtocol`1..ctor/6(messageEncoderSettings)", "CommandWireProtocol`1..ctor/6(serverApi)",
+            "CommandWireProtocol`1..ctor/7(messageEncoderSettings)", "CommandWireProtocol`1..ctor/7(serverApi)",
+            "CommandWireProtocol`1..ctor/12(clusterClock)", "CommandWireProtocol`1..ctor/12(readPreference)",
+            "CommandWireProtocol`1..ctor/12(commandPayloads)", "CommandWireProtocol`1..ctor/12(postWriteAction)",
+            "CommandWireProtocol`1..ctor/12(messageEncoderSettings)", "CommandWireProtocol`1..ctor/12(serverApi)",
+            "CommandWireProtocol`1.AddErrorLabelIfRequired(connectionDescription)", "CommandWireProtocol`1.CreateCommandMessage(connectionDescription)",
+            "CommandWireProtocol`1.CreateSections(connectionDescription)", "CommandWireProtocol`1.CreateType0Section(connectionDescription)",
+            "CommandWireProtocol`1.SendMessageAndProcessResponse(message)", "CommandWireProtocol`1.SendMessageAndProcessResponseAsync(message)"
+        };
+
+        [Fact]
+        public void Task3_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepAll(Task3Types(), __task3Nullable, failures, arityKeyed: new[] { "CommandWireProtocol`1..ctor" });
+
+            failures.Should().BeEmpty();
+            __task3Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task3Nullable.Contains(key)).Should().HaveCount(__task3Nullable.Length);
+            visited.Should().HaveCount(106); // every reference position of the 5 types (independent of the annotations), counted by hand:
+            // IWireProtocol 5, IWireProtocol`1 5 (the bare TResult result is skipped), IChannel 19 (2 properties, 8 + 9 method
+            // positions), IChannelHandle 1, CommandWireProtocol`1 76 (13 fields, 20 constructor positions, 43 method positions;
+            // the bare TCommandResult results are skipped and the two local functions are compiler-generated)
+        }
+
+        [Fact]
+        public void Task3_pins()
+        {
+            // D3: the command result is nullable, because CommandResponseHandling.NoResponseExpected (unacknowledged writes)
+            // returns default; bare type parameters, so the raw flag (2: annotated with '?'), position 1 for Task<T?>
+            foreach (var type in new[] { typeof(IWireProtocol<>), typeof(CommandWireProtocol<>) })
+            {
+                NullableFlag(Methods(type, "Execute").Single().ReturnParameter, 0).Should().Be(2, $"{type.Name}.Execute");
+                NullableFlag(Methods(type, "ExecuteAsync").Single().ReturnParameter, 1).Should().Be(2, $"{type.Name}.ExecuteAsync");
+            }
+
+            NullableFlag(Methods(typeof(CommandWireProtocol<>), "SendMessageAndProcessResponse").Single().ReturnParameter, 0).Should().Be(2);
+            NullableFlag(Methods(typeof(CommandWireProtocol<>), "SendMessageAndProcessResponseAsync").Single().ReturnParameter, 1).Should().Be(2);
+            NullableFlag(Methods(typeof(CommandWireProtocol<>), "ProcessResponse").Single().ReturnParameter, 0).Should().Be(1); // a reply always deserializes
+            foreach (var type in new[] { typeof(IChannel), typeof(ServerChannel) })
+            {
+                NullableFlag(Methods(type, "Command").Single().ReturnParameter, 0).Should().Be(2, $"{type.Name}.Command");
+                NullableFlag(Methods(type, "CommandAsync").Single().ReturnParameter, 1).Should().Be(2, $"{type.Name}.CommandAsync");
+            }
+
+            NullableFlag(Methods(typeof(ServerChannel), "ExecuteProtocol").Single().ReturnParameter, 0).Should().Be(2);
+            NullableFlag(Methods(typeof(ServerChannel), "ExecuteProtocolAsync").Single().ReturnParameter, 1).Should().Be(2);
+
+            // D1: IChannel.Command(Async) take the same four optional inputs as ServerChannel; C6 keeps the connection
+            // description non-null (channels wrap opened connections)
+            foreach (var name in new[] { "Command", "CommandAsync" })
+            {
+                AssertParameters(Methods(typeof(IChannel), name).Single(), "readPreference", "commandPayloads", "postWriteAction", "messageEncoderSettings");
+            }
+
+            Property(typeof(IChannel), "ConnectionDescription").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(IChannel), "Connection").ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(IChannelHandle), "Fork").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // D4: the optional collaborators on the three constructors; session, namespace, command and serializer are guarded
+            var constructors = typeof(CommandWireProtocol<>).GetConstructors();
+            AssertParameters(constructors.Single(c => c.GetParameters().Length == 6), "messageEncoderSettings", "serverApi");
+            AssertParameters(constructors.Single(c => c.GetParameters().Length == 7), "messageEncoderSettings", "serverApi");
+            AssertParameters(constructors.Single(c => c.GetParameters().Length == 12), "clusterClock", "readPreference", "commandPayloads", "postWriteAction", "messageEncoderSettings", "serverApi");
+            foreach (var name in new[] { "_commandPayloads", "_documentFieldDecryptor", "_documentFieldEncryptor", "_messageEncoderSettings", "_postWriteAction", "_readPreference", "_serverApi", "_clusterClock", "_lastConnectionId" })
+            {
+                Field(typeof(CommandWireProtocol<>), name).ReadState.Should().Be(NullabilityState.Nullable, name);
+            }
+
+            foreach (var name in new[] { "_command", "_databaseNamespace", "_resultSerializer", "_session" })
+            {
+                Field(typeof(CommandWireProtocol<>), name).ReadState.Should().Be(NullabilityState.NotNull, name);
+            }
+
+            // D2: the private helpers carry the (possibly null) connection description; the send helpers take the (possibly
+            // null) request message; Execute(Async) take non-null inputs
+            foreach (var name in new[] { "AddErrorLabelIfRequired", "CreateCommandMessage", "CreateSections", "CreateType0Section" })
+            {
+                AssertParameters(Methods(typeof(CommandWireProtocol<>), name).Single(), "connectionDescription");
+            }
+
+            foreach (var name in new[] { "SendMessageAndProcessResponse", "SendMessageAndProcessResponseAsync" })
+            {
+                AssertParameters(Methods(typeof(CommandWireProtocol<>), name).Single(), "message");
+            }
+
+            foreach (var name in new[] { "Execute", "ExecuteAsync", "MessageWasProbablySent", "ProcessResponse", "AutoEncryptFieldsIfNecessary", "AutoEncryptFieldsIfNecessaryAsync" })
+            {
+                AssertParameters(Methods(typeof(CommandWireProtocol<>), name).Single());
+            }
+        }
+
+        [Fact]
+        public void Task3_interface_parity()
+        {
+            AssertInterfaceParity(typeof(CommandWireProtocol<BsonDocument>), typeof(IWireProtocol<BsonDocument>));
+            AssertInterfaceParity(typeof(ServerChannel), typeof(IChannelHandle));
+            AssertInterfaceParity(typeof(ServerChannel), typeof(IChannel));
+            AssertInterfaceParity(typeof(ServerChannel), typeof(IDisposable));
+        }
+
+        [Fact]
+        public async Task CommandWireProtocol_without_settings_or_server_api_runs_on_a_connection_without_a_description()
+        {
+            // D2/D4: the handshake shape (HelloHelper.CreateProtocol, getLastError, authentication): no encoder settings, no
+            // Stable API, NoCoreSession, and a connection whose description is still null (Open has not assigned it)
+            var sent = new List<RequestCommandMessage>();
+            var connection = CreateConnectionWithoutDescription(sent);
+            using var operationContext = new OperationContext(NoCoreSession.NewHandle());
+
+            var results = new[]
+            {
+                new CommandWireProtocol<BsonDocument>(DatabaseNamespace.Admin, new BsonDocument("ping", 1), false, BsonDocumentSerializer.Instance, null, null)
+                    .Execute(operationContext, connection.Object),
+                await new CommandWireProtocol<BsonDocument>(DatabaseNamespace.Admin, new BsonDocument("ping", 1), false, BsonDocumentSerializer.Instance, null, null)
+                    .ExecuteAsync(operationContext, connection.Object)
+            };
+
+            results.Should().Equal(new BsonDocument("ok", 1), new BsonDocument("ok", 1));
+            sent.Should().HaveCount(2);
+            foreach (var message in sent)
+            {
+                message.MoreToCome.Should().BeFalse();
+                message.PostWriteAction.Should().BeNull();
+                var section = message.Sections.Should().ContainSingle().Which.Should().BeOfType<Type0CommandMessageSection<BsonDocument>>().Subject;
+                section.DatabaseNamespace.Should().Be(DatabaseNamespace.Admin);
+                section.SessionId.Should().BeNull();
+                section.TransactionNumber.Should().NotHaveValue();
+                section.Document.Should().Be(new BsonDocument("ping", 1));
+            }
+        }
+
+        [Fact]
+        public async Task CommandWireProtocol_returns_null_without_receiving_when_no_response_is_expected()
+        {
+            // D3: CommandResponseHandling.NoResponseExpected (unacknowledged writes) sends with moreToCome and returns default
+            var sent = new List<RequestCommandMessage>();
+            var connection = CreateConnectionWithoutDescription(sent);
+            using var operationContext = new OperationContext(NoCoreSession.NewHandle());
+
+            var protocol = new CommandWireProtocol<BsonDocument>(DatabaseNamespace.Admin, new BsonDocument("ping", 1), false, CommandResponseHandling.NoResponseExpected, BsonDocumentSerializer.Instance, null, null);
+            protocol.Execute(operationContext, connection.Object).Should().BeNull();
+            (await protocol.ExecuteAsync(operationContext, connection.Object)).Should().BeNull();
+
+            sent.Should().HaveCount(2).And.OnlyContain(m => m.MoreToCome);
+            connection.Verify(c => c.ReceiveMessage(It.IsAny<OperationContext>(), It.IsAny<int>(), It.IsAny<MessageEncoderSettings>()), Times.Never);
+            connection.Verify(c => c.ReceiveMessageAsync(It.IsAny<OperationContext>(), It.IsAny<int>(), It.IsAny<MessageEncoderSettings>()), Times.Never);
+            protocol.MoreToCome.Should().BeFalse();
+        }
+
+        // a Moq connection with a null Description that captures the sent messages and replies { ok : 1 } (a fresh reply per
+        // receive, because the protocol disposes it); nothing is opened
+        private static Mock<IConnection> CreateConnectionWithoutDescription(List<RequestCommandMessage> sent)
+        {
+            var connectionId = new ConnectionId(new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017)));
+            var connection = new Mock<IConnection>();
+            connection.SetupGet(c => c.ConnectionId).Returns(connectionId);
+            connection.SetupGet(c => c.Description).Returns((ConnectionDescription)null);
+            connection
+                .Setup(c => c.SendMessage(It.IsAny<OperationContext>(), It.IsAny<RequestCommandMessage>(), It.IsAny<MessageEncoderSettings>()))
+                .Callback((OperationContext _, RequestCommandMessage message, MessageEncoderSettings _) => sent.Add(message));
+            connection
+                .Setup(c => c.SendMessageAsync(It.IsAny<OperationContext>(), It.IsAny<RequestCommandMessage>(), It.IsAny<MessageEncoderSettings>()))
+                .Callback((OperationContext _, RequestCommandMessage message, MessageEncoderSettings _) => sent.Add(message))
+                .Returns(Task.CompletedTask);
+            connection
+                .Setup(c => c.ReceiveMessage(It.IsAny<OperationContext>(), It.IsAny<int>(), It.IsAny<MessageEncoderSettings>()))
+                .Returns((OperationContext _, int responseTo, MessageEncoderSettings _) => CreateOkReply(responseTo));
+            connection
+                .Setup(c => c.ReceiveMessageAsync(It.IsAny<OperationContext>(), It.IsAny<int>(), It.IsAny<MessageEncoderSettings>()))
+                .Returns((OperationContext _, int responseTo, MessageEncoderSettings _) => Task.FromResult(CreateOkReply(responseTo)));
+            return connection;
+        }
+
+        private static ResponseCommandMessage CreateOkReply(int responseTo)
+        {
+            var document = new RawBsonDocument(new BsonDocument("ok", 1).ToBson());
+            return new ResponseCommandMessage(responseTo + 1, responseTo, new[] { new Type0CommandMessageSection<RawBsonDocument>(document, RawBsonDocumentSerializer.Instance) }, moreToCome: false);
         }
     }
 }

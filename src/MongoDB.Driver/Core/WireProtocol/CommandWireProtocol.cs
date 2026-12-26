@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -37,20 +39,20 @@ namespace MongoDB.Driver.Core.WireProtocol
     internal sealed class CommandWireProtocol<TCommandResult> : IWireProtocol<TCommandResult>
     {
         private readonly BsonDocument _command;
-        private readonly List<BatchableCommandMessageSection> _commandPayloads;
+        private readonly List<BatchableCommandMessageSection>? _commandPayloads;
         private readonly DatabaseNamespace _databaseNamespace;
-        private readonly IBinaryDocumentFieldDecryptor _documentFieldDecryptor;
-        private readonly IBinaryCommandFieldEncryptor _documentFieldEncryptor;
-        private readonly MessageEncoderSettings _messageEncoderSettings;
-        private readonly Action<IMessageEncoderPostProcessor> _postWriteAction;
-        private readonly ReadPreference _readPreference;
+        private readonly IBinaryDocumentFieldDecryptor? _documentFieldDecryptor;
+        private readonly IBinaryCommandFieldEncryptor? _documentFieldEncryptor;
+        private readonly MessageEncoderSettings? _messageEncoderSettings;
+        private readonly Action<IMessageEncoderPostProcessor>? _postWriteAction;
+        private readonly ReadPreference? _readPreference;
         private readonly CommandResponseHandling _responseHandling;
         private readonly IBsonSerializer<TCommandResult> _resultSerializer;
-        private readonly ServerApi _serverApi;
+        private readonly ServerApi? _serverApi;
         private readonly TimeSpan _roundTripTime;
-        private readonly IClusterClock _clusterClock;
+        private readonly IClusterClock? _clusterClock;
         private readonly ICoreSession _session;
-        private ConnectionId _lastConnectionId; // ConnectionId the streamable state below belongs to
+        private ConnectionId? _lastConnectionId; // ConnectionId the streamable state below belongs to
         private bool _moreToCome = false; // MoreToCome from the previous response
         private int _previousRequestId; // RequestId from the previous response
 
@@ -59,8 +61,8 @@ namespace MongoDB.Driver.Core.WireProtocol
             BsonDocument command,
             bool secondaryOk,
             IBsonSerializer<TCommandResult> resultSerializer,
-            MessageEncoderSettings messageEncoderSettings,
-            ServerApi serverApi)
+            MessageEncoderSettings? messageEncoderSettings,
+            ServerApi? serverApi)
             : this(
                 databaseNamespace,
                 command,
@@ -78,8 +80,8 @@ namespace MongoDB.Driver.Core.WireProtocol
             bool secondaryOk,
             CommandResponseHandling commandResponseHandling,
             IBsonSerializer<TCommandResult> resultSerializer,
-            MessageEncoderSettings messageEncoderSettings,
-            ServerApi serverApi)
+            MessageEncoderSettings? messageEncoderSettings,
+            ServerApi? serverApi)
             : this(
                 NoCoreSession.Instance,
                 null,
@@ -98,16 +100,16 @@ namespace MongoDB.Driver.Core.WireProtocol
 
         public CommandWireProtocol(
             ICoreSession session,
-            IClusterClock clusterClock,
-            ReadPreference readPreference,
+            IClusterClock? clusterClock,
+            ReadPreference? readPreference,
             DatabaseNamespace databaseNamespace,
             BsonDocument command,
-            IEnumerable<BatchableCommandMessageSection> commandPayloads,
-            Action<IMessageEncoderPostProcessor> postWriteAction,
+            IEnumerable<BatchableCommandMessageSection>? commandPayloads,
+            Action<IMessageEncoderPostProcessor>? postWriteAction,
             CommandResponseHandling responseHandling,
             IBsonSerializer<TCommandResult> resultSerializer,
-            MessageEncoderSettings messageEncoderSettings,
-            ServerApi serverApi,
+            MessageEncoderSettings? messageEncoderSettings,
+            ServerApi? serverApi,
             TimeSpan roundTripTime)
         {
             if (responseHandling != CommandResponseHandling.Return &&
@@ -132,21 +134,21 @@ namespace MongoDB.Driver.Core.WireProtocol
 
             if (messageEncoderSettings != null)
             {
-                _documentFieldDecryptor = messageEncoderSettings.GetOrDefault<IBinaryDocumentFieldDecryptor>(MessageEncoderSettingsName.BinaryDocumentFieldDecryptor, null);
-                _documentFieldEncryptor = messageEncoderSettings.GetOrDefault<IBinaryCommandFieldEncryptor>(MessageEncoderSettingsName.BinaryDocumentFieldEncryptor, null);
+                _documentFieldDecryptor = messageEncoderSettings.GetOrDefault<IBinaryDocumentFieldDecryptor?>(MessageEncoderSettingsName.BinaryDocumentFieldDecryptor, null);
+                _documentFieldEncryptor = messageEncoderSettings.GetOrDefault<IBinaryCommandFieldEncryptor?>(MessageEncoderSettingsName.BinaryDocumentFieldEncryptor, null);
             }
         }
 
         public bool MoreToCome => _moreToCome;
 
-        public TCommandResult Execute(OperationContext operationContext, IConnection connection)
+        public TCommandResult? Execute(OperationContext operationContext, IConnection connection)
         {
             try
             {
                 ResetStreamableStateIfConnectionChanged(connection);
 
                 int responseTo;
-                RequestCommandMessage message = null;
+                RequestCommandMessage? message = null;
 
                 if (_moreToCome)
                 {
@@ -179,14 +181,14 @@ namespace MongoDB.Driver.Core.WireProtocol
             }
         }
 
-        public async Task<TCommandResult> ExecuteAsync(OperationContext operationContext, IConnection connection)
+        public async Task<TCommandResult?> ExecuteAsync(OperationContext operationContext, IConnection connection)
         {
             try
             {
                 ResetStreamableStateIfConnectionChanged(connection);
 
                 int responseTo;
-                RequestCommandMessage message = null;
+                RequestCommandMessage? message = null;
 
                 if (_moreToCome)
                 {
@@ -219,7 +221,7 @@ namespace MongoDB.Driver.Core.WireProtocol
             }
         }
 
-        private void AddErrorLabelIfRequired(Exception exception, ConnectionDescription connectionDescription)
+        private void AddErrorLabelIfRequired(Exception exception, ConnectionDescription? connectionDescription)
         {
             if (exception is MongoException mongoException)
             {
@@ -269,12 +271,12 @@ namespace MongoDB.Driver.Core.WireProtocol
             }
             else
             {
-                if (connection.Description.HelloResult.MaxWireVersion < 8)
+                if (connection.Description!.HelloResult.MaxWireVersion < 8) // invariant: only operations (through ServerChannel, on an opened connection) pass settings carrying an encryptor; the handshake and auth protocols pass none
                 {
                     throw new NotSupportedException("Auto-encryption requires a minimum MongoDB version of 4.2.");
                 }
 
-                var helper = new CommandMessageFieldEncryptor(_documentFieldEncryptor, _messageEncoderSettings);
+                var helper = new CommandMessageFieldEncryptor(_documentFieldEncryptor, _messageEncoderSettings!); // invariant: _documentFieldEncryptor is non-null only when the constructor read it from non-null settings; both fields are readonly
                 return helper.EncryptFields(_databaseNamespace.DatabaseName, unencryptedRequestMessage, cancellationToken);
             }
         }
@@ -287,17 +289,17 @@ namespace MongoDB.Driver.Core.WireProtocol
             }
             else
             {
-                if (connection.Description.HelloResult.MaxWireVersion < 8)
+                if (connection.Description!.HelloResult.MaxWireVersion < 8) // invariant: only operations (through ServerChannel, on an opened connection) pass settings carrying an encryptor; the handshake and auth protocols pass none
                 {
                     throw new NotSupportedException("Auto-encryption requires a minimum MongoDB version of 4.2.");
                 }
 
-                var helper = new CommandMessageFieldEncryptor(_documentFieldEncryptor, _messageEncoderSettings);
+                var helper = new CommandMessageFieldEncryptor(_documentFieldEncryptor, _messageEncoderSettings!); // invariant: _documentFieldEncryptor is non-null only when the constructor read it from non-null settings; both fields are readonly
                 return await helper.EncryptFieldsAsync(_databaseNamespace.DatabaseName, unencryptedRequestMessage, cancellationToken).ConfigureAwait(false);
             }
         }
 
-        private RequestCommandMessage CreateCommandMessage(OperationContext operationContext, ConnectionDescription connectionDescription)
+        private RequestCommandMessage CreateCommandMessage(OperationContext operationContext, ConnectionDescription? connectionDescription)
         {
             var requestId = RequestCommandMessage.GetNextRequestId();
             var sections = CreateSections(operationContext, connectionDescription);
@@ -311,7 +313,7 @@ namespace MongoDB.Driver.Core.WireProtocol
             };
         }
 
-        private IEnumerable<CommandMessageSection> CreateSections(OperationContext operationContext, ConnectionDescription connectionDescription)
+        private IEnumerable<CommandMessageSection> CreateSections(OperationContext operationContext, ConnectionDescription? connectionDescription)
         {
             var type0Section = CreateType0Section(operationContext, connectionDescription);
             if (_commandPayloads == null)
@@ -324,10 +326,10 @@ namespace MongoDB.Driver.Core.WireProtocol
             }
         }
 
-        private Type0CommandMessageSection<BsonDocument> CreateType0Section(OperationContext operationContext, ConnectionDescription connectionDescription)
+        private Type0CommandMessageSection<BsonDocument> CreateType0Section(OperationContext operationContext, ConnectionDescription? connectionDescription)
         {
             var extraElements = new List<BsonElement>();
-            BsonDocument sessionId = null;
+            BsonDocument? sessionId = null;
             long? transactionNumber = null;
 
             AddIfNotAlreadyAdded("$db", _databaseNamespace.DatabaseName);
@@ -342,7 +344,7 @@ namespace MongoDB.Driver.Core.WireProtocol
 
             if (_session.Id != null)
             {
-                var areSessionsSupported = connectionDescription.HelloResult.LogicalSessionTimeout.HasValue;
+                var areSessionsSupported = connectionDescription!.HelloResult.LogicalSessionTimeout.HasValue; // invariant: only ServerChannel passes a session with an Id, on an opened connection; the handshake and auth protocols use NoCoreSession (null Id)
 
                 if (!areSessionsSupported)
                 {
@@ -461,7 +463,7 @@ namespace MongoDB.Driver.Core.WireProtocol
         private bool IsRetryableWriteExceptionAndDeploymentDoesNotSupportRetryableWrites(MongoCommandException exception)
         {
             return
-                exception.Result.TryGetValue("code", out var errorCode) &&
+                exception.Result!.TryGetValue("code", out var errorCode) && // invariant: the only caller passes an exception built from the non-null reply document
                 errorCode.ToInt32() == 20 &&
                 exception.Result.TryGetValue("errmsg", out var errmsg) &&
                 errmsg.AsString.StartsWith("Transaction numbers", StringComparison.Ordinal);
@@ -500,7 +502,7 @@ namespace MongoDB.Driver.Core.WireProtocol
                 }
                 ;
 
-                BsonValue clusterTime;
+                BsonValue? clusterTime;
                 if (rawDocument.TryGetValue("$clusterTime", out clusterTime))
                 {
                     var materializedClusterTime = ((RawBsonDocument)clusterTime).Materialize(binaryReaderSettings);
@@ -508,7 +510,7 @@ namespace MongoDB.Driver.Core.WireProtocol
                     _session.AdvanceClusterTime(materializedClusterTime);
                 }
 
-                BsonValue operationTime;
+                BsonValue? operationTime;
                 if (rawDocument.TryGetValue("operationTime", out operationTime))
                 {
                     _session.AdvanceOperationTime(operationTime.AsBsonTimestamp);
@@ -519,7 +521,7 @@ namespace MongoDB.Driver.Core.WireProtocol
                     if (rawDocument.TryGetValue("recoveryToken", out var rawRecoveryToken))
                     {
                         var recoveryToken = ((RawBsonDocument)rawRecoveryToken).Materialize(binaryReaderSettings);
-                        _session.CurrentTransaction.RecoveryToken = recoveryToken;
+                        _session.CurrentTransaction!.RecoveryToken = recoveryToken; // invariant: servers send recoveryToken only in replies inside a transaction; exception: one outside a transaction throws NullReferenceException as before
                     }
                 }
                 else
@@ -540,7 +542,7 @@ namespace MongoDB.Driver.Core.WireProtocol
                     }
 
                     string message;
-                    BsonValue errmsgBsonValue;
+                    BsonValue? errmsgBsonValue;
                     if (materializedDocument.TryGetValue("errmsg", out errmsgBsonValue) && errmsgBsonValue.IsString)
                     {
                         var errmsg = errmsgBsonValue.ToString();
@@ -603,7 +605,7 @@ namespace MongoDB.Driver.Core.WireProtocol
             _moreToCome = response.MoreToCome;
         }
 
-        private TCommandResult SendMessageAndProcessResponse(OperationContext operationContext, RequestCommandMessage message, int responseTo, IConnection connection)
+        private TCommandResult? SendMessageAndProcessResponse(OperationContext operationContext, RequestCommandMessage? message, int responseTo, IConnection connection)
         {
             var responseExpected = true;
             if (message != null)
@@ -653,7 +655,7 @@ namespace MongoDB.Driver.Core.WireProtocol
             }
         }
 
-        private async Task<TCommandResult> SendMessageAndProcessResponseAsync(OperationContext operationContext, RequestCommandMessage message, int responseTo, IConnection connection)
+        private async Task<TCommandResult?> SendMessageAndProcessResponseAsync(OperationContext operationContext, RequestCommandMessage? message, int responseTo, IConnection connection)
         {
             var responseExpected = true;
             if (message != null)

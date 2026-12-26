@@ -70,7 +70,7 @@ namespace MongoDB.Driver.Core.Connections
                         var getLastErrorProtocol = CreateGetLastErrorProtocol(_serverApi);
                         var getLastErrorResult = getLastErrorProtocol.Execute(operationContext, connection);
 
-                        description = UpdateConnectionIdWithServerValue(description, getLastErrorResult);
+                        description = UpdateConnectionIdWithServerValue(description, getLastErrorResult!); // invariant: the getLastError protocol uses Return, which always deserializes the reply; only NoResponseExpected yields null
                     }
                     catch
                     {
@@ -108,7 +108,7 @@ namespace MongoDB.Driver.Core.Connections
                             .ExecuteAsync(operationContext, connection)
                             .ConfigureAwait(false);
 
-                        description = UpdateConnectionIdWithServerValue(description, getLastErrorResult);
+                        description = UpdateConnectionIdWithServerValue(description, getLastErrorResult!); // invariant: the getLastError protocol uses Return, which always deserializes the reply; only NoResponseExpected yields null
                     }
                     catch
                     {
