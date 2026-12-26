@@ -23,13 +23,17 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
+using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Clusters;
+using MongoDB.Driver.Core.Clusters.ServerSelectors;
 using MongoDB.Driver.Core.Configuration;
 using MongoDB.Driver.Core.ConnectionPools;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Events;
+using MongoDB.Driver.Core.Helpers;
 using MongoDB.Driver.Core.Logging;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Servers;
@@ -1200,6 +1204,199 @@ namespace MongoDB.Driver.Tests.Core
 
             Mock.Get(server).Verify(s => s.DecrementOutstandingOperationsCount(), Times.Once);
             Mock.Get(connection).Verify(c => c.Dispose(), Times.Once);
+        }
+
+        // ---- Task 5: DNS monitoring, internal server selectors and cluster extensions ----
+
+        // every type declared in the 10 Task 5 files (IDnsMonitor.cs also declares the DnsMonitorState enum)
+        private static Type[] Task5Types() => new[]
+        {
+            typeof(IClusterFactory), typeof(DnsMonitorState), typeof(IDnsMonitor), typeof(IDnsMonitorFactory), typeof(IDnsMonitoringCluster),
+            typeof(DnsMonitor), typeof(DnsMonitorFactory), typeof(IClusterExtensions),
+            typeof(DeprioritizedServersServerSelector), typeof(OperationsCountServerSelector), typeof(WritableServerSelector)
+        };
+
+        // the nullable reference positions: the unhandled exception (null until the monitor thread fails), C9 (no
+        // srvAllowedHostsSuffix configured, so no SRV parent domain), C2 (no logger factory or logger when logging is not
+        // configured), the SRV records of a failed lookup (ComputeRescanDelay tests them with ?.), the optional deprioritized
+        // servers and the pinned server (none outside a sharded transaction), and the optional may-use-secondary criteria
+        // (the parameterless constructor and WritableServerSelector.Instance leave it null)
+        private static readonly string[] __task5Nullable =
+        {
+            "IDnsMonitor.UnhandledException", "IDnsMonitorFactory.CreateDnsMonitor(srvAllowedHostsSuffix)",
+            "DnsMonitor._srvParentDomain", "DnsMonitor._unhandledException", "DnsMonitor.UnhandledException",
+            "DnsMonitor..ctor(srvAllowedHostsSuffix)", "DnsMonitor..ctor(logger)", "DnsMonitor.ComputeRescanDelay(srvRecords)",
+            "DnsMonitorFactory._loggerFactory", "DnsMonitorFactory..ctor(loggerFactory)", "DnsMonitorFactory.CreateDnsMonitor(srvAllowedHostsSuffix)",
+            "IClusterExtensions.SelectServerAndPinIfNeeded(deprioritizedServers)", "IClusterExtensions.SelectServerAndPinIfNeededAsync(deprioritizedServers)",
+            "IClusterExtensions.GetPinnedServerIfValid()",
+            "WritableServerSelector._mayUseSecondary", "WritableServerSelector.MayUseSecondary", "WritableServerSelector..ctor(mayUseSecondary)"
+        };
+
+        [Fact]
+        public void Task5_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepAll(Task5Types(), __task5Nullable, failures);
+
+            failures.Should().BeEmpty();
+            __task5Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task5Nullable.Contains(key)).Should().HaveCount(__task5Nullable.Length);
+            visited.Should().HaveCount(81); // every reference position of the 11 types (independent of the annotations), counted by hand:
+            // IClusterFactory 1, DnsMonitorState 0, IDnsMonitor 2, IDnsMonitorFactory 5, IDnsMonitoringCluster 2, DnsMonitor 20 (7 fields,
+            // 1 property, 7 constructor positions, 5 method positions; the lambda is compiler-generated), DnsMonitorFactory 9,
+            // IClusterExtensions 16, DeprioritizedServersServerSelector 8, OperationsCountServerSelector 7, WritableServerSelector 11
+        }
+
+        [Fact]
+        public void Task5_pins()
+        {
+            // the unhandled exception is null until the monitor thread fails; Start returns the started thread
+            Property(typeof(IDnsMonitor), "UnhandledException").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(DnsMonitor), "UnhandledException").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(DnsMonitor), "_unhandledException").ReadState.Should().Be(NullabilityState.Nullable);
+            Return(Methods(typeof(IDnsMonitor), "Start").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(DnsMonitor), "Start").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // C9 (srvAllowedHostsSuffix) and C2 (logger factory, logger); the lookup domain and the service are never null
+            foreach (var type in new[] { typeof(IDnsMonitorFactory), typeof(DnsMonitorFactory) })
+            {
+                var createDnsMonitor = Methods(type, "CreateDnsMonitor").Single();
+                AssertParameters(createDnsMonitor, "srvAllowedHostsSuffix");
+                Return(createDnsMonitor).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+
+            AssertParameters(typeof(DnsMonitorFactory).GetConstructors().Single(), "loggerFactory");
+            Field(typeof(DnsMonitorFactory), "_loggerFactory").ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(typeof(DnsMonitor).GetConstructors().Single(), "srvAllowedHostsSuffix", "logger");
+            Field(typeof(DnsMonitor), "_srvParentDomain").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(DnsMonitor), "_lookupDomainName").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(typeof(DnsMonitor), "_service").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // a failed SRV lookup leaves the records null, and ComputeRescanDelay tolerates that; only resolved records are validated
+            AssertParameters(Methods(typeof(DnsMonitor), "ComputeRescanDelay").Single(), "srvRecords");
+            AssertParameters(Methods(typeof(DnsMonitor), "GetValidEndPoints").Single());
+            AssertParameters(Methods(typeof(IDnsMonitoringCluster), "ProcessDnsException").Single());
+            AssertParameters(Methods(typeof(IDnsMonitoringCluster), "ProcessDnsResults").Single());
+            Return(Methods(typeof(IClusterFactory), "CreateCluster").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // cluster extensions: optional deprioritized servers, a selected server always returned, a pinned server only
+            // inside a sharded transaction
+            AssertParameters(Methods(typeof(IClusterExtensions), "SelectServerAndPinIfNeeded").Single(), "deprioritizedServers");
+            AssertParameters(Methods(typeof(IClusterExtensions), "SelectServerAndPinIfNeededAsync").Single(), "deprioritizedServers");
+            Return(Methods(typeof(IClusterExtensions), "SelectServerAndPinIfNeeded").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            GenericArgumentStates(Return(Methods(typeof(IClusterExtensions), "SelectServerAndPinIfNeededAsync").Single())).Should().Equal(NullabilityState.NotNull);
+            AssertParameters(Methods(typeof(IClusterExtensions), "PinServerIfNeeded").Single());
+            var getPinnedServerIfValid = Methods(typeof(IClusterExtensions), "GetPinnedServerIfValid").Single();
+            AssertParameters(getPinnedServerIfValid);
+            Return(getPinnedServerIfValid).ReadState.Should().Be(NullabilityState.Nullable);
+
+            // selectors: the may-use-secondary criteria are optional, and CanUseSecondaries returns true only when they are set
+            // (a compiler-verified flow attribute on the private method)
+            AssertParameters(typeof(WritableServerSelector).GetConstructors().Single(c => c.GetParameters().Length == 1), "mayUseSecondary");
+            Field(typeof(WritableServerSelector), "_mayUseSecondary").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(WritableServerSelector), "MayUseSecondary").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(WritableServerSelector), "Instance").ReadState.Should().Be(NullabilityState.NotNull);
+            var canUseSecondaries = Methods(typeof(WritableServerSelector), "CanUseSecondaries").Single();
+            canUseSecondaries.CustomAttributes
+                .Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis")
+                .Select(a => a.AttributeType.Name + "(" + string.Join(",", a.ConstructorArguments.Select(c => c.Value)) + ")")
+                .Should().Equal("MemberNotNullWhenAttribute(True,_mayUseSecondary)");
+            AssertParameters(typeof(DeprioritizedServersServerSelector).GetConstructors().Single());
+            AssertParameters(typeof(OperationsCountServerSelector).GetConstructors().Single());
+            AssertParameters(Methods(typeof(OperationsCountServerSelector), "PopulateServers").Single());
+        }
+
+        [Fact]
+        public void Task5_interface_parity()
+        {
+            AssertInterfaceParity(typeof(WritableServerSelector), typeof(IServerSelector));
+            AssertInterfaceParity(typeof(OperationsCountServerSelector), typeof(IServerSelector));
+            AssertInterfaceParity(typeof(DeprioritizedServersServerSelector), typeof(IServerSelector));
+            AssertInterfaceParity(typeof(DnsMonitor), typeof(IDnsMonitor));
+            AssertInterfaceParity(typeof(DnsMonitorFactory), typeof(IDnsMonitorFactory));
+        }
+
+        [Fact]
+        public void WritableServerSelector_without_criteria_selects_only_writable_servers()
+        {
+            new WritableServerSelector().MayUseSecondary.Should().BeNull();
+            new WritableServerSelector(null).MayUseSecondary.Should().BeNull();
+            WritableServerSelector.Instance.Should().NotBeNull();
+            WritableServerSelector.Instance.MayUseSecondary.Should().BeNull();
+
+            var clusterId = new ClusterId();
+            var primary = ServerDescriptionHelper.Connected(clusterId, new DnsEndPoint("localhost", 27017), ServerType.ReplicaSetPrimary);
+            var secondary = ServerDescriptionHelper.Connected(clusterId, new DnsEndPoint("localhost", 27018), ServerType.ReplicaSetSecondary);
+            var cluster = new ClusterDescription(clusterId, false, null, ClusterType.ReplicaSet, new[] { primary, secondary });
+
+            WritableServerSelector.Instance.SelectServers(cluster, cluster.Servers).Should().Equal(primary);
+        }
+
+        [Fact]
+        public void DnsMonitorFactory_accepts_a_null_logger_factory_and_creates_a_monitor_that_is_not_started()
+        {
+            var factory = new DnsMonitorFactory(new EventAggregator(), null);
+
+            var monitor = factory.CreateDnsMonitor(Mock.Of<IDnsMonitoringCluster>(), "mongodb", "a.b.c", null, CancellationToken.None); // never started: no thread, no DNS
+
+            monitor.Should().BeOfType<DnsMonitor>();
+            monitor.State.Should().Be(DnsMonitorState.Created);
+            monitor.UnhandledException.Should().BeNull();
+        }
+
+        [Fact]
+        public void DnsMonitor_without_an_allowed_hosts_suffix_has_no_parent_domain_and_rescans_after_60_seconds_without_records()
+        {
+            var monitor = new DnsMonitor(Mock.Of<IDnsMonitoringCluster>(), Mock.Of<IDnsResolver>(), "mongodb", "a.b.c", null, new EventAggregator(), null, CancellationToken.None); // never started
+
+            typeof(DnsMonitor).GetField("_srvParentDomain", AllDeclared).GetValue(monitor).Should().BeNull();
+            typeof(DnsMonitor).GetField("_service", AllDeclared).GetValue(monitor).Should().Be("_mongodb._tcp.a.b.c");
+            monitor.UnhandledException.Should().BeNull();
+            Methods(typeof(DnsMonitor), "ComputeRescanDelay").Single().Invoke(monitor, new object[] { null }).Should().Be(TimeSpan.FromSeconds(60)); // a failed lookup
+        }
+
+        [Fact]
+        public async Task IClusterExtensions_select_without_pinning_outside_a_transaction_and_pin_in_a_sharded_transaction()
+        {
+            var selected = Mock.Of<IServer>();
+            var cluster = new Mock<IClusterInternal>();
+            cluster.Setup(c => c.Description).Returns(new ClusterDescription(new ClusterId(), false, null, ClusterType.Sharded, Array.Empty<ServerDescription>()));
+            var selectors = new List<IServerSelector>();
+            cluster.Setup(c => c.SelectServer(It.IsAny<OperationContext>(), It.IsAny<IServerSelector>())).Callback<OperationContext, IServerSelector>((_, s) => selectors.Add(s)).Returns(selected);
+            cluster.Setup(c => c.SelectServerAsync(It.IsAny<OperationContext>(), It.IsAny<IServerSelector>())).Callback<OperationContext, IServerSelector>((_, s) => selectors.Add(s)).ReturnsAsync(selected);
+
+            // not in a transaction: the selected server, no pinning; the selector is wrapped only when servers are deprioritized
+            var session = new Mock<ICoreSessionHandle>();
+            using (var operationContext = new OperationContext(session.Object))
+            {
+                cluster.Object.SelectServerAndPinIfNeeded(operationContext, WritableServerSelector.Instance, null).Should().BeSameAs(selected);
+                (await cluster.Object.SelectServerAndPinIfNeededAsync(operationContext, WritableServerSelector.Instance, null)).Should().BeSameAs(selected);
+                cluster.Object.SelectServerAndPinIfNeeded(operationContext, WritableServerSelector.Instance, Array.Empty<ServerDescription>()).Should().BeSameAs(selected);
+            }
+
+            selectors.Should().HaveCount(3);
+            selectors[0].Should().BeSameAs(WritableServerSelector.Instance);
+            selectors[1].Should().BeSameAs(WritableServerSelector.Instance);
+            selectors[2].Should().BeOfType<DeprioritizedServersServerSelector>();
+
+            // a starting sharded transaction: the selected server is pinned; once in progress, the pinned server is returned
+            var transaction = new CoreTransaction(1, new TransactionOptions());
+            var transactionSession = new Mock<ICoreSessionHandle>();
+            transactionSession.Setup(s => s.IsInTransaction).Returns(true);
+            transactionSession.Setup(s => s.CurrentTransaction).Returns(transaction);
+            using (var operationContext = new OperationContext(transactionSession.Object))
+            {
+                cluster.Object.SelectServerAndPinIfNeeded(operationContext, WritableServerSelector.Instance, null).Should().BeSameAs(selected);
+                transaction.PinnedServer.Should().BeSameAs(selected);
+
+                var pinned = Mock.Of<IServer>();
+                transaction.PinnedServer = pinned;
+                transaction.SetState(CoreTransactionState.InProgress);
+                cluster.Object.SelectServerAndPinIfNeeded(operationContext, WritableServerSelector.Instance, null).Should().BeSameAs(pinned);
+                (await cluster.Object.SelectServerAndPinIfNeededAsync(operationContext, WritableServerSelector.Instance, null)).Should().BeSameAs(pinned);
+            }
+
+            selectors.Should().HaveCount(4); // the pinned server was returned without selecting
         }
     }
 }

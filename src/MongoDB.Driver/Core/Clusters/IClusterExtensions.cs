@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using MongoDB.Driver.Core.Bindings;
@@ -27,7 +29,7 @@ namespace MongoDB.Driver.Core.Clusters
             this IClusterInternal cluster,
             OperationContext operationContext,
             IServerSelector selector,
-            IReadOnlyCollection<ServerDescription> deprioritizedServers)
+            IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             var pinnedServer = GetPinnedServerIfValid(cluster, operationContext.Session);
             if (pinnedServer != null)
@@ -51,7 +53,7 @@ namespace MongoDB.Driver.Core.Clusters
             this IClusterInternal cluster,
             OperationContext operationContext,
             IServerSelector selector,
-            IReadOnlyCollection<ServerDescription> deprioritizedServers)
+            IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             var pinnedServer = GetPinnedServerIfValid(cluster, operationContext.Session);
             if (pinnedServer != null)
@@ -80,7 +82,7 @@ namespace MongoDB.Driver.Core.Clusters
             }
         }
 
-        private static IServer GetPinnedServerIfValid(ICluster cluster, ICoreSession session)
+        private static IServer? GetPinnedServerIfValid(ICluster cluster, ICoreSession session)
         {
             if (cluster.Description.Type == ClusterType.Sharded
                 && session.IsInTransaction

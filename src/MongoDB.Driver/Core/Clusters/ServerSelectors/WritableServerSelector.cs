@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Servers;
@@ -40,7 +43,7 @@ namespace MongoDB.Driver.Core.Clusters.ServerSelectors
         }
         #endregion
 
-        private readonly IMayUseSecondaryCriteria _mayUseSecondary;
+        private readonly IMayUseSecondaryCriteria? _mayUseSecondary;
 
         /// <summary>
         /// Initializes an instance of the WritableServerSelector class.
@@ -53,7 +56,7 @@ namespace MongoDB.Driver.Core.Clusters.ServerSelectors
         /// Initializes an instance of the WritableServerSelector class.
         /// </summary>
         /// <param name="mayUseSecondary">The may use secondary criteria.</param>
-        public WritableServerSelector(IMayUseSecondaryCriteria mayUseSecondary)
+        public WritableServerSelector(IMayUseSecondaryCriteria? mayUseSecondary)
         {
             _mayUseSecondary = mayUseSecondary; // can be null
         }
@@ -61,7 +64,7 @@ namespace MongoDB.Driver.Core.Clusters.ServerSelectors
         /// <summary>
         /// Returns the may use secondary criteria.
         /// </summary>
-        public IMayUseSecondaryCriteria MayUseSecondary => _mayUseSecondary;
+        public IMayUseSecondaryCriteria? MayUseSecondary => _mayUseSecondary;
 
         /// <inheritdoc/>
         public IEnumerable<ServerDescription> SelectServers(ClusterDescription cluster, IEnumerable<ServerDescription> servers)
@@ -92,6 +95,7 @@ namespace MongoDB.Driver.Core.Clusters.ServerSelectors
             return "WritableServerSelector";
         }
 
+        [MemberNotNullWhen(true, nameof(_mayUseSecondary))]
         private bool CanUseSecondaries(ClusterDescription cluster, List<ServerDescription> servers)
         {
             if (_mayUseSecondary?.ReadPreference == null)

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 
 using System;
 using System.Threading;
@@ -30,7 +32,7 @@ namespace MongoDB.Driver.Core.Clusters
     internal interface IDnsMonitor
     {
         DnsMonitorState State { get; }
-        Exception UnhandledException { get; }
+        Exception? UnhandledException { get; }
 
         Thread Start();
     }

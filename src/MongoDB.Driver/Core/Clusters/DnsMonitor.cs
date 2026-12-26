@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -34,9 +36,9 @@ namespace MongoDB.Driver.Core.Clusters
         private readonly string _lookupDomainName;
         private bool _processDnsResultHasEverBeenCalled;
         private readonly string _service;
-        private readonly string _srvParentDomain;
+        private readonly string? _srvParentDomain;
         private DnsMonitorState _state;
-        private Exception _unhandledException;
+        private Exception? _unhandledException;
 
         private readonly EventLogger<LogCategories.SDAM> _eventLogger;
 
@@ -44,9 +46,9 @@ namespace MongoDB.Driver.Core.Clusters
             IDnsResolver dnsResolver,
             string srvServiceName,
             string lookupDomainName,
-            string srvAllowedHostsSuffix,
+            string? srvAllowedHostsSuffix,
             IEventSubscriber eventSubscriber,
-            ILogger<LogCategories.SDAM> logger,
+            ILogger<LogCategories.SDAM>? logger,
             CancellationToken cancellationToken)
         {
             _cluster = Ensure.IsNotNull(cluster, nameof(cluster));
@@ -56,7 +58,7 @@ namespace MongoDB.Driver.Core.Clusters
             // the domain that resolved hosts are validated against carries the same normalization
             // the hosts themselves do. The query name is built from the normalized form as well,
             // since DNS is case insensitive and expects A-labels on the wire.
-            if (!ConnectionString.TryNormalizeHostName(lookupDomainName, out _lookupDomainName))
+            if (!ConnectionString.TryNormalizeHostName(lookupDomainName, out _lookupDomainName!)) // invariant: non-null when TryNormalizeHostName returns true; on false the constructor throws
             {
                 throw new MongoConfigurationException("Unable to parse seed host as a hostname.");
             }
@@ -73,7 +75,7 @@ namespace MongoDB.Driver.Core.Clusters
 
         public DnsMonitorState State => _state;
 
-        public Exception UnhandledException => _unhandledException;
+        public Exception? UnhandledException => _unhandledException;
 
         public Thread Start()
         {
@@ -111,7 +113,7 @@ namespace MongoDB.Driver.Core.Clusters
             _state = DnsMonitorState.Stopped;
         }
 
-        private TimeSpan ComputeRescanDelay(List<SrvRecord> srvRecords)
+        private TimeSpan ComputeRescanDelay(List<SrvRecord>? srvRecords)
         {
             var delay = TimeSpan.FromSeconds(60);
 
@@ -169,7 +171,7 @@ namespace MongoDB.Driver.Core.Clusters
                     return;
                 }
 
-                List<SrvRecord> srvRecords = null;
+                List<SrvRecord>? srvRecords = null;
                 try
                 {
                     srvRecords = _dnsResolver.ResolveSrvRecords(_service, _cancellationToken);

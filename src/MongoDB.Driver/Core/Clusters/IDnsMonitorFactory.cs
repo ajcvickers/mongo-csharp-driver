@@ -13,12 +13,14 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading;
 
 namespace MongoDB.Driver.Core.Clusters
 {
     internal interface IDnsMonitorFactory
     {
-        IDnsMonitor CreateDnsMonitor(IDnsMonitoringCluster cluster, string srvServiceName, string lookupDomainName, string srvAllowedHostsSuffix, CancellationToken cancellationToken);
+        IDnsMonitor CreateDnsMonitor(IDnsMonitoringCluster cluster, string srvServiceName, string lookupDomainName, string? srvAllowedHostsSuffix, CancellationToken cancellationToken);
     }
 }
