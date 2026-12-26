@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using Microsoft.Extensions.Logging;
@@ -29,11 +31,11 @@ namespace MongoDB.Driver.Core.Clusters
     {
         private readonly ClientMetadata _clientMetadata;
         private readonly IEventSubscriber _eventSubscriber;
-        private readonly ILoggerFactory _loggerFactory;
+        private readonly ILoggerFactory? _loggerFactory;
         private readonly IClusterableServerFactory _serverFactory;
         private readonly ClusterSettings _settings;
 
-        public ClusterFactory(ClusterSettings settings, IClusterableServerFactory serverFactory, IEventSubscriber eventSubscriber, ILoggerFactory loggerFactory, ClientMetadata clientMetadata)
+        public ClusterFactory(ClusterSettings settings, IClusterableServerFactory serverFactory, IEventSubscriber eventSubscriber, ILoggerFactory? loggerFactory, ClientMetadata clientMetadata)
         {
             _settings = Ensure.IsNotNull(settings, nameof(settings));
             _serverFactory = Ensure.IsNotNull(serverFactory, nameof(serverFactory));
@@ -86,7 +88,7 @@ namespace MongoDB.Driver.Core.Clusters
 
             foreach (var (host, _) in settings.EndPoints.Select(EndPointHelper.GetHostAndPort))
             {
-                if (LogIfCosmosDB(host) || LogIfDocumentDB(host))
+                if (LogIfCosmosDB(host!) || LogIfDocumentDB(host!)) // invariant: product endpoints are DnsEndPoint or IPEndPoint; exception: a custom EndPoint in ClusterSettings.EndPoints has no host and EndsWith throws NullReferenceException as before
                 {
                     return;
                 }

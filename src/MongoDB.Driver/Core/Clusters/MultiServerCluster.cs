@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net;
 using System.Threading;
@@ -31,10 +34,10 @@ namespace MongoDB.Driver.Core.Clusters
     internal sealed class MultiServerCluster : Cluster, IDnsMonitoringCluster
     {
         private readonly IDnsMonitorFactory _dnsMonitorFactory;
-        private Thread _dnsMonitorThread;
+        private Thread? _dnsMonitorThread;
         private readonly CancellationTokenSource _monitorServersCancellationTokenSource;
         private volatile ElectionInfo _maxElectionInfo;
-        private volatile string _replicaSetName;
+        private volatile string? _replicaSetName;
         private readonly List<IClusterableServer> _servers;
         private readonly object _serversLock = new();
         private readonly InterlockedInt32 _state;
@@ -44,9 +47,9 @@ namespace MongoDB.Driver.Core.Clusters
             ClusterSettings settings,
             IClusterableServerFactory serverFactory,
             IEventSubscriber eventSubscriber,
-            ILoggerFactory loggerFactory,
+            ILoggerFactory? loggerFactory,
             ClientMetadata clientMetadata,
-            IDnsMonitorFactory dnsMonitorFactory = null)
+            IDnsMonitorFactory? dnsMonitorFactory = null)
             : base(settings, serverFactory, eventSubscriber, loggerFactory, clientMetadata)
         {
             Ensure.IsGreaterThanZero(settings.EndPoints.Count, nameof(settings.EndPoints.Count));
@@ -62,7 +65,7 @@ namespace MongoDB.Driver.Core.Clusters
 
         protected override void Dispose(bool disposing)
         {
-            Stopwatch stopwatch = null;
+            Stopwatch? stopwatch = null;
             if (_state.TryChange(State.Disposed))
             {
                 if (disposing)
@@ -197,7 +200,7 @@ namespace MongoDB.Driver.Core.Clusters
             }
         }
 
-        private void ServerDescriptionChangedHandler(object sender, ServerDescriptionChangedEventArgs args)
+        private void ServerDescriptionChangedHandler(object? sender, ServerDescriptionChangedEventArgs args)
         {
             try
             {
@@ -293,10 +296,10 @@ namespace MongoDB.Driver.Core.Clusters
 
             if (_replicaSetName == null)
             {
-                _replicaSetName = args.NewServerDescription.ReplicaSetConfig.Name;
+                _replicaSetName = args.NewServerDescription.ReplicaSetConfig!.Name; // invariant: only replica-set members reach here, and their ReplicaSetConfig (HelloResult.GetReplicaSetConfig) is non-null
             }
 
-            if (_replicaSetName != args.NewServerDescription.ReplicaSetConfig.Name)
+            if (_replicaSetName != args.NewServerDescription.ReplicaSetConfig!.Name) // invariant: only replica-set members reach here, and their ReplicaSetConfig (HelloResult.GetReplicaSetConfig) is non-null
             {
                 return RemoveServer(clusterDescription, args.NewServerDescription.EndPoint, string.Format("Server was a member of the '{0}' replica set, but should be '{1}'.", args.NewServerDescription.ReplicaSetConfig.Name, _replicaSetName));
             }
@@ -327,7 +330,7 @@ namespace MongoDB.Driver.Core.Clusters
                         lock (_serversLock)
                         {
                             var server = _servers.SingleOrDefault(x => EndPointHelper.Equals(args.NewServerDescription.EndPoint, x.EndPoint));
-                            server.Invalidate("ReportedPrimaryIsStale", args.NewServerDescription.TopologyVersion);
+                            server!.Invalidate("ReportedPrimaryIsStale", args.NewServerDescription.TopologyVersion); // invariant: checked present at the start (same lock); exception: EnsureServers (a primary not in its own hosts) or a racing Dispose removed it, and the NullReferenceException is caught by ServerDescriptionChangedHandler as before
 
                             _clusterEventLogger.LogAndPublish(new SdamInformationEvent(
                                 @"Invalidating server: Setting ServerType to ""Unknown"" for {0} because it " +
@@ -545,7 +548,7 @@ namespace MongoDB.Driver.Core.Clusters
             if (serverDescription.Type == ServerType.ReplicaSetPrimary ||
                 !clusterDescription.Servers.Any(x => x.Type == ServerType.ReplicaSetPrimary))
             {
-                foreach (var endPoint in serverDescription.ReplicaSetConfig.Members)
+                foreach (var endPoint in serverDescription.ReplicaSetConfig!.Members) // invariant: only replica-set members reach here, and their ReplicaSetConfig (HelloResult.GetReplicaSetConfig) is non-null
                 {
                     clusterDescription = EnsureServer(clusterDescription, endPoint, newServers);
                 }
@@ -553,7 +556,7 @@ namespace MongoDB.Driver.Core.Clusters
 
             if (serverDescription.Type == ServerType.ReplicaSetPrimary)
             {
-                var requiredEndPoints = serverDescription.ReplicaSetConfig.Members;
+                var requiredEndPoints = serverDescription.ReplicaSetConfig!.Members; // invariant: only replica-set members reach here, and their ReplicaSetConfig (HelloResult.GetReplicaSetConfig) is non-null
                 var extraEndPoints = clusterDescription.Servers.Where(x => !EndPointHelper.Contains(requiredEndPoints, x.EndPoint)).Select(x => x.EndPoint);
                 foreach (var endPoint in extraEndPoints)
                 {
@@ -566,7 +569,7 @@ namespace MongoDB.Driver.Core.Clusters
 
         private ClusterDescription RemoveServer(ClusterDescription clusterDescription, EndPoint endPoint, string reason)
         {
-            IClusterableServer server;
+            IClusterableServer? server;
             var stopwatch = new Stopwatch();
             lock (_serversLock)
             {
@@ -591,7 +594,7 @@ namespace MongoDB.Driver.Core.Clusters
             return clusterDescription.WithoutServerDescription(endPoint);
         }
 
-        protected override bool TryGetServer(EndPoint endPoint, out IClusterableServer server)
+        protected override bool TryGetServer(EndPoint endPoint, [NotNullWhen(true)] out IClusterableServer? server)
         {
             lock (_serversLock)
             {
@@ -610,18 +613,18 @@ namespace MongoDB.Driver.Core.Clusters
         private sealed class ElectionInfo
         {
             private readonly int? _setVersion;
-            private readonly ElectionId _electionId;
+            private readonly ElectionId? _electionId;
 
-            public ElectionInfo(int? setVersion, ElectionId electionId)
+            public ElectionInfo(int? setVersion, ElectionId? electionId)
             {
                 _setVersion = setVersion;
                 _electionId = electionId;
             }
 
             public int? SetVersion => _setVersion;
-            public ElectionId ElectionId => _electionId;
+            public ElectionId? ElectionId => _electionId;
 
-            public ElectionInfo Compare(int? setVersion, ElectionId electionId, int maxWireVersion)
+            public ElectionInfo? Compare(int? setVersion, ElectionId? electionId, int maxWireVersion)
             {
                 var newElectionId = _electionId;
                 var newSetVersion = _setVersion;
@@ -666,7 +669,7 @@ namespace MongoDB.Driver.Core.Clusters
                 return new(newSetVersion, newElectionId);
             }
 
-            public override bool Equals(object obj)
+            public override bool Equals(object? obj)
             {
                 var other = obj as ElectionInfo;
 
@@ -675,7 +678,7 @@ namespace MongoDB.Driver.Core.Clusters
                     object.Equals(_electionId, other.ElectionId);
             }
 
-            private int Compare(ElectionId electionId)
+            private int Compare(ElectionId? electionId)
             {
                 if (_electionId == null)
                 {

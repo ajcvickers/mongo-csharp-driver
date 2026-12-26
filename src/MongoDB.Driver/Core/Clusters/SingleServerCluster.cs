@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver.Core.Configuration;
@@ -27,11 +30,11 @@ namespace MongoDB.Driver.Core.Clusters
 {
     internal sealed class SingleServerCluster : Cluster
     {
-        private IClusterableServer _server;
+        private IClusterableServer? _server;
         private readonly InterlockedInt32 _state;
-        private readonly string _replicaSetName;
+        private readonly string? _replicaSetName;
 
-        public SingleServerCluster(ClusterSettings settings, IClusterableServerFactory serverFactory, IEventSubscriber eventSubscriber, ILoggerFactory loggerFactory, ClientMetadata clientMetadata)
+        public SingleServerCluster(ClusterSettings settings, IClusterableServerFactory serverFactory, IEventSubscriber eventSubscriber, ILoggerFactory? loggerFactory, ClientMetadata clientMetadata)
             : base(settings, serverFactory, eventSubscriber, loggerFactory, clientMetadata)
         {
             Ensure.That(settings.DirectConnection, $"DirectConnection mode is not supported for {nameof(SingleServerCluster)}.");
@@ -44,7 +47,7 @@ namespace MongoDB.Driver.Core.Clusters
 
         protected override void Dispose(bool disposing)
         {
-            Stopwatch stopwatch = null;
+            Stopwatch? stopwatch = null;
             if (_state.TryChange(State.Disposed))
             {
                 if (disposing)
@@ -119,10 +122,10 @@ namespace MongoDB.Driver.Core.Clusters
 
         protected override void RequestHeartbeat()
         {
-            _server.RequestHeartbeat();
+            _server!.RequestHeartbeat(); // invariant: the rapid-heartbeat timer runs only for a server selection, and ClusterRegistry (the only product creator) completes Initialize, which creates the server, before handing the cluster out
         }
 
-        private void ServerDescriptionChanged(object sender, ServerDescriptionChangedEventArgs args)
+        private void ServerDescriptionChanged(object? sender, ServerDescriptionChangedEventArgs args)
         {
             var newServerDescription = args.NewServerDescription;
             var newClusterDescription = Description;
@@ -143,9 +146,9 @@ namespace MongoDB.Driver.Core.Clusters
             UpdateClusterDescription(newClusterDescription, shouldClusterDescriptionChangedEventBePublished);
         }
 
-        protected override bool TryGetServer(EndPoint endPoint, out IClusterableServer server)
+        protected override bool TryGetServer(EndPoint endPoint, [NotNullWhen(true)] out IClusterableServer? server)
         {
-            if (EndPointHelper.Equals(_server.EndPoint, endPoint))
+            if (EndPointHelper.Equals(_server!.EndPoint, endPoint)) // invariant: called only for servers listed in a cluster description, and Initialize assigns _server (never reset) before publishing one that lists it
             {
                 server = _server;
                 return true;

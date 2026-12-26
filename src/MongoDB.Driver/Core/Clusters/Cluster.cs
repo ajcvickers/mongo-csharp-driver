@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net;
 using System.Threading;
@@ -36,7 +39,7 @@ namespace MongoDB.Driver.Core.Clusters
     {
         #region static
 
-        public static SemanticVersion MinSupportedServerVersion { get; } = WireVersion.ToServerVersion(WireVersion.SupportedWireVersionRange.Min);
+        public static SemanticVersion MinSupportedServerVersion { get; } = WireVersion.ToServerVersion(WireVersion.SupportedWireVersionRange.Min)!; // invariant: the supported minimum is a known wire version, so ToServerVersion returns non-null
         public static Range<int> SupportedWireVersionRange { get; } = WireVersion.SupportedWireVersionRange;
 
         #endregion
@@ -55,7 +58,7 @@ namespace MongoDB.Driver.Core.Clusters
         private readonly ClusterSettings _settings;
         private readonly InterlockedInt32 _state;
 
-        protected Cluster(ClusterSettings settings, IClusterableServerFactory serverFactory, IEventSubscriber eventSubscriber, ILoggerFactory loggerFactory, ClientMetadata clientMetadata)
+        protected Cluster(ClusterSettings settings, IClusterableServerFactory serverFactory, IEventSubscriber eventSubscriber, ILoggerFactory? loggerFactory, ClientMetadata clientMetadata)
         {
             _settings = Ensure.IsNotNull(settings, nameof(settings));
             Ensure.That(!_settings.LoadBalanced, "LoadBalanced mode is not supported.");
@@ -72,7 +75,7 @@ namespace MongoDB.Driver.Core.Clusters
             _serverSelectionEventLogger = loggerFactory.CreateEventLogger<LogCategories.ServerSelection>(eventSubscriber);
         }
 
-        public event EventHandler<ClusterDescriptionChangedEventArgs> DescriptionChanged;
+        public event EventHandler<ClusterDescriptionChangedEventArgs>? DescriptionChanged;
 
         public ClusterId ClusterId => _clusterId;
 
@@ -168,7 +171,7 @@ namespace MongoDB.Driver.Core.Clusters
 
             using var serverSelectionOperationContext = operationContext.WithTimeout(Settings.ServerSelectionTimeout);
             var expirableClusterDescription = _expirableClusterDescription;
-            IDisposable serverSelectionWaitQueueDisposer = null;
+            IDisposable? serverSelectionWaitQueueDisposer = null;
             (selector, var operationCountSelector, var stopwatch) = BeginServerSelection(expirableClusterDescription.ClusterDescription, selector);
 
             try
@@ -206,7 +209,7 @@ namespace MongoDB.Driver.Core.Clusters
 
             using var serverSelectionOperationContext = operationContext.WithTimeout(Settings.ServerSelectionTimeout);
             var expirableClusterDescription = _expirableClusterDescription;
-            IDisposable serverSelectionWaitQueueDisposer = null;
+            IDisposable? serverSelectionWaitQueueDisposer = null;
             (selector, var operationCountSelector, var stopwatch) = BeginServerSelection(expirableClusterDescription.ClusterDescription, selector);
 
             try
@@ -236,14 +239,14 @@ namespace MongoDB.Driver.Core.Clusters
             }
         }
 
-        public ICoreSessionHandle StartSession(CoreSessionOptions options)
+        public ICoreSessionHandle StartSession(CoreSessionOptions? options)
         {
             options = options ?? new CoreSessionOptions();
             var session = new CoreSession(this, _serverSessionPool, options);
             return new CoreSessionHandle(session);
         }
 
-        protected abstract bool TryGetServer(EndPoint endPoint, out IClusterableServer server);
+        protected abstract bool TryGetServer(EndPoint endPoint, [NotNullWhen(true)] out IClusterableServer? server);
 
         protected void UpdateClusterDescription(ClusterDescription newClusterDescription, bool shouldClusterDescriptionChangedEventBePublished = true)
         {
@@ -313,7 +316,7 @@ namespace MongoDB.Driver.Core.Clusters
             return exception;
         }
 
-        private SelectedServer SelectServer(ExpirableClusterDescription clusterDescriptionChangeSource, IServerSelector selector, OperationsCountServerSelector operationCountSelector)
+        private SelectedServer? SelectServer(ExpirableClusterDescription clusterDescriptionChangeSource, IServerSelector selector, OperationsCountServerSelector operationCountSelector)
         {
             MongoIncompatibleDriverException.ThrowIfNotSupported(clusterDescriptionChangeSource.ClusterDescription);
 
@@ -357,8 +360,8 @@ namespace MongoDB.Driver.Core.Clusters
             private readonly TaskCompletionSource<bool> _expireCompletionSource;
             private readonly ClusterDescription _clusterDescription;
             private readonly object _connectedServersLock = new();
-            private IReadOnlyList<IClusterableServer> _connectedServers;
-            private IReadOnlyList<ServerDescription> _connectedServerDescriptions;
+            private IReadOnlyList<IClusterableServer>? _connectedServers;
+            private IReadOnlyList<ServerDescription>? _connectedServerDescriptions;
 
             public ExpirableClusterDescription(Cluster cluster, ClusterDescription clusterDescription)
             {
@@ -385,13 +388,14 @@ namespace MongoDB.Driver.Core.Clusters
                 get
                 {
                     EnsureConnectedServersInitialized();
-                    return _connectedServerDescriptions;
+                    return _connectedServerDescriptions!; // invariant: EnsureConnectedServersInitialized assigns it, before _connectedServers, under the lock
                 }
             }
 
             public bool TrySetExpired()
                 => _expireCompletionSource.TrySetResult(true);
 
+            [MemberNotNull(nameof(_connectedServers))]
             private void EnsureConnectedServersInitialized()
             {
                 if (_connectedServers != null)
@@ -500,7 +504,7 @@ namespace MongoDB.Driver.Core.Clusters
                 }
             }
 
-            private void RapidHeartbeatTimerCallback(object args)
+            private void RapidHeartbeatTimerCallback(object? args)
             {
                 // avoid requesting heartbeat reentrantly
                 if (_rapidHeartbeatTimerCallbackState.TryChange(RapidHeartbeatTimerCallbackState.NotRunning, RapidHeartbeatTimerCallbackState.Running))

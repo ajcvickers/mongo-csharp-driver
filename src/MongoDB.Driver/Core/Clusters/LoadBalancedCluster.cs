@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -40,9 +42,9 @@ namespace MongoDB.Driver.Core.Clusters
         private readonly ClusterType _clusterType = ClusterType.LoadBalanced;
         private ClusterDescription _description;
         private readonly IDnsMonitorFactory _dnsMonitorFactory;
-        private Thread _dnsMonitorThread;
+        private Thread? _dnsMonitorThread;
         private readonly CancellationTokenSource _dnsMonitorCancellationTokenSource;
-        private IClusterableServer _server;
+        private IClusterableServer? _server;
         private readonly IClusterableServerFactory _serverFactory;
         private readonly TaskCompletionSource<bool> _serverReadyTaskCompletionSource;
         private readonly ICoreServerSessionPool _serverSessionPool;
@@ -55,7 +57,7 @@ namespace MongoDB.Driver.Core.Clusters
             ClusterSettings settings,
             IClusterableServerFactory serverFactory,
             IEventSubscriber eventSubscriber,
-            ILoggerFactory loggerFactory,
+            ILoggerFactory? loggerFactory,
             ClientMetadata clientMetadata)
             : this(
                   settings,
@@ -71,7 +73,7 @@ namespace MongoDB.Driver.Core.Clusters
             ClusterSettings settings,
             IClusterableServerFactory serverFactory,
             IEventSubscriber eventSubscriber,
-            ILoggerFactory loggerFactory,
+            ILoggerFactory? loggerFactory,
             IDnsMonitorFactory dnsMonitorFactory,
             ClientMetadata clientMetadata)
         {
@@ -108,7 +110,7 @@ namespace MongoDB.Driver.Core.Clusters
 
         public ClusterSettings Settings => _settings;
 
-        public event EventHandler<ClusterDescriptionChangedEventArgs> DescriptionChanged;
+        public event EventHandler<ClusterDescriptionChangedEventArgs>? DescriptionChanged;
 
         public ICoreServerSession AcquireServerSession()
         {
@@ -278,7 +280,7 @@ namespace MongoDB.Driver.Core.Clusters
             throw new InvalidOperationException("The server must be created before usage."); // should not be reached
         }
 
-        public ICoreSessionHandle StartSession(CoreSessionOptions options = null)
+        public ICoreSessionHandle StartSession(CoreSessionOptions? options = null)
         {
             ThrowIfDisposed();
 
@@ -327,7 +329,7 @@ namespace MongoDB.Driver.Core.Clusters
             }
         }
 
-        private void ServerDescriptionChangedHandler(object sender, ServerDescriptionChangedEventArgs e)
+        private void ServerDescriptionChangedHandler(object? sender, ServerDescriptionChangedEventArgs e)
         {
             var newClusterDescription = _description.WithServerDescription(e.NewServerDescription);
             UpdateClusterDescription(newClusterDescription);

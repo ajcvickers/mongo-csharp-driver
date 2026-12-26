@@ -197,8 +197,9 @@ namespace MongoDB.Driver.Tests.Core
 
         // every reference-typed position of ALL the members declared by the types, public or not (properties, fields, method
         // and constructor parameters and results; compiler-generated members are skipped), keyed "Type.Property",
-        // "Type.Method(parameter)", "Type.Method()" (return)
-        private static List<string> SweepAll(IEnumerable<Type> types, string[] nullable, ICollection<string> failures)
+        // "Type.Method(parameter)", "Type.Method()" (return); the methods named "Type.Method" in arityKeyed (overloads whose
+        // positions differ) are keyed "Type.Method/N(parameter)" and "Type.Method/N()", N being the parameter count
+        private static List<string> SweepAll(IEnumerable<Type> types, string[] nullable, ICollection<string> failures, string[] arityKeyed = null)
         {
             var visited = new List<string>();
             const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
@@ -219,14 +220,15 @@ namespace MongoDB.Driver.Tests.Core
                 var methods = type.GetMethods(flags).Where(m => !IsGenerated(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
                 foreach (var method in methods.Concat(type.GetConstructors(flags).Where(c => !IsGenerated(c))))
                 {
+                    var name = arityKeyed != null && arityKeyed.Contains($"{type.Name}.{method.Name}") ? $"{method.Name}/{method.GetParameters().Length}" : method.Name;
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
+                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{name}()", visited, failures, nullable);
                     }
 
                     foreach (var parameter in method.GetParameters().Where(p => !IsValueByRef(p)))
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
+                        CheckPosition(__context.Create(parameter), $"{type.Name}.{name}({parameter.Name})", visited, failures, nullable);
                     }
                 }
             }
@@ -1397,6 +1399,258 @@ namespace MongoDB.Driver.Tests.Core
             }
 
             selectors.Should().HaveCount(4); // the pinned server was returned without selecting
+        }
+
+        // ---- Task 6: cluster implementations and the cluster factory ----
+
+        // every type declared in the 5 Task 6 files, the nested types included (Cluster.ExpirableClusterDescription is
+        // internal; the State classes, Cluster.ServerSelectionWaitQueue with its disposer and MultiServerCluster.ElectionInfo
+        // are private)
+        private static Type[] Task6Types()
+        {
+            var waitQueue = Nested(typeof(Cluster), "ServerSelectionWaitQueue");
+            return new[]
+            {
+                typeof(Cluster), typeof(Cluster.ExpirableClusterDescription), Nested(typeof(Cluster), "State"),
+                Nested(typeof(Cluster), "RapidHeartbeatTimerCallbackState"), waitQueue, Nested(waitQueue, "ServerSelectionQueueDisposer"),
+                typeof(SingleServerCluster), Nested(typeof(SingleServerCluster), "State"),
+                typeof(MultiServerCluster), Nested(typeof(MultiServerCluster), "State"), Nested(typeof(MultiServerCluster), "ElectionInfo"),
+                typeof(LoadBalancedCluster), Nested(typeof(LoadBalancedCluster), "State"),
+                typeof(ClusterFactory)
+            };
+        }
+
+        // the two Cluster.SelectServer overloads differ only in their result (the private helper returns null when no
+        // connected server matches the selection)
+        private static readonly string[] __task6ArityKeyed = { "Cluster.SelectServer" };
+
+        // the nullable reference positions: C2 (no logger factory when logging is not configured), C9 (optional session
+        // options; no replica set name configured; no DNS monitor factory supplied), the Try* out servers, the private
+        // selection helper's no-match result, the connected-server lists computed on first use, the TimerCallback state (the
+        // timer is created with a null state), the C7 handlers' senders, the state a cluster assigns after construction (the
+        // single or load-balanced server, the DNS monitor thread) and the election id, which a primary may omit (C11)
+        private static readonly string[] __task6Nullable =
+        {
+            "Cluster..ctor(loggerFactory)", "Cluster.StartSession(options)", "Cluster.TryGetServer(server)", "Cluster.SelectServer/3()",
+            "ExpirableClusterDescription._connectedServers", "ExpirableClusterDescription._connectedServerDescriptions",
+            "ServerSelectionWaitQueue.RapidHeartbeatTimerCallback(args)",
+            "SingleServerCluster._server", "SingleServerCluster._replicaSetName", "SingleServerCluster..ctor(loggerFactory)",
+            "SingleServerCluster.ServerDescriptionChanged(sender)", "SingleServerCluster.TryGetServer(server)",
+            "MultiServerCluster._dnsMonitorThread", "MultiServerCluster._replicaSetName", "MultiServerCluster..ctor(loggerFactory)",
+            "MultiServerCluster..ctor(dnsMonitorFactory)", "MultiServerCluster.ServerDescriptionChangedHandler(sender)",
+            "MultiServerCluster.TryGetServer(server)",
+            "ElectionInfo._electionId", "ElectionInfo.ElectionId", "ElectionInfo..ctor(electionId)",
+            "ElectionInfo.Compare(electionId)", // both overloads
+            "ElectionInfo.Compare()", "ElectionInfo.Equals(obj)",
+            "LoadBalancedCluster._dnsMonitorThread", "LoadBalancedCluster._server",
+            "LoadBalancedCluster..ctor(loggerFactory)", // both constructors
+            "LoadBalancedCluster.StartSession(options)", "LoadBalancedCluster.ServerDescriptionChangedHandler(sender)",
+            "ClusterFactory._loggerFactory", "ClusterFactory..ctor(loggerFactory)"
+        };
+
+        [Fact]
+        public void Task6_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepAll(Task6Types(), __task6Nullable, failures, __task6ArityKeyed);
+
+            failures.Should().BeEmpty();
+            __task6Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task6Nullable.Contains(key)).Should().HaveCount(__task6Nullable.Length + 2); // ElectionInfo.Compare(electionId) and LoadBalancedCluster..ctor(loggerFactory) twice
+            visited.Should().HaveCount(210); // every reference position of the 14 types (independent of the annotations), counted by hand:
+            // Cluster 55 (6 properties, 12 fields, 32 method positions, 5 constructor positions; the field-like event, the
+            // property backing fields and the lambdas are compiler-generated, BeginServerSelection returns a value tuple),
+            // ExpirableClusterDescription 12, the 3 State classes 0, RapidHeartbeatTimerCallbackState 0, ServerSelectionWaitQueue
+            // 10, ServerSelectionQueueDisposer 2, SingleServerCluster 13, MultiServerCluster 45 (1 property, 9 fields, 29 method
+            // positions, 6 constructor positions), ElectionInfo 7, LoadBalancedCluster 48 (4 properties, 15 fields, 18 method
+            // positions, 5 + 6 constructor positions), ClusterFactory 18 (the local functions are compiler-generated)
+        }
+
+        [Fact]
+        public void Task6_pins()
+        {
+            // C4: the supported minimum is a known wire version, so its server version is never null
+            Property(typeof(Cluster), "MinSupportedServerVersion").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // C2: no logger factory when logging is not configured (every cluster constructor and the factory)
+            AssertParameters(typeof(Cluster).GetConstructors(AllDeclared).Single(c => !c.IsStatic), "loggerFactory"); // the protected one
+            AssertParameters(typeof(SingleServerCluster).GetConstructors().Single(), "loggerFactory");
+            AssertParameters(typeof(MultiServerCluster).GetConstructors().Single(), "loggerFactory", "dnsMonitorFactory");
+            var loadBalancedConstructors = typeof(LoadBalancedCluster).GetConstructors();
+            loadBalancedConstructors.Should().HaveCount(2);
+            foreach (var constructor in loadBalancedConstructors)
+            {
+                AssertParameters(constructor, "loggerFactory");
+            }
+
+            AssertParameters(typeof(ClusterFactory).GetConstructors().Single(), "loggerFactory");
+            Field(typeof(ClusterFactory), "_loggerFactory").ReadState.Should().Be(NullabilityState.Nullable);
+            Return(Methods(typeof(ClusterFactory), "CreateCluster").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // C9: optional session options (the IClusterInternal shape), no replica set name configured
+            AssertParameters(Methods(typeof(Cluster), "StartSession").Single(), "options");
+            AssertParameters(Methods(typeof(LoadBalancedCluster), "StartSession").Single(), "options");
+            Field(typeof(SingleServerCluster), "_replicaSetName").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(MultiServerCluster), "_replicaSetName").ReadState.Should().Be(NullabilityState.Nullable);
+
+            // C7: the field-like events (and their backing fields) are null until someone subscribes; the interface event
+            // stays non-null; the server handlers' sender is object? (EventHandler<T>)
+            foreach (var type in new[] { typeof(Cluster), typeof(LoadBalancedCluster) })
+            {
+                __context.Create(type.GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.Nullable, type.Name);
+                Field(type, "DescriptionChanged").ReadState.Should().Be(NullabilityState.Nullable, type.Name);
+            }
+
+            __context.Create(typeof(IClusterInternal).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(Methods(typeof(SingleServerCluster), "ServerDescriptionChanged").Single(), "sender");
+            AssertParameters(Methods(typeof(MultiServerCluster), "ServerDescriptionChangedHandler").Single(), "sender");
+            AssertParameters(Methods(typeof(LoadBalancedCluster), "ServerDescriptionChangedHandler").Single(), "sender");
+
+            // the Try* rule on the abstract TryGetServer and both overrides
+            foreach (var type in new[] { typeof(Cluster), typeof(SingleServerCluster), typeof(MultiServerCluster) })
+            {
+                var tryGetServer = Methods(type, "TryGetServer").Single();
+                AssertParameters(tryGetServer, "server");
+                FlowAttributes(tryGetServer.GetParameters().Single(p => p.Name == "server")).Should().Equal(new[] { "NotNullWhenAttribute(True)" }, type.Name);
+            }
+
+            // selection: the public SelectServer(Async) return a server; the private helper returns null when nothing matches
+            var selectServers = Methods(typeof(Cluster), "SelectServer");
+            selectServers.Should().HaveCount(2);
+            Return(selectServers.Single(m => m.IsPublic)).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(selectServers.Single(m => m.IsPrivate)).ReadState.Should().Be(NullabilityState.Nullable);
+            GenericArgumentStates(Return(Methods(typeof(Cluster), "SelectServerAsync").Single())).Should().Equal(NullabilityState.NotNull);
+            Return(Methods(typeof(LoadBalancedCluster), "SelectServer").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the connected-server lists are computed on first use: nullable fields, non-null properties, and a
+            // compiler-verified flow attribute for the list the early return tests
+            var expirable = typeof(Cluster.ExpirableClusterDescription);
+            Field(expirable, "_connectedServers").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(expirable, "_connectedServerDescriptions").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(expirable, "ConnectedServers").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(expirable, "ConnectedServerDescriptions").ReadState.Should().Be(NullabilityState.NotNull);
+            Methods(expirable, "EnsureConnectedServersInitialized").Single().CustomAttributes
+                .Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis")
+                .Select(a => a.AttributeType.Name + "(" + string.Join(",", a.ConstructorArguments.Select(c => c.Value)) + ")")
+                .Should().Equal("MemberNotNullAttribute(_connectedServers)");
+
+            // the timer is created with a null state; the server and DNS monitor thread exist only after Initialize
+            AssertParameters(Methods(Nested(typeof(Cluster), "ServerSelectionWaitQueue"), "RapidHeartbeatTimerCallback").Single(), "args");
+            Field(typeof(SingleServerCluster), "_server").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(LoadBalancedCluster), "_server").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(MultiServerCluster), "_dnsMonitorThread").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(LoadBalancedCluster), "_dnsMonitorThread").ReadState.Should().Be(NullabilityState.Nullable);
+
+            // C11: a primary may omit the election id; Compare returns null for a stale primary
+            var electionInfo = Nested(typeof(MultiServerCluster), "ElectionInfo");
+            AssertParameters(electionInfo.GetConstructors().Single(), "electionId");
+            Field(electionInfo, "_electionId").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(electionInfo, "ElectionId").ReadState.Should().Be(NullabilityState.Nullable);
+            var compare = Methods(electionInfo, "Compare").Single(m => m.GetParameters().Length == 3);
+            AssertParameters(compare, "electionId");
+            Return(compare).ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(Methods(electionInfo, "Compare").Single(m => m.GetParameters().Length == 1), "electionId");
+            AssertParameters(Methods(electionInfo, "Equals").Single(), "obj");
+            Field(typeof(MultiServerCluster), "_maxElectionInfo").ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Task6_interface_parity()
+        {
+            AssertInterfaceParity(typeof(Cluster), typeof(IClusterInternal), "add_DescriptionChanged(value)", "remove_DescriptionChanged(value)");
+            AssertInterfaceParity(typeof(Cluster), typeof(ICluster));
+            AssertInterfaceParity(typeof(LoadBalancedCluster), typeof(IClusterInternal), "add_DescriptionChanged(value)", "remove_DescriptionChanged(value)");
+            AssertInterfaceParity(typeof(LoadBalancedCluster), typeof(ICluster));
+            AssertInterfaceParity(typeof(ClusterFactory), typeof(IClusterFactory));
+            AssertInterfaceParity(typeof(MultiServerCluster), typeof(IDnsMonitoringCluster));
+            AssertInterfaceParity(typeof(LoadBalancedCluster), typeof(IDnsMonitoringCluster));
+        }
+
+        [Fact]
+        public void Cluster_MinSupportedServerVersion_is_the_server_version_of_the_minimum_supported_wire_version()
+        {
+            Cluster.MinSupportedServerVersion.Should().NotBeNull();
+            Cluster.MinSupportedServerVersion.Should().Be(WireVersion.ToServerVersion(Cluster.SupportedWireVersionRange.Min));
+        }
+
+        [Fact]
+        public void ClusterFactory_with_a_null_logger_factory_creates_uninitialized_clusters_that_dispose_cleanly()
+        {
+            var clientMetadata = new ClientMetadata(null, null);
+            var cases = new (ClusterSettings Settings, Type ClusterType)[]
+            {
+                (new ClusterSettings(), typeof(MultiServerCluster)),
+                (new ClusterSettings(directConnection: true), typeof(SingleServerCluster)),
+                (new ClusterSettings(loadBalanced: true), typeof(LoadBalancedCluster))
+            };
+
+            foreach (var (settings, clusterType) in cases)
+            {
+                var factory = new ClusterFactory(settings, Mock.Of<IClusterableServerFactory>(), new EventAggregator(), null, clientMetadata);
+
+                var cluster = factory.CreateCluster(); // never initialized: no server, no monitor or DNS thread
+                try
+                {
+                    cluster.Should().BeOfType(clusterType);
+                    cluster.Description.Type.Should().Be(ClusterType.Unknown);
+                    cluster.Servers.Should().BeEmpty();
+                }
+                finally
+                {
+                    var exception = Record.Exception(() => cluster.Dispose());
+                    exception.Should().BeNull(clusterType.Name);
+                }
+            }
+        }
+
+        [Fact]
+        public void StartSession_with_null_options_on_an_uninitialized_cluster_returns_a_session_with_default_options()
+        {
+            var clientMetadata = new ClientMetadata(null, null);
+            foreach (var settings in new[] { new ClusterSettings(), new ClusterSettings(loadBalanced: true) })
+            {
+                var cluster = new ClusterFactory(settings, Mock.Of<IClusterableServerFactory>(), new EventAggregator(), null, clientMetadata).CreateCluster(); // never initialized
+                try
+                {
+                    var session = cluster.StartSession(null);
+                    try
+                    {
+                        session.Should().BeOfType<CoreSessionHandle>();
+                        session.Options.Should().NotBeNull();
+                        session.Options.IsImplicit.Should().BeFalse();
+                        session.Options.IsCausallyConsistent.Should().BeFalse();
+                        session.IsInTransaction.Should().BeFalse();
+                    }
+                    finally
+                    {
+                        session.Dispose(); // returns a server session to the pool: no server involved
+                    }
+                }
+                finally
+                {
+                    cluster.Dispose();
+                }
+            }
+        }
+
+        [Fact]
+        public void ElectionInfo_Equals_null_is_false_and_Compare_returns_null_for_a_stale_primary()
+        {
+            var electionInfoType = Nested(typeof(MultiServerCluster), "ElectionInfo");
+            var compare = Methods(electionInfoType, "Compare").Single(m => m.GetParameters().Length == 3);
+            var older = new ElectionId(ObjectId.Parse("000000000000000000000001"));
+            var newer = new ElectionId(ObjectId.Parse("000000000000000000000002"));
+
+            var initial = Activator.CreateInstance(electionInfoType, AllDeclared, null, new object[] { null, null }, null); // the cluster's initial (null, null)
+            initial.Equals(null).Should().BeFalse();
+            initial.Equals(Activator.CreateInstance(electionInfoType, AllDeclared, null, new object[] { null, null }, null)).Should().BeTrue();
+
+            var current = Activator.CreateInstance(electionInfoType, AllDeclared, null, new object[] { 1, newer }, null);
+            compare.Invoke(current, new object[] { 1, older, WireVersion.Server60 }).Should().BeNull(); // a stale primary
+            compare.Invoke(current, new object[] { null, null, WireVersion.Server60 }).Should().BeNull(); // a missing election id orders lowest: stale
+            var accepted = compare.Invoke(initial, new object[] { 1, null, WireVersion.Server60 }); // the initial tuple accepts a primary without an election id
+            accepted.Should().NotBeNull();
+            electionInfoType.GetProperty("ElectionId").GetValue(accepted).Should().BeNull();
         }
     }
 }
