@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -44,18 +46,18 @@ namespace MongoDB.Driver.Core.Servers
 
         public IConnectionHandle Connection => _connection;
 
-        public ConnectionDescription ConnectionDescription => _connection.Description;
+        public ConnectionDescription ConnectionDescription => _connection.Description!; // invariant: pool-acquired handles (and their forks) wrap opened connections, which have a description
 
         public TResult Command<TResult>(
             OperationContext operationContext,
-            ReadPreference readPreference,
+            ReadPreference? readPreference,
             DatabaseNamespace databaseNamespace,
             BsonDocument command,
-            IEnumerable<BatchableCommandMessageSection> commandPayloads,
-            Action<IMessageEncoderPostProcessor> postWriteAction,
+            IEnumerable<BatchableCommandMessageSection>? commandPayloads,
+            Action<IMessageEncoderPostProcessor>? postWriteAction,
             CommandResponseHandling responseHandling,
             IBsonSerializer<TResult> resultSerializer,
-            MessageEncoderSettings messageEncoderSettings)
+            MessageEncoderSettings? messageEncoderSettings)
         {
             var roundTripTime = TimeSpan.Zero;
             if (_server is ISelectedServer selectedServer)
@@ -87,14 +89,14 @@ namespace MongoDB.Driver.Core.Servers
 
         public Task<TResult> CommandAsync<TResult>(
             OperationContext operationContext,
-            ReadPreference readPreference,
+            ReadPreference? readPreference,
             DatabaseNamespace databaseNamespace,
             BsonDocument command,
-            IEnumerable<BatchableCommandMessageSection> commandPayloads,
-            Action<IMessageEncoderPostProcessor> postWriteAction,
+            IEnumerable<BatchableCommandMessageSection>? commandPayloads,
+            Action<IMessageEncoderPostProcessor>? postWriteAction,
             CommandResponseHandling responseHandling,
             IBsonSerializer<TResult> resultSerializer,
-            MessageEncoderSettings messageEncoderSettings)
+            MessageEncoderSettings? messageEncoderSettings)
         {
             var roundTripTime = TimeSpan.Zero;
             if (_server is ISelectedServer selectedServer)

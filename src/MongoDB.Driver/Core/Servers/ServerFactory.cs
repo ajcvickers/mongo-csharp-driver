@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Net;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver.Core.Clusters;
@@ -30,9 +32,9 @@ namespace MongoDB.Driver.Core.Servers
         private readonly bool _directConnection;
         private readonly IServerMonitorFactory _serverMonitorFactory;
         private readonly IEventSubscriber _eventSubscriber;
-        private readonly ServerApi _serverApi;
+        private readonly ServerApi? _serverApi;
         private readonly ServerSettings _settings;
-        private readonly ILoggerFactory _loggerFactory;
+        private readonly ILoggerFactory? _loggerFactory;
 
         public ServerFactory(
             bool directConnection,
@@ -40,8 +42,8 @@ namespace MongoDB.Driver.Core.Servers
             IConnectionPoolFactory connectionPoolFactory,
             IServerMonitorFactory serverMonitoryFactory,
             IEventSubscriber eventSubscriber,
-            ServerApi serverApi,
-            ILoggerFactory loggerFactory)
+            ServerApi? serverApi,
+            ILoggerFactory? loggerFactory)
         {
             _directConnection = directConnection;
             _settings = Ensure.IsNotNull(settings, nameof(settings));

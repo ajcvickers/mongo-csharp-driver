@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Net;
 using System.Threading.Tasks;
@@ -31,7 +33,7 @@ namespace MongoDB.Driver.Core.Servers
         ServerDescription Description { get; }
         EndPoint EndPoint { get; }
         ServerId ServerId { get; }
-        ServerApi ServerApi { get; }
+        ServerApi? ServerApi { get; }
 
         void DecrementOutstandingOperationsCount();
         IChannelHandle GetChannel(OperationContext operationContext);
@@ -46,7 +48,7 @@ namespace MongoDB.Driver.Core.Servers
         int OutstandingOperationsCount { get; }
 
         void Initialize();
-        void Invalidate(string reasonInvalidated, TopologyVersion responseTopologyVersion);
+        void Invalidate(string reasonInvalidated, TopologyVersion? responseTopologyVersion);
         void RequestHeartbeat();
     }
 

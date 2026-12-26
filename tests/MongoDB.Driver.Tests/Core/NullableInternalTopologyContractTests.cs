@@ -965,6 +965,242 @@ namespace MongoDB.Driver.Tests.Core
                 callback.Dispose();
             }
         }
+
+        // ---- Task 4: cluster clock, server contracts, servers and channels ----
+
+        // every type declared in the 10 Task 4 files (IServer.cs also declares IClusterableServer and ISelectedServer), the
+        // private nested Server.State and ServerChannel.ChannelState included (built in a method, not a static initializer,
+        // so that a renamed nested type fails only the facts that use it)
+        private static Type[] Task4Types() => new[]
+        {
+            typeof(IClusterClock), typeof(ClusterClock),
+            typeof(IServer), typeof(IClusterableServer), typeof(ISelectedServer), typeof(IClusterableServerFactory),
+            typeof(Server), Nested(typeof(Server), "State"), typeof(DefaultServer), typeof(LoadBalancedServer),
+            typeof(SelectedServer), typeof(ServerChannel), Nested(typeof(ServerChannel), "ChannelState"),
+            typeof(ServerFactory)
+        };
+
+        // the nullable reference positions: the cluster time (null until the first AdvanceClusterTime) and the null-tolerant
+        // GreaterClusterTime, C9 (no Stable API declared; no response topology version), C2 (no logger factory when logging is
+        // not configured), the C7 handler's sender, the optional command response IsStaleStateChangeError reads, and the
+        // IChannel.Command inputs that product callers pass as null (the read preference of killCursors, the command payloads
+        // and post-write action of every non-batched command, the encoder settings of endSessions)
+        private static readonly string[] __task4Nullable =
+        {
+            "IClusterClock.ClusterTime", "ClusterClock._clusterTime", "ClusterClock.ClusterTime",
+            "ClusterClock.GreaterClusterTime(x)", "ClusterClock.GreaterClusterTime(y)", "ClusterClock.GreaterClusterTime()",
+            "IServer.ServerApi", "IClusterableServer.Invalidate(responseTopologyVersion)",
+            "Server._serverApi", "Server.ServerApi", "Server..ctor(serverApi)",
+            "Server.Invalidate(responseTopologyDescription)", // the public and the protected abstract overload
+            "DefaultServer..ctor(serverApi)", "DefaultServer.Invalidate(topologyVersion)", "DefaultServer.OnMonitorDescriptionChanged(sender)",
+            "DefaultServer.ShouldInvalidateServer(invalidatingResponseTopologyVersion)",
+            "LoadBalancedServer..ctor(serverApi)", "LoadBalancedServer.Invalidate(topologyVersion)",
+            "SelectedServer.ServerApi",
+            "ServerChannel.Command(readPreference)", "ServerChannel.Command(commandPayloads)", "ServerChannel.Command(postWriteAction)",
+            "ServerChannel.Command(messageEncoderSettings)",
+            "ServerChannel.CommandAsync(readPreference)", "ServerChannel.CommandAsync(commandPayloads)", "ServerChannel.CommandAsync(postWriteAction)",
+            "ServerChannel.CommandAsync(messageEncoderSettings)",
+            "ServerFactory._serverApi", "ServerFactory._loggerFactory", "ServerFactory..ctor(serverApi)", "ServerFactory..ctor(loggerFactory)"
+        };
+
+        [Fact]
+        public void Task4_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepAll(Task4Types(), __task4Nullable, failures);
+
+            failures.Should().BeEmpty();
+            __task4Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task4Nullable.Contains(key)).Should().HaveCount(__task4Nullable.Length + 1); // Server.Invalidate(responseTopologyDescription) twice
+            visited.Should().HaveCount(177); // every reference position of the 14 types (independent of the annotations), counted by hand:
+            // IClusterClock 2, ClusterClock 6, IServer 11 (5 properties, 6 method positions; the event accessors are compiler-generated),
+            // IClusterableServer 3, ISelectedServer 1, IClusterableServerFactory 4, Server 41 (8 fields, 7 properties, 7 constructor
+            // positions, 19 method positions; the field-like event and the local functions are compiler-generated), State 0,
+            // DefaultServer 25 (4 fields, 1 property, 8 constructor positions, 12 method positions), LoadBalancedServer 16,
+            // SelectedServer 18 (the custom event accessors count), ServerChannel 34 (3 fields, 2 properties, 2 constructor
+            // positions, 27 method positions), ChannelState 0, ServerFactory 16
+        }
+
+        [Fact]
+        public void Task4_pins()
+        {
+            // the cluster time is null until the first AdvanceClusterTime, whose argument is guarded; GreaterClusterTime
+            // tolerates either input being null (and returns null only when both are), with no flow attribute (its only
+            // caller, the oblivious CommandWireProtocol, tests the result for null)
+            Property(typeof(IClusterClock), "ClusterTime").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(ClusterClock), "ClusterTime").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(ClusterClock), "_clusterTime").ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(Methods(typeof(ClusterClock), "AdvanceClusterTime").Single());
+            var greaterClusterTime = Methods(typeof(ClusterClock), "GreaterClusterTime").Single();
+            AssertParameters(greaterClusterTime, "x", "y");
+            Return(greaterClusterTime).ReadState.Should().Be(NullabilityState.Nullable);
+            FlowAttributes(greaterClusterTime.ReturnParameter).Should().BeEmpty();
+
+            // C9: no Stable API declared; the response topology version of Invalidate
+            Property(typeof(IServer), "ServerApi").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(Server), "ServerApi").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(SelectedServer), "ServerApi").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(Server), "_serverApi").ReadState.Should().Be(NullabilityState.Nullable);
+            AssertParameters(typeof(Server).GetConstructors(AllDeclared).Single(), "serverApi");
+            AssertParameters(typeof(DefaultServer).GetConstructors().Single(), "serverApi");
+            AssertParameters(typeof(LoadBalancedServer).GetConstructors().Single(), "serverApi");
+            AssertParameters(Methods(typeof(IClusterableServer), "Invalidate").Single(), "responseTopologyVersion");
+            var serverInvalidates = Methods(typeof(Server), "Invalidate");
+            serverInvalidates.Should().HaveCount(2);
+            foreach (var invalidate in serverInvalidates)
+            {
+                AssertParameters(invalidate, "responseTopologyDescription");
+            }
+
+            AssertParameters(Methods(typeof(DefaultServer), "Invalidate").Single(), "topologyVersion");
+            AssertParameters(Methods(typeof(LoadBalancedServer), "Invalidate").Single(), "topologyVersion");
+
+            // C7: the field-like event (and its backing field) is null until someone subscribes; the interface event and
+            // SelectedServer's forwarding event stay non-null; the monitor handler's sender is object? (EventHandler<T>)
+            __context.Create(typeof(Server).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(Server), "DescriptionChanged").ReadState.Should().Be(NullabilityState.Nullable);
+            __context.Create(typeof(IServer).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.NotNull);
+            __context.Create(typeof(SelectedServer).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(Methods(typeof(DefaultServer), "OnMonitorDescriptionChanged").Single(), "sender");
+            AssertParameters(Methods(typeof(Server), "TriggerServerDescriptionChanged").Single());
+
+            // the staleness check: a command response may be absent, and no topology version invalidates on a stale or
+            // network error
+            AssertParameters(Methods(typeof(DefaultServer), "ShouldInvalidateServer").Single(), "invalidatingResponseTopologyVersion");
+            AssertParameters(LocalFunction(typeof(DefaultServer), "IsStaleStateChangeError"), "response", "nonStaleResponseTopologyVersion");
+
+            // C8: the current descriptions are never null (the load-balanced volatile-read idiom stores nothing)
+            Field(typeof(DefaultServer), "_currentDescription").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(typeof(LoadBalancedServer), "_currentDescription").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(LoadBalancedServer), "Description").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the exception handlers (2b row 306) and the effective exception are non-null in and out
+            foreach (var name in new[] { "HandleChannelException", "HandleExceptionOnOpen", "HandleBeforeHandshakeCompletesException", "HandleAfterHandshakeCompletesException", "ShouldClearConnectionPoolForChannelException" })
+            {
+                AssertParameters(Methods(typeof(Server), name).Single());
+            }
+
+            Return(LocalFunction(typeof(Server), "GetEffectiveException")).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // channels: C6 keeps the connection description non-null; GetChannel(Async) and Fork return non-null channels
+            Property(typeof(ServerChannel), "ConnectionDescription").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(ServerChannel), "Connection").ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(ServerChannel), "Fork").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var name in new[] { "Command", "CommandAsync" })
+            {
+                AssertParameters(Methods(typeof(ServerChannel), name).Single(), "readPreference", "commandPayloads", "postWriteAction", "messageEncoderSettings");
+            }
+
+            foreach (var type in new[] { typeof(IServer), typeof(Server), typeof(SelectedServer) })
+            {
+                Return(Methods(type, "GetChannel").Single()).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                GenericArgumentStates(Return(Methods(type, "GetChannelAsync").Single())).Should().Equal(new[] { NullabilityState.NotNull }, type.Name);
+            }
+
+            // C2/C9 on the factory; CreateServer is non-null in and out
+            AssertParameters(typeof(ServerFactory).GetConstructors().Single(), "serverApi", "loggerFactory");
+            Field(typeof(ServerFactory), "_serverApi").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(ServerFactory), "_loggerFactory").ReadState.Should().Be(NullabilityState.Nullable);
+            var createServer = Methods(typeof(ServerFactory), "CreateServer").Single();
+            AssertParameters(createServer);
+            Return(createServer).ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Task4_interface_parity()
+        {
+            AssertInterfaceParity(typeof(Server), typeof(IServer), "add_DescriptionChanged(value)", "remove_DescriptionChanged(value)");
+            AssertInterfaceParity(typeof(Server), typeof(IClusterableServer));
+            AssertInterfaceParity(typeof(Server), typeof(IConnectionExceptionHandler));
+            AssertInterfaceParity(typeof(SelectedServer), typeof(IServer));
+            AssertInterfaceParity(typeof(SelectedServer), typeof(ISelectedServer));
+            AssertInterfaceParity(typeof(ServerFactory), typeof(IClusterableServerFactory));
+            AssertInterfaceParity(typeof(ClusterClock), typeof(IClusterClock));
+        }
+
+        [Fact]
+        public void ClusterClock_starts_without_a_cluster_time_and_keeps_the_greater_one()
+        {
+            var earlier = new BsonDocument("clusterTime", new BsonTimestamp(1, 1));
+            var later = new BsonDocument("clusterTime", new BsonTimestamp(2, 1));
+            var clock = new ClusterClock();
+
+            clock.ClusterTime.Should().BeNull();
+            clock.AdvanceClusterTime(later);
+            clock.ClusterTime.Should().BeSameAs(later);
+            clock.AdvanceClusterTime(earlier);
+            clock.ClusterTime.Should().BeSameAs(later);
+            Record.Exception(() => clock.AdvanceClusterTime(null)).Should().BeOfType<ArgumentNullException>();
+
+            ClusterClock.GreaterClusterTime(null, later).Should().BeSameAs(later);
+            ClusterClock.GreaterClusterTime(earlier, null).Should().BeSameAs(earlier);
+            ClusterClock.GreaterClusterTime(null, null).Should().BeNull();
+            ClusterClock.GreaterClusterTime(earlier, later).Should().BeSameAs(later);
+        }
+
+        [Fact]
+        public void ServerFactory_accepts_null_collaborators_and_creates_servers_without_a_server_api()
+        {
+            var poolFactory = new Mock<IConnectionPoolFactory>();
+            poolFactory.Setup(f => f.CreateConnectionPool(It.IsAny<ServerId>(), It.IsAny<EndPoint>(), It.IsAny<IConnectionExceptionHandler>())).Returns(() => Mock.Of<IConnectionPool>());
+            var monitorFactory = new Mock<IServerMonitorFactory>();
+            monitorFactory.Setup(f => f.Create(It.IsAny<ServerId>(), It.IsAny<EndPoint>())).Returns(() => Mock.Of<IServerMonitor>());
+            var factory = new ServerFactory(false, new ServerSettings(), poolFactory.Object, monitorFactory.Object, new EventAggregator(), null, null);
+            var clusterId = new ClusterId();
+            var endPoint = new DnsEndPoint("localhost", 27017);
+
+            var server = factory.CreateServer(ClusterType.Unknown, clusterId, new ClusterClock(), endPoint); // never initialized: no monitor thread
+            try
+            {
+                server.Should().BeOfType<DefaultServer>();
+                server.ServerApi.Should().BeNull();
+                server.IsInitialized.Should().BeFalse();
+
+                server.Invalidate("test", null); // no response topology version (C9)
+                server.Description.TopologyVersion.Should().BeNull();
+                server.Description.ReasonChanged.Should().Be("InvalidatedBecause:test");
+            }
+            finally
+            {
+                server.Dispose();
+            }
+
+            var loadBalancedServer = factory.CreateServer(ClusterType.LoadBalanced, clusterId, new ClusterClock(), endPoint);
+            try
+            {
+                loadBalancedServer.Should().BeOfType<LoadBalancedServer>();
+                loadBalancedServer.ServerApi.Should().BeNull();
+                loadBalancedServer.Description.Should().NotBeNull(); // C8: the volatile read returns the initial description
+                loadBalancedServer.Invalidate("test", null); // a no-op in load-balanced mode
+            }
+            finally
+            {
+                loadBalancedServer.Dispose();
+            }
+        }
+
+        [Fact]
+        public void ServerChannel_returns_the_description_of_its_connection()
+        {
+            var serverId = new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017));
+            var description = new ConnectionDescription(new ConnectionId(serverId), new HelloResult(new BsonDocument { { "ok", 1 }, { "maxWireVersion", WireVersion.Server44 } }));
+            var connection = Mock.Of<IConnectionHandle>(c => c.Description == description);
+            var server = Mock.Of<IServer>();
+
+            var channel = new ServerChannel(server, connection);
+            try
+            {
+                channel.Connection.Should().BeSameAs(connection);
+                channel.ConnectionDescription.Should().BeSameAs(description);
+            }
+            finally
+            {
+                channel.Dispose();
+            }
+
+            Mock.Get(server).Verify(s => s.DecrementOutstandingOperationsCount(), Times.Once);
+            Mock.Get(connection).Verify(c => c.Dispose(), Times.Once);
+        }
     }
 }
 #endif

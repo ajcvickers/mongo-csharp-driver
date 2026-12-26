@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -54,7 +56,7 @@ namespace MongoDB.Driver.Core.Servers
             EndPoint endPoint,
             IConnectionPoolFactory connectionPoolFactory,
             IServerMonitorFactory monitorFactory,
-            ServerApi serverApi,
+            ServerApi? serverApi,
             EventLogger<LogCategories.SDAM> eventLogger)
             : base(
                   clusterId,
@@ -138,7 +140,7 @@ namespace MongoDB.Driver.Core.Servers
                 }
 
                 var description = _currentDescription;
-                if (ShouldInvalidateServer(connection, ex, description, out TopologyVersion responseTopologyVersion))
+                if (ShouldInvalidateServer(connection, ex, description, out TopologyVersion? responseTopologyVersion))
                 {
                     var shouldClearConnectionPool = ShouldClearConnectionPoolForChannelException(ex);
                     Invalidate($"ChannelException:{ex}", shouldClearConnectionPool, responseTopologyVersion);
@@ -156,7 +158,7 @@ namespace MongoDB.Driver.Core.Servers
             _monitor.Initialize();
         }
 
-        protected override void Invalidate(string reasonInvalidated, bool clearConnectionPool, TopologyVersion topologyVersion)
+        protected override void Invalidate(string reasonInvalidated, bool clearConnectionPool, TopologyVersion? topologyVersion)
         {
             var newDescription = _baseDescription.With(
                     $"InvalidatedBecause:{reasonInvalidated}",
@@ -180,7 +182,7 @@ namespace MongoDB.Driver.Core.Servers
             RequestHeartbeat();
         }
 
-        private void OnMonitorDescriptionChanged(object sender, ServerDescriptionChangedEventArgs e)
+        private void OnMonitorDescriptionChanged(object? sender, ServerDescriptionChangedEventArgs e)
         {
             var currentDescription = _currentDescription;
 
@@ -240,7 +242,7 @@ namespace MongoDB.Driver.Core.Servers
             IConnection connection,
             Exception exception,
             ServerDescription description,
-            out TopologyVersion invalidatingResponseTopologyVersion)
+            out TopologyVersion? invalidatingResponseTopologyVersion)
         {
             if (exception is MongoConnectionException mongoConnectionException &&
                 mongoConnectionException.ContainsTimeoutException)
@@ -272,7 +274,7 @@ namespace MongoDB.Driver.Core.Servers
             invalidatingResponseTopologyVersion = null;
             return false;
 
-            bool IsStaleStateChangeError(BsonDocument response, out TopologyVersion nonStaleResponseTopologyVersion)
+            bool IsStaleStateChangeError(BsonDocument? response, out TopologyVersion? nonStaleResponseTopologyVersion)
             {
                 if (ConnectionPool.Generation > connection.Generation)
                 {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -23,7 +25,7 @@ namespace MongoDB.Driver.Core.Clusters
     {
         #region static
 
-        public static BsonDocument GreaterClusterTime(BsonDocument x, BsonDocument y)
+        public static BsonDocument? GreaterClusterTime(BsonDocument? x, BsonDocument? y)
         {
             if (x == null)
             {
@@ -43,16 +45,16 @@ namespace MongoDB.Driver.Core.Clusters
 
         #endregion
 
-        private BsonDocument _clusterTime;
+        private BsonDocument? _clusterTime;
 
-        public BsonDocument ClusterTime => _clusterTime;
+        public BsonDocument? ClusterTime => _clusterTime;
 
         public void AdvanceClusterTime(BsonDocument newClusterTime)
         {
             Ensure.IsNotNull(newClusterTime, nameof(newClusterTime));
 
-            BsonDocument currentClusterTime;
-            BsonDocument newValue;
+            BsonDocument? currentClusterTime;
+            BsonDocument? newValue;
             do
             {
                 currentClusterTime = _clusterTime;

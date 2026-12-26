@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Diagnostics;
 using System.Net;
@@ -38,7 +40,7 @@ namespace MongoDB.Driver.Core.Servers
         private readonly ServerId _serverId;
         private readonly ServerSettings _settings;
         private readonly InterlockedInt32 _state;
-        private readonly ServerApi _serverApi;
+        private readonly ServerApi? _serverApi;
         private readonly EventLogger<LogCategories.SDAM> _eventLogger;
 
         private int _outstandingOperationsCount;
@@ -50,7 +52,7 @@ namespace MongoDB.Driver.Core.Servers
             ServerSettings settings,
             EndPoint endPoint,
             IConnectionPoolFactory connectionPoolFactory,
-            ServerApi serverApi,
+            ServerApi? serverApi,
             EventLogger<LogCategories.SDAM> eventLogger)
         {
 
@@ -68,14 +70,14 @@ namespace MongoDB.Driver.Core.Servers
             _eventLogger = Ensure.IsNotNull(eventLogger, nameof(eventLogger));
         }
 
-        public event EventHandler<ServerDescriptionChangedEventArgs> DescriptionChanged;
+        public event EventHandler<ServerDescriptionChangedEventArgs>? DescriptionChanged;
 
         public IClusterClock ClusterClock => _clusterClock;
         public IConnectionPool ConnectionPool => _connectionPool;
         public abstract ServerDescription Description { get; }
         public EndPoint EndPoint => _endPoint;
         public bool IsInitialized => _state.Value != State.Initial;
-        public ServerApi ServerApi => _serverApi;
+        public ServerApi? ServerApi => _serverApi;
         public ServerId ServerId => _serverId;
         protected EventLogger<LogCategories.SDAM> EventLogger => _eventLogger;
 
@@ -126,7 +128,7 @@ namespace MongoDB.Driver.Core.Servers
 
             Exception GetEffectiveException(Exception ex) =>
                 ex is AggregateException aggregateException && aggregateException.InnerExceptions.Count == 1
-                    ? aggregateException.InnerException
+                    ? aggregateException.InnerException! // invariant: InnerExceptions.Count == 1, so InnerException is InnerExceptions[0] (never null)
                     : ex;
         }
 
@@ -184,14 +186,14 @@ namespace MongoDB.Driver.Core.Servers
             }
         }
 
-        public void Invalidate(string reasonInvalidated, TopologyVersion responseTopologyDescription)
+        public void Invalidate(string reasonInvalidated, TopologyVersion? responseTopologyDescription)
         {
             Invalidate(reasonInvalidated, clearConnectionPool: true, responseTopologyDescription);
         }
 
         public abstract void RequestHeartbeat();
 
-        protected abstract void Invalidate(string reasonInvalidated, bool clearConnectionPool, TopologyVersion responseTopologyDescription);
+        protected abstract void Invalidate(string reasonInvalidated, bool clearConnectionPool, TopologyVersion? responseTopologyDescription);
 
         protected abstract void Dispose(bool disposing);
 

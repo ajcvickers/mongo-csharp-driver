@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Net;
 using System.Threading;
@@ -36,7 +38,7 @@ namespace MongoDB.Driver.Core.Servers
             ServerSettings serverSettings,
             EndPoint endPoint,
             IConnectionPoolFactory connectionPoolFactory,
-            ServerApi serverApi,
+            ServerApi? serverApi,
             EventLogger<LogCategories.SDAM> eventLogger)
             : base(
                   clusterId,
@@ -51,7 +53,7 @@ namespace MongoDB.Driver.Core.Servers
             _baseDescription = _currentDescription = new ServerDescription(ServerId, endPoint, reasonChanged: "ServerInitialDescription");
         }
 
-        public override ServerDescription Description => Interlocked.CompareExchange(ref _currentDescription, value: null, comparand: null);
+        public override ServerDescription Description => Interlocked.CompareExchange(ref _currentDescription, value: null!, comparand: null!); // invariant: value and comparand are both null and the field is never null, so nothing is ever stored; this is a volatile read
 
         protected override void Dispose(bool disposing)
         {
@@ -82,7 +84,7 @@ namespace MongoDB.Driver.Core.Servers
                 }
 
                 if (ShouldClearConnectionPoolForChannelException(ex) &&
-                    connection.Description.ServiceId.HasValue) // this value will be always filled in this place, adding this here just in case
+                    connection.Description!.ServiceId.HasValue) // invariant: the handshake completed, so the connection has a description (ServiceId: this value will be always filled in this place, adding this here just in case)
                 {
                     // when requiring the connection pool to be cleared, MUST only clear connections for the serviceId.
                     ConnectionPool.Clear(connection.Description.ServiceId.Value);
@@ -109,7 +111,7 @@ namespace MongoDB.Driver.Core.Servers
             TriggerServerDescriptionChanged(this, eventArgs);
         }
 
-        protected override void Invalidate(string reasonInvalidated, bool clearConnectionPool, TopologyVersion topologyVersion)
+        protected override void Invalidate(string reasonInvalidated, bool clearConnectionPool, TopologyVersion? topologyVersion)
         {
             // no-op
         }

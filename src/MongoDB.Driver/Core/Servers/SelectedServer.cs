@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Net;
 using System.Threading.Tasks;
@@ -43,7 +45,7 @@ internal class SelectedServer : ISelectedServer
     public ServerDescription Description => _server.Description;
     public EndPoint EndPoint => _server.EndPoint;
     public ServerId ServerId => _server.ServerId;
-    public ServerApi ServerApi => _server.ServerApi;
+    public ServerApi? ServerApi => _server.ServerApi;
     public ServerDescription DescriptionWhenSelected => _descriptionWhenSelected;
 
     public void DecrementOutstandingOperationsCount()

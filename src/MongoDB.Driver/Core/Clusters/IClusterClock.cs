@@ -13,13 +13,15 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 
 namespace MongoDB.Driver.Core.Clusters
 {
     internal interface IClusterClock
     {
-        BsonDocument ClusterTime { get; }
+        BsonDocument? ClusterTime { get; }
 
         void AdvanceClusterTime(BsonDocument newClusterTime);
     }
