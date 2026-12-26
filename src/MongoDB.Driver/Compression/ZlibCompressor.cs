@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.IO;
 using MongoDB.Driver.Core.Misc;
 #if NET6_0_OR_GREATER

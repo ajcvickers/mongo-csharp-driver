@@ -23,15 +23,20 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
+using MongoDB.Driver.Compression;
+using MongoDB.Driver.Configuration;
 using MongoDB.Driver.Core;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Servers;
+using MongoDB.Driver.Support;
 using Xunit;
 using SrvRecord = MongoDB.Driver.Core.Misc.SrvRecord;
 using TxtRecord = MongoDB.Driver.Core.Misc.TxtRecord;
@@ -640,6 +645,188 @@ namespace MongoDB.Driver.Tests.Core
             Record.Exception(() => new TxtRecord(null)).Should().BeOfType<ArgumentNullException>();
             Record.Exception(() => new SrvRecord(null, TimeSpan.Zero)).Should().BeOfType<ArgumentNullException>();
             new TxtRecord(new List<string> { "a" }).Strings.Should().Equal("a");
+        }
+
+        // ---- Task 3: secrets, certificates, streams, Compression and Support ----
+
+        // every type declared in the 12 Task 3 files (CompressorSource.cs also declares ICompressorSource; the static local
+        // functions X509CertificateUtility.CopyIfNotCertificate2 and StreamExtensionMethods.DisposeStreamCallback compile to
+        // "<...>g__..." methods, which the sweep skips, so they are pinned separately)
+        private static readonly Type[] __task3Types =
+        {
+            typeof(SecureStringHelper), typeof(DecryptedSecureString), typeof(X509CertificateUtility), typeof(StreamExtensionMethods),
+            typeof(ICompressor), typeof(NoopCompressor), typeof(SnappyCompressor), typeof(ZlibCompressor), typeof(ZstandardCompressor),
+            typeof(CompressorTypeMapper), typeof(ICompressorSource), typeof(CompressorSource), typeof(EndPointExtensions)
+        };
+
+        // the nullable reference positions the sweep can see: Q4 ToInsecureString returns "" for a null secure string and the
+        // certificate helpers return 0/ReferenceEquals/false for null; the decrypted buffers are null until first use
+        private static readonly string[] __task3Nullable =
+        {
+            "SecureStringHelper.ToInsecureString(secureString)", "DecryptedSecureString._chars", "DecryptedSecureString._utf8Bytes",
+            "X509CertificateUtility.GetCertificateHashCode(certificate)", "X509CertificateUtility.AreCertificatesEqual(lhs)",
+            "X509CertificateUtility.AreCertificatesEqual(rhs)"
+        };
+
+        [Fact]
+        public void Task3_reflection_sweep()
+        {
+            var failures = new List<string>();
+            var visited = SweepAll(__task3Types, __task3Nullable, failures);
+
+            failures.Should().BeEmpty();
+            __task3Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => __task3Nullable.Contains(key)).Should().HaveCount(__task3Nullable.Length);
+#if NET10_0_OR_GREATER
+            const int zlibCompressor = 9; // + the ZLibCompressionOptions field (net10.0+; a CompressionLevel enum field before)
+#else
+            const int zlibCompressor = 8;
+#endif
+            visited.Should().HaveCount(78 + zlibCompressor); // every reference position of the 13 types (independent of the annotations), counted by hand:
+            // SecureStringHelper 4, DecryptedSecureString 6, X509CertificateUtility 9, StreamExtensionMethods 27, ICompressor 4,
+            // NoopCompressor 4, SnappyCompressor 4, ZlibCompressor 8 or 9, ZstandardCompressor 4, CompressorTypeMapper 2,
+            // ICompressorSource 1, CompressorSource 7, EndPointExtensions 6
+        }
+
+        [Fact]
+        public void Task3_pins()
+        {
+            // Q4: null in, defined value out
+            var toInsecureString = Methods(typeof(SecureStringHelper), "ToInsecureString").Single();
+            AssertParameters(toInsecureString, "secureString");
+            Return(toInsecureString).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(Methods(typeof(SecureStringHelper), "ToSecureString").Single()); // dereferenced
+            AssertParameters(Methods(typeof(X509CertificateUtility), "GetCertificateHashCode").Single(), "certificate");
+            AssertParameters(Methods(typeof(X509CertificateUtility), "AreCertificatesEqual").Single(), "lhs", "rhs");
+            AssertParameters(Methods(typeof(X509CertificateUtility), "ArePrivateKeysEqual").Single()); // called after the null checks
+
+            // the private local function returns the copy to dispose, or null when the input already was an X509Certificate2
+            var copyIfNotCertificate2 = typeof(X509CertificateUtility).GetMethods(BindingFlags.NonPublic | BindingFlags.Static)
+                .Single(m => m.Name.Contains("CopyIfNotCertificate2"));
+            Return(copyIfNotCertificate2).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(copyIfNotCertificate2, "certificate").ReadState.Should().Be(NullabilityState.NotNull);
+            Param(copyIfNotCertificate2, "certificate2").ReadState.Should().Be(NullabilityState.NotNull); // assigned on both paths
+
+            // DecryptedSecureString: guarded constructor, buffers null until first use, results non-null
+            AssertParameters(typeof(DecryptedSecureString).GetConstructors().Single());
+            Field(typeof(DecryptedSecureString), "_chars").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(DecryptedSecureString), "_utf8Bytes").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(DecryptedSecureString), "_secureString").ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(DecryptedSecureString), "GetChars").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(DecryptedSecureString), "GetUtf8Bytes").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // StreamExtensionMethods: every stream/buffer guarded or dereferenced; the sync/async twins are annotated identically
+            var streamMethods = typeof(StreamExtensionMethods).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+            streamMethods.Should().HaveCount(9);
+            foreach (var method in streamMethods)
+            {
+                AssertParameters(method);
+                if (method.ReturnType == typeof(Task))
+                {
+                    Return(method).ReadState.Should().Be(NullabilityState.NotNull);
+                }
+            }
+
+            // the timer/cancellation callback takes object? (TimerCallback and CancellationToken.Register(Action<object?>, object?))
+            var disposeStreamCallback = typeof(StreamExtensionMethods).GetMethods(BindingFlags.NonPublic | BindingFlags.Static)
+                .Single(m => m.Name.Contains("DisposeStreamCallback"));
+            Param(disposeStreamCallback, "state").ReadState.Should().Be(NullabilityState.Nullable);
+
+            // Compression
+            Return(Methods(typeof(CompressorTypeMapper), "ToServerName").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            var tryFromServerName = Methods(typeof(CompressorTypeMapper), "TryFromServerName").Single();
+            AssertParameters(tryFromServerName); // dereferenced
+            tryFromServerName.GetParameters().SelectMany(FlowAttributes).Should().BeEmpty(); // the out is a value type
+            AssertParameters(typeof(CompressorSource).GetConstructors().Single());
+            Return(Methods(typeof(ICompressorSource), "Get").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var type in new[] { typeof(ICompressor), typeof(NoopCompressor), typeof(SnappyCompressor), typeof(ZlibCompressor), typeof(ZstandardCompressor) })
+            {
+                AssertParameters(Methods(type, "Compress").Single());
+                AssertParameters(Methods(type, "Decompress").Single());
+            }
+
+            // Support
+            foreach (var method in typeof(EndPointExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            {
+                AssertParameters(method);
+                Return(method).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+            GenericArgumentStates(Return(Methods(typeof(EndPointExtensions), "ToMongoServerAddresses").Single())).Should().Equal(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Task3_interface_parity()
+        {
+            AssertInterfaceParity(typeof(NoopCompressor), typeof(ICompressor));
+            AssertInterfaceParity(typeof(SnappyCompressor), typeof(ICompressor));
+            AssertInterfaceParity(typeof(ZlibCompressor), typeof(ICompressor));
+            AssertInterfaceParity(typeof(ZstandardCompressor), typeof(ICompressor));
+            AssertInterfaceParity(typeof(CompressorSource), typeof(ICompressorSource));
+        }
+
+        [Fact]
+        public void SecureStringHelper_and_DecryptedSecureString_handle_null_as_documented()
+        {
+            SecureStringHelper.ToInsecureString(null).Should().Be("");
+            Record.Exception(() => new DecryptedSecureString(null)).Should().BeOfType<ArgumentNullException>();
+
+            using var secureString = SecureStringHelper.ToSecureString("abc");
+            SecureStringHelper.ToInsecureString(secureString).Should().Be("abc");
+            using var decrypted = new DecryptedSecureString(secureString);
+            decrypted.GetChars().Should().Equal('a', 'b', 'c');
+            decrypted.GetUtf8Bytes().Should().Equal((byte)'a', (byte)'b', (byte)'c');
+        }
+
+        [Fact]
+        public void X509CertificateUtility_handles_null_certificates()
+        {
+            X509CertificateUtility.AreCertificatesEqual(null, null).Should().BeTrue();
+            X509CertificateUtility.GetCertificateHashCode(null).Should().Be(0);
+
+            using var key = ECDsa.Create();
+            var request = new CertificateRequest("CN=nrt-contract-test", key, HashAlgorithmName.SHA256);
+            using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+            X509CertificateUtility.AreCertificatesEqual(null, certificate).Should().BeFalse();
+            X509CertificateUtility.AreCertificatesEqual(certificate, null).Should().BeFalse();
+            X509CertificateUtility.AreCertificatesEqual(certificate, certificate).Should().BeTrue();
+            X509CertificateUtility.GetCertificateHashCode(certificate).Should().NotBe(0);
+        }
+
+        [Fact]
+        public void Compression_mapper_source_and_zlib_behave_as_documented()
+        {
+            CompressorTypeMapper.TryFromServerName("bogus", out _).Should().BeFalse();
+            CompressorTypeMapper.TryFromServerName("ZLIB", out var compressorType).Should().BeTrue();
+            compressorType.Should().Be(CompressorType.Zlib);
+            Record.Exception(() => CompressorTypeMapper.ToServerName((CompressorType)99)).Should().BeOfType<ArgumentOutOfRangeException>();
+
+            var source = new CompressorSource(new[] { new CompressorConfiguration(CompressorType.Zlib) });
+            Record.Exception(() => source.Get(CompressorType.Snappy)).Should().BeOfType<NotSupportedException>();
+            source.Get(CompressorType.Zlib).Should().BeOfType<ZlibCompressor>();
+
+            var bytes = Encoding.UTF8.GetBytes(new string('x', 1000));
+            var compressor = new ZlibCompressor(null);
+            using var compressed = new MemoryStream();
+            compressor.Compress(new MemoryStream(bytes), compressed);
+            compressed.Position = 0;
+            using var decompressed = new MemoryStream();
+            compressor.Decompress(compressed, decompressed);
+            decompressed.ToArray().Should().Equal(bytes);
+        }
+
+        [Fact]
+        public void EndPointExtensions_and_StreamExtensionMethods_behave_as_documented()
+        {
+            var address = new DnsEndPoint("h", 1).ToMongoServerAddress();
+            address.Host.Should().Be("h");
+            address.Port.Should().Be(1);
+            Record.Exception(() => new UnsupportedEndPoint().ToMongoServerAddress()).Should().BeOfType<NotSupportedException>();
+
+            Record.Exception(() => StreamExtensionMethods.ReadBytes(null, new byte[1], 0, 1)).Should().BeOfType<ArgumentNullException>();
+        }
+
+        private sealed class UnsupportedEndPoint : EndPoint
+        {
         }
     }
 }

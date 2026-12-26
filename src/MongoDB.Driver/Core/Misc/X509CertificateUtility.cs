@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 #if NET472
 using System.Runtime.CompilerServices;
 #endif
@@ -25,7 +27,7 @@ internal static class X509CertificateUtility
 {
     // Derived from the certificate hash (itself a digest of the raw data) so that any two
     // certificates considered equal by AreCertificatesEqual produce the same value.
-    public static int GetCertificateHashCode(X509Certificate certificate)
+    public static int GetCertificateHashCode(X509Certificate? certificate)
     {
         if (certificate == null)
         {
@@ -40,7 +42,7 @@ internal static class X509CertificateUtility
         return hash;
     }
 
-    public static bool AreCertificatesEqual(X509Certificate lhs, X509Certificate rhs)
+    public static bool AreCertificatesEqual(X509Certificate? lhs, X509Certificate? rhs)
     {
         if (ReferenceEquals(lhs, rhs))
         {
@@ -79,7 +81,7 @@ internal static class X509CertificateUtility
         // So when both certificates have a private key it must be the key matching that shared public key.
         return lhsCertificate.HasPrivateKey == rhsCertificate.HasPrivateKey;
         // Returns the instantiated X509Certificate2 to dispose, or null when the input was already an X509Certificate2 and must not be disposed.
-        static X509Certificate2 CopyIfNotCertificate2(X509Certificate certificate, out X509Certificate2 certificate2)
+        static X509Certificate2? CopyIfNotCertificate2(X509Certificate certificate, out X509Certificate2 certificate2)
         {
             if (certificate is X509Certificate2 existing)
             {

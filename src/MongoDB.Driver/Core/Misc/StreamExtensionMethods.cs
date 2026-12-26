@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Threading;
@@ -83,7 +85,7 @@ namespace MongoDB.Driver.Core.Misc
                     {
                         var backingBytes = state.buffer.AccessBackingBytes(position);
                         var bytesToRead = Math.Min(remainingBytes, backingBytes.Count);
-                        var readResult = currentStream.Read(backingBytes.Array, backingBytes.Offset, bytesToRead);
+                        var readResult = currentStream.Read(backingBytes.Array!, backingBytes.Offset, bytesToRead); // invariant: Bson's IByteBuffers return array-backed segments; exception: a custom IByteBuffer's default segment reaches Read as before
                         if (readResult == 0)
                         {
                             throw new EndOfStreamException();
@@ -146,7 +148,7 @@ namespace MongoDB.Driver.Core.Misc
                     {
                         var backingBytes = state.buffer.AccessBackingBytes(position);
                         var bytesToRead = Math.Min(remainingBytes, backingBytes.Count);
-                        var readResult = await currentStream.ReadAsync(backingBytes.Array, backingBytes.Offset, bytesToRead).ConfigureAwait(false);
+                        var readResult = await currentStream.ReadAsync(backingBytes.Array!, backingBytes.Offset, bytesToRead).ConfigureAwait(false); // invariant: Bson's IByteBuffers return array-backed segments; exception: a custom IByteBuffer's default segment reaches ReadAsync as before
                         if (readResult == 0)
                         {
                             throw new EndOfStreamException();
@@ -193,7 +195,7 @@ namespace MongoDB.Driver.Core.Misc
                     {
                         var backingBytes = state.buffer.AccessBackingBytes(position);
                         var bytesToWrite = Math.Min(remainingBytes, backingBytes.Count);
-                        currentStream.Write(backingBytes.Array, backingBytes.Offset, bytesToWrite);
+                        currentStream.Write(backingBytes.Array!, backingBytes.Offset, bytesToWrite); // invariant: Bson's IByteBuffers return array-backed segments; exception: a custom IByteBuffer's default segment reaches Write as before
                         position += bytesToWrite;
                         remainingBytes -= bytesToWrite;
                     }
@@ -235,7 +237,7 @@ namespace MongoDB.Driver.Core.Misc
                     {
                         var backingBytes = state.buffer.AccessBackingBytes(position);
                         var bytesToWrite = Math.Min(remainingBytes, backingBytes.Count);
-                        await currentStream.WriteAsync(backingBytes.Array, backingBytes.Offset, bytesToWrite).ConfigureAwait(false);
+                        await currentStream.WriteAsync(backingBytes.Array!, backingBytes.Offset, bytesToWrite).ConfigureAwait(false); // invariant: Bson's IByteBuffers return array-backed segments; exception: a custom IByteBuffer's default segment reaches WriteAsync as before
                         position += bytesToWrite;
                         remainingBytes -= bytesToWrite;
                     }
@@ -252,7 +254,7 @@ namespace MongoDB.Driver.Core.Misc
             }
 
             var timeout = TimeSpan.FromMilliseconds(timeoutMs);
-            Task operationTask = null;
+            Task? operationTask = null;
 
             try
             {
@@ -286,8 +288,8 @@ namespace MongoDB.Driver.Core.Misc
                 throw new TimeoutException();
             }
 
-            OperationCallbackState<Stream> callbackState = null;
-            Timer timer = null;
+            OperationCallbackState<Stream>? callbackState = null;
+            Timer? timer = null;
             CancellationTokenRegistration cancellationSubscription = default;
             if (timeoutMs > 0)
             {
@@ -331,9 +333,9 @@ namespace MongoDB.Driver.Core.Misc
                 cancellationSubscription.Dispose();
             }
 
-            static void DisposeStreamCallback(object state)
+            static void DisposeStreamCallback(object? state)
             {
-                var disposeCallbackState = (OperationCallbackState<Stream>)state;
+                var disposeCallbackState = (OperationCallbackState<Stream>)state!; // invariant: both the Timer and the Register call pass the non-null callbackState
                 if (!disposeCallbackState.TryChangeStatusFromInProgress(OperationCallbackState<Stream>.OperationStatus.Interrupted))
                 {
                     // If the state can't be changed - then I/O had already succeeded

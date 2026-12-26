@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Runtime.InteropServices;
 using System.Security;
 
@@ -26,7 +28,7 @@ namespace MongoDB.Driver.Core.Misc
         /// </summary>
         /// <param name="secureString">The secure string.</param>
         /// <returns>The CLR string.</returns>
-        public static string ToInsecureString(SecureString secureString)
+        public static string ToInsecureString(SecureString? secureString)
         {
             if (secureString == null || secureString.Length == 0)
             {

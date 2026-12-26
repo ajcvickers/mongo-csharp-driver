@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -22,14 +24,14 @@ namespace MongoDB.Driver.Core.Misc
 {
     internal sealed class DecryptedSecureString : IDisposable
     {
-        private char[] _chars;
+        private char[]? _chars;
         private GCHandle _charsHandle;
         private IntPtr _charsIntPtr;
         private bool _disposed;
 #pragma warning disable CA2213 // Disposable fields should be disposed
         private readonly SecureString _secureString;
 #pragma warning restore CA2213 // Disposable fields should be disposed
-        private byte[] _utf8Bytes;
+        private byte[]? _utf8Bytes;
         private GCHandle _utf8BytesHandle;
 
         public DecryptedSecureString(SecureString secureString)
