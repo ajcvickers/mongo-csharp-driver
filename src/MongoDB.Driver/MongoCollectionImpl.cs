@@ -746,7 +746,7 @@ namespace MongoDB.Driver
                 EnableOverloadRetargeting = _database.Client.Settings.EnableOverloadRetargeting,
                 MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
                 MaxTime = options.MaxTime,
-                ReadConcern = _settings.ReadConcern,
+                ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
                 RetryRequested = _database.Client.Settings.RetryReads
             };
 
@@ -878,7 +878,7 @@ namespace MongoDB.Driver
                 Limit = options.Limit,
                 MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
                 MaxTime = options.MaxTime,
-                ReadConcern = _settings.ReadConcern,
+                ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
                 RetryRequested = _database.Client.Settings.RetryReads,
                 Skip = options.Skip
             };
@@ -906,7 +906,7 @@ namespace MongoDB.Driver
                 Filter = filter.Render(renderArgs),
                 MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
                 MaxTime = options.MaxTime,
-                ReadConcern = _settings.ReadConcern,
+                ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
                 RetryRequested = _database.Client.Settings.RetryReads
             };
         }
@@ -933,7 +933,7 @@ namespace MongoDB.Driver
                 Filter = filter.Render(renderArgs),
                 MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
                 MaxTime = options.MaxTime,
-                ReadConcern = _settings.ReadConcern,
+                ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
                 RetryRequested = _database.Client.Settings.RetryReads
             };
         }
@@ -1082,7 +1082,7 @@ namespace MongoDB.Driver
                 Min = options.Min,
                 NoCursorTimeout = options.NoCursorTimeout,
                 Projection = renderedProjection.Document,
-                ReadConcern = _settings.ReadConcern,
+                ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
                 RetryRequested = _database.Client.Settings.RetryReads,
                 ReturnKey = options.ReturnKey,
                 ShowRecordId = options.ShowRecordId,
@@ -1112,7 +1112,7 @@ namespace MongoDB.Driver
                 FinalizeFunction = options.Finalize,
                 Limit = options.Limit,
                 MaxTime = options.MaxTime,
-                ReadConcern = _settings.ReadConcern,
+                ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
                 Scope = options.Scope,
                 Sort = options.Sort?.Render(renderArgs),
             };
@@ -1169,7 +1169,7 @@ namespace MongoDB.Driver
                 EnableOverloadRetargeting = _database.Client.Settings.EnableOverloadRetargeting,
                 MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
                 MaxTime = options.MaxTime,
-                ReadConcern = _settings.ReadConcern,
+                ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
                 RetryRequested = _database.Client.Settings.RetryReads
             };
 

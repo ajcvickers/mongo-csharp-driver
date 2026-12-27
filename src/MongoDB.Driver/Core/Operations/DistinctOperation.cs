@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -29,11 +31,11 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal sealed class DistinctOperation<TValue> : IReadOperation<IAsyncCursor<TValue>>, ICommandCreator
     {
-        private Collation _collation;
+        private Collation? _collation;
         private readonly CollectionNamespace _collectionNamespace;
-        private BsonValue _comment;
+        private BsonValue? _comment;
         private bool _enableOverloadRetargeting;
-        private BsonDocument _filter;
+        private BsonDocument? _filter;
         private readonly string _fieldName;
         private int _maxAdaptiveRetries;
         private TimeSpan? _maxTime;
@@ -50,13 +52,13 @@ namespace MongoDB.Driver.Core.Operations
             _messageEncoderSettings = Ensure.IsNotNull(messageEncoderSettings, nameof(messageEncoderSettings));
         }
 
-        public Collation Collation
+        public Collation? Collation
         {
             get { return _collation; }
             set { _collation = value; }
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
@@ -67,7 +69,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        public BsonDocument Filter
+        public BsonDocument? Filter
         {
             get { return _filter; }
             set { _filter = value; }
@@ -134,7 +136,7 @@ namespace MongoDB.Driver.Core.Operations
 
                 operationContext.Session.SetSnapshotTimeIfNeeded(result.AtClusterTime);
 
-                return new SingleBatchAsyncCursor<TValue>(result.Values);
+                return new SingleBatchAsyncCursor<TValue>(result.Values!); // invariant: a distinct reply carries a values array; exception: a reply without one (or with values: null) throws ArgumentNullException as before
             }
         }
 
@@ -150,7 +152,7 @@ namespace MongoDB.Driver.Core.Operations
 
                 operationContext.Session.SetSnapshotTimeIfNeeded(result.AtClusterTime);
 
-                return new SingleBatchAsyncCursor<TValue>(result.Values);
+                return new SingleBatchAsyncCursor<TValue>(result.Values!); // invariant: a distinct reply carries a values array; exception: a reply without one (or with values: null) throws ArgumentNullException as before
             }
         }
 
@@ -162,8 +164,8 @@ namespace MongoDB.Driver.Core.Operations
                 { "distinct", _collectionNamespace.CollectionName },
                 { "key", _fieldName },
                 { "query", _filter, _filter != null },
-                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() },
-                { "collation", () => _collation.ToBsonDocument(), _collation != null },
+                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime!.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() }, // invariant: Add invokes the factory only when its condition, which requires _maxTime.HasValue, is true
+                { "collation", () => _collation!.ToBsonDocument(), _collation != null }, // invariant: Add invokes the factory only when its condition (_collation != null) is true
                 { "comment", _comment, _comment != null },
                 { "readConcern", readConcern, readConcern != null }
             };
@@ -190,8 +192,8 @@ namespace MongoDB.Driver.Core.Operations
 
         private sealed class DistinctResult
         {
-            public BsonTimestamp AtClusterTime;
-            public TValue[] Values;
+            public BsonTimestamp? AtClusterTime;
+            public TValue[]? Values;
         }
 
         private sealed class DistinctResultDeserializer : SerializerBase<DistinctResult>
@@ -231,7 +233,7 @@ namespace MongoDB.Driver.Core.Operations
                 return result;
             }
 
-            public override bool Equals(object obj)
+            public override bool Equals(object? obj)
             {
                 if (object.ReferenceEquals(obj, null)) { return false; }
                 if (object.ReferenceEquals(this, obj)) { return true; }

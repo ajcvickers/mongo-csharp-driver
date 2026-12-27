@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -29,15 +31,15 @@ namespace MongoDB.Driver.Core.Operations
     {
         private int? _batchSize;
         private readonly CollectionNamespace _collectionNamespace;
-        private BsonValue _comment;
+        private BsonValue? _comment;
         private bool _enableOverloadRetargeting;
         private int _maxAdaptiveRetries;
-        private readonly MessageEncoderSettings _messageEncoderSettings;
+        private readonly MessageEncoderSettings? _messageEncoderSettings;
         private bool _retryRequested;
 
         public ListIndexesUsingCommandOperation(
             CollectionNamespace collectionNamespace,
-            MessageEncoderSettings messageEncoderSettings)
+            MessageEncoderSettings? messageEncoderSettings)
         {
             _collectionNamespace = Ensure.IsNotNull(collectionNamespace, nameof(collectionNamespace));
             _messageEncoderSettings = messageEncoderSettings;
@@ -54,13 +56,13 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
         }
 
-        public MessageEncoderSettings MessageEncoderSettings
+        public MessageEncoderSettings? MessageEncoderSettings
         {
             get { return _messageEncoderSettings; }
         }
@@ -151,7 +153,7 @@ namespace MongoDB.Driver.Core.Operations
             var command = new BsonDocument
             {
                 { "listIndexes", _collectionNamespace.CollectionName },
-                { "cursor", () => new BsonDocument("batchSize", _batchSize.Value), _batchSize.HasValue },
+                { "cursor", () => new BsonDocument("batchSize", _batchSize!.Value), _batchSize.HasValue }, // invariant: Add invokes the factory only when its condition (_batchSize.HasValue) is true
                 { "comment", _comment, _comment != null },
             };
             return new ReadCommandOperation<BsonDocument>(databaseNamespace, command, BsonDocumentSerializer.Instance, _messageEncoderSettings, OperationName)

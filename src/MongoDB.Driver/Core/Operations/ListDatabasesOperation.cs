@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -27,15 +29,15 @@ namespace MongoDB.Driver.Core.Operations
     internal sealed class ListDatabasesOperation : IReadOperation<IAsyncCursor<BsonDocument>>
     {
         private bool? _authorizedDatabases;
-        private BsonValue _comment;
+        private BsonValue? _comment;
         private bool _enableOverloadRetargeting;
-        private BsonDocument _filter;
+        private BsonDocument? _filter;
         private int _maxAdaptiveRetries;
-        private readonly MessageEncoderSettings _messageEncoderSettings;
+        private readonly MessageEncoderSettings? _messageEncoderSettings;
         private bool? _nameOnly;
         private bool _retryRequested;
 
-        public ListDatabasesOperation(MessageEncoderSettings messageEncoderSettings)
+        public ListDatabasesOperation(MessageEncoderSettings? messageEncoderSettings)
         {
             _messageEncoderSettings = messageEncoderSettings;
         }
@@ -46,19 +48,19 @@ namespace MongoDB.Driver.Core.Operations
             set { _authorizedDatabases = value; }
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
         }
 
-        public BsonDocument Filter
+        public BsonDocument? Filter
         {
             get { return _filter; }
             set { _filter = value; }
         }
 
-        public MessageEncoderSettings MessageEncoderSettings
+        public MessageEncoderSettings? MessageEncoderSettings
         {
             get { return _messageEncoderSettings; }
         }

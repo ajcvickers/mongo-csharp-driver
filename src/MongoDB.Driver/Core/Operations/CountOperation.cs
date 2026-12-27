@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -27,12 +29,12 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal sealed class CountOperation : IReadOperation<long>, IExecutableInRetryableReadContext<long>, ICommandCreator
     {
-        private Collation _collation;
+        private Collation? _collation;
         private readonly CollectionNamespace _collectionNamespace;
-        private BsonValue _comment;
+        private BsonValue? _comment;
         private bool _enableOverloadRetargeting;
-        private BsonDocument _filter;
-        private BsonValue _hint;
+        private BsonDocument? _filter;
+        private BsonValue? _hint;
         private long? _limit;
         private int _maxAdaptiveRetries;
         private TimeSpan? _maxTime;
@@ -47,7 +49,7 @@ namespace MongoDB.Driver.Core.Operations
             _messageEncoderSettings = Ensure.IsNotNull(messageEncoderSettings, nameof(messageEncoderSettings));
         }
 
-        public Collation Collation
+        public Collation? Collation
         {
             get { return _collation; }
             set { _collation = value; }
@@ -58,19 +60,19 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
         }
 
-        public BsonDocument Filter
+        public BsonDocument? Filter
         {
             get { return _filter; }
             set { _filter = value; }
         }
 
-        public BsonValue Hint
+        public BsonValue? Hint
         {
             get { return _hint; }
             set { _hint = value; }
@@ -134,11 +136,11 @@ namespace MongoDB.Driver.Core.Operations
             {
                 { "count", _collectionNamespace.CollectionName },
                 { "query", _filter, _filter != null },
-                { "limit", () => _limit.Value, _limit.HasValue },
-                { "skip", () => _skip.Value, _skip.HasValue },
+                { "limit", () => _limit!.Value, _limit.HasValue }, // invariant: Add invokes the factory only when its condition (_limit.HasValue) is true
+                { "skip", () => _skip!.Value, _skip.HasValue }, // invariant: Add invokes the factory only when its condition (_skip.HasValue) is true
                 { "hint", _hint, _hint != null },
-                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() },
-                { "collation", () => _collation.ToBsonDocument(), _collation != null },
+                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime!.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() }, // invariant: Add invokes the factory only when its condition, which requires _maxTime.HasValue, is true
+                { "collation", () => _collation!.ToBsonDocument(), _collation != null }, // invariant: Add invokes the factory only when its condition (_collation != null) is true
                 { "comment", _comment, _comment != null },
                 { "readConcern", readConcern, readConcern != null }
             };

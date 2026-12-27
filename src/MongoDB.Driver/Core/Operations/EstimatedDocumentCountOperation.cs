@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -26,7 +28,7 @@ namespace MongoDB.Driver.Core.Operations
     internal sealed class EstimatedDocumentCountOperation : IReadOperation<long>
     {
         private readonly CollectionNamespace _collectionNamespace;
-        private BsonValue _comment;
+        private BsonValue? _comment;
         private bool _enableOverloadRetargeting;
         private int _maxAdaptiveRetries;
         private TimeSpan? _maxTime;
@@ -42,7 +44,7 @@ namespace MongoDB.Driver.Core.Operations
 
         public CollectionNamespace CollectionNamespace => _collectionNamespace;
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get => _comment;
             set => _comment = value;

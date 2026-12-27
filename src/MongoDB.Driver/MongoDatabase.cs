@@ -567,7 +567,7 @@ namespace MongoDB.Driver
                 EnableOverloadRetargeting = _client.Settings.EnableOverloadRetargeting,
                 MaxAdaptiveRetries = _client.Settings.MaxAdaptiveRetries,
                 MaxTime = options.MaxTime,
-                ReadConcern = _settings.ReadConcern,
+                ReadConcern = _settings.ReadConcern!, // invariant: MongoClient.GetDatabase and With* store new or cloned (Clone is not virtual) settings with the defaults applied through guarded setters
                 RetryRequested = _client.Settings.RetryReads
             };
 

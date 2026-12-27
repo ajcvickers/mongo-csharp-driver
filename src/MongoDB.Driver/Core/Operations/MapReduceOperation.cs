@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -98,7 +100,7 @@ namespace MongoDB.Driver.Core.Operations
             {
                 var operation = CreateOperation(operationContext, channel.ConnectionDescription);
                 var result = operation.Execute(operationContext, channelBinding);
-                return new SingleBatchAsyncCursor<TResult>(result);
+                return new SingleBatchAsyncCursor<TResult>(result!); // invariant: an inline mapReduce reply carries a results array; exception: a reply without one (or with results: null) throws ArgumentNullException as before
             }
         }
 
@@ -113,7 +115,7 @@ namespace MongoDB.Driver.Core.Operations
             {
                 var operation = CreateOperation(operationContext, channel.ConnectionDescription);
                 var result = await operation.ExecuteAsync(operationContext, channelBinding).ConfigureAwait(false);
-                return new SingleBatchAsyncCursor<TResult>(result);
+                return new SingleBatchAsyncCursor<TResult>(result!); // invariant: an inline mapReduce reply carries a results array; exception: a reply without one (or with results: null) throws ArgumentNullException as before
             }
         }
 
@@ -131,12 +133,12 @@ namespace MongoDB.Driver.Core.Operations
             return command;
         }
 
-        private ReadCommandOperation<TResult[]> CreateOperation(OperationContext operationContext, ConnectionDescription connectionDescription)
+        private ReadCommandOperation<TResult[]?> CreateOperation(OperationContext operationContext, ConnectionDescription connectionDescription)
         {
             var command = CreateCommand(operationContext, connectionDescription);
             var resultArraySerializer = new ArraySerializer<TResult>(_resultSerializer);
-            var resultSerializer = new ElementDeserializer<TResult[]>("results", resultArraySerializer);
-            return new ReadCommandOperation<TResult[]>(CollectionNamespace.DatabaseNamespace, command, resultSerializer, MessageEncoderSettings, OperationName)
+            var resultSerializer = new ElementDeserializer<TResult[]?>("results", resultArraySerializer);
+            return new ReadCommandOperation<TResult[]?>(CollectionNamespace.DatabaseNamespace, command, resultSerializer, MessageEncoderSettings, OperationName)
             {
                 RetryRequested = false,
             };

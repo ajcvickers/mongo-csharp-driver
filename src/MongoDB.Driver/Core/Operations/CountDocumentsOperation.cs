@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -27,12 +29,12 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal sealed class CountDocumentsOperation : IReadOperation<long>
     {
-        private Collation _collation;
+        private Collation? _collation;
         private readonly CollectionNamespace _collectionNamespace;
-        private BsonValue _comment;
+        private BsonValue? _comment;
         private bool _enableOverloadRetargeting;
-        private BsonDocument _filter;
-        private BsonValue _hint;
+        private BsonDocument? _filter;
+        private BsonValue? _hint;
         private long? _limit;
         private int _maxAdaptiveRetries;
         private TimeSpan? _maxTime;
@@ -47,13 +49,13 @@ namespace MongoDB.Driver.Core.Operations
             _messageEncoderSettings = Ensure.IsNotNull(messageEncoderSettings, nameof(messageEncoderSettings));
         }
 
-        public Collation Collation
+        public Collation? Collation
         {
             get { return _collation; }
             set { _collation = value; }
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
@@ -64,13 +66,13 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        public BsonDocument Filter
+        public BsonDocument? Filter
         {
             get { return _filter; }
             set { _filter = value; }
         }
 
-        public BsonValue Hint
+        public BsonValue? Hint
         {
             get { return _hint; }
             set { _hint = value; }

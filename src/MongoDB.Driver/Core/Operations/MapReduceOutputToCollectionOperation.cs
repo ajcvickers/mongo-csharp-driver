@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -37,7 +39,7 @@ namespace MongoDB.Driver.Core.Operations
         private bool _retryRequested;
         private readonly CollectionNamespace _outputCollectionNamespace;
         private MapReduceOutputMode _outputMode;
-        private WriteConcern _writeConcern;
+        private WriteConcern? _writeConcern;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MapReduceOutputToCollectionOperation"/> class.
@@ -144,7 +146,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The write concern.
         /// </value>
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }

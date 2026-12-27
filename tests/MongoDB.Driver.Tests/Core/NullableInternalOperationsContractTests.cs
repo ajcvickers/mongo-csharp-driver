@@ -1215,6 +1215,322 @@ namespace MongoDB.Driver.Tests.Core
 
             documents.Should().Equal(BsonDocument.Parse("{ a : 1 }"), BsonDocument.Parse("{ b : 2 }"));
         }
+
+        // ---- Task 4: read operations (find, count, distinct, list, map-reduce) ----
+
+        // the three obsolete map-reduce types are reached by name, so the test needs no CS0618 suppression
+        private static Type MapReduceType(string name) =>
+            typeof(FindOperation<>).Assembly.GetType("MongoDB.Driver.Core.Operations." + name, throwOnError: true);
+
+        // every type declared in the 12 Task 4 files (DistinctOperation.cs also declares the private nested DistinctResult and
+        // DistinctResultDeserializer; compiler-generated closures and async state machines are skipped)
+        private static Type[] Task4Types() => new[]
+        {
+            typeof(FindOperation<>), typeof(CountOperation), typeof(CountDocumentsOperation), typeof(EstimatedDocumentCountOperation),
+            typeof(DistinctOperation<>), Nested(typeof(DistinctOperation<>), "DistinctResult"), Nested(typeof(DistinctOperation<>), "DistinctResultDeserializer"),
+            typeof(ListCollectionsOperation), typeof(ListDatabasesOperation), typeof(ListIndexesOperation), typeof(ListIndexesUsingCommandOperation),
+            MapReduceType("MapReduceOperationBase"), MapReduceType("MapReduceOperation`1"), MapReduceType("MapReduceOutputToCollectionOperation")
+        };
+
+        // the nullable reference positions: E1a, the optional settable members and their backing fields (unguarded setters,
+        // left null by every constructor; the commands add them only when they are not null, the cursors take a nullable
+        // comment, the count operations forward them into nullable members); E14, the distinct reply's absent atClusterTime
+        // (only snapshot reads send one) and values (an ArraySerializer result, null for BSON null or a missing element) and
+        // its deserializer's Equals(object?); P3, the encoder settings of the three list operations that do not guard them (they
+        // only forward them into ReadCommandOperation and AsyncCursor, which accept null); and the write concern of the map-reduce
+        // output operation (unguarded, no initializer; IRetryableWriteOperation.WriteConcern treats null as the server default)
+        private static string[] Task4Nullable() => new[]
+        {
+            "FindOperation`1._collation", "FindOperation`1._comment", "FindOperation`1._filter", "FindOperation`1._hint", "FindOperation`1._let",
+            "FindOperation`1._max", "FindOperation`1._min", "FindOperation`1._projection", "FindOperation`1._sort",
+            "FindOperation`1.Collation", "FindOperation`1.Comment", "FindOperation`1.Filter", "FindOperation`1.Hint", "FindOperation`1.Let",
+            "FindOperation`1.Max", "FindOperation`1.Min", "FindOperation`1.Projection", "FindOperation`1.Sort",
+            "CountOperation._collation", "CountOperation._comment", "CountOperation._filter", "CountOperation._hint",
+            "CountOperation.Collation", "CountOperation.Comment", "CountOperation.Filter", "CountOperation.Hint",
+            "CountDocumentsOperation._collation", "CountDocumentsOperation._comment", "CountDocumentsOperation._filter", "CountDocumentsOperation._hint",
+            "CountDocumentsOperation.Collation", "CountDocumentsOperation.Comment", "CountDocumentsOperation.Filter", "CountDocumentsOperation.Hint",
+            "EstimatedDocumentCountOperation._comment", "EstimatedDocumentCountOperation.Comment",
+            "DistinctOperation`1._collation", "DistinctOperation`1._comment", "DistinctOperation`1._filter",
+            "DistinctOperation`1.Collation", "DistinctOperation`1.Comment", "DistinctOperation`1.Filter",
+            "DistinctResult.AtClusterTime", "DistinctResult.Values", "DistinctResultDeserializer.Equals(obj)",
+            "ListCollectionsOperation._comment", "ListCollectionsOperation._filter", "ListCollectionsOperation.Comment", "ListCollectionsOperation.Filter",
+            "ListDatabasesOperation._comment", "ListDatabasesOperation._filter", "ListDatabasesOperation.Comment", "ListDatabasesOperation.Filter",
+            "ListDatabasesOperation._messageEncoderSettings", "ListDatabasesOperation.MessageEncoderSettings", "ListDatabasesOperation..ctor(messageEncoderSettings)",
+            "ListIndexesOperation._comment", "ListIndexesOperation.Comment",
+            "ListIndexesOperation._messageEncoderSettings", "ListIndexesOperation.MessageEncoderSettings", "ListIndexesOperation..ctor(messageEncoderSettings)",
+            "ListIndexesUsingCommandOperation._comment", "ListIndexesUsingCommandOperation.Comment",
+            "ListIndexesUsingCommandOperation._messageEncoderSettings", "ListIndexesUsingCommandOperation.MessageEncoderSettings",
+            "ListIndexesUsingCommandOperation..ctor(messageEncoderSettings)",
+            "MapReduceOperationBase._collation", "MapReduceOperationBase._filter", "MapReduceOperationBase._finalizeFunction",
+            "MapReduceOperationBase._scope", "MapReduceOperationBase._sort",
+            "MapReduceOperationBase.Collation", "MapReduceOperationBase.Filter", "MapReduceOperationBase.FinalizeFunction",
+            "MapReduceOperationBase.Scope", "MapReduceOperationBase.Sort",
+            "MapReduceOutputToCollectionOperation._writeConcern", "MapReduceOutputToCollectionOperation.WriteConcern"
+        };
+
+        // nested nullable position: E4, the map-reduce command operation reads a TResult[]? (ElementDeserializer<TResult[]?> over
+        // the ArraySerializer, which maps a missing or null results element to null)
+        private static readonly string[] __task4NullableNested =
+        {
+            "MapReduceOperation`1.CreateOperation() nested TResult[] is Nullable"
+        };
+
+        [Fact]
+        public void Task4_reflection_sweep()
+        {
+            var nullable = Task4Nullable();
+            nullable.Should().HaveCount(78).And.OnlyHaveUniqueItems(); // find 18, counts 18, distinct 9, lists 21, map-reduce 12
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task4Types(), nullable, failures);
+
+            failures.Should().BeEquivalentTo(__task4NullableNested);
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Should().HaveCount(342); // every reference position of the 14 types (independent of the annotations), counted by hand:
+            // FindOperation 53 (14 fields, 14 properties, 3 constructor parameters, 22 method positions; CursorBatch<T> is a struct),
+            // CountOperation 32, CountDocumentsOperation 25, EstimatedDocumentCountOperation 17, DistinctOperation 32, DistinctResult 2,
+            // DistinctResultDeserializer 5, ListCollectionsOperation 29, ListDatabasesOperation 18, ListIndexesOperation 16,
+            // ListIndexesUsingCommandOperation 28, MapReduceOperationBase 26, MapReduceOperation 23, MapReduceOutputToCollectionOperation 36
+        }
+
+        [Fact]
+        public void Task4_pins()
+        {
+            // the read operations carry their caller's TDocument/TValue/TResult: IAsyncCursor<T> (non-null) over a bare T
+            foreach (var type in new[] { typeof(FindOperation<>), typeof(DistinctOperation<>), MapReduceType("MapReduceOperation`1") })
+            {
+                InterfaceImplNullableFlag(type, typeof(IReadOperation<>), 1).Should().Be(1, $"{type.Name} : IReadOperation<IAsyncCursor<T>>");
+                InterfaceImplNullableFlag(type, typeof(IReadOperation<>), 2).Should().Be(1, $"{type.Name} : IReadOperation<IAsyncCursor<T>> over a bare T");
+            }
+
+            InterfaceImplNullableFlag(typeof(FindOperation<>), typeof(IExecutableInRetryableReadContext<>), 1).Should().Be(1);
+            // the map-reduce output operation's results are non-null (its WriteCommandOperation always reads the reply)
+            foreach (var @interface in new[] { typeof(IWriteOperation<>), typeof(IRetryableWriteOperation<>), typeof(IExecutableInRetryableWriteContext<>) })
+            {
+                InterfaceImplNullableFlag(MapReduceType("MapReduceOutputToCollectionOperation"), @interface, 1).Should().Be(1, $"MapReduceOutputToCollectionOperation : {@interface.Name}<BsonDocument>");
+            }
+
+            // E4: MapReduceOperation<TResult> reads its results as TResult[]? (raw flag 2) of a bare TResult (raw flag 1)
+            var createOperation = Methods(MapReduceType("MapReduceOperation`1"), "CreateOperation").Single();
+            NullableFlag(createOperation.ReturnParameter, 0).Should().Be(1, "CreateOperation returns a ReadCommandOperation");
+            NullableFlag(createOperation.ReturnParameter, 1).Should().Be(2, "CreateOperation returns a ReadCommandOperation<TResult[]?>");
+            NullableFlag(createOperation.ReturnParameter, 2).Should().Be(1, "CreateOperation returns a ReadCommandOperation<TResult[]?> of a bare TResult");
+            // E14: the distinct reply's values are a TValue[]? of a bare TValue
+            var values = Nested(typeof(DistinctOperation<>), "DistinctResult").GetField("Values");
+            NullableFlag(values, 0).Should().Be(2, "DistinctResult.Values is a TValue[]?");
+            NullableFlag(values, 1).Should().Be(1, "DistinctResult.Values carries a bare TValue");
+
+            // the guarded inputs stay non-null (the three list operations' unguarded encoder settings are P3 nullable)
+            AssertParameters(typeof(FindOperation<>).GetConstructors().Single());
+            AssertParameters(typeof(DistinctOperation<>).GetConstructors().Single());
+            AssertParameters(typeof(ListDatabasesOperation).GetConstructors().Single(), "messageEncoderSettings");
+            AssertParameters(typeof(ListIndexesOperation).GetConstructors().Single(), "messageEncoderSettings");
+            AssertParameters(typeof(ListIndexesUsingCommandOperation).GetConstructors().Single(), "messageEncoderSettings");
+            foreach (var type in new[] { typeof(CountOperation), typeof(CountDocumentsOperation), typeof(EstimatedDocumentCountOperation), typeof(ListCollectionsOperation) })
+            {
+                AssertParameters(type.GetConstructors().Single());
+            }
+
+            AssertParameters(MapReduceType("MapReduceOperationBase").GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single());
+            AssertParameters(MapReduceType("MapReduceOperation`1").GetConstructors().Single());
+            AssertParameters(MapReduceType("MapReduceOutputToCollectionOperation").GetConstructors().Single());
+
+            // no flow attribute anywhere in the 12 files
+            foreach (var type in Task4Types())
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
+                {
+                    foreach (var parameter in method.GetParameters().Concat(method is MethodInfo m ? new[] { m.ReturnParameter } : Array.Empty<ParameterInfo>()))
+                    {
+                        FlowAttributes(parameter).Should().BeEmpty($"{type.Name}.{method.Name} {parameter.Name}");
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void Task4_guarded_read_concern_setters_reject_null()
+        {
+            // E1b: the six guarded ReadConcern setters stay non-null (guard wins) with their ReadConcern.Default initializer
+            var collectionNamespace = new CollectionNamespace("d", "c");
+            var settings = new MessageEncoderSettings();
+            var mapReduce = Activator.CreateInstance(
+                MapReduceType("MapReduceOperation`1").MakeGenericType(typeof(BsonDocument)),
+                collectionNamespace, new BsonJavaScript("map"), new BsonJavaScript("reduce"), BsonDocumentSerializer.Instance, settings);
+            foreach (var operation in new object[]
+            {
+                new FindOperation<BsonDocument>(collectionNamespace, BsonDocumentSerializer.Instance, settings),
+                new CountOperation(collectionNamespace, settings),
+                new CountDocumentsOperation(collectionNamespace, settings),
+                new EstimatedDocumentCountOperation(collectionNamespace, settings),
+                new DistinctOperation<BsonValue>(collectionNamespace, BsonValueSerializer.Instance, "x", settings),
+                mapReduce
+            })
+            {
+                var property = operation.GetType().GetProperty("ReadConcern");
+                var info = __context.Create(property);
+                info.ReadState.Should().Be(NullabilityState.NotNull, $"{operation.GetType().Name}.ReadConcern");
+                info.WriteState.Should().Be(NullabilityState.NotNull, $"{operation.GetType().Name}.ReadConcern setter");
+                property.GetValue(operation).Should().BeSameAs(ReadConcern.Default);
+                var exception = Record.Exception(() => property.SetValue(operation, null));
+                exception.Should().BeOfType<TargetInvocationException>().Which.InnerException.Should().BeOfType<ArgumentNullException>();
+                property.SetValue(operation, ReadConcern.Majority);
+                property.GetValue(operation).Should().BeSameAs(ReadConcern.Majority);
+            }
+        }
+
+        [Fact]
+        public void Task4_interface_parity()
+        {
+            // the interfaces are annotated (oblivious positions on both sides would compare equal)
+            Property(typeof(IReadOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(IRetryableWriteOperation<>), "WriteConcern").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Methods(typeof(ICommandCreator), "CreateCommand").Single(), "connectionDescription").ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Methods(typeof(IExecutableInRetryableReadContext<>), "Execute").Single(), "context").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // every read operation reports a literal operation name: a legal narrowing of the interface's string?
+            AssertInterfaceParityWithNarrowedResults(typeof(FindOperation<BsonDocument>), typeof(IReadOperation<IAsyncCursor<BsonDocument>>), "get_OperationName");
+            AssertInterfaceParity(typeof(FindOperation<BsonDocument>), typeof(IExecutableInRetryableReadContext<IAsyncCursor<BsonDocument>>));
+            AssertInterfaceParity(typeof(FindOperation<BsonDocument>), typeof(ICommandCreator));
+            AssertInterfaceParityWithNarrowedResults(typeof(CountOperation), typeof(IReadOperation<long>), "get_OperationName");
+            AssertInterfaceParity(typeof(CountOperation), typeof(IExecutableInRetryableReadContext<long>));
+            AssertInterfaceParity(typeof(CountOperation), typeof(ICommandCreator));
+            AssertInterfaceParityWithNarrowedResults(typeof(CountDocumentsOperation), typeof(IReadOperation<long>), "get_OperationName");
+            AssertInterfaceParityWithNarrowedResults(typeof(EstimatedDocumentCountOperation), typeof(IReadOperation<long>), "get_OperationName");
+            AssertInterfaceParityWithNarrowedResults(typeof(DistinctOperation<BsonValue>), typeof(IReadOperation<IAsyncCursor<BsonValue>>), "get_OperationName");
+            AssertInterfaceParity(typeof(DistinctOperation<BsonValue>), typeof(ICommandCreator));
+            AssertInterfaceParityWithNarrowedResults(typeof(ListCollectionsOperation), typeof(IReadOperation<IAsyncCursor<BsonDocument>>), "get_OperationName");
+            AssertInterfaceParity(typeof(ListCollectionsOperation), typeof(IExecutableInRetryableReadContext<IAsyncCursor<BsonDocument>>));
+            AssertInterfaceParityWithNarrowedResults(typeof(ListDatabasesOperation), typeof(IReadOperation<IAsyncCursor<BsonDocument>>), "get_OperationName");
+            AssertInterfaceParityWithNarrowedResults(typeof(ListIndexesOperation), typeof(IReadOperation<IAsyncCursor<BsonDocument>>), "get_OperationName");
+            AssertInterfaceParityWithNarrowedResults(typeof(ListIndexesUsingCommandOperation), typeof(IReadOperation<IAsyncCursor<BsonDocument>>), "get_OperationName");
+            AssertInterfaceParity(typeof(ListIndexesUsingCommandOperation), typeof(IExecutableInRetryableReadContext<IAsyncCursor<BsonDocument>>));
+            AssertInterfaceParityWithNarrowedResults(MapReduceType("MapReduceOperation`1").MakeGenericType(typeof(BsonDocument)), typeof(IReadOperation<IAsyncCursor<BsonDocument>>), "get_OperationName");
+            var mapReduceOutput = MapReduceType("MapReduceOutputToCollectionOperation");
+            AssertInterfaceParityWithNarrowedResults(mapReduceOutput, typeof(IWriteOperation<BsonDocument>), "get_OperationName");
+            // the map-reduce output operation's write concern is nullable like the interface's (no narrowing)
+            AssertInterfaceParity(mapReduceOutput, typeof(IRetryableWriteOperation<BsonDocument>));
+            AssertInterfaceParity(mapReduceOutput, typeof(IExecutableInRetryableWriteContext<BsonDocument>));
+            Property(mapReduceOutput, "WriteConcern").ReadState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void Task4_async_twin_parity()
+        {
+            AssertAsyncTwinParity(typeof(FindOperation<>)).Should().Be(2); // Execute (binding), Execute (context)
+            AssertAsyncTwinParity(typeof(CountOperation)).Should().Be(2); // Execute (binding), Execute (context)
+            AssertAsyncTwinParity(typeof(CountDocumentsOperation)).Should().Be(1); // Execute
+            AssertAsyncTwinParity(typeof(EstimatedDocumentCountOperation)).Should().Be(1); // Execute
+            AssertAsyncTwinParity(typeof(DistinctOperation<>)).Should().Be(1); // Execute
+            AssertAsyncTwinParity(typeof(ListCollectionsOperation)).Should().Be(2); // Execute (binding), Execute (context)
+            AssertAsyncTwinParity(typeof(ListDatabasesOperation)).Should().Be(1); // Execute
+            AssertAsyncTwinParity(typeof(ListIndexesOperation)).Should().Be(1); // Execute
+            AssertAsyncTwinParity(typeof(ListIndexesUsingCommandOperation)).Should().Be(2); // Execute (binding), Execute (context)
+            AssertAsyncTwinParity(MapReduceType("MapReduceOperationBase")).Should().Be(0);
+            AssertAsyncTwinParity(MapReduceType("MapReduceOperation`1")).Should().Be(1); // Execute
+            AssertAsyncTwinParity(MapReduceType("MapReduceOutputToCollectionOperation")).Should().Be(3); // Execute (binding), Execute (context), ExecuteAttempt
+            AssertAsyncTwinParity(Nested(typeof(DistinctOperation<>), "DistinctResult")).Should().Be(0);
+            AssertAsyncTwinParity(Nested(typeof(DistinctOperation<>), "DistinctResultDeserializer")).Should().Be(0);
+        }
+
+        [Fact]
+        public void Read_operations_start_without_their_optional_members_and_omit_them_from_their_commands()
+        {
+            // E1a: every optional member starts null and the command adds it only when it is set (the E13 factories run only
+            // when their condition holds); with a default read concern and a plain session no readConcern is sent either
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+            var connectionDescription = CreateConnectionDescription(supportsSessions: false);
+            var collectionNamespace = new CollectionNamespace("d", "c");
+            var settings = new MessageEncoderSettings();
+
+            var find = new FindOperation<BsonDocument>(collectionNamespace, BsonDocumentSerializer.Instance, settings);
+            new object[] { find.Collation, find.Comment, find.Filter, find.Hint, find.Let, find.Max, find.Min, find.Projection, find.Sort }.Should().OnlyContain(x => x == null);
+            find.CreateCommand(operationContext, connectionDescription).Should().Be(new BsonDocument("find", "c"));
+            find.Skip = 1;
+            find.Limit = -2;
+            find.MaxTime = TimeSpan.FromSeconds(1);
+            find.Collation = new Collation("en");
+            find.CreateCommand(operationContext, connectionDescription).Should().Be(new BsonDocument
+            {
+                { "find", "c" }, { "skip", 1 }, { "limit", 2 }, { "singleBatch", true }, { "maxTimeMS", 1000 }, { "collation", new BsonDocument("locale", "en") }
+            });
+
+            var count = new CountOperation(collectionNamespace, settings);
+            new object[] { count.Collation, count.Comment, count.Filter, count.Hint }.Should().OnlyContain(x => x == null);
+            count.CreateCommand(operationContext, connectionDescription).Should().Be(new BsonDocument("count", "c"));
+            count.Limit = 3;
+            count.Skip = 4;
+            count.CreateCommand(operationContext, connectionDescription).Should().Be(new BsonDocument { { "count", "c" }, { "limit", 3L }, { "skip", 4L } });
+
+            var countDocuments = new CountDocumentsOperation(collectionNamespace, settings);
+            new object[] { countDocuments.Collation, countDocuments.Comment, countDocuments.Filter, countDocuments.Hint }.Should().OnlyContain(x => x == null);
+            new EstimatedDocumentCountOperation(collectionNamespace, settings).Comment.Should().BeNull();
+
+            var distinct = new DistinctOperation<BsonValue>(collectionNamespace, BsonValueSerializer.Instance, "x", settings);
+            new object[] { distinct.Collation, distinct.Comment, distinct.Filter }.Should().OnlyContain(x => x == null);
+            distinct.CreateCommand(operationContext, connectionDescription).Should().Be(new BsonDocument { { "distinct", "c" }, { "key", "x" } });
+
+            // P3: the three list operations that do not guard their encoder settings accept null
+            var listDatabases = new ListDatabasesOperation(messageEncoderSettings: null);
+            new object[] { listDatabases.Comment, listDatabases.Filter, listDatabases.MessageEncoderSettings }.Should().OnlyContain(x => x == null);
+            listDatabases.CreateCommand().Should().Be(new BsonDocument("listDatabases", 1));
+            var listIndexes = new ListIndexesOperation(collectionNamespace, messageEncoderSettings: null);
+            new object[] { listIndexes.Comment, listIndexes.MessageEncoderSettings }.Should().OnlyContain(x => x == null);
+            var listIndexesUsingCommand = new ListIndexesUsingCommandOperation(collectionNamespace, messageEncoderSettings: null);
+            new object[] { listIndexesUsingCommand.Comment, listIndexesUsingCommand.MessageEncoderSettings }.Should().OnlyContain(x => x == null);
+            var listCollections = new ListCollectionsOperation(collectionNamespace.DatabaseNamespace, settings);
+            new object[] { listCollections.Comment, listCollections.Filter }.Should().OnlyContain(x => x == null);
+        }
+
+        [Fact]
+        public void Map_reduce_operations_start_without_their_optional_members_and_omit_them_from_their_commands()
+        {
+            // E1a: the map-reduce scope, finalize function, filter, sort and collation start null and are omitted; the output
+            // operation's write concern starts null and a null write concern sends none (the server default)
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+            var connectionDescription = CreateConnectionDescription(supportsSessions: false);
+            var output = Activator.CreateInstance(
+                MapReduceType("MapReduceOutputToCollectionOperation"),
+                new CollectionNamespace("d", "c"), new CollectionNamespace("d", "out"), new BsonJavaScript("map"), new BsonJavaScript("reduce"), new MessageEncoderSettings());
+            foreach (var name in new[] { "Collation", "Filter", "FinalizeFunction", "Scope", "Sort", "WriteConcern" })
+            {
+                output.GetType().GetProperty(name).GetValue(output).Should().BeNull(name);
+            }
+
+            var createCommand = output.GetType().GetMethod("CreateCommand", BindingFlags.NonPublic | BindingFlags.Instance);
+            createCommand.Invoke(output, new object[] { operationContext, connectionDescription, null }).Should().Be(new BsonDocument
+            {
+                { "mapReduce", "c" }, { "map", new BsonJavaScript("map") }, { "reduce", new BsonJavaScript("reduce") }, { "out", new BsonDocument { { "replace", "out" }, { "db", "d" } } }
+            });
+        }
+
+        [Fact]
+        public void DistinctResultDeserializer_leaves_absent_members_null()
+        {
+            // E14, and the exception half of the hybrid values!: a reply without values (or atClusterTime) leaves them null
+            var deserializerType = Nested(typeof(DistinctOperation<>), "DistinctResultDeserializer").MakeGenericType(typeof(int));
+            var deserializer = (IBsonSerializer)Activator.CreateInstance(deserializerType, Int32Serializer.Instance);
+            object Deserialize(BsonDocument document)
+            {
+                using var reader = new BsonDocumentReader(document);
+                return deserializer.Deserialize(BsonDeserializationContext.CreateRoot(reader), new BsonDeserializationArgs { NominalType = deserializer.ValueType });
+            }
+
+            var resultType = deserializer.ValueType;
+            var empty = Deserialize(new BsonDocument("ok", 1));
+            resultType.GetField("AtClusterTime").GetValue(empty).Should().BeNull();
+            resultType.GetField("Values").GetValue(empty).Should().BeNull();
+            resultType.GetField("Values").GetValue(Deserialize(new BsonDocument("values", BsonNull.Value))).Should().BeNull();
+
+            var full = Deserialize(new BsonDocument { { "values", new BsonArray { 1, 2 } }, { "atClusterTime", new BsonTimestamp(3, 4) }, { "ok", 1 } });
+            resultType.GetField("AtClusterTime").GetValue(full).Should().Be(new BsonTimestamp(3, 4));
+            ((int[])resultType.GetField("Values").GetValue(full)).Should().Equal(1, 2);
+
+            deserializer.Equals(null).Should().BeFalse();
+            deserializer.Equals(Activator.CreateInstance(deserializerType, Int32Serializer.Instance)).Should().BeTrue();
+        }
     }
 }
 #endif

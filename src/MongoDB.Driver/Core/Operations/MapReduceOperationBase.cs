@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Connections;
@@ -27,17 +29,17 @@ namespace MongoDB.Driver.Core.Operations
     [Obsolete("Use Aggregation pipeline instead.")]
     internal abstract class MapReduceOperationBase
     {
-        private Collation _collation;
+        private Collation? _collation;
         private readonly CollectionNamespace _collectionNamespace;
-        private BsonDocument _filter;
-        private BsonJavaScript _finalizeFunction;
+        private BsonDocument? _filter;
+        private BsonJavaScript? _finalizeFunction;
         private long? _limit;
         private readonly BsonJavaScript _mapFunction;
         private TimeSpan? _maxTime;
         private readonly MessageEncoderSettings _messageEncoderSettings;
         private readonly BsonJavaScript _reduceFunction;
-        private BsonDocument _scope;
-        private BsonDocument _sort;
+        private BsonDocument? _scope;
+        private BsonDocument? _sort;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MapReduceOperationBase"/> class.
@@ -60,7 +62,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The collation.
         /// </value>
-        public Collation Collation
+        public Collation? Collation
         {
             get { return _collation; }
             set { _collation = value; }
@@ -83,7 +85,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The filter.
         /// </value>
-        public BsonDocument Filter
+        public BsonDocument? Filter
         {
             get { return _filter; }
             set { _filter = value; }
@@ -95,7 +97,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The finalize function.
         /// </value>
-        public BsonJavaScript FinalizeFunction
+        public BsonJavaScript? FinalizeFunction
         {
             get { return _finalizeFunction; }
             set { _finalizeFunction = value; }
@@ -167,7 +169,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The scope document.
         /// </value>
-        public BsonDocument Scope
+        public BsonDocument? Scope
         {
             get { return _scope; }
             set { _scope = value; }
@@ -179,7 +181,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The sort specification.
         /// </value>
-        public BsonDocument Sort
+        public BsonDocument? Sort
         {
             get { return _sort; }
             set { _sort = value; }
@@ -195,11 +197,11 @@ namespace MongoDB.Driver.Core.Operations
                 { "out" , CreateOutputOptions() },
                 { "query", _filter, _filter != null },
                 { "sort", _sort, _sort != null },
-                { "limit", () => _limit.Value, _limit.HasValue },
+                { "limit", () => _limit!.Value, _limit.HasValue }, // invariant: Add invokes the factory only when its condition (_limit.HasValue) is true
                 { "finalize", _finalizeFunction, _finalizeFunction != null },
                 { "scope", _scope, _scope != null },
-                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() },
-                { "collation", () => _collation.ToBsonDocument(), _collation != null }
+                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime!.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() }, // invariant: Add invokes the factory only when its condition, which requires _maxTime.HasValue, is true
+                { "collation", () => _collation!.ToBsonDocument(), _collation != null } // invariant: Add invokes the factory only when its condition (_collation != null) is true
             };
         }
 

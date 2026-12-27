@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -39,23 +41,23 @@ namespace MongoDB.Driver.Core.Operations
         private bool? _allowDiskUse;
         private bool? _allowPartialResults;
         private int? _batchSize;
-        private Collation _collation;
+        private Collation? _collation;
         private readonly CollectionNamespace _collectionNamespace;
-        private BsonValue _comment;
+        private BsonValue? _comment;
         private CursorType _cursorType;
         private bool _enableOverloadRetargeting;
-        private BsonDocument _filter;
-        private BsonValue _hint;
-        private BsonDocument _let;
+        private BsonDocument? _filter;
+        private BsonValue? _hint;
+        private BsonDocument? _let;
         private int? _limit;
-        private BsonDocument _max;
+        private BsonDocument? _max;
         private int _maxAdaptiveRetries;
         private TimeSpan? _maxAwaitTime;
         private TimeSpan? _maxTime;
         private readonly MessageEncoderSettings _messageEncoderSettings;
-        private BsonDocument _min;
+        private BsonDocument? _min;
         private bool? _noCursorTimeout;
-        private BsonDocument _projection;
+        private BsonDocument? _projection;
         private ReadConcern _readConcern = ReadConcern.Default;
         private readonly IBsonSerializer<TDocument> _resultSerializer;
         private bool _retryRequested;
@@ -63,7 +65,7 @@ namespace MongoDB.Driver.Core.Operations
         private bool? _showRecordId;
         private bool? _singleBatch;
         private int? _skip;
-        private BsonDocument _sort;
+        private BsonDocument? _sort;
 
         public FindOperation(
             CollectionNamespace collectionNamespace,
@@ -94,7 +96,7 @@ namespace MongoDB.Driver.Core.Operations
             set { _batchSize = Ensure.IsNullOrGreaterThanOrEqualToZero(value, nameof(value)); }
         }
 
-        public Collation Collation
+        public Collation? Collation
         {
             get { return _collation; }
             set { _collation = value; }
@@ -105,7 +107,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
@@ -117,19 +119,19 @@ namespace MongoDB.Driver.Core.Operations
             set { _cursorType = value; }
         }
 
-        public BsonDocument Filter
+        public BsonDocument? Filter
         {
             get { return _filter; }
             set { _filter = value; }
         }
 
-        public BsonValue Hint
+        public BsonValue? Hint
         {
             get { return _hint; }
             set { _hint = value; }
         }
 
-        public BsonDocument Let
+        public BsonDocument? Let
         {
             get { return _let; }
             set { _let = value; }
@@ -141,7 +143,7 @@ namespace MongoDB.Driver.Core.Operations
             set { _limit = value; }
         }
 
-        public BsonDocument Max
+        public BsonDocument? Max
         {
             get { return _max; }
             set { _max = value; }
@@ -166,7 +168,7 @@ namespace MongoDB.Driver.Core.Operations
 
         public string OperationName => "find";
 
-        public BsonDocument Min
+        public BsonDocument? Min
         {
             get { return _min; }
             set { _min = value; }
@@ -178,7 +180,7 @@ namespace MongoDB.Driver.Core.Operations
             set { _noCursorTimeout = value; }
         }
 
-        public BsonDocument Projection
+        public BsonDocument? Projection
         {
             get { return _projection; }
             set { _projection = value; }
@@ -239,7 +241,7 @@ namespace MongoDB.Driver.Core.Operations
             set { _skip = Ensure.IsNullOrGreaterThanOrEqualToZero(value, nameof(value)); }
         }
 
-        public BsonDocument Sort
+        public BsonDocument? Sort
         {
             get { return _sort; }
             set { _sort = value; }
@@ -263,22 +265,22 @@ namespace MongoDB.Driver.Core.Operations
                 { "sort", _sort, _sort != null },
                 { "projection", _projection, _projection != null },
                 { "hint", _hint, _hint != null },
-                { "skip", () => _skip.Value, _skip.HasValue },
-                { "limit", () => Math.Abs(_limit.Value), _limit.HasValue && _limit != 0 },
-                { "batchSize", () => batchSize.Value, batchSize.HasValue && batchSize > 0 },
-                { "singleBatch", () => _limit < 0 || _singleBatch.Value, _limit < 0 || _singleBatch.HasValue },
+                { "skip", () => _skip!.Value, _skip.HasValue }, // invariant: Add invokes the factory only when its condition (_skip.HasValue) is true
+                { "limit", () => Math.Abs(_limit!.Value), _limit.HasValue && _limit != 0 }, // invariant: Add invokes the factory only when its condition, which requires _limit.HasValue, is true
+                { "batchSize", () => batchSize!.Value, batchSize.HasValue && batchSize > 0 }, // invariant: Add invokes the factory only when its condition, which requires batchSize.HasValue, is true
+                { "singleBatch", () => _limit < 0 || _singleBatch!.Value, _limit < 0 || _singleBatch.HasValue }, // invariant: Add invokes the factory only when its condition (_limit < 0 || _singleBatch.HasValue) is true, and || reads _singleBatch only when _limit < 0 is false
                 { "comment", _comment, _comment != null },
-                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() },
+                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime!.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() }, // invariant: Add invokes the factory only when its condition, which requires _maxTime.HasValue, is true
                 { "max", _max, _max != null },
                 { "min", _min, _min != null },
-                { "returnKey", () => _returnKey.Value, _returnKey.HasValue },
-                { "showRecordId", () => _showRecordId.Value, _showRecordId.HasValue },
+                { "returnKey", () => _returnKey!.Value, _returnKey.HasValue }, // invariant: Add invokes the factory only when its condition (_returnKey.HasValue) is true
+                { "showRecordId", () => _showRecordId!.Value, _showRecordId.HasValue }, // invariant: Add invokes the factory only when its condition (_showRecordId.HasValue) is true
                 { "tailable", true, _cursorType == CursorType.Tailable || _cursorType == CursorType.TailableAwait },
-                { "noCursorTimeout", () => _noCursorTimeout.Value, _noCursorTimeout.HasValue },
+                { "noCursorTimeout", () => _noCursorTimeout!.Value, _noCursorTimeout.HasValue }, // invariant: Add invokes the factory only when its condition (_noCursorTimeout.HasValue) is true
                 { "awaitData", true, _cursorType == CursorType.TailableAwait },
-                { "allowDiskUse", () => _allowDiskUse.Value, _allowDiskUse.HasValue },
-                { "allowPartialResults", () => _allowPartialResults.Value, _allowPartialResults.HasValue && isShardRouter },
-                { "collation", () => _collation.ToBsonDocument(), _collation != null },
+                { "allowDiskUse", () => _allowDiskUse!.Value, _allowDiskUse.HasValue }, // invariant: Add invokes the factory only when its condition (_allowDiskUse.HasValue) is true
+                { "allowPartialResults", () => _allowPartialResults!.Value, _allowPartialResults.HasValue && isShardRouter }, // invariant: Add invokes the factory only when its condition, which requires _allowPartialResults.HasValue, is true
+                { "collation", () => _collation!.ToBsonDocument(), _collation != null }, // invariant: Add invokes the factory only when its condition (_collation != null) is true
                 { "readConcern", readConcern, readConcern != null },
                 { "let", _let, _let != null }
             };

@@ -737,7 +737,7 @@ namespace MongoDB.Driver.GridFS
                 MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
                 MaxTime = options.MaxTime,
                 NoCursorTimeout = options.NoCursorTimeout,
-                ReadConcern = GetReadConcern(),
+                ReadConcern = GetReadConcern()!, // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
                 RetryRequested = _database.Client.Settings.RetryReads,
                 Skip = options.Skip,
                 Sort = renderedSort
@@ -762,7 +762,7 @@ namespace MongoDB.Driver.GridFS
                 Filter = filter,
                 Limit = limit,
                 MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
-                ReadConcern = GetReadConcern(),
+                ReadConcern = GetReadConcern()!, // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
                 RetryRequested = _database.Client.Settings.RetryReads,
                 Skip = skip,
                 Sort = sort
@@ -784,7 +784,7 @@ namespace MongoDB.Driver.GridFS
                 Filter = filter,
                 Limit = 1,
                 MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
-                ReadConcern = GetReadConcern(),
+                ReadConcern = GetReadConcern()!, // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
                 RetryRequested = _database.Client.Settings.RetryReads,
                 SingleBatch = true
             };
@@ -800,7 +800,7 @@ namespace MongoDB.Driver.GridFS
                 Limit = 1,
                 MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
                 Projection = new BsonDocument("_id", 1),
-                ReadConcern = GetReadConcern(),
+                ReadConcern = GetReadConcern()!, // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
                 RetryRequested = _database.Client.Settings.RetryReads,
                 SingleBatch = true
             };

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -28,9 +30,9 @@ namespace MongoDB.Driver.Core.Operations
     {
         private bool? _authorizedCollections;
         private int? _batchSize;
-        private BsonValue _comment;
+        private BsonValue? _comment;
         private bool _enableOverloadRetargeting;
-        private BsonDocument _filter;
+        private BsonDocument? _filter;
         private readonly DatabaseNamespace _databaseNamespace;
         private int _maxAdaptiveRetries;
         private readonly MessageEncoderSettings _messageEncoderSettings;
@@ -57,13 +59,13 @@ namespace MongoDB.Driver.Core.Operations
             set => _batchSize = value;
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
         }
 
-        public BsonDocument Filter
+        public BsonDocument? Filter
         {
             get { return _filter; }
             set { _filter = value; }
@@ -165,9 +167,9 @@ namespace MongoDB.Driver.Core.Operations
             {
                 { "listCollections", 1 },
                 { "filter", _filter, _filter != null },
-                { "nameOnly", () => _nameOnly.Value, _nameOnly.HasValue },
-                { "cursor", () => new BsonDocument("batchSize", _batchSize.Value), _batchSize.HasValue },
-                { "authorizedCollections", () => _authorizedCollections.Value, _authorizedCollections.HasValue },
+                { "nameOnly", () => _nameOnly!.Value, _nameOnly.HasValue }, // invariant: Add invokes the factory only when its condition (_nameOnly.HasValue) is true
+                { "cursor", () => new BsonDocument("batchSize", _batchSize!.Value), _batchSize.HasValue }, // invariant: Add invokes the factory only when its condition (_batchSize.HasValue) is true
+                { "authorizedCollections", () => _authorizedCollections!.Value, _authorizedCollections.HasValue }, // invariant: Add invokes the factory only when its condition (_authorizedCollections.HasValue) is true
                 { "comment", _comment, _comment != null }
             };
             return new ReadCommandOperation<BsonDocument>(_databaseNamespace, command, BsonDocumentSerializer.Instance, _messageEncoderSettings, OperationName)
