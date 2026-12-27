@@ -126,7 +126,7 @@ namespace MongoDB.Driver
                 RootContext = RootContext
             };
 
-        internal OperationContext ForkWithOperationMetadata(string operationName, string databaseName, string? collectionName, bool isTracingEnabled) =>
+        internal OperationContext ForkWithOperationMetadata(string? operationName, string databaseName, string? collectionName, bool isTracingEnabled) =>
             new(Session, Clock, InitialTimestamp, Timeout, CancellationToken)
             {
                 RootContext = RootContext,

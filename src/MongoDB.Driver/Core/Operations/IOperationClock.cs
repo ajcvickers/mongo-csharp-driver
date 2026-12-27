@@ -13,13 +13,15 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 
 namespace MongoDB.Driver.Core.Operations
 {
     internal interface IOperationClock
     {
-        BsonTimestamp OperationTime { get; }
+        BsonTimestamp? OperationTime { get; }
 
         void AdvanceOperationTime(BsonTimestamp newOperationTime);
     }

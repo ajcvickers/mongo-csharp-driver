@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -44,7 +46,7 @@ namespace MongoDB.Driver.Core.Operations
 
         public override TValue Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
-            TValue value = default(TValue);
+            TValue value = default(TValue)!; // invariant: none (deliberate, unchanged): default(TValue) is returned when the element is absent or is a skipped BSON null; callers that can see that choose a nullable TValue
 
             var reader = context.Reader;
             reader.ReadStartDocument();
@@ -65,7 +67,7 @@ namespace MongoDB.Driver.Core.Operations
             return value;
         }
 
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }

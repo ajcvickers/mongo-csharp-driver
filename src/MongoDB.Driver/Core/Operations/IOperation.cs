@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading.Tasks;
 using MongoDB.Driver.Core.Bindings;
 
@@ -20,14 +22,14 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal interface IReadOperation<TResult>
     {
-        string OperationName { get; }
+        string? OperationName { get; }
         TResult Execute(OperationContext operationContext, IReadBinding binding);
         Task<TResult> ExecuteAsync(OperationContext operationContext, IReadBinding binding);
     }
 
     internal interface IWriteOperation<TResult>
     {
-        string OperationName { get; }
+        string? OperationName { get; }
         TResult Execute(OperationContext operationContext, IWriteBinding binding);
         Task<TResult> ExecuteAsync(OperationContext operationContext, IWriteBinding binding);
     }

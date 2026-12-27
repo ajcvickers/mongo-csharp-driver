@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Connections;
@@ -22,13 +25,13 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal static class ReadConcernHelper
     {
-        public static BsonDocument GetReadConcernForCommand(ICoreSession session, ConnectionDescription connectionDescription, ReadConcern readConcern)
+        public static BsonDocument? GetReadConcernForCommand(ICoreSession session, ConnectionDescription? connectionDescription, ReadConcern readConcern)
         {
             return (session.IsInTransaction || session.IsSnapshot) ? null : ToBsonDocument(session, connectionDescription, readConcern);
         }
 
         // Write commands do not support readConcern.level; only afterClusterTime is allowed for causal consistency.
-        public static BsonDocument GetReadConcernForWriteCommand(ICoreSession session, ConnectionDescription connectionDescription)
+        public static BsonDocument? GetReadConcernForWriteCommand(ICoreSession session, ConnectionDescription? connectionDescription)
         {
             if (session.IsInTransaction)
             {
@@ -43,13 +46,13 @@ namespace MongoDB.Driver.Core.Operations
             return null;
         }
 
-        public static BsonDocument GetReadConcernForFirstCommandInTransaction(ICoreSession session, ConnectionDescription connectionDescription)
+        public static BsonDocument? GetReadConcernForFirstCommandInTransaction(ICoreSession session, ConnectionDescription? connectionDescription)
         {
-            var readConcern = session.CurrentTransaction.TransactionOptions.ReadConcern;
+            var readConcern = session.CurrentTransaction!.TransactionOptions.ReadConcern!; // invariant: the only caller (CommandWireProtocol) is inside if (IsInTransaction), and CoreSession.StartTransaction always fills the read concern
             return ToBsonDocument(session, connectionDescription, readConcern);
         }
 
-        public static BsonDocument GetReadConcernForSnapshotSession(ICoreSession session, ConnectionDescription connectionDescription)
+        public static BsonDocument? GetReadConcernForSnapshotSession(ICoreSession session, ConnectionDescription? connectionDescription)
         {
             if (AreSessionsSupported(connectionDescription) && session.IsSnapshot)
             {
@@ -67,7 +70,7 @@ namespace MongoDB.Driver.Core.Operations
             return null;
         }
 
-        private static BsonDocument ToBsonDocument(ICoreSession session, ConnectionDescription connectionDescription, ReadConcern readConcern)
+        private static BsonDocument? ToBsonDocument(ICoreSession session, ConnectionDescription? connectionDescription, ReadConcern readConcern)
         {
             // causal consistency
             var shouldSendAfterClusterTime = AreSessionsSupported(connectionDescription) && session.IsCausallyConsistent && session.OperationTime != null;
@@ -78,7 +81,7 @@ namespace MongoDB.Driver.Core.Operations
                 var readConcernDocument = readConcern.ToBsonDocument();
                 if (shouldSendAfterClusterTime)
                 {
-                    readConcernDocument.Add("afterClusterTime", session.OperationTime);
+                    readConcernDocument.Add("afterClusterTime", session.OperationTime!); // invariant: shouldSendAfterClusterTime includes session.OperationTime != null
                 }
                 return readConcernDocument;
             }
@@ -86,7 +89,7 @@ namespace MongoDB.Driver.Core.Operations
             return null;
         }
 
-        private static bool AreSessionsSupported(ConnectionDescription connectionDescription) =>
+        private static bool AreSessionsSupported([NotNullWhen(true)] ConnectionDescription? connectionDescription) =>
             connectionDescription?.HelloResult.LogicalSessionTimeout != null || connectionDescription?.ServiceId != null;
     }
 }

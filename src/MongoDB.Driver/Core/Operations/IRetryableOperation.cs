@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading.Tasks;
 
 namespace MongoDB.Driver.Core.Operations
@@ -40,7 +42,7 @@ namespace MongoDB.Driver.Core.Operations
     internal interface IRetryableWriteOperation<TResult> : IExecutableInRetryableWriteContext<TResult>
     {
         bool IsOperationRetryable { get; }
-        WriteConcern WriteConcern { get; }
+        WriteConcern? WriteConcern { get; }
 
         TResult ExecuteAttempt(OperationContext operationContext, RetryableWriteContext context, int attempt, long? transactionNumber);
         Task<TResult> ExecuteAttemptAsync(OperationContext operationContext, RetryableWriteContext context, int attempt, long? transactionNumber);

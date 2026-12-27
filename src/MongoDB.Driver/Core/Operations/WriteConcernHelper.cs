@@ -13,13 +13,15 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 
 namespace MongoDB.Driver.Core.Operations
 {
     internal static class WriteConcernHelper
     {
-        public static BsonDocument GetEffectiveWriteConcern(OperationContext operationContext, WriteConcern writeConcern)
+        public static BsonDocument? GetEffectiveWriteConcern(OperationContext operationContext, WriteConcern? writeConcern)
         {
             if (writeConcern != null)
             {

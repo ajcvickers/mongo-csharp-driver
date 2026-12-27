@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 
@@ -22,7 +24,7 @@ namespace MongoDB.Driver.Core.Operations
     {
         #region static
 
-        public static BsonTimestamp GreaterOperationTime(BsonTimestamp x, BsonTimestamp y)
+        public static BsonTimestamp? GreaterOperationTime(BsonTimestamp? x, BsonTimestamp? y)
         {
             if (x == null)
             {
@@ -40,9 +42,9 @@ namespace MongoDB.Driver.Core.Operations
 
         #endregion
 
-        private BsonTimestamp _operationTime;
+        private BsonTimestamp? _operationTime;
 
-        public BsonTimestamp OperationTime => _operationTime;
+        public BsonTimestamp? OperationTime => _operationTime;
 
         public void AdvanceOperationTime(BsonTimestamp newOperationTime)
         {
@@ -53,7 +55,7 @@ namespace MongoDB.Driver.Core.Operations
 
     internal sealed class NoOperationClock : IOperationClock
     {
-        public BsonTimestamp OperationTime => null;
+        public BsonTimestamp? OperationTime => null;
 
         public void AdvanceOperationTime(BsonTimestamp newOperationTime)
         {

@@ -841,12 +841,13 @@ namespace MongoDB.Driver.Tests.Core
         };
 
         // the nullable reference positions the sweep can see (the unconstrained Task<T?> results are pinned through
-        // NullableFlag): Q5 the OpenTelemetry metadata is null unless the context was created with it, and only the collection
-        // name of ForkWithOperationMetadata may be null; the two cancellation token sources are created on first use
+        // NullableFlag): Q5 the OpenTelemetry metadata is null unless the context was created with it, and the operation and
+        // collection names of ForkWithOperationMetadata may be null (Pass 2e E2: IReadOperation/IWriteOperation.OperationName
+        // is string?); the two cancellation token sources are created on first use
         private static readonly string[] __task4Nullable =
         {
             "OperationContext.OperationName", "OperationContext.DatabaseName", "OperationContext.CollectionName",
-            "OperationContext.ForkWithOperationMetadata(collectionName)",
+            "OperationContext.ForkWithOperationMetadata(operationName)", "OperationContext.ForkWithOperationMetadata(collectionName)",
             "OperationContext._remainingTimeoutCancellationTokenSource", "OperationContext._combinedCancellationTokenSource"
         };
 
@@ -887,7 +888,7 @@ namespace MongoDB.Driver.Tests.Core
             Property(typeof(OperationContext), "OperationName").WriteState.Should().Be(NullabilityState.Nullable);
             Property(typeof(OperationContext), "DatabaseName").WriteState.Should().Be(NullabilityState.Nullable);
             Property(typeof(OperationContext), "CollectionName").WriteState.Should().Be(NullabilityState.Nullable);
-            AssertParameters(Methods(typeof(OperationContext), "ForkWithOperationMetadata").Single(), "collectionName");
+            AssertParameters(Methods(typeof(OperationContext), "ForkWithOperationMetadata").Single(), "operationName", "collectionName");
             foreach (var name in new[] { "Fork", "ForkWithOperationMetadata", "WithTimeout", "WaitTaskAsync" })
             {
                 Return(Methods(typeof(OperationContext), name).Single()).ReadState.Should().Be(NullabilityState.NotNull);

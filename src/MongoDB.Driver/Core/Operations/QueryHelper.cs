@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Servers;
@@ -22,7 +25,7 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal static class QueryHelper
     {
-        public static BsonDocument CreateReadPreferenceDocument(ServerType serverType, ReadPreference readPreference, out bool secondaryOk)
+        public static BsonDocument? CreateReadPreferenceDocument(ServerType serverType, ReadPreference? readPreference, out bool secondaryOk)
         {
             secondaryOk = readPreference != null && readPreference.ReadPreferenceMode != ReadPreferenceMode.Primary;
 
@@ -51,14 +54,15 @@ namespace MongoDB.Driver.Core.Operations
             return CreateReadPreferenceDocument(readPreference);
         }
 
-        public static BsonDocument CreateReadPreferenceDocument(ReadPreference readPreference)
+        [return: NotNullIfNotNull(nameof(readPreference))]
+        public static BsonDocument? CreateReadPreferenceDocument(ReadPreference? readPreference)
         {
             if (readPreference == null)
             {
                 return null;
             }
 
-            BsonArray tagSets = null;
+            BsonArray? tagSets = null;
             if (readPreference.TagSets != null && readPreference.TagSets.Count > 0)
             {
                 tagSets = new BsonArray(readPreference.TagSets.Select(ts => new BsonDocument(ts.Tags.Select(t => new BsonElement(t.Name, t.Value)))));
@@ -71,9 +75,9 @@ namespace MongoDB.Driver.Core.Operations
             {
                 { "mode", modeString },
                 { "tags", tagSets, tagSets != null },
-                { "maxStalenessSeconds", () => (int)readPreference.MaxStaleness.Value.TotalSeconds, readPreference.MaxStaleness.HasValue },
+                { "maxStalenessSeconds", () => (int)readPreference.MaxStaleness!.Value.TotalSeconds, readPreference.MaxStaleness.HasValue }, // invariant: Add invokes the factory only when its condition (MaxStaleness.HasValue) is true
 #pragma warning disable CS0618 // Type or member is obsolete
-                { "hedge", () => readPreference.Hedge.ToBsonDocument(), readPreference.Hedge != null }
+                { "hedge", () => readPreference.Hedge!.ToBsonDocument(), readPreference.Hedge != null } // invariant: Add invokes the factory only when its condition (Hedge != null) is true
 #pragma warning restore CS0618 // Type or member is obsolete
             };
         }

@@ -2126,7 +2126,8 @@ namespace MongoDB.Driver.Tests
 
             // the helpers that coalesce, test or forward a null options object take X? options; the ones whose callers
             // coalesce first (aggregate, map-reduce, FindOneAndUpdate) take NotNull options; explicitReadPreference is null
-            // for the 4-argument overloads; RenderArrayFilters is null-in/null-out (the 1j ArrayFilters is nullable)
+            // for the 4-argument overloads; RenderArrayFilters is null-in/null-out (the 1j ArrayFilters is nullable); the
+            // operation name is the Pass 2e string? IReadOperation/IWriteOperation.OperationName
             SweepDeclaredNonNotNullPositions(type, BindingFlags.NonPublic).Should().Equal(
                 "CreateBulkWriteOperation(IClientSessionHandle,IReadOnlyList`1,BulkWriteOptions) options",
                 "CreateChangeStreamOperation(PipelineDefinition`2,ChangeStreamOptions) options",
@@ -2137,6 +2138,7 @@ namespace MongoDB.Driver.Tests
                 "CreateFindOneAndDeleteOperation(FilterDefinition`1,FindOneAndDeleteOptions`2) options",
                 "CreateFindOneAndReplaceOperation(FilterDefinition`1,Object,FindOneAndReplaceOptions`2) options",
                 "CreateFindOperation(FilterDefinition`1,FindOptions`2) options",
+                "CreateOperationContext(IClientSessionHandle,Nullable`1,String,CancellationToken) operationName",
                 "ExecuteReadOperation(IClientSessionHandle,IReadOperation`1,ReadPreference,Nullable`1,CancellationToken) explicitReadPreference",
                 "ExecuteReadOperationAsync(IClientSessionHandle,IReadOperation`1,ReadPreference,Nullable`1,CancellationToken) explicitReadPreference",
                 "GetRenderArgs(ExpressionTranslationOptions) translationOptions",
@@ -2641,7 +2643,8 @@ namespace MongoDB.Driver.Tests
             // CreateCollection passes null, CoercedFrom results and (by reflection, for a CreateCollectionOptions<TDocument>)
             // the caller's options; the other factories coalesce or test null; explicitReadPreference is null for the
             // 4-argument overloads; collectionName is null for database-level operations; the effective encrypted fields
-            // are null for an unencrypted collection. The aggregate factories receive coalesced options (NotNull).
+            // are null for an unencrypted collection; the operation name is the Pass 2e string? OperationName. The aggregate
+            // factories receive coalesced options (NotNull).
             SweepDeclaredNonNotNullPositions(type, BindingFlags.NonPublic).Should().Equal(
                 "CreateChangeStreamOperation(PipelineDefinition`2,ChangeStreamOptions) options",
                 "CreateCollectionHelper(IClientSessionHandle,String,CreateCollectionOptions`1,CancellationToken) options",
@@ -2652,6 +2655,7 @@ namespace MongoDB.Driver.Tests
                 "CreateListCollectionNamesOperation(ListCollectionNamesOptions) options",
                 "CreateListCollectionsOperation(ListCollectionsOptions) options",
                 "CreateOperationContext(IClientSessionHandle,Nullable`1,String,String,CancellationToken) collectionName",
+                "CreateOperationContext(IClientSessionHandle,Nullable`1,String,String,CancellationToken) operationName",
                 "CreateRenameCollectionOperation(String,String,RenameCollectionOptions) options",
                 "ExecuteReadOperation(IClientSessionHandle,IReadOperation`1,ReadPreference,Nullable`1,CancellationToken) explicitReadPreference",
                 "ExecuteReadOperationAsync(IClientSessionHandle,IReadOperation`1,ReadPreference,Nullable`1,CancellationToken) explicitReadPreference",
@@ -2754,6 +2758,7 @@ namespace MongoDB.Driver.Tests
                 "CreateClientBulkWriteOperation(IReadOnlyList`1,ClientBulkWriteOptions) options",
                 "CreateListDatabasesOperation(ListDatabasesOptions) options",
                 "CreateListDatabasesOptionsFromListDatabaseNamesOptions(ListDatabaseNamesOptions) options",
+                "CreateOperationContext(IClientSessionHandle,Nullable`1,String,CancellationToken) operationName", // the Pass 2e string? OperationName
                 "StartSession(ClientSessionOptions) options");
         }
 

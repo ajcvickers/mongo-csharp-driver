@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Text;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -38,7 +40,7 @@ namespace MongoDB.Driver.Core.Operations
                         direction = value.ToInt32().ToString();
                         break;
                     case BsonType.String:
-                        direction = value.ToString().Replace(' ', '_');
+                        direction = value.ToString()!.Replace(' ', '_'); // invariant: BsonType.String means a BsonString (non-null ToString); exception: a third-party BsonValue subclass returning null throws as before
                         break;
                     default:
                         direction = "x";
