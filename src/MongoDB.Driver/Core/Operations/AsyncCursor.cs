@@ -146,7 +146,7 @@ namespace MongoDB.Driver.Core.Operations
             get
             {
                 ThrowIfDisposed();
-                return _currentBatch!; // invariant: none (deliberate, unchanged): null before the first MoveNext and after the last; IAsyncCursor<T>.Current is defined only after MoveNext returned true
+                return _currentBatch!; // invariant: none (deliberate, unchanged): null before the first MoveNext and after MoveNext returned false; IAsyncCursor<T>.Current is defined only after MoveNext returned true
             }
         }
 
@@ -253,7 +253,7 @@ namespace MongoDB.Driver.Core.Operations
                 };
 
                 using var channelBinding = new ChannelReadWriteBinding(
-                    _channelSource!.Server, // invariant: only reached for a non-zero cursor id; it is cleared only once the cursor id is 0, which is final
+                    _channelSource!.Server, // invariant: only reached for a non-zero cursor id; the channel source (non-null from every creator) is cleared only once the cursor id is 0, which is final
                     channel);
                 result = operation.Execute(operationContext, channelBinding);
             }
@@ -284,7 +284,7 @@ namespace MongoDB.Driver.Core.Operations
                 };
 
                 using var channelBinding = new ChannelReadWriteBinding(
-                    _channelSource!.Server, // invariant: only reached for a non-zero cursor id; it is cleared only once the cursor id is 0, which is final
+                    _channelSource!.Server, // invariant: only reached for a non-zero cursor id; the channel source (non-null from every creator) is cleared only once the cursor id is 0, which is final
                     channel);
                 result = await operation.ExecuteAsync(operationContext, channelBinding).ConfigureAwait(false);
             }
@@ -458,7 +458,7 @@ namespace MongoDB.Driver.Core.Operations
         private CursorBatch<TDocument> GetNextBatch(OperationContext operationContext)
         {
             using (EventContext.BeginOperation(_operationId))
-            using (var channel = _channelSource!.GetChannel(operationContext)) // invariant: only reached for a non-zero cursor id; it is cleared only once the cursor id is 0, which is final
+            using (var channel = _channelSource!.GetChannel(operationContext)) // invariant: only reached for a non-zero cursor id; the channel source (non-null from every creator) is cleared only once the cursor id is 0, which is final
             {
                 return ExecuteGetMoreCommand(operationContext, channel);
             }
@@ -467,7 +467,7 @@ namespace MongoDB.Driver.Core.Operations
         private async Task<CursorBatch<TDocument>> GetNextBatchAsync(OperationContext operationContext)
         {
             using (EventContext.BeginOperation(_operationId))
-            using (var channel = await _channelSource!.GetChannelAsync(operationContext).ConfigureAwait(false)) // invariant: only reached for a non-zero cursor id; it is cleared only once the cursor id is 0, which is final
+            using (var channel = await _channelSource!.GetChannelAsync(operationContext).ConfigureAwait(false)) // invariant: only reached for a non-zero cursor id; the channel source (non-null from every creator) is cleared only once the cursor id is 0, which is final
             {
                 return await ExecuteGetMoreCommandAsync(operationContext, channel).ConfigureAwait(false);
             }
@@ -486,7 +486,7 @@ namespace MongoDB.Driver.Core.Operations
             using (EventContext.BeginOperation(_operationId))
             using (EventContext.BeginKillCursors(_collectionNamespace))
             using (var killCursorGetChannelOperationContext = operationContext.WithTimeout(TimeSpan.FromSeconds(10)))
-            using (var channel = _channelSource!.GetChannel(killCursorGetChannelOperationContext)) // invariant: only reached for a non-zero cursor id; it is cleared only once the cursor id is 0, which is final
+            using (var channel = _channelSource!.GetChannel(killCursorGetChannelOperationContext)) // invariant: only reached for a non-zero cursor id; the channel source (non-null from every creator) is cleared only once the cursor id is 0, which is final
             {
                 if (!channel.Connection.IsExpired)
                 {
@@ -503,7 +503,7 @@ namespace MongoDB.Driver.Core.Operations
             using (EventContext.BeginOperation(_operationId))
             using (EventContext.BeginKillCursors(_collectionNamespace))
             using (var killCursorGetChannelOperationContext = operationContext.WithTimeout(TimeSpan.FromSeconds(10)))
-            using (var channel = await _channelSource!.GetChannelAsync(killCursorGetChannelOperationContext).ConfigureAwait(false)) // invariant: only reached for a non-zero cursor id; it is cleared only once the cursor id is 0, which is final
+            using (var channel = await _channelSource!.GetChannelAsync(killCursorGetChannelOperationContext).ConfigureAwait(false)) // invariant: only reached for a non-zero cursor id; the channel source (non-null from every creator) is cleared only once the cursor id is 0, which is final
             {
                 if (!channel.Connection.IsExpired)
                 {

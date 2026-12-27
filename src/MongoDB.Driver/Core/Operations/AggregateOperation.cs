@@ -459,7 +459,7 @@ namespace MongoDB.Driver.Core.Operations
                     }
                 }
                 reader.ReadEndDocument();
-                return result!; // invariant: an aggregate reply carries a cursor (or a legacy result) document; exception: a reply with neither returns null as before
+                return result!; // invariant: an aggregate reply carries a cursor (or a legacy result) document; exception: a reply with neither returns null as before (the caller then dereferences it and throws NullReferenceException, as before)
             }
 
             public override bool Equals(object? obj)

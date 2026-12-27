@@ -162,7 +162,7 @@ namespace MongoDB.Driver.Core.Operations
         {
             if (_batchResults.Any(r => r.HasWriteErrors || r.HasWriteConcernError) && _isAcknowledged)
             {
-                throw CreateBulkWriteException(connectionId!, remainingRequests); // invariant: errors come from batches that acquired the channel whose connection id the callers pass; exception: a write concern error whose retry then failed to acquire a channel leaves it null, and the constructor throws ArgumentNullException as before
+                throw CreateBulkWriteException(connectionId!, remainingRequests); // invariant: the callers pass the connection id of the channel the last batch ran on (not the one each error came from), set once any batch has run; exception: a write-concern-only error whose retry then failed server selection or channel acquisition leaves it null, and the constructor throws ArgumentNullException as before
             }
 
             return CreateBulkWriteResult(remainingRequests.Count);

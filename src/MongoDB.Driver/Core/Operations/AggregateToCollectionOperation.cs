@@ -213,7 +213,7 @@ namespace MongoDB.Driver.Core.Operations
 
             using (var channelBinding = new ChannelReadWriteBinding(channelSource.Server, channel))
             {
-                var operation = CreateOperation(operationContext, channel.ConnectionDescription, context.MayUseSecondaryCriteria!.EffectiveReadPreference, transactionNumber); // invariant: reached only through Execute(binding), whose executor context carries a MayUseSecondary (Execute(context) has no caller)
+                var operation = CreateOperation(operationContext, channel.ConnectionDescription, context.MayUseSecondaryCriteria!.EffectiveReadPreference, transactionNumber); // invariant: reached only through Execute(binding), whose executor context carries a MayUseSecondary (a direct Execute(context) caller must supply a context built with MayUseSecondary)
                 return operation.Execute(operationContext, channelBinding);
             }
         }
@@ -225,7 +225,7 @@ namespace MongoDB.Driver.Core.Operations
 
             using (var channelBinding = new ChannelReadWriteBinding(channelSource.Server, channel))
             {
-                var operation = CreateOperation(operationContext, channel.ConnectionDescription, context.MayUseSecondaryCriteria!.EffectiveReadPreference, transactionNumber); // invariant: reached only through Execute(binding), whose executor context carries a MayUseSecondary (Execute(context) has no caller)
+                var operation = CreateOperation(operationContext, channel.ConnectionDescription, context.MayUseSecondaryCriteria!.EffectiveReadPreference, transactionNumber); // invariant: reached only through Execute(binding), whose executor context carries a MayUseSecondary (a direct Execute(context) caller must supply a context built with MayUseSecondary)
                 return await operation.ExecuteAsync(operationContext, channelBinding).ConfigureAwait(false);
             }
         }

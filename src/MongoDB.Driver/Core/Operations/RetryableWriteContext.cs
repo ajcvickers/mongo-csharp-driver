@@ -49,8 +49,8 @@ namespace MongoDB.Driver.Core.Operations
         }
 
         public IWriteBinding Binding => _binding;
-        public IChannelHandle Channel => _channel!; // invariant: read only after SelectServer and AcquireChannel succeeded; exception: null before selection, after a failed acquisition or Dispose, returned as before
-        public IChannelSourceHandle ChannelSource => _channelSource!; // invariant: read only after SelectServer succeeded; exception: null before selection, after a failed acquisition or Dispose, returned as before
+        public IChannelHandle Channel => _channel!; // invariant: operations read it only after SelectServer and AcquireChannel succeeded; exception: null before selection, between selection and acquisition, after a failed selection or acquisition and after Dispose, which the retry executors test with 'Channel is null' (returned as before)
+        public IChannelSourceHandle ChannelSource => _channelSource!; // invariant: operations read it only after SelectServer succeeded; exception: null before selection, after a failed selection or acquisition and after Dispose (returned as before)
         public bool EnableOverloadRetargeting => _enableOverloadRetargeting;
         public int MaxAdaptiveRetries => _maxAdaptiveRetries;
         public IMayUseSecondaryCriteria? MayUseSecondaryCriteria => _mayUseSecondaryCriteria;

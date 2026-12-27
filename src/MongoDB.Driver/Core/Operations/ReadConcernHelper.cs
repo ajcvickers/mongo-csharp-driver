@@ -48,7 +48,7 @@ namespace MongoDB.Driver.Core.Operations
 
         public static BsonDocument? GetReadConcernForFirstCommandInTransaction(ICoreSession session, ConnectionDescription? connectionDescription)
         {
-            var readConcern = session.CurrentTransaction!.TransactionOptions.ReadConcern!; // invariant: the only caller (CommandWireProtocol) is inside if (IsInTransaction), and CoreSession.StartTransaction always fills the read concern
+            var readConcern = session.CurrentTransaction!.TransactionOptions.ReadConcern!; // invariant: the only caller (CommandWireProtocol) is inside if (IsInTransaction), and CoreSession.StartTransaction, the only product creator of a CoreTransaction, always fills the read concern (GetEffectiveTransactionOptions falls back to ReadConcern.Default)
             return ToBsonDocument(session, connectionDescription, readConcern);
         }
 

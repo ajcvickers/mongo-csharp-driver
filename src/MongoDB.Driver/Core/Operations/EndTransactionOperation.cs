@@ -179,7 +179,7 @@ namespace MongoDB.Driver.Core.Operations
 
         internal override void OnRetry(OperationContext operationContext, RetryableWriteContext context, Exception exception)
         {
-            TransactionHelper.UnpinServerIfNeededOnRetryableCommitException(operationContext.Session.CurrentTransaction!, exception); // invariant: only CoreSession.CommitTransaction(Async) creates it, after EnsureCommitTransactionCanBeCalled; a commit in progress keeps the transaction
+            TransactionHelper.UnpinServerIfNeededOnRetryableCommitException(operationContext.Session.CurrentTransaction!, exception); // invariant: only CommitTransactionOperation retries reach this, from CoreSession.CommitTransaction(Async) after EnsureCommitTransactionCanBeCalled; the _isCommitTransactionInProgress guard keeps the transaction while the commit runs
 
             if (!RetryabilityHelper.IsSystemOverloadedException(exception))
             {

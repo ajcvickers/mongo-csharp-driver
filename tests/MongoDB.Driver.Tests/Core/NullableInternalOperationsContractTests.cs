@@ -1087,10 +1087,11 @@ namespace MongoDB.Driver.Tests.Core
             Property(typeof(AsyncCursor<>), "Current").ReadState.Should().Be(NullabilityState.NotNull);
 
             // The enumerators and adapters implement BCL interfaces (IEnumerator<T>, IEnumerator, IAsyncEnumerator<T>,
-            // IEnumerable<T>, IAsyncEnumerable<T>), whose runtime System.Private.CoreLib carries no nullable metadata
-            // (NullabilityInfoContext reads Unknown for IEnumerator.Current), so their parity cannot be read at run time. The
-            // compiler checks it against the annotated net6.0+ reference assemblies (CS8766/CS8767 otherwise); the BCL shapes
-            // are pinned by the sweep (object? IEnumerator.Current) and by the raw flags in Task3_pins (bare TDocument Current).
+            // IEnumerable<T>, IAsyncEnumerable<T>). CoreLib does carry nullable metadata; only the non-generic
+            // IEnumerator.Current reads Unknown through NullabilityInfoContext, so parity is not asserted through the helper. The
+            // compiler checks it against the annotated net6.0+ reference assemblies (CS8766/CS8767 otherwise); the shapes
+            // are pinned by the sweep (object? IEnumerator.Current), by the raw flags in Task3_pins (bare TDocument Current) and
+            // by the compiler.
             Property(typeof(AsyncCursorEnumerator<>), "System.Collections.IEnumerator.Current").ReadState.Should().Be(NullabilityState.Nullable);
         }
 
@@ -1306,6 +1307,20 @@ namespace MongoDB.Driver.Tests.Core
             }
 
             InterfaceImplNullableFlag(typeof(FindOperation<>), typeof(IExecutableInRetryableReadContext<>), 1).Should().Be(1);
+            InterfaceImplNullableFlag(typeof(FindOperation<>), typeof(IExecutableInRetryableReadContext<>), 2).Should().Be(1);
+            // the list operations return an IAsyncCursor<BsonDocument> (non-null over a non-null BsonDocument)
+            foreach (var type in new[] { typeof(ListCollectionsOperation), typeof(ListDatabasesOperation), typeof(ListIndexesOperation), typeof(ListIndexesUsingCommandOperation) })
+            {
+                InterfaceImplNullableFlag(type, typeof(IReadOperation<>), 1).Should().Be(1, $"{type.Name} : IReadOperation<IAsyncCursor<BsonDocument>>");
+                InterfaceImplNullableFlag(type, typeof(IReadOperation<>), 2).Should().Be(1, $"{type.Name} : IReadOperation<IAsyncCursor<BsonDocument>> over a BsonDocument");
+            }
+
+            foreach (var type in new[] { typeof(ListCollectionsOperation), typeof(ListIndexesUsingCommandOperation) })
+            {
+                InterfaceImplNullableFlag(type, typeof(IExecutableInRetryableReadContext<>), 1).Should().Be(1, $"{type.Name} : IExecutableInRetryableReadContext<IAsyncCursor<BsonDocument>>");
+                InterfaceImplNullableFlag(type, typeof(IExecutableInRetryableReadContext<>), 2).Should().Be(1, $"{type.Name} : IExecutableInRetryableReadContext<IAsyncCursor<BsonDocument>> over a BsonDocument");
+            }
+
             // the map-reduce output operation's results are non-null (its WriteCommandOperation always reads the reply)
             foreach (var @interface in new[] { typeof(IWriteOperation<>), typeof(IRetryableWriteOperation<>), typeof(IExecutableInRetryableWriteContext<>) })
             {
@@ -2579,8 +2594,9 @@ namespace MongoDB.Driver.Tests.Core
         [Fact]
         public void BulkWriteBatchResultCombiner_accepts_a_null_connection_id_when_there_is_nothing_to_throw()
         {
-            // E10: the 1g base passes channel?.ConnectionDescription.ConnectionId, null only when no batch ran (and so nothing
-            // can fail); the bulk exception's constructor guards it
+            // E10: the 1g base passes channel?.ConnectionDescription.ConnectionId, which is null when no channel was acquired for
+            // the last batch (including a failed server selection on retry); the combiner then throws
+            // ArgumentNullException("connectionId") (pinned below), so the bulk exception's constructor guards it
             var requests = new WriteRequest[] { new InsertRequest(new BsonDocument("x", 1)) };
             var indexMap = new IndexMap.RangeBased(0, 0, 1);
             var clean = BulkWriteBatchResult.Create(false, requests, new BsonDocument { { "ok", 1 }, { "n", 1 } }, indexMap, null);

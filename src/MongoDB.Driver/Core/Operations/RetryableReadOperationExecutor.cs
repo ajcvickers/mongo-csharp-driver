@@ -147,7 +147,7 @@ namespace MongoDB.Driver.Core.Operations
             }
 
             // Authentication exceptions are wrapped inside MongoAuthenticationException, we need to unwrap them to be able to detect their retryability
-            exception = exception is MongoAuthenticationException mongoAuthenticationException ? mongoAuthenticationException.InnerException! : exception; // invariant: wrapped authentication failures carry their cause; exception: one without (SCRAM signature/nonce checks) passes null and throws NullReferenceException as before
+            exception = exception is MongoAuthenticationException mongoAuthenticationException ? mongoAuthenticationException.InnerException! : exception; // invariant: none (known pre-existing bug, unchanged): SCRAM/AWS/GSSAPI steps throw MongoAuthenticationException without an inner exception; the null then throws NullReferenceException in the retryable-exception check as before
 
             var isRetryableReadException = RetryabilityHelper.IsRetryableReadException(exception);
             var isRetryableException = RetryabilityHelper.IsRetryableException(exception);

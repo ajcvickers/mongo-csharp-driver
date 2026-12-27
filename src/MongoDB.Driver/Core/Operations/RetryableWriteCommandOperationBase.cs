@@ -193,7 +193,7 @@ namespace MongoDB.Driver.Core.Operations
 
         private Action<IMessageEncoderPostProcessor>? GetPostWriteAction(List<BatchableCommandMessageSection> commandPayloads)
         {
-            if (!_writeConcern!.IsAcknowledged && _isOrdered) // invariant: product creators set one (the bulk operations pass theirs; MongoClient.BulkWrite falls back to its settings); exception: a caller leaving it null throws NullReferenceException as before
+            if (!_writeConcern!.IsAcknowledged && _isOrdered) // invariant: product creators set one (the bulk operations pass theirs; MongoClient.BulkWrite falls back to its settings); exception: an explicit null assignment (the field defaults to Acknowledged) throws NullReferenceException as before
             {
                 return encoder =>
                 {
@@ -212,7 +212,7 @@ namespace MongoDB.Driver.Core.Operations
 
         private CommandResponseHandling GetResponseHandling()
         {
-            return _writeConcern!.IsAcknowledged ? CommandResponseHandling.Return : CommandResponseHandling.NoResponseExpected; // invariant: product creators set one (the bulk operations pass theirs; MongoClient.BulkWrite falls back to its settings); exception: a caller leaving it null throws NullReferenceException as before
+            return _writeConcern!.IsAcknowledged ? CommandResponseHandling.Return : CommandResponseHandling.NoResponseExpected; // invariant: product creators set one (the bulk operations pass theirs; MongoClient.BulkWrite falls back to its settings); exception: an explicit null assignment (the field defaults to Acknowledged) throws NullReferenceException as before
         }
 
         private class CommandArgs

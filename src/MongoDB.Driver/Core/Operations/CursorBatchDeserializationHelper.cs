@@ -48,7 +48,7 @@ namespace MongoDB.Driver.Core.Operations
             }
             ;
 
-            using (var stream = new ByteBufferStream(batch.Slice!, ownsBuffer: false)) // invariant: both callers pass a reply's raw batch before their using disposes it; Slice is null only after Dispose
+            using (var stream = new ByteBufferStream(batch.Slice!, ownsBuffer: false)) // invariant: the caller passes a live, undisposed batch; Slice is null only after Dispose
             using (var reader = new BsonBinaryReader(stream, readerSettings))
             {
                 var context = BsonDeserializationContext.CreateRoot(reader);
