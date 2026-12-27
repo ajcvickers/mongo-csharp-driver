@@ -71,8 +71,8 @@ namespace MongoDB.Driver.Core.Bindings
 
     internal interface IMayUseSecondaryCriteria
     {
-        ReadPreference EffectiveReadPreference { get; set; }
-        ReadPreference ReadPreference { get; }
+        ReadPreference? EffectiveReadPreference { get; set; }
+        ReadPreference? ReadPreference { get; }
 
         bool CanUseSecondary(ServerDescription server);
     }

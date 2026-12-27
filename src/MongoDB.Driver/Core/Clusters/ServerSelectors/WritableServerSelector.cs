@@ -78,7 +78,7 @@ namespace MongoDB.Driver.Core.Clusters.ServerSelectors
             if (CanUseSecondaries(cluster, serversList))
             {
                 _mayUseSecondary.EffectiveReadPreference = _mayUseSecondary.ReadPreference;
-                var readPreferenceSelector = new ReadPreferenceServerSelector(_mayUseSecondary.ReadPreference);
+                var readPreferenceSelector = new ReadPreferenceServerSelector(_mayUseSecondary.ReadPreference!); // invariant: CanUseSecondaries returned true, and it returns false when _mayUseSecondary?.ReadPreference is null
                 return readPreferenceSelector.SelectServers(cluster, serversList);
             }
 

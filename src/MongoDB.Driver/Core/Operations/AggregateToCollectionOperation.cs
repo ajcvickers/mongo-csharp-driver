@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -35,18 +37,18 @@ namespace MongoDB.Driver.Core.Operations
         private bool _enableOverloadRetargeting;
         private int _maxAdaptiveRetries;
         private bool _retryRequested;
-        private Collation _collation;
-        private readonly CollectionNamespace _collectionNamespace;
-        private BsonValue _comment;
+        private Collation? _collation;
+        private readonly CollectionNamespace? _collectionNamespace;
+        private BsonValue? _comment;
         private readonly DatabaseNamespace _databaseNamespace;
-        private BsonValue _hint;
-        private BsonDocument _let;
+        private BsonValue? _hint;
+        private BsonDocument? _let;
         private TimeSpan? _maxTime;
         private readonly MessageEncoderSettings _messageEncoderSettings;
         private readonly IReadOnlyList<BsonDocument> _pipeline;
-        private ReadConcern _readConcern;
-        private ReadPreference _readPreference;
-        private WriteConcern _writeConcern;
+        private ReadConcern? _readConcern;
+        private ReadPreference? _readPreference;
+        private WriteConcern? _writeConcern;
 
         public AggregateToCollectionOperation(DatabaseNamespace databaseNamespace, IEnumerable<BsonDocument> pipeline, MessageEncoderSettings messageEncoderSettings)
         {
@@ -96,18 +98,18 @@ namespace MongoDB.Driver.Core.Operations
             set { _retryRequested = value; }
         }
 
-        public Collation Collation
+        public Collation? Collation
         {
             get { return _collation; }
             set { _collation = value; }
         }
 
-        public CollectionNamespace CollectionNamespace
+        public CollectionNamespace? CollectionNamespace
         {
             get { return _collectionNamespace; }
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
@@ -118,13 +120,13 @@ namespace MongoDB.Driver.Core.Operations
             get { return _databaseNamespace; }
         }
 
-        public BsonValue Hint
+        public BsonValue? Hint
         {
             get { return _hint; }
             set { _hint = value; }
         }
 
-        public BsonDocument Let
+        public BsonDocument? Let
         {
             get { return _let; }
             set { _let = value; }
@@ -148,7 +150,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _pipeline; }
         }
 
-        public ReadConcern ReadConcern
+        public ReadConcern? ReadConcern
         {
             get { return _readConcern; }
             set
@@ -157,7 +159,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        public ReadPreference ReadPreference
+        public ReadPreference? ReadPreference
         {
             get { return _readPreference; }
             set
@@ -166,7 +168,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }
@@ -211,7 +213,7 @@ namespace MongoDB.Driver.Core.Operations
 
             using (var channelBinding = new ChannelReadWriteBinding(channelSource.Server, channel))
             {
-                var operation = CreateOperation(operationContext, channel.ConnectionDescription, context.MayUseSecondaryCriteria.EffectiveReadPreference, transactionNumber);
+                var operation = CreateOperation(operationContext, channel.ConnectionDescription, context.MayUseSecondaryCriteria!.EffectiveReadPreference, transactionNumber); // invariant: reached only through Execute(binding), whose executor context carries a MayUseSecondary (Execute(context) has no caller)
                 return operation.Execute(operationContext, channelBinding);
             }
         }
@@ -223,7 +225,7 @@ namespace MongoDB.Driver.Core.Operations
 
             using (var channelBinding = new ChannelReadWriteBinding(channelSource.Server, channel))
             {
-                var operation = CreateOperation(operationContext, channel.ConnectionDescription, context.MayUseSecondaryCriteria.EffectiveReadPreference, transactionNumber);
+                var operation = CreateOperation(operationContext, channel.ConnectionDescription, context.MayUseSecondaryCriteria!.EffectiveReadPreference, transactionNumber); // invariant: reached only through Execute(binding), whose executor context carries a MayUseSecondary (Execute(context) has no caller)
                 return await operation.ExecuteAsync(operationContext, channelBinding).ConfigureAwait(false);
             }
         }
@@ -238,10 +240,10 @@ namespace MongoDB.Driver.Core.Operations
             {
                 { "aggregate", _collectionNamespace == null ? (BsonValue)1 : _collectionNamespace.CollectionName },
                 { "pipeline", new BsonArray(_pipeline) },
-                { "allowDiskUse", () => _allowDiskUse.Value, _allowDiskUse.HasValue },
-                { "bypassDocumentValidation", () => _bypassDocumentValidation.Value, _bypassDocumentValidation.HasValue },
-                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() },
-                { "collation", () => _collation.ToBsonDocument(), _collation != null },
+                { "allowDiskUse", () => _allowDiskUse!.Value, _allowDiskUse.HasValue }, // invariant: Add invokes the factory only when its condition (_allowDiskUse.HasValue) is true
+                { "bypassDocumentValidation", () => _bypassDocumentValidation!.Value, _bypassDocumentValidation.HasValue }, // invariant: Add invokes the factory only when its condition (_bypassDocumentValidation.HasValue) is true
+                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime!.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() }, // invariant: Add invokes the factory only when its condition, which requires _maxTime.HasValue, is true
+                { "collation", () => _collation!.ToBsonDocument(), _collation != null }, // invariant: Add invokes the factory only when its condition (_collation != null) is true
                 { "readConcern", readConcern, readConcern != null },
                 { "writeConcern", writeConcern, writeConcern != null },
                 { "cursor", new BsonDocument() },
@@ -253,7 +255,7 @@ namespace MongoDB.Driver.Core.Operations
 
         private EventContext.OperationNameDisposer BeginOperation() => EventContext.BeginOperation(OperationName);
 
-        private WriteCommandOperation<BsonDocument> CreateOperation(OperationContext operationContext, ConnectionDescription connectionDescription, ReadPreference effectiveReadPreference, long? transactionNumber)
+        private WriteCommandOperation<BsonDocument> CreateOperation(OperationContext operationContext, ConnectionDescription connectionDescription, ReadPreference? effectiveReadPreference, long? transactionNumber)
         {
             var command = CreateCommand(operationContext, connectionDescription, transactionNumber);
             var operation = new WriteCommandOperation<BsonDocument>(_databaseNamespace, command, BsonDocumentSerializer.Instance, MessageEncoderSettings, OperationName);
@@ -303,13 +305,13 @@ namespace MongoDB.Driver.Core.Operations
 
         internal class MayUseSecondary : IMayUseSecondaryCriteria
         {
-            public MayUseSecondary(ReadPreference readPreference)
+            public MayUseSecondary(ReadPreference? readPreference)
             {
                 ReadPreference = EffectiveReadPreference = readPreference;
             }
 
-            public ReadPreference EffectiveReadPreference { get; set; }
-            public ReadPreference ReadPreference { get; }
+            public ReadPreference? EffectiveReadPreference { get; set; }
+            public ReadPreference? ReadPreference { get; }
 
             public bool CanUseSecondary(ServerDescription server)
             {

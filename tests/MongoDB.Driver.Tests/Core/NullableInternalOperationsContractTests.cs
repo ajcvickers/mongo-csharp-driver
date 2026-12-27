@@ -31,7 +31,9 @@ using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Clusters;
+using MongoDB.Driver.Core.Clusters.ServerSelectors;
 using MongoDB.Driver.Core.Connections;
+using MongoDB.Driver.Core.Helpers;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Operations;
 using MongoDB.Driver.Core.Operations.ElementNameValidators;
@@ -1530,6 +1532,428 @@ namespace MongoDB.Driver.Tests.Core
 
             deserializer.Equals(null).Should().BeFalse();
             deserializer.Equals(Activator.CreateInstance(deserializerType, Int32Serializer.Instance)).Should().BeTrue();
+        }
+
+        // ---- Task 5: aggregation and change streams ----
+
+        // every type declared in the 4 Task 5 files (AggregateOperation.cs also declares the nested AggregateResult and its two
+        // deserializers, AggregateToCollectionOperation.cs the nested MayUseSecondary, ChangeStreamOperation.cs the
+        // IChangeStreamOperation interface, ChangeStreamCursor.cs the nested ResumeValues; compiler-generated closures and async
+        // state machines are skipped)
+        private static Type[] Task5Types() => new[]
+        {
+            typeof(AggregateOperation<>), typeof(AggregateOperation<>.AggregateResult), typeof(AggregateOperation<>.AggregateResultDeserializer),
+            typeof(AggregateOperation<>.CursorDeserializer), typeof(AggregateToCollectionOperation), typeof(AggregateToCollectionOperation.MayUseSecondary),
+            typeof(IChangeStreamOperation<>), typeof(ChangeStreamOperation<>), typeof(ChangeStreamCursor<>), typeof(ChangeStreamCursor<>.ResumeValues)
+        };
+
+        // the nullable reference positions: E1a, the optional settable members and their backing fields (unguarded setters,
+        // left null by every constructor; the commands and the $changeStream stage add them only when they are not null), the
+        // collection or database namespace each constructor leaves unset (the change stream's cluster constructor leaves both),
+        // and AggregateToCollectionOperation's read concern, read preference and write concern (unguarded, no initializer); E5,
+        // the read preference of the may-use-secondary criteria (null when no read preference applies; WritableServerSelector
+        // then falls back to the primary) and the effective read preference CreateOperation receives; E14, the aggregate
+        // reply's absent members (atClusterTime only for snapshot reads, ns/postBatchResumeToken only in a cursor reply,
+        // firstBatch/result an ArraySerializer result) and the deserializers' Equals(object?); E19, the change stream's resume
+        // values (from the nullable ChangeStreamOptions, reset by the cursor from ResumeValues), the cursor's current batch
+        // (null before the first MoveNext and after MoveNext returned false), resume tokens and initial values, and the two
+        // initial-value helpers (null unless the first batch was empty or no start point was given)
+        private static string[] Task5Nullable() => new[]
+        {
+            "AggregateOperation`1._collation", "AggregateOperation`1._collectionNamespace", "AggregateOperation`1._comment",
+            "AggregateOperation`1._databaseNamespace", "AggregateOperation`1._hint", "AggregateOperation`1._let",
+            "AggregateOperation`1.Collation", "AggregateOperation`1.CollectionNamespace", "AggregateOperation`1.Comment",
+            "AggregateOperation`1.DatabaseNamespace", "AggregateOperation`1.Hint", "AggregateOperation`1.Let",
+            "AggregateResult.AtClusterTime", "AggregateResult.CollectionNamespace", "AggregateResult.PostBatchResumeToken", "AggregateResult.Results",
+            "AggregateResultDeserializer.Equals(obj)", "CursorDeserializer.Equals(obj)",
+            "AggregateToCollectionOperation._collation", "AggregateToCollectionOperation._collectionNamespace", "AggregateToCollectionOperation._comment",
+            "AggregateToCollectionOperation._hint", "AggregateToCollectionOperation._let", "AggregateToCollectionOperation._readConcern",
+            "AggregateToCollectionOperation._readPreference", "AggregateToCollectionOperation._writeConcern",
+            "AggregateToCollectionOperation.Collation", "AggregateToCollectionOperation.CollectionNamespace", "AggregateToCollectionOperation.Comment",
+            "AggregateToCollectionOperation.Hint", "AggregateToCollectionOperation.Let", "AggregateToCollectionOperation.ReadConcern",
+            "AggregateToCollectionOperation.ReadPreference", "AggregateToCollectionOperation.WriteConcern",
+            "AggregateToCollectionOperation.CreateOperation(effectiveReadPreference)",
+            "MayUseSecondary..ctor(readPreference)", "MayUseSecondary.EffectiveReadPreference", "MayUseSecondary.ReadPreference",
+            "IChangeStreamOperation`1.ResumeAfter", "IChangeStreamOperation`1.StartAfter", "IChangeStreamOperation`1.StartAtOperationTime",
+            "ChangeStreamOperation`1._collation", "ChangeStreamOperation`1._collectionNamespace", "ChangeStreamOperation`1._comment",
+            "ChangeStreamOperation`1._databaseNamespace", "ChangeStreamOperation`1._resumeAfter", "ChangeStreamOperation`1._startAfter",
+            "ChangeStreamOperation`1._startAtOperationTime",
+            "ChangeStreamOperation`1.Collation", "ChangeStreamOperation`1.CollectionNamespace", "ChangeStreamOperation`1.Comment",
+            "ChangeStreamOperation`1.DatabaseNamespace", "ChangeStreamOperation`1.ResumeAfter", "ChangeStreamOperation`1.StartAfter",
+            "ChangeStreamOperation`1.StartAtOperationTime",
+            "ChangeStreamOperation`1.GetInitialPostBatchResumeTokenIfRequired()", "ChangeStreamOperation`1.GetInitialOperationTimeIfRequired()",
+            "ChangeStreamCursor`1._current", "ChangeStreamCursor`1._documentResumeToken", "ChangeStreamCursor`1._initialOperationTime",
+            "ChangeStreamCursor`1._postBatchResumeToken", "ChangeStreamCursor`1._initialResumeAfter", "ChangeStreamCursor`1._initialStartAfter",
+            "ChangeStreamCursor`1._initialStartAtOperationTime",
+            "ChangeStreamCursor`1..ctor(aggregatePostBatchResumeToken)", "ChangeStreamCursor`1..ctor(initialOperationTime)",
+            "ChangeStreamCursor`1..ctor(initialStartAfter)", "ChangeStreamCursor`1..ctor(initialResumeAfter)",
+            "ChangeStreamCursor`1..ctor(initialStartAtOperationTime)", "ChangeStreamCursor`1.GetResumeToken()",
+            "ResumeValues.ResumeAfter", "ResumeValues.StartAfter", "ResumeValues.StartAtOperationTime"
+        };
+
+        [Fact]
+        public void Task5_reflection_sweep()
+        {
+            var nullable = Task5Nullable();
+            nullable.Should().HaveCount(73).And.OnlyHaveUniqueItems(); // aggregate 18, aggregate to collection 20, change stream 19, cursor 16
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task5Types(), nullable, failures);
+
+            failures.Should().BeEmpty();
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Should().HaveCount(240); // every reference position of the 10 types (independent of the annotations), counted by hand:
+            // AggregateOperation 60 (10 fields, 11 properties, 11 constructor parameters, 28 method positions; the operation-id
+            // disposer is a struct), AggregateResult 4, AggregateResultDeserializer 5, CursorDeserializer 5,
+            // AggregateToCollectionOperation 56, MayUseSecondary 4, IChangeStreamOperation 9, ChangeStreamOperation 64,
+            // ChangeStreamCursor 30 (12 fields, Current, 10 constructor parameters, 7 method positions; ResumeValues and
+            // ValueTask are structs), ResumeValues 3
+        }
+
+        [Fact]
+        public void Task5_pins()
+        {
+            // the aggregate operation carries its caller's TResult: IAsyncCursor<T> (non-null) over a bare T
+            InterfaceImplNullableFlag(typeof(AggregateOperation<>), typeof(IReadOperation<>), 1).Should().Be(1, "AggregateOperation : IReadOperation<IAsyncCursor<T>>");
+            InterfaceImplNullableFlag(typeof(AggregateOperation<>), typeof(IReadOperation<>), 2).Should().Be(1, "AggregateOperation : IReadOperation<IAsyncCursor<T>> over a bare T");
+            InterfaceImplNullableFlag(typeof(AggregateOperation<>), typeof(IExecutableInRetryableReadContext<>), 1).Should().Be(1);
+            InterfaceImplNullableFlag(typeof(AggregateOperation<>), typeof(IExecutableInRetryableReadContext<>), 2).Should().Be(1);
+            // the change stream operation reads a non-null IChangeStreamCursor<T> of a bare T; the cursor carries a bare T
+            InterfaceImplNullableFlag(typeof(IChangeStreamOperation<>), typeof(IReadOperation<>), 1).Should().Be(1, "IChangeStreamOperation : IReadOperation<IChangeStreamCursor<T>>");
+            InterfaceImplNullableFlag(typeof(IChangeStreamOperation<>), typeof(IReadOperation<>), 2).Should().Be(1, "IChangeStreamOperation : IReadOperation<IChangeStreamCursor<T>> over a bare T");
+            InterfaceImplNullableFlag(typeof(ChangeStreamOperation<>), typeof(IChangeStreamOperation<>), 1).Should().Be(1);
+            InterfaceImplNullableFlag(typeof(ChangeStreamCursor<>), typeof(IChangeStreamCursor<>), 1).Should().Be(1);
+            // the aggregate-to-collection results are non-null (its WriteCommandOperation always reads the reply)
+            foreach (var @interface in new[] { typeof(IWriteOperation<>), typeof(IRetryableWriteOperation<>), typeof(IExecutableInRetryableWriteContext<>) })
+            {
+                InterfaceImplNullableFlag(typeof(AggregateToCollectionOperation), @interface, 1).Should().Be(1, $"AggregateToCollectionOperation : {@interface.Name}<BsonDocument>");
+            }
+
+            // E19: ChangeStreamCursor<T>.Current is a non-null IEnumerable<TDocument> (the 1e interface shape, with a pass-through !)
+            var current = typeof(ChangeStreamCursor<>).GetProperty("Current");
+            NullableFlag(current, 0).Should().Be(1, "ChangeStreamCursor.Current is IEnumerable<TDocument>");
+            NullableFlag(current, 1).Should().Be(1, "ChangeStreamCursor.Current carries a bare TDocument");
+            // E14: the aggregate reply's results are a TResult[]? of a bare TResult, and the deserializers return a non-null result
+            var results = typeof(AggregateOperation<>.AggregateResult).GetField("Results");
+            NullableFlag(results, 0).Should().Be(2, "AggregateResult.Results is a TResult[]?");
+            NullableFlag(results, 1).Should().Be(1, "AggregateResult.Results carries a bare TResult");
+            Return(Methods(typeof(AggregateOperation<>.AggregateResultDeserializer), "Deserialize").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(AggregateOperation<>.CursorDeserializer), "Deserialize").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the guarded inputs stay non-null (only the change stream cursor's resume values and initial values are optional)
+            foreach (var constructor in typeof(AggregateOperation<>).GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .Concat(typeof(AggregateToCollectionOperation).GetConstructors())
+                .Concat(typeof(ChangeStreamOperation<>).GetConstructors())
+                .Concat(typeof(AggregateOperation<>.AggregateResultDeserializer).GetConstructors())
+                .Concat(typeof(AggregateOperation<>.CursorDeserializer).GetConstructors()))
+            {
+                AssertParameters(constructor);
+            }
+
+            AssertParameters(typeof(ChangeStreamCursor<>).GetConstructors().Single(), "aggregatePostBatchResumeToken", "initialOperationTime", "initialStartAfter", "initialResumeAfter", "initialStartAtOperationTime");
+            AssertParameters(typeof(AggregateToCollectionOperation.MayUseSecondary).GetConstructors().Single(), "readPreference");
+
+            // no flow attribute anywhere in the 4 files
+            foreach (var type in Task5Types())
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
+                {
+                    foreach (var parameter in method.GetParameters().Concat(method is MethodInfo m ? new[] { m.ReturnParameter } : Array.Empty<ParameterInfo>()))
+                    {
+                        FlowAttributes(parameter).Should().BeEmpty($"{type.Name}.{method.Name} {parameter.Name}");
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void Task5_guarded_read_concern_setters_reject_null()
+        {
+            // E1b: the aggregate and change stream read concerns stay non-null (guard wins) with their ReadConcern.Default initializer
+            var collectionNamespace = new CollectionNamespace("d", "c");
+            var settings = new MessageEncoderSettings();
+            foreach (var operation in new object[]
+            {
+                new AggregateOperation<BsonDocument>(collectionNamespace, Array.Empty<BsonDocument>(), BsonDocumentSerializer.Instance, settings),
+                new ChangeStreamOperation<BsonDocument>(collectionNamespace, Array.Empty<BsonDocument>(), BsonDocumentSerializer.Instance, settings)
+            })
+            {
+                var property = operation.GetType().GetProperty("ReadConcern");
+                var info = __context.Create(property);
+                info.ReadState.Should().Be(NullabilityState.NotNull, $"{operation.GetType().Name}.ReadConcern");
+                info.WriteState.Should().Be(NullabilityState.NotNull, $"{operation.GetType().Name}.ReadConcern setter");
+                property.GetValue(operation).Should().BeSameAs(ReadConcern.Default);
+                var exception = Record.Exception(() => property.SetValue(operation, null));
+                exception.Should().BeOfType<TargetInvocationException>().Which.InnerException.Should().BeOfType<ArgumentNullException>();
+                property.SetValue(operation, ReadConcern.Majority);
+                property.GetValue(operation).Should().BeSameAs(ReadConcern.Majority);
+            }
+
+            // AggregateToCollectionOperation's concerns are unguarded and accept null
+            var toCollection = new AggregateToCollectionOperation(collectionNamespace, new[] { new BsonDocument("$out", "out") }, settings) { ReadConcern = ReadConcern.Majority };
+            toCollection.ReadConcern = null;
+            toCollection.ReadConcern.Should().BeNull();
+        }
+
+        [Fact]
+        public void Task5_interface_parity()
+        {
+            // the interfaces are annotated (oblivious positions on both sides would compare equal); E5: the may-use-secondary
+            // criteria's read preferences are nullable
+            Property(typeof(IReadOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(IRetryableWriteOperation<>), "WriteConcern").ReadState.Should().Be(NullabilityState.Nullable);
+            Return(Methods(typeof(IChangeStreamCursor<>), "GetResumeToken").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(IMayUseSecondaryCriteria), "ReadPreference").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(IMayUseSecondaryCriteria), "EffectiveReadPreference").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(IMayUseSecondaryCriteria), "EffectiveReadPreference").WriteState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(IChangeStreamOperation<>), "ResumeAfter").ReadState.Should().Be(NullabilityState.Nullable);
+
+            // every operation reports a literal operation name: a legal narrowing of the interface's string?
+            AssertInterfaceParityWithNarrowedResults(typeof(AggregateOperation<BsonDocument>), typeof(IReadOperation<IAsyncCursor<BsonDocument>>), "get_OperationName");
+            AssertInterfaceParity(typeof(AggregateOperation<BsonDocument>), typeof(IExecutableInRetryableReadContext<IAsyncCursor<BsonDocument>>));
+            AssertInterfaceParity(typeof(AggregateOperation<BsonDocument>), typeof(ICommandCreator));
+            AssertInterfaceParityWithNarrowedResults(typeof(AggregateToCollectionOperation), typeof(IWriteOperation<BsonDocument>), "get_OperationName");
+            // its write concern is nullable like the interface's (no narrowing)
+            AssertInterfaceParity(typeof(AggregateToCollectionOperation), typeof(IRetryableWriteOperation<BsonDocument>));
+            AssertInterfaceParity(typeof(AggregateToCollectionOperation), typeof(IExecutableInRetryableWriteContext<BsonDocument>));
+            AssertInterfaceParity(typeof(AggregateToCollectionOperation.MayUseSecondary), typeof(IMayUseSecondaryCriteria));
+            AssertInterfaceParity(typeof(ChangeStreamOperation<BsonDocument>), typeof(IChangeStreamOperation<BsonDocument>));
+            AssertInterfaceParityWithNarrowedResults(typeof(ChangeStreamOperation<BsonDocument>), typeof(IReadOperation<IChangeStreamCursor<BsonDocument>>), "get_OperationName");
+            AssertInterfaceParity(typeof(ChangeStreamCursor<BsonDocument>), typeof(IChangeStreamCursor<BsonDocument>));
+            AssertInterfaceParity(typeof(ChangeStreamCursor<BsonDocument>), typeof(IAsyncCursor<BsonDocument>));
+            // IAsyncCursor<T>.Current is declared with the interface's type parameter, which the parity helper skips: compare it here
+            Property(typeof(ChangeStreamCursor<>), "Current").ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Task5_async_twin_parity()
+        {
+            AssertAsyncTwinParity(typeof(AggregateOperation<>)).Should().Be(2); // Execute (binding), Execute (context)
+            AssertAsyncTwinParity(typeof(AggregateToCollectionOperation)).Should().Be(3); // Execute (binding), Execute (context), ExecuteAttempt
+            AssertAsyncTwinParity(typeof(IChangeStreamOperation<>)).Should().Be(1); // Resume
+            AssertAsyncTwinParity(typeof(ChangeStreamOperation<>)).Should().Be(3); // Execute, Resume, ExecuteAggregateOperation
+            // Dispose (MoveNext and Resume take only a CancellationToken on both twins)
+            AssertAsyncTwinParity(typeof(ChangeStreamCursor<>)).Should().Be(1);
+            foreach (var type in new[]
+            {
+                typeof(AggregateOperation<>.AggregateResult), typeof(AggregateOperation<>.AggregateResultDeserializer), typeof(AggregateOperation<>.CursorDeserializer),
+                typeof(AggregateToCollectionOperation.MayUseSecondary), typeof(ChangeStreamCursor<>.ResumeValues)
+            })
+            {
+                AssertAsyncTwinParity(type).Should().Be(0, type.Name);
+            }
+        }
+
+        [Fact]
+        public void AggregateOperation_starts_without_its_optional_members_and_omits_them_from_its_command()
+        {
+            // E1a: every optional member starts null and the command adds it only when it is set (the E13 factories run only
+            // when their condition holds); with a default read concern and a plain session no readConcern is sent either
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+            var connectionDescription = CreateConnectionDescription(supportsSessions: false);
+            var settings = new MessageEncoderSettings();
+            var pipeline = new[] { new BsonDocument("$match", new BsonDocument("x", 1)) };
+
+            var aggregate = new AggregateOperation<BsonDocument>(new CollectionNamespace("d", "c"), pipeline, BsonDocumentSerializer.Instance, settings);
+            new object[] { aggregate.Collation, aggregate.Comment, aggregate.Hint, aggregate.Let, aggregate.DatabaseNamespace }.Should().OnlyContain(x => x == null);
+            aggregate.CreateCommand(operationContext, connectionDescription).Should().Be(new BsonDocument
+            {
+                { "aggregate", "c" }, { "pipeline", new BsonArray(pipeline) }, { "cursor", new BsonDocument() }
+            });
+            aggregate.AllowDiskUse = true;
+            aggregate.BatchSize = 2;
+            aggregate.MaxTime = TimeSpan.FromSeconds(1);
+            aggregate.Collation = new Collation("en");
+            aggregate.Hint = "x_1";
+            aggregate.Let = new BsonDocument("v", 1);
+            aggregate.Comment = "note";
+            aggregate.CreateCommand(operationContext, connectionDescription).Should().Be(new BsonDocument
+            {
+                { "aggregate", "c" }, { "pipeline", new BsonArray(pipeline) }, { "allowDiskUse", true }, { "maxTimeMS", 1000 },
+                { "collation", new BsonDocument("locale", "en") }, { "hint", "x_1" }, { "let", new BsonDocument("v", 1) }, { "comment", "note" },
+                { "cursor", new BsonDocument("batchSize", 2) }
+            });
+
+            // the database constructor leaves the collection namespace null and aggregates over the database
+            var databaseAggregate = new AggregateOperation<BsonDocument>(new DatabaseNamespace("d"), pipeline, BsonDocumentSerializer.Instance, settings);
+            databaseAggregate.CollectionNamespace.Should().BeNull();
+            databaseAggregate.CreateCommand(operationContext, connectionDescription)["aggregate"].Should().Be(new BsonInt32(1));
+        }
+
+        [Fact]
+        public void AggregateResultDeserializer_leaves_absent_members_null()
+        {
+            // E14, and the exception half of the hybrid result!: a reply with neither a cursor nor a result deserializes to null
+            var deserializer = new AggregateOperation<BsonDocument>.AggregateResultDeserializer(BsonDocumentSerializer.Instance);
+            AggregateOperation<BsonDocument>.AggregateResult Deserialize(BsonDocument document)
+            {
+                using var reader = new BsonDocumentReader(document);
+                return deserializer.Deserialize(BsonDeserializationContext.CreateRoot(reader));
+            }
+
+            Deserialize(new BsonDocument("ok", 1)).Should().BeNull();
+
+            var cursorResult = Deserialize(BsonDocument.Parse("{ cursor : { id : NumberLong(0), ns : 'd.c', firstBatch : [ { a : 1 } ] }, ok : 1 }"));
+            cursorResult.AtClusterTime.Should().BeNull();
+            cursorResult.PostBatchResumeToken.Should().BeNull();
+            cursorResult.CursorId.Should().Be(0);
+            cursorResult.CollectionNamespace.Should().Be(new CollectionNamespace("d", "c"));
+            cursorResult.Results.Should().Equal(new BsonDocument("a", 1));
+
+            var legacyResult = Deserialize(BsonDocument.Parse("{ result : [ { a : 1 } ], ok : 1 }"));
+            legacyResult.CursorId.Should().NotHaveValue();
+            legacyResult.CollectionNamespace.Should().BeNull();
+            legacyResult.Results.Should().Equal(new BsonDocument("a", 1));
+            Deserialize(BsonDocument.Parse("{ result : null, ok : 1 }")).Results.Should().BeNull();
+
+            deserializer.Equals(null).Should().BeFalse();
+            new AggregateOperation<BsonDocument>.CursorDeserializer(BsonDocumentSerializer.Instance).Equals(null).Should().BeFalse();
+        }
+
+        [Fact]
+        public void AggregateToCollectionOperation_starts_without_its_optional_members_and_omits_them_from_its_command()
+        {
+            // E1a/E5: the read preference, read and write concerns and the other optional members start null; the command then
+            // sends no readConcern and no writeConcern (the server default); the same-database $out stage is simplified
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+            var connectionDescription = CreateConnectionDescription(supportsSessions: false);
+            var outStage = new BsonDocument("$out", new BsonDocument { { "db", "d" }, { "coll", "out" } });
+
+            var operation = new AggregateToCollectionOperation(new CollectionNamespace("d", "c"), new[] { outStage }, new MessageEncoderSettings());
+            new object[] { operation.ReadPreference, operation.ReadConcern, operation.WriteConcern, operation.Collation, operation.Comment, operation.Hint, operation.Let }
+                .Should().OnlyContain(x => x == null);
+            operation.CreateCommand(operationContext, connectionDescription, transactionNumber: null).Should().Be(new BsonDocument
+            {
+                { "aggregate", "c" }, { "pipeline", new BsonArray { new BsonDocument("$out", "out") } }, { "cursor", new BsonDocument() }
+            });
+
+            // the database constructor leaves the collection namespace null
+            var databaseOperation = new AggregateToCollectionOperation(new DatabaseNamespace("d"), new[] { outStage }, new MessageEncoderSettings());
+            databaseOperation.CollectionNamespace.Should().BeNull();
+            databaseOperation.CreateCommand(operationContext, connectionDescription, transactionNumber: null)["aggregate"].Should().Be(new BsonInt32(1));
+        }
+
+        [Fact]
+        public void MayUseSecondary_without_a_read_preference_makes_WritableServerSelector_fall_back_to_the_primary()
+        {
+            // E5: the criteria created for an operation without a read preference have none, WritableServerSelector then
+            // selects only writable servers and sets the effective read preference to the primary; with a read preference it
+            // selects through it; on a direct connection the selector leaves the effective read preference null
+            var clusterId = new ClusterId();
+            var primary = ServerDescriptionHelper.Connected(clusterId, new DnsEndPoint("localhost", 27017), ServerType.ReplicaSetPrimary);
+            var secondary = ServerDescriptionHelper.Connected(clusterId, new DnsEndPoint("localhost", 27018), ServerType.ReplicaSetSecondary);
+            var cluster = new ClusterDescription(clusterId, false, null, ClusterType.ReplicaSet, new[] { primary, secondary });
+
+            var noReadPreference = new AggregateToCollectionOperation.MayUseSecondary(null);
+            noReadPreference.ReadPreference.Should().BeNull();
+            noReadPreference.EffectiveReadPreference.Should().BeNull();
+            new WritableServerSelector(noReadPreference).SelectServers(cluster, cluster.Servers).Should().Equal(primary);
+            noReadPreference.EffectiveReadPreference.Should().Be(ReadPreference.Primary);
+
+            var secondaryReadPreference = new AggregateToCollectionOperation.MayUseSecondary(ReadPreference.Secondary);
+            new WritableServerSelector(secondaryReadPreference).SelectServers(cluster, cluster.Servers).Should().Equal(secondary);
+            secondaryReadPreference.EffectiveReadPreference.Should().Be(ReadPreference.Secondary);
+
+            var direct = new ClusterDescription(clusterId, true, null, ClusterType.ReplicaSet, new[] { secondary });
+            var directCriteria = new AggregateToCollectionOperation.MayUseSecondary(null);
+            new WritableServerSelector(directCriteria).SelectServers(direct, direct.Servers).Should().Equal(secondary);
+            directCriteria.EffectiveReadPreference.Should().BeNull();
+        }
+
+        [Fact]
+        public void ChangeStreamOperation_starts_without_resume_values_and_omits_them_from_its_change_stream_stage()
+        {
+            // E19: the resume values, collation and comment start null and the $changeStream stage adds them only when set; the
+            // collection constructor leaves the database namespace null, the cluster constructor both (it watches the cluster
+            // through the admin database)
+            var collectionNamespace = new CollectionNamespace("d", "c");
+            var operation = new ChangeStreamOperation<BsonDocument>(collectionNamespace, Array.Empty<BsonDocument>(), BsonDocumentSerializer.Instance, new MessageEncoderSettings());
+            new object[] { operation.Collation, operation.Comment, operation.ResumeAfter, operation.StartAfter, operation.StartAtOperationTime, operation.DatabaseNamespace }
+                .Should().OnlyContain(x => x == null);
+            var createAggregateOperation = typeof(ChangeStreamOperation<BsonDocument>).GetMethod("CreateAggregateOperation", BindingFlags.NonPublic | BindingFlags.Instance);
+            var aggregate = (AggregateOperation<RawBsonDocument>)createAggregateOperation.Invoke(operation, null);
+            aggregate.Pipeline.Should().Equal(new BsonDocument("$changeStream", new BsonDocument()));
+            aggregate.Collation.Should().BeNull();
+            aggregate.Comment.Should().BeNull();
+            aggregate.CollectionNamespace.Should().Be(collectionNamespace);
+
+            operation.StartAfter = new BsonDocument("a", 1);
+            operation.StartAtOperationTime = new BsonTimestamp(1, 2);
+            operation.ResumeAfter = new BsonDocument("b", 2);
+            aggregate = (AggregateOperation<RawBsonDocument>)createAggregateOperation.Invoke(operation, null);
+            aggregate.Pipeline.Should().Equal(new BsonDocument("$changeStream", new BsonDocument
+            {
+                { "startAfter", new BsonDocument("a", 1) }, { "startAtOperationTime", new BsonTimestamp(1, 2) }, { "resumeAfter", new BsonDocument("b", 2) }
+            }));
+
+            var clusterOperation = new ChangeStreamOperation<BsonDocument>(Array.Empty<BsonDocument>(), BsonDocumentSerializer.Instance, new MessageEncoderSettings());
+            clusterOperation.CollectionNamespace.Should().BeNull();
+            clusterOperation.DatabaseNamespace.Should().BeNull();
+            var clusterAggregate = (AggregateOperation<RawBsonDocument>)createAggregateOperation.Invoke(clusterOperation, null);
+            clusterAggregate.Pipeline.Should().Equal(new BsonDocument("$changeStream", new BsonDocument("allChangesForCluster", true)));
+            clusterAggregate.DatabaseNamespace.Should().Be(DatabaseNamespace.Admin);
+
+            // the initial post-batch resume token is returned only when the first batch was empty
+            var getInitialPostBatchResumeToken = typeof(ChangeStreamOperation<BsonDocument>).GetMethod("GetInitialPostBatchResumeTokenIfRequired", BindingFlags.NonPublic | BindingFlags.Instance);
+            var token = new BsonDocument("_data", "t");
+            var batchInfo = new Mock<ICursorBatchInfo>();
+            batchInfo.SetupGet(b => b.PostBatchResumeToken).Returns(token);
+            batchInfo.SetupGet(b => b.WasFirstBatchEmpty).Returns(false);
+            getInitialPostBatchResumeToken.Invoke(operation, new object[] { batchInfo.Object }).Should().BeNull();
+            batchInfo.SetupGet(b => b.WasFirstBatchEmpty).Returns(true);
+            getInitialPostBatchResumeToken.Invoke(operation, new object[] { batchInfo.Object }).Should().BeSameAs(token);
+        }
+
+        [Fact]
+        public void ChangeStreamCursor_reports_no_current_batch_and_no_resume_token_until_it_has_seen_a_document()
+        {
+            // E19: Current is null before the first MoveNext and after MoveNext returned false (the pass-through !); without a
+            // start point or a document the resume token and every resume value are null
+            var rawDocument = new RawBsonDocument(new BsonDocument { { "_id", new BsonDocument("t", 1) }, { "x", 1 } }.ToBson());
+            var cursor = new Mock<IAsyncCursor<RawBsonDocument>>();
+            cursor.As<ICursorBatchInfo>().SetupGet(c => c.PostBatchResumeToken).Returns((BsonDocument)null);
+            cursor.SetupSequence(c => c.MoveNext(It.IsAny<CancellationToken>())).Returns(true).Returns(false);
+            cursor.SetupGet(c => c.Current).Returns(new[] { rawDocument });
+            var binding = new Mock<IReadBinding>();
+            var session = new Mock<ICoreSessionHandle>();
+            var subject = new ChangeStreamCursor<BsonDocument>(
+                cursor.Object,
+                BsonDocumentSerializer.Instance,
+                binding.Object,
+                session.Object,
+                Mock.Of<IChangeStreamOperation<BsonDocument>>(),
+                aggregatePostBatchResumeToken: null,
+                initialOperationTime: null,
+                initialStartAfter: null,
+                initialResumeAfter: null,
+                initialStartAtOperationTime: null,
+                maxWireVersion: WireVersion.Server70);
+            try
+            {
+                subject.Current.Should().BeNull();
+                subject.GetResumeToken().Should().BeNull();
+                var resumeValues = (ChangeStreamCursor<BsonDocument>.ResumeValues)typeof(ChangeStreamCursor<BsonDocument>)
+                    .GetMethod("GetResumeValues", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(subject, null);
+                new object[] { resumeValues.ResumeAfter, resumeValues.StartAfter, resumeValues.StartAtOperationTime }.Should().OnlyContain(x => x == null);
+
+                subject.MoveNext().Should().BeTrue();
+                subject.Current.Should().Equal(new BsonDocument { { "_id", new BsonDocument("t", 1) }, { "x", 1 } });
+                subject.GetResumeToken().Should().Be(new BsonDocument("t", 1));
+                subject.MoveNext().Should().BeFalse();
+                subject.Current.Should().BeNull();
+                subject.GetResumeToken().Should().Be(new BsonDocument("t", 1));
+            }
+            finally
+            {
+                subject.Dispose();
+                rawDocument.Dispose();
+            }
+
+            cursor.Verify(c => c.Dispose(), Times.Once);
+            binding.Verify(b => b.Dispose(), Times.Once);
+            session.Verify(s => s.Dispose(), Times.Once);
         }
     }
 }

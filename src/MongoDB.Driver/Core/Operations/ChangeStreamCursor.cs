@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -34,21 +36,21 @@ namespace MongoDB.Driver.Core.Operations
     {
         private readonly IReadBinding _binding;
         private readonly IChangeStreamOperation<TDocument> _changeStreamOperation;
-        private IEnumerable<TDocument> _current;
+        private IEnumerable<TDocument>? _current;
         private IAsyncCursor<RawBsonDocument> _cursor;
         private bool _disposed;
-        private BsonDocument _documentResumeToken;
+        private BsonDocument? _documentResumeToken;
         private readonly IBsonSerializer<TDocument> _documentSerializer;
-        private readonly BsonTimestamp _initialOperationTime;
+        private readonly BsonTimestamp? _initialOperationTime;
         private readonly ICoreSessionHandle _session;
-        private BsonDocument _postBatchResumeToken;
-        private readonly BsonDocument _initialResumeAfter;
-        private readonly BsonDocument _initialStartAfter;
-        private readonly BsonTimestamp _initialStartAtOperationTime;
+        private BsonDocument? _postBatchResumeToken;
+        private readonly BsonDocument? _initialResumeAfter;
+        private readonly BsonDocument? _initialStartAfter;
+        private readonly BsonTimestamp? _initialStartAtOperationTime;
         private readonly int _maxWireVersion;
 
         /// <inheritdoc />
-        public IEnumerable<TDocument> Current => _current;
+        public IEnumerable<TDocument> Current => _current!; // invariant: none (deliberate, unchanged): null before the first MoveNext and after MoveNext returned false; IAsyncCursor<T>.Current is defined only after MoveNext returned true
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ChangeStreamCursor{TDocument}" /> class.
@@ -70,11 +72,11 @@ namespace MongoDB.Driver.Core.Operations
             IReadBinding binding,
             ICoreSessionHandle session,
             IChangeStreamOperation<TDocument> changeStreamOperation,
-            BsonDocument aggregatePostBatchResumeToken,
-            BsonTimestamp initialOperationTime,
-            BsonDocument initialStartAfter,
-            BsonDocument initialResumeAfter,
-            BsonTimestamp initialStartAtOperationTime,
+            BsonDocument? aggregatePostBatchResumeToken,
+            BsonTimestamp? initialOperationTime,
+            BsonDocument? initialStartAfter,
+            BsonDocument? initialResumeAfter,
+            BsonTimestamp? initialStartAtOperationTime,
             int maxWireVersion)
         {
             _cursor = Ensure.IsNotNull(cursor, nameof(cursor));
@@ -116,7 +118,7 @@ namespace MongoDB.Driver.Core.Operations
         }
 
         /// <inheritdoc/>
-        public BsonDocument GetResumeToken()
+        public BsonDocument? GetResumeToken()
         {
             return
                 _postBatchResumeToken ??
@@ -185,7 +187,7 @@ namespace MongoDB.Driver.Core.Operations
         private IEnumerable<TDocument> DeserializeDocuments(IEnumerable<RawBsonDocument> rawDocuments)
         {
             var documents = new List<TDocument>();
-            RawBsonDocument lastRawDocument = null;
+            RawBsonDocument? lastRawDocument = null;
 
             _postBatchResumeToken = ((ICursorBatchInfo)_cursor).PostBatchResumeToken;
 
@@ -288,9 +290,9 @@ namespace MongoDB.Driver.Core.Operations
 
         internal struct ResumeValues
         {
-            public BsonDocument ResumeAfter { get; set; }
-            public BsonDocument StartAfter { get; set; }
-            public BsonTimestamp StartAtOperationTime { get; set; }
+            public BsonDocument? ResumeAfter { get; set; }
+            public BsonDocument? StartAfter { get; set; }
+            public BsonTimestamp? StartAtOperationTime { get; set; }
         }
     }
 }

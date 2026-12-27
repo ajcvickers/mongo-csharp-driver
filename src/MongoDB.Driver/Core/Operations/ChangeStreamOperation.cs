@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -28,10 +30,10 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal interface IChangeStreamOperation<TResult> : IReadOperation<IChangeStreamCursor<TResult>>
     {
-        BsonDocument ResumeAfter { get; set; }
+        BsonDocument? ResumeAfter { get; set; }
         bool? ShowExpandedEvents { get; set; }
-        BsonDocument StartAfter { get; set; }
-        BsonTimestamp StartAtOperationTime { get; set; }
+        BsonDocument? StartAfter { get; set; }
+        BsonTimestamp? StartAtOperationTime { get; set; }
 
         IAsyncCursor<RawBsonDocument> Resume(OperationContext operationContext, IReadBinding binding);
         Task<IAsyncCursor<RawBsonDocument>> ResumeAsync(OperationContext operationContext, IReadBinding binding);
@@ -40,10 +42,10 @@ namespace MongoDB.Driver.Core.Operations
     internal sealed class ChangeStreamOperation<TResult> : IChangeStreamOperation<TResult>
     {
         private int? _batchSize;
-        private Collation _collation;
-        private BsonValue _comment;
-        private readonly CollectionNamespace _collectionNamespace;
-        private readonly DatabaseNamespace _databaseNamespace;
+        private Collation? _collation;
+        private BsonValue? _comment;
+        private readonly CollectionNamespace? _collectionNamespace;
+        private readonly DatabaseNamespace? _databaseNamespace;
         private bool _enableOverloadRetargeting;
         private ChangeStreamFullDocumentOption _fullDocument = ChangeStreamFullDocumentOption.Default;
         private ChangeStreamFullDocumentBeforeChangeOption _fullDocumentBeforeChangeOption = ChangeStreamFullDocumentBeforeChangeOption.Default;
@@ -53,11 +55,11 @@ namespace MongoDB.Driver.Core.Operations
         private readonly IReadOnlyList<BsonDocument> _pipeline;
         private ReadConcern _readConcern = ReadConcern.Default;
         private readonly IBsonSerializer<TResult> _resultSerializer;
-        private BsonDocument _resumeAfter;
+        private BsonDocument? _resumeAfter;
         private bool _retryRequested;
         private bool? _showExpandedEvents;
-        private BsonDocument _startAfter;
-        private BsonTimestamp _startAtOperationTime;
+        private BsonDocument? _startAfter;
+        private BsonTimestamp? _startAtOperationTime;
 
         public ChangeStreamOperation(
             IEnumerable<BsonDocument> pipeline,
@@ -107,7 +109,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The collation.
         /// </value>
-        public Collation Collation
+        public Collation? Collation
         {
             get { return _collation; }
             set { _collation = value; }
@@ -119,7 +121,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <summary>
         /// Gets or sets the comment.
         /// </summary>
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
@@ -131,7 +133,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The collection namespace.
         /// </value>
-        public CollectionNamespace CollectionNamespace => _collectionNamespace;
+        public CollectionNamespace? CollectionNamespace => _collectionNamespace;
 
         /// <summary>
         /// Gets the database namespace.
@@ -139,7 +141,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The database namespace.
         /// </value>
-        public DatabaseNamespace DatabaseNamespace => _databaseNamespace;
+        public DatabaseNamespace? DatabaseNamespace => _databaseNamespace;
 
         /// <summary>
         /// Gets or sets the full document option.
@@ -219,7 +221,7 @@ namespace MongoDB.Driver.Core.Operations
         public IBsonSerializer<TResult> ResultSerializer => _resultSerializer;
 
         /// <inheritdoc />
-        public BsonDocument ResumeAfter
+        public BsonDocument? ResumeAfter
         {
             get { return _resumeAfter; }
             set { _resumeAfter = value; }
@@ -255,14 +257,14 @@ namespace MongoDB.Driver.Core.Operations
         }
 
         /// <inheritdoc />
-        public BsonDocument StartAfter
+        public BsonDocument? StartAfter
         {
             get { return _startAfter; }
             set { _startAfter = value; }
         }
 
         /// <inheritdoc />
-        public BsonTimestamp StartAtOperationTime
+        public BsonTimestamp? StartAtOperationTime
         {
             get { return _startAtOperationTime; }
             set { _startAtOperationTime = value; }
@@ -280,7 +282,7 @@ namespace MongoDB.Driver.Core.Operations
 
             IAsyncCursor<RawBsonDocument> cursor;
             ICursorBatchInfo cursorBatchInfo;
-            BsonTimestamp initialOperationTime;
+            BsonTimestamp? initialOperationTime;
             using (var context = new RetryableReadContext(binding, _retryRequested, _maxAdaptiveRetries, _enableOverloadRetargeting))
             {
                 cursor = ExecuteAggregateOperation(operationContext, context);
@@ -316,7 +318,7 @@ namespace MongoDB.Driver.Core.Operations
 
             IAsyncCursor<RawBsonDocument> cursor;
             ICursorBatchInfo cursorBatchInfo;
-            BsonTimestamp initialOperationTime;
+            BsonTimestamp? initialOperationTime;
             using (var context = new RetryableReadContext(binding, _retryRequested, _maxAdaptiveRetries, _enableOverloadRetargeting))
             {
                 cursor = await ExecuteAggregateOperationAsync(operationContext, context).ConfigureAwait(false);
@@ -428,13 +430,13 @@ namespace MongoDB.Driver.Core.Operations
             return aggregateOperation.ExecuteAsync(operationContext, context);
         }
 
-        private BsonDocument GetInitialPostBatchResumeTokenIfRequired(ICursorBatchInfo cursorBatchInfo)
+        private BsonDocument? GetInitialPostBatchResumeTokenIfRequired(ICursorBatchInfo cursorBatchInfo)
         {
             // If the initial aggregate returns an empty batch, but includes a `postBatchResumeToken`, then we should return that token.
             return cursorBatchInfo.WasFirstBatchEmpty ? cursorBatchInfo.PostBatchResumeToken : null;
         }
 
-        private BsonTimestamp GetInitialOperationTimeIfRequired(OperationContext operationContext, RetryableReadContext context, ICursorBatchInfo cursorBatchInfo)
+        private BsonTimestamp? GetInitialOperationTimeIfRequired(OperationContext operationContext, RetryableReadContext context, ICursorBatchInfo cursorBatchInfo)
         {
             if (_startAtOperationTime == null && _resumeAfter == null && _startAfter == null)
             {

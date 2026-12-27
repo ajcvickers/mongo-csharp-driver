@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -33,13 +35,13 @@ namespace MongoDB.Driver.Core.Operations
     {
         private bool? _allowDiskUse;
         private int? _batchSize;
-        private Collation _collation;
-        private readonly CollectionNamespace _collectionNamespace;
-        private BsonValue _comment;
-        private readonly DatabaseNamespace _databaseNamespace;
+        private Collation? _collation;
+        private readonly CollectionNamespace? _collectionNamespace;
+        private BsonValue? _comment;
+        private readonly DatabaseNamespace? _databaseNamespace;
         private bool _enableOverloadRetargeting;
-        private BsonValue _hint;
-        private BsonDocument _let;
+        private BsonValue? _hint;
+        private BsonDocument? _let;
         private int _maxAdaptiveRetries;
         private TimeSpan? _maxAwaitTime;
         private TimeSpan? _maxTime;
@@ -109,7 +111,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <summary>
         /// Gets or sets the collation.
         /// </summary>
-        public Collation Collation
+        public Collation? Collation
         {
             get { return _collation; }
             set { _collation = value; }
@@ -121,7 +123,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The collection namespace.
         /// </value>
-        public CollectionNamespace CollectionNamespace
+        public CollectionNamespace? CollectionNamespace
         {
             get { return _collectionNamespace; }
         }
@@ -132,7 +134,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The comment.
         /// </value>
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
@@ -144,7 +146,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The database namespace.
         /// </value>
-        public DatabaseNamespace DatabaseNamespace
+        public DatabaseNamespace? DatabaseNamespace
         {
             get { return _databaseNamespace; }
         }
@@ -155,7 +157,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The hint.
         /// </value>
-        public BsonValue Hint
+        public BsonValue? Hint
         {
             get { return _hint; }
             set { _hint = value; }
@@ -167,7 +169,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The "let" definition.
         /// </value>
-        public BsonDocument Let
+        public BsonDocument? Let
         {
             get { return _let; }
             set { _let = value; }
@@ -336,9 +338,9 @@ namespace MongoDB.Driver.Core.Operations
             {
                 { "aggregate", _collectionNamespace == null ? (BsonValue)1 : _collectionNamespace.CollectionName },
                 { "pipeline", new BsonArray(_pipeline) },
-                { "allowDiskUse", () => _allowDiskUse.Value, _allowDiskUse.HasValue },
-                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() },
-                { "collation", () => _collation.ToBsonDocument(), _collation != null },
+                { "allowDiskUse", () => _allowDiskUse!.Value, _allowDiskUse.HasValue }, // invariant: Add invokes the factory only when its condition (_allowDiskUse.HasValue) is true
+                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime!.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() }, // invariant: Add invokes the factory only when its condition, which requires _maxTime.HasValue, is true
+                { "collation", () => _collation!.ToBsonDocument(), _collation != null }, // invariant: Add invokes the factory only when its condition (_collation != null) is true
                 { "hint", _hint, _hint != null },
                 { "let", _let, _let != null },
                 { "comment", _comment, _comment != null },
@@ -347,7 +349,7 @@ namespace MongoDB.Driver.Core.Operations
                     "cursor",
                     new BsonDocument
                     {
-                        { "batchSize", () => _batchSize.Value, _batchSize.HasValue }
+                        { "batchSize", () => _batchSize!.Value, _batchSize.HasValue } // invariant: Add invokes the factory only when its condition (_batchSize.HasValue) is true
                     }
                 }
             };
@@ -359,7 +361,7 @@ namespace MongoDB.Driver.Core.Operations
 
         private ReadCommandOperation<AggregateResult> CreateOperation(OperationContext operationContext, RetryableReadContext context)
         {
-            var databaseNamespace = _collectionNamespace == null ? _databaseNamespace : _collectionNamespace.DatabaseNamespace;
+            var databaseNamespace = _collectionNamespace == null ? _databaseNamespace! : _collectionNamespace.DatabaseNamespace; // invariant: the database constructor, the only one that leaves the collection namespace null, sets the database namespace
             var serializer = new AggregateResultDeserializer(_resultSerializer);
             return new ReadCommandOperation<AggregateResult>(
                 databaseNamespace,
@@ -381,7 +383,7 @@ namespace MongoDB.Driver.Core.Operations
                 return CreateCursorFromCursorResult(operationContext, channelSource, channel, result);
             }
 
-            return new SingleBatchAsyncCursor<TResult>(result.Results);
+            return new SingleBatchAsyncCursor<TResult>(result.Results!); // invariant: a reply without a cursor id carries a result array; exception: a reply without one (or with result: null) throws ArgumentNullException as before
         }
 
         private AsyncCursor<TResult> CreateCursorFromCursorResult(OperationContext operationContext, IChannelSourceHandle channelSource, IChannelHandle channel, AggregateResult result)
@@ -391,9 +393,9 @@ namespace MongoDB.Driver.Core.Operations
             return new AsyncCursor<TResult>(
                 getMoreChannelSource,
                 operationContext.Session.Fork(),
-                result.CollectionNamespace,
+                result.CollectionNamespace!, // invariant: a cursor reply carries ns; exception: a reply without it throws ArgumentNullException as before
                 _comment,
-                result.Results,
+                result.Results!, // invariant: a cursor reply carries firstBatch; exception: a reply without it (or with firstBatch: null) throws ArgumentNullException as before
                 cursorId,
                 result.PostBatchResumeToken,
                 _batchSize,
@@ -416,11 +418,11 @@ namespace MongoDB.Driver.Core.Operations
 
         internal class AggregateResult
         {
-            public BsonTimestamp AtClusterTime;
+            public BsonTimestamp? AtClusterTime;
             public long? CursorId;
-            public CollectionNamespace CollectionNamespace;
-            public BsonDocument PostBatchResumeToken;
-            public TResult[] Results;
+            public CollectionNamespace? CollectionNamespace;
+            public BsonDocument? PostBatchResumeToken;
+            public TResult[]? Results;
         }
 
         internal class AggregateResultDeserializer : SerializerBase<AggregateResult>
@@ -435,7 +437,7 @@ namespace MongoDB.Driver.Core.Operations
             public override AggregateResult Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
             {
                 var reader = context.Reader;
-                AggregateResult result = null;
+                AggregateResult? result = null;
                 reader.ReadStartDocument();
                 while (reader.ReadBsonType() != 0)
                 {
@@ -457,10 +459,10 @@ namespace MongoDB.Driver.Core.Operations
                     }
                 }
                 reader.ReadEndDocument();
-                return result;
+                return result!; // invariant: an aggregate reply carries a cursor (or a legacy result) document; exception: a reply with neither returns null as before
             }
 
-            public override bool Equals(object obj)
+            public override bool Equals(object? obj)
             {
                 if (object.ReferenceEquals(obj, null)) { return false; }
                 if (object.ReferenceEquals(this, obj)) { return true; }
@@ -523,7 +525,7 @@ namespace MongoDB.Driver.Core.Operations
                 return result;
             }
 
-            public override bool Equals(object obj)
+            public override bool Equals(object? obj)
             {
                 if (object.ReferenceEquals(obj, null)) { return false; }
                 if (object.ReferenceEquals(this, obj)) { return true; }

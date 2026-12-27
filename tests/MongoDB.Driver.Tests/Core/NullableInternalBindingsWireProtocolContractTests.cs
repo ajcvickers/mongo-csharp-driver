@@ -933,7 +933,9 @@ namespace MongoDB.Driver.Tests.Core
         // the nullable reference positions: D11, the deprioritized servers of the two IReadBinding and four IWriteBinding
         // overloads and of every implementer (ReadPreferenceBinding and WritableServerBinding pass null from their short
         // overloads, IClusterExtensions and the selector wrapping test it, the channel and single-server bindings ignore it);
-        // D13, EndTransactionReadWriteBinding's inner binding (null until first use and after RebuildInnerBinding)
+        // D13, EndTransactionReadWriteBinding's inner binding (null until first use and after RebuildInnerBinding); Pass 2e E5,
+        // the may-use-secondary criteria's read preferences (AggregateToCollectionOperation.MayUseSecondary carries the
+        // operation's optional read preference, null when none applies)
         private static string[] Task4Nullable() =>
             Task4ReadBindingTypes().SelectMany(t => new[] { $"{t.Name}.GetReadChannelSource(deprioritizedServers)", $"{t.Name}.GetReadChannelSourceAsync(deprioritizedServers)" })
                 .Concat(Task4WriteBindingTypes().SelectMany(t => new[]
@@ -942,13 +944,15 @@ namespace MongoDB.Driver.Tests.Core
                     $"{t.Name}.GetWriteChannelSourceAsync/2(deprioritizedServers)", $"{t.Name}.GetWriteChannelSourceAsync/3(deprioritizedServers)"
                 }))
                 .Append("EndTransactionReadWriteBinding._innerBinding")
+                .Append("IMayUseSecondaryCriteria.ReadPreference")
+                .Append("IMayUseSecondaryCriteria.EffectiveReadPreference")
                 .ToArray();
 
         [Fact]
         public void Task4_reflection_sweep()
         {
             var nullable = Task4Nullable();
-            nullable.Should().HaveCount(45).And.OnlyHaveUniqueItems(); // 6 interface positions + 38 implementer positions + _innerBinding
+            nullable.Should().HaveCount(47).And.OnlyHaveUniqueItems(); // 6 interface positions + 38 implementer positions + _innerBinding + 2 criteria read preferences (2e E5)
 
             var failures = new List<string>();
             var visited = SweepAll(Task4Types(), nullable, failures, arityKeyed: Task4ArityKeyed());
@@ -980,11 +984,12 @@ namespace MongoDB.Driver.Tests.Core
                 }
             }
 
-            // IMayUseSecondaryCriteria stays non-null (its only implementer, AggregateToCollectionOperation.MayUseSecondary, is
-            // created with the operation's read preference), so WritableServerSelector needs no '!'
-            Property(typeof(IMayUseSecondaryCriteria), "ReadPreference").ReadState.Should().Be(NullabilityState.NotNull);
-            Property(typeof(IMayUseSecondaryCriteria), "EffectiveReadPreference").ReadState.Should().Be(NullabilityState.NotNull);
-            Property(typeof(IMayUseSecondaryCriteria), "EffectiveReadPreference").WriteState.Should().Be(NullabilityState.NotNull);
+            // Pass 2e E5: IMayUseSecondaryCriteria's read preferences are nullable (its only implementer,
+            // AggregateToCollectionOperation.MayUseSecondary, carries the operation's optional read preference), so
+            // WritableServerSelector reads ReadPreference with one '!' after CanUseSecondaries tested it for null
+            Property(typeof(IMayUseSecondaryCriteria), "ReadPreference").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(IMayUseSecondaryCriteria), "EffectiveReadPreference").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(IMayUseSecondaryCriteria), "EffectiveReadPreference").WriteState.Should().Be(NullabilityState.Nullable);
 
             // the channel sources and every Fork() are non-null; D12: ChannelReadWriteBinding guards its server and channel
             Property(typeof(IChannelSource), "Server").ReadState.Should().Be(NullabilityState.NotNull);
