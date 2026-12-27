@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -26,16 +28,16 @@ namespace MongoDB.Driver.Core.Operations
     {
         public static TResult Execute<TResult>(OperationContext operationContext, IRetryableReadOperation<TResult> operation, RetryableReadContext context)
         {
-            HashSet<ServerDescription> deprioritizedServers = null;
+            HashSet<ServerDescription>? deprioritizedServers = null;
             var totalAttempts = 0;
             var overloadErrorSeen = false;
-            Exception originalException = null;
+            Exception? originalException = null;
 
             while (true) // Circle breaking logic based on ShouldRetryOperation method, see the catch block below.
             {
                 totalAttempts++;
                 operationContext.ThrowIfTimedOutOrCanceled();
-                ServerDescription server = null;
+                ServerDescription? server = null;
 
                 try
                 {
@@ -77,16 +79,16 @@ namespace MongoDB.Driver.Core.Operations
 
         public static async Task<TResult> ExecuteAsync<TResult>(OperationContext operationContext, IRetryableReadOperation<TResult> operation, RetryableReadContext context)
         {
-            HashSet<ServerDescription> deprioritizedServers = null;
+            HashSet<ServerDescription>? deprioritizedServers = null;
             var totalAttempts = 0;
             var overloadErrorSeen = false;
-            Exception originalException = null;
+            Exception? originalException = null;
 
             while (true) // Circle breaking logic based on ShouldRetryOperation method, see the catch block below.
             {
                 totalAttempts++;
                 operationContext.ThrowIfTimedOutOrCanceled();
-                ServerDescription server = null;
+                ServerDescription? server = null;
 
                 try
                 {
@@ -145,7 +147,7 @@ namespace MongoDB.Driver.Core.Operations
             }
 
             // Authentication exceptions are wrapped inside MongoAuthenticationException, we need to unwrap them to be able to detect their retryability
-            exception = exception is MongoAuthenticationException mongoAuthenticationException ? mongoAuthenticationException.InnerException : exception;
+            exception = exception is MongoAuthenticationException mongoAuthenticationException ? mongoAuthenticationException.InnerException! : exception; // invariant: wrapped authentication failures carry their cause; exception: one without (SCRAM signature/nonce checks) passes null and throws NullReferenceException as before
 
             var isRetryableReadException = RetryabilityHelper.IsRetryableReadException(exception);
             var isRetryableException = RetryabilityHelper.IsRetryableException(exception);
@@ -187,7 +189,7 @@ namespace MongoDB.Driver.Core.Operations
             return operationContext.IsRootContextTimeoutConfigured() || attempt < 2;
         }
 
-        private static HashSet<ServerDescription> UpdateServerList(ServerDescription server, HashSet<ServerDescription> deprioritizedServers, Exception ex, bool enableOverloadRetargeting)
+        private static HashSet<ServerDescription>? UpdateServerList(ServerDescription? server, HashSet<ServerDescription>? deprioritizedServers, Exception ex, bool enableOverloadRetargeting)
         {
             if (server != null && (server.Type == ServerType.ShardRouter ||
                                    (enableOverloadRetargeting && ex is MongoException mongoException && mongoException.HasErrorLabel("SystemOverloadedError"))))

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -27,15 +29,15 @@ namespace MongoDB.Driver.Core.Operations
 #pragma warning disable CA2213 // Disposable fields should be disposed
         private readonly IReadBinding _binding;
 #pragma warning restore CA2213 // Disposable fields should be disposed
-        private IChannelHandle _channel;
-        private IChannelSourceHandle _channelSource;
+        private IChannelHandle? _channel;
+        private IChannelSourceHandle? _channelSource;
         private bool _disposed;
         private readonly bool _enableOverloadRetargeting;
         private readonly int _maxAdaptiveRetries;
         private readonly bool _retryRequested;
         private readonly IRandom _random;
 
-        public RetryableReadContext(IReadBinding binding, bool retryRequested, int maxAdaptiveRetries, bool enableOverloadRetargeting, IRandom random = null)
+        public RetryableReadContext(IReadBinding binding, bool retryRequested, int maxAdaptiveRetries, bool enableOverloadRetargeting, IRandom? random = null)
         {
             _binding = Ensure.IsNotNull(binding, nameof(binding));
             _retryRequested = retryRequested;
@@ -45,8 +47,8 @@ namespace MongoDB.Driver.Core.Operations
         }
 
         public IReadBinding Binding => _binding;
-        public IChannelHandle Channel => _channel;
-        public IChannelSourceHandle ChannelSource => _channelSource;
+        public IChannelHandle Channel => _channel!; // invariant: read only after SelectServer and AcquireChannel succeeded; exception: null before selection, after a failed acquisition or Dispose, returned as before
+        public IChannelSourceHandle ChannelSource => _channelSource!; // invariant: read only after SelectServer succeeded; exception: null before selection, after a failed acquisition or Dispose, returned as before
         public bool EnableOverloadRetargeting => _enableOverloadRetargeting;
         public int MaxAdaptiveRetries => _maxAdaptiveRetries;
         /// <summary>
@@ -65,7 +67,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        public ServerDescription SelectServer(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public ServerDescription SelectServer(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             try
             {
@@ -81,7 +83,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        public async Task<ServerDescription> SelectServerAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription> deprioritizedServers)
+        public async Task<ServerDescription> SelectServerAsync(OperationContext operationContext, IReadOnlyCollection<ServerDescription>? deprioritizedServers)
         {
             try
             {

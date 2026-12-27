@@ -18,6 +18,7 @@
 #if NET6_0_OR_GREATER
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
@@ -34,6 +35,7 @@ using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Operations;
 using MongoDB.Driver.Core.Operations.ElementNameValidators;
 using MongoDB.Driver.Core.Servers;
+using MongoDB.Driver.Core.WireProtocol.Messages.Encoders;
 using Moq;
 using Xunit;
 
@@ -239,9 +241,21 @@ namespace MongoDB.Driver.Tests.Core
         // value-tuple result too) and the flow attributes (CS8764-CS8767/CS8633 otherwise). The widened parameters, keyed
         // "Method(parameter)", are the deliberate exceptions: Nullable on the implementer and NotNull on the interface (the
         // compiler accepts the wider parameter).
-        private static void AssertInterfaceParity(Type implementer, Type @interface, params string[] widenedParameters)
+        private static void AssertInterfaceParity(Type implementer, Type @interface, params string[] widenedParameters) =>
+            AssertInterfaceParity(implementer, @interface, Array.Empty<string>(), widenedParameters);
+
+        // As above, and the narrowed results, keyed by the interface method name ("get_WriteConcern"), are the deliberate
+        // exceptions in the other direction: NotNull on the implementer and Nullable on the interface (the compiler accepts
+        // the narrower result). For both: a result the generic interface declares with its own type parameter (TResult,
+        // Task<TResult>) is not compared, because NullabilityInfoContext reads such a position of a closed interface
+        // TFM-variably; those positions are pinned through the raw InterfaceImpl and NullableAttribute flags instead.
+        private static void AssertInterfaceParityWithNarrowedResults(Type implementer, Type @interface, params string[] narrowedResults) =>
+            AssertInterfaceParity(implementer, @interface, narrowedResults, Array.Empty<string>());
+
+        private static void AssertInterfaceParity(Type implementer, Type @interface, string[] narrowedResults, string[] widenedParameters)
         {
             var map = implementer.GetInterfaceMap(@interface);
+            var narrowedSeen = new List<string>();
             map.InterfaceMethods.Should().NotBeEmpty();
             var widenedSeen = new List<string>();
             for (var i = 0; i < map.InterfaceMethods.Length; i++)
@@ -252,12 +266,24 @@ namespace MongoDB.Driver.Tests.Core
                 {
                     var expected = Return(interfaceMethod);
                     var actual = Return(targetMethod);
-                    if (!interfaceMethod.ReturnType.IsValueType)
+                    var declaredWithTypeParameter = @interface.IsGenericType
+                        && @interface.GetGenericTypeDefinition().GetMethods().Single(m => m.MetadataToken == interfaceMethod.MetadataToken).ReturnType.ContainsGenericParameters;
+                    if (narrowedResults.Contains(interfaceMethod.Name))
                     {
-                        actual.ReadState.Should().Be(expected.ReadState, $"{implementer.Name}.{targetMethod.Name} return vs {@interface.Name}");
+                        narrowedSeen.Add(interfaceMethod.Name);
+                        actual.ReadState.Should().Be(NullabilityState.NotNull, $"{implementer.Name}.{targetMethod.Name} return (narrowed)");
+                        expected.ReadState.Should().Be(NullabilityState.Nullable, $"{@interface.Name}.{interfaceMethod.Name} return (narrowed)");
+                    }
+                    else if (!declaredWithTypeParameter)
+                    {
+                        if (!interfaceMethod.ReturnType.IsValueType)
+                        {
+                            actual.ReadState.Should().Be(expected.ReadState, $"{implementer.Name}.{targetMethod.Name} return vs {@interface.Name}");
+                        }
+
+                        GenericArgumentStates(actual).Should().Equal(GenericArgumentStates(expected), $"{implementer.Name}.{targetMethod.Name} return type arguments vs {@interface.Name}");
                     }
 
-                    GenericArgumentStates(actual).Should().Equal(GenericArgumentStates(expected), $"{implementer.Name}.{targetMethod.Name} return type arguments vs {@interface.Name}");
                     FlowAttributes(targetMethod.ReturnParameter).Should().Equal(FlowAttributes(interfaceMethod.ReturnParameter), $"{implementer.Name}.{targetMethod.Name} return flow attributes vs {@interface.Name}");
                 }
 
@@ -284,12 +310,14 @@ namespace MongoDB.Driver.Tests.Core
             }
 
             widenedSeen.Should().BeEquivalentTo(widenedParameters, $"every widened parameter of {implementer.Name} vs {@interface.Name} should exist");
+            narrowedSeen.Should().BeEquivalentTo(narrowedResults, $"every narrowed result of {implementer.Name} vs {@interface.Name} should exist");
         }
 
         // E18: every method Foo declared by the type that has a FooAsync twin (the same parameter types, apart from a trailing
-        // CancellationToken of the twin) is annotated identically: the parameters carry the same nullability, and the
-        // Task<T> element of FooAsync carries Foo's return nullability (the raw flag for a bare type parameter, whose
-        // NullabilityInfo state is TFM-variable). Returns the number of twin pairs compared.
+        // CancellationToken of the twin; compared by name, so the twins of generic methods match although each declares its
+        // own type parameters) is annotated identically: the parameters carry the same nullability, and the Task<T> element
+        // of FooAsync carries Foo's return nullability (the raw flag for a bare type parameter, whose NullabilityInfo state
+        // is TFM-variable). Returns the number of twin pairs compared.
         private static int AssertAsyncTwinParity(Type type)
         {
             const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
@@ -304,7 +332,7 @@ namespace MongoDB.Driver.Tests.Core
                 }
 
                 var syncName = asyncMethod.Name.Substring(0, asyncMethod.Name.Length - "Async".Length);
-                var syncMethod = methods.SingleOrDefault(m => m.Name == syncName && m.GetParameters().Select(p => p.ParameterType).SequenceEqual(asyncParameters.Select(p => p.ParameterType)));
+                var syncMethod = methods.SingleOrDefault(m => m.Name == syncName && m.GetParameters().Select(p => p.ParameterType.ToString()).SequenceEqual(asyncParameters.Select(p => p.ParameterType.ToString())));
                 if (syncMethod == null)
                 {
                     continue;
@@ -355,6 +383,62 @@ namespace MongoDB.Driver.Tests.Core
             var nested = type.GetNestedType(name, BindingFlags.NonPublic);
             nested.Should().NotBeNull($"{type.Name}.{name} should exist");
             return nested;
+        }
+
+        // The nullable flags stored on the InterfaceImpl metadata row of `type` for its implementation of the generic interface
+        // `interfaceDefinition` (System.Reflection does not expose them; position 0 is the interface itself, position 1 its first
+        // type argument, ...), falling back to the type's NullableContextAttribute (0 = oblivious) when the row has no
+        // NullableAttribute (copied from NullableRootGridFsSearchEncryptionContractTests.cs).
+        private static byte InterfaceImplNullableFlag(Type type, Type interfaceDefinition, int position)
+        {
+            using var peReader = new System.Reflection.PortableExecutable.PEReader(File.OpenRead(type.Assembly.Location));
+            var reader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
+            var definition = reader.GetTypeDefinition(System.Reflection.Metadata.Ecma335.MetadataTokens.TypeDefinitionHandle(type.MetadataToken));
+            string Name(System.Reflection.Metadata.EntityHandle handle) => handle.Kind == System.Reflection.Metadata.HandleKind.TypeDefinition
+                ? reader.GetString(reader.GetTypeDefinition((System.Reflection.Metadata.TypeDefinitionHandle)handle).Name)
+                : reader.GetString(reader.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)handle).Name);
+            foreach (var implementation in definition.GetInterfaceImplementations().Select(reader.GetInterfaceImplementation))
+            {
+                if (implementation.Interface.Kind != System.Reflection.Metadata.HandleKind.TypeSpecification)
+                {
+                    continue;
+                }
+
+                var signature = reader.GetBlobReader(reader.GetTypeSpecification((System.Reflection.Metadata.TypeSpecificationHandle)implementation.Interface).Signature);
+                signature.ReadSignatureTypeCode().Should().Be(System.Reflection.Metadata.SignatureTypeCode.GenericTypeInstance);
+                signature.ReadSignatureTypeCode();
+                if (Name(signature.ReadTypeHandle()) != interfaceDefinition.Name)
+                {
+                    continue;
+                }
+
+                foreach (var attribute in implementation.GetCustomAttributes().Select(reader.GetCustomAttribute))
+                {
+                    var constructor = attribute.Constructor;
+                    var attributeType = constructor.Kind == System.Reflection.Metadata.HandleKind.MethodDefinition
+                        ? reader.GetTypeDefinition(reader.GetMethodDefinition((System.Reflection.Metadata.MethodDefinitionHandle)constructor).GetDeclaringType()).Name
+                        : reader.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)reader.GetMemberReference((System.Reflection.Metadata.MemberReferenceHandle)constructor).Parent).Name;
+                    if (reader.GetString(attributeType) != "NullableAttribute")
+                    {
+                        continue;
+                    }
+
+                    var blob = reader.GetBlobReader(attribute.Value);
+                    blob.ReadUInt16(); // prolog
+                    if (blob.Length == 5)
+                    {
+                        return blob.ReadByte(); // NullableAttribute(byte): one flag for every position
+                    }
+
+                    var count = blob.ReadInt32(); // NullableAttribute(byte[])
+                    var flags = Enumerable.Range(0, count).Select(_ => blob.ReadByte()).ToArray();
+                    return flags[position];
+                }
+
+                return NullableFlag(Array.Empty<CustomAttributeData>(), type, position);
+            }
+
+            throw new InvalidOperationException($"{type.Name} does not implement {interfaceDefinition.Name}");
         }
 
         // ---- Task 1: operation contracts, clocks, concern/query/retryability helpers and leaf enums ----
@@ -603,6 +687,298 @@ namespace MongoDB.Driver.Tests.Core
 
             var serverId = new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017));
             return new ConnectionDescription(new ConnectionId(serverId), new HelloResult(hello));
+        }
+
+        // ---- Task 2: retryable contexts, executors and command-operation bases ----
+
+        // every type declared in the 9 Task 2 files (RetryableWriteCommandOperationBase.cs also declares the private nested
+        // CommandArgs, EndTransactionOperation.cs the abort and commit operations; compiler-generated closures are skipped)
+        private static Type[] Task2Types() => new[]
+        {
+            typeof(RetryableReadContext), typeof(RetryableWriteContext), typeof(RetryableReadOperationExecutor),
+            typeof(RetryableWriteOperationExecutor), typeof(CommandOperationBase<>), typeof(ReadCommandOperation<>),
+            typeof(WriteCommandOperation<>), typeof(RetryableWriteCommandOperationBase),
+            Nested(typeof(RetryableWriteCommandOperationBase), "CommandArgs"), typeof(EndTransactionOperation),
+            typeof(AbortTransactionOperation), typeof(CommitTransactionOperation)
+        };
+
+        // the nullable reference positions: E7, the contexts' channel and channel source fields (null before server
+        // selection, after a failed acquisition and after Dispose; the Channel/ChannelSource properties stay non-null), the
+        // defaulted random and may-use-secondary criteria, the deprioritized servers (the first attempt passes null) and the
+        // executors' UpdateServerList (the server is null when selection failed; the list starts null); the write executor's
+        // defaulted criteria, its write concern chain (null means the server default) and the server ShouldRetry receives;
+        // E15, the command operations' encoder settings (EndTransactionOperation passes its never-set settings), the read
+        // command's two alternative command sources, the optional operation names, the end-transaction recovery token and
+        // settings; E1a/E1c/E2/E3, the retryable write command's comment, write concern (ClientBulkWriteOperation assigns
+        // options?.WriteConcern), operation name (the insert/update/delete commands return null), results (unacknowledged
+        // writes expect no response) and post-write action, and the private CommandArgs filled after construction
+        private static string[] Task2Nullable() => new[]
+        {
+            "RetryableReadContext._channel", "RetryableReadContext._channelSource", "RetryableReadContext..ctor(random)",
+            "RetryableReadContext.SelectServer(deprioritizedServers)", "RetryableReadContext.SelectServerAsync(deprioritizedServers)",
+            "RetryableWriteContext._channel", "RetryableWriteContext._channelSource", "RetryableWriteContext._mayUseSecondaryCriteria",
+            "RetryableWriteContext.MayUseSecondaryCriteria", "RetryableWriteContext..ctor(random)", "RetryableWriteContext..ctor(mayUseSecondaryCriteria)",
+            "RetryableWriteContext.SelectServer(deprioritizedServers)", "RetryableWriteContext.SelectServerAsync(deprioritizedServers)",
+            "RetryableReadOperationExecutor.UpdateServerList(server)", "RetryableReadOperationExecutor.UpdateServerList(deprioritizedServers)",
+            "RetryableReadOperationExecutor.UpdateServerList()",
+            "RetryableWriteOperationExecutor.Execute(mayUseSecondary)", "RetryableWriteOperationExecutor.ExecuteAsync(mayUseSecondary)",
+            "RetryableWriteOperationExecutor.ShouldRetry(server)", "RetryableWriteOperationExecutor.ShouldRetry(writeConcern)",
+            "RetryableWriteOperationExecutor.AreRetriesAllowed(writeConcern)", "RetryableWriteOperationExecutor.IsOperationAcknowledged(writeConcern)",
+            "RetryableWriteOperationExecutor.UpdateServerList(server)", "RetryableWriteOperationExecutor.UpdateServerList(deprioritizedServers)",
+            "RetryableWriteOperationExecutor.UpdateServerList()",
+            "CommandOperationBase`1._messageEncoderSettings", "CommandOperationBase`1.MessageEncoderSettings", "CommandOperationBase`1..ctor(messageEncoderSettings)",
+            "ReadCommandOperation`1._operationName", "ReadCommandOperation`1._commandCreator", "ReadCommandOperation`1._command",
+            "ReadCommandOperation`1.Command", "ReadCommandOperation`1.OperationName", "ReadCommandOperation`1..ctor(messageEncoderSettings)",
+            "ReadCommandOperation`1..ctor(operationName)",
+            "WriteCommandOperation`1._operationName", "WriteCommandOperation`1.OperationName", "WriteCommandOperation`1..ctor(messageEncoderSettings)",
+            "WriteCommandOperation`1..ctor(operationName)",
+            "RetryableWriteCommandOperationBase._comment", "RetryableWriteCommandOperationBase.Comment", "RetryableWriteCommandOperationBase._writeConcern",
+            "RetryableWriteCommandOperationBase.WriteConcern", "RetryableWriteCommandOperationBase.OperationName", "RetryableWriteCommandOperationBase.Execute()",
+            "RetryableWriteCommandOperationBase.ExecuteAttempt()", "RetryableWriteCommandOperationBase.GetPostWriteAction()",
+            "CommandArgs.Command", "CommandArgs.CommandPayloads", "CommandArgs.PostWriteAction", "CommandArgs.MessageEncoderSettings",
+            "EndTransactionOperation._messageEncoderSettings", "EndTransactionOperation.MessageEncoderSettings", "EndTransactionOperation._recoveryToken",
+            "EndTransactionOperation..ctor(recoveryToken)", "AbortTransactionOperation..ctor(recoveryToken)", "CommitTransactionOperation..ctor(recoveryToken)"
+        };
+
+        // nested nullable positions: E3, the Task<BsonDocument?> results of the retryable write command (both ExecuteAsync
+        // overloads and ExecuteAttemptAsync)
+        private static readonly string[] __task2NullableNested =
+        {
+            "RetryableWriteCommandOperationBase.ExecuteAsync() nested BsonDocument is Nullable",
+            "RetryableWriteCommandOperationBase.ExecuteAsync() nested BsonDocument is Nullable",
+            "RetryableWriteCommandOperationBase.ExecuteAttemptAsync() nested BsonDocument is Nullable"
+        };
+
+        [Fact]
+        public void Task2_reflection_sweep()
+        {
+            var nullable = Task2Nullable();
+            nullable.Should().HaveCount(57).And.OnlyHaveUniqueItems(); // contexts 13, executors 12, command bases 14, retryable write command 12, end transaction 6
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task2Types(), nullable, failures);
+
+            failures.Should().BeEquivalentTo(__task2NullableNested);
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Should().HaveCount(274); // every reference position of the 12 types (independent of the annotations), counted by hand:
+            // RetryableReadContext 21, RetryableWriteContext 24, RetryableReadOperationExecutor 15, RetryableWriteOperationExecutor 36,
+            // CommandOperationBase 27, ReadCommandOperation 30, WriteCommandOperation 16, RetryableWriteCommandOperationBase 41,
+            // CommandArgs 4, EndTransactionOperation 33, AbortTransactionOperation 7, CommitTransactionOperation 20
+        }
+
+        [Fact]
+        public void Task2_pins()
+        {
+            // E3: RetryableWriteCommandOperationBase implements IWriteOperation<BsonDocument?> and IRetryableWriteOperation<BsonDocument?>
+            // (and through it IExecutableInRetryableWriteContext<BsonDocument?>): raw flag 2 on the type argument of each InterfaceImpl
+            foreach (var @interface in new[] { typeof(IWriteOperation<>), typeof(IRetryableWriteOperation<>), typeof(IExecutableInRetryableWriteContext<>) })
+            {
+                InterfaceImplNullableFlag(typeof(RetryableWriteCommandOperationBase), @interface, 1).Should().Be(2, $"RetryableWriteCommandOperationBase : {@interface.Name}<BsonDocument?>");
+            }
+
+            // EndTransactionOperation's results are non-null (its WriteCommandOperation always reads the reply): BsonDocument stays non-null
+            foreach (var @interface in new[] { typeof(IRetryableWriteOperation<>), typeof(IExecutableInRetryableWriteContext<>) })
+            {
+                InterfaceImplNullableFlag(typeof(EndTransactionOperation), @interface, 1).Should().Be(1, $"EndTransactionOperation : {@interface.Name}<BsonDocument>");
+            }
+
+            // E3: CommandOperationBase<T>.ExecuteProtocol(Async) return a bare TCommandResult (CommandResponseHandling.Return
+            // always reads the reply), Task<TCommandResult> too
+            foreach (var method in Methods(typeof(CommandOperationBase<>), "ExecuteProtocol"))
+            {
+                NullableFlag(method.ReturnParameter, 0).Should().Be(1, "ExecuteProtocol returns a bare TCommandResult");
+            }
+
+            foreach (var method in Methods(typeof(CommandOperationBase<>), "ExecuteProtocolAsync"))
+            {
+                NullableFlag(method.ReturnParameter, 1).Should().Be(1, "ExecuteProtocolAsync returns Task<TCommandResult>");
+            }
+
+            // and the command operations forward it bare (TResult stays bare on the operation interfaces, E2)
+            foreach (var type in new[] { typeof(ReadCommandOperation<>), typeof(WriteCommandOperation<>) })
+            {
+                foreach (var method in Methods(type, "Execute"))
+                {
+                    NullableFlag(method.ReturnParameter, 0).Should().Be(1, $"{type.Name}.Execute returns a bare TCommandResult");
+                }
+
+                foreach (var method in Methods(type, "ExecuteAsync"))
+                {
+                    NullableFlag(method.ReturnParameter, 1).Should().Be(1, $"{type.Name}.ExecuteAsync returns Task<TCommandResult>");
+                }
+            }
+
+            // E7: the contexts' Channel/ChannelSource stay non-null (4 hybrid getter !) and their guarded binding too
+            foreach (var type in new[] { typeof(RetryableReadContext), typeof(RetryableWriteContext) })
+            {
+                Property(type, "Channel").ReadState.Should().Be(NullabilityState.NotNull);
+                Property(type, "ChannelSource").ReadState.Should().Be(NullabilityState.NotNull);
+                Property(type, "Binding").ReadState.Should().Be(NullabilityState.NotNull);
+                AssertParameters(type.GetConstructors().Single(), type == typeof(RetryableReadContext) ? new[] { "random" } : new[] { "random", "mayUseSecondaryCriteria" });
+            }
+
+            // the guarded end-transaction write concern stays non-null (a legal narrowing of IRetryableWriteOperation.WriteConcern)
+            Property(typeof(EndTransactionOperation), "WriteConcern").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(IRetryableWriteOperation<>), "WriteConcern").ReadState.Should().Be(NullabilityState.Nullable);
+            // no flow attribute anywhere in the 9 files
+            foreach (var type in Task2Types())
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
+                {
+                    foreach (var parameter in method.GetParameters().Concat(method is MethodInfo m ? new[] { m.ReturnParameter } : Array.Empty<ParameterInfo>()))
+                    {
+                        FlowAttributes(parameter).Should().BeEmpty($"{type.Name}.{method.Name} {parameter.Name}");
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void Task2_interface_parity()
+        {
+            // the interfaces are annotated (oblivious positions on both sides would compare equal)
+            Property(typeof(IReadOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(IWriteOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
+
+            AssertInterfaceParity(typeof(ReadCommandOperation<BsonDocument>), typeof(IReadOperation<BsonDocument>));
+            AssertInterfaceParity(typeof(ReadCommandOperation<BsonDocument>), typeof(IRetryableReadOperation<BsonDocument>));
+            AssertInterfaceParity(typeof(ReadCommandOperation<BsonDocument>), typeof(IExecutableInRetryableReadContext<BsonDocument>));
+            AssertInterfaceParity(typeof(WriteCommandOperation<BsonDocument>), typeof(IWriteOperation<BsonDocument>));
+            // the guarded end-transaction write concern narrows the interface's nullable one
+            AssertInterfaceParityWithNarrowedResults(typeof(EndTransactionOperation), typeof(IRetryableWriteOperation<BsonDocument>), "get_WriteConcern");
+            AssertInterfaceParity(typeof(EndTransactionOperation), typeof(IExecutableInRetryableWriteContext<BsonDocument>));
+        }
+
+        [Fact]
+        public void Task2_async_twin_parity()
+        {
+            AssertAsyncTwinParity(typeof(RetryableReadContext)).Should().Be(2); // SelectServer, AcquireChannel
+            AssertAsyncTwinParity(typeof(RetryableWriteContext)).Should().Be(2);
+            AssertAsyncTwinParity(typeof(RetryableReadOperationExecutor)).Should().Be(1); // Execute
+            AssertAsyncTwinParity(typeof(RetryableWriteOperationExecutor)).Should().Be(2); // Execute (binding), Execute (context)
+            AssertAsyncTwinParity(typeof(CommandOperationBase<>)).Should().Be(2); // ExecuteProtocol (channel), ExecuteProtocol (channel source)
+            AssertAsyncTwinParity(typeof(ReadCommandOperation<>)).Should().Be(3); // Execute (binding), Execute (context), ExecuteAttempt
+            AssertAsyncTwinParity(typeof(WriteCommandOperation<>)).Should().Be(1); // Execute
+            AssertAsyncTwinParity(typeof(RetryableWriteCommandOperationBase)).Should().Be(3); // Execute (binding), Execute (context), ExecuteAttempt
+            AssertAsyncTwinParity(typeof(EndTransactionOperation)).Should().Be(2); // Execute, ExecuteAttempt
+            AssertAsyncTwinParity(typeof(AbortTransactionOperation)).Should().Be(0);
+            AssertAsyncTwinParity(typeof(CommitTransactionOperation)).Should().Be(1); // ExecuteAttempt
+            AssertAsyncTwinParity(Nested(typeof(RetryableWriteCommandOperationBase), "CommandArgs")).Should().Be(0);
+        }
+
+        [Fact]
+        public void WriteCommandOperation_read_preference_setter_rejects_null()
+        {
+            // E1b: the guarded setter stays non-null (guard wins); the default is Primary
+            var operation = new WriteCommandOperation<BsonDocument>(DatabaseNamespace.Admin, new BsonDocument("ping", 1), BsonDocumentSerializer.Instance, messageEncoderSettings: null);
+            operation.ReadPreference.Should().Be(ReadPreference.Primary);
+            operation.OperationName.Should().BeNull();
+            operation.MessageEncoderSettings.Should().BeNull();
+            Record.Exception(() => operation.ReadPreference = null).Should().BeOfType<ArgumentNullException>();
+            Property(typeof(WriteCommandOperation<>), "ReadPreference").WriteState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Retryable_contexts_have_no_channel_before_server_selection_and_after_a_failed_selection()
+        {
+            // E7, the exception half of the getters' hybrid !: null before selection and after a failed selection, as before
+            var readBinding = new Mock<IReadBinding>();
+            readBinding.Setup(b => b.GetReadChannelSource(It.IsAny<OperationContext>(), It.IsAny<IReadOnlyCollection<ServerDescription>>())).Throws(new TimeoutException());
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+
+            var readContext = new RetryableReadContext(readBinding.Object, retryRequested: true, maxAdaptiveRetries: 2, enableOverloadRetargeting: false);
+            try
+            {
+                readContext.Channel.Should().BeNull();
+                readContext.ChannelSource.Should().BeNull();
+                readContext.Random.Should().BeSameAs(DefaultRandom.Instance);
+                Record.Exception(() => readContext.AcquireChannel(operationContext)).Should().BeOfType<InvalidOperationException>();
+                Record.Exception(() => readContext.SelectServer(operationContext, deprioritizedServers: null)).Should().BeOfType<TimeoutException>();
+                readContext.Channel.Should().BeNull();
+                readContext.ChannelSource.Should().BeNull();
+            }
+            finally
+            {
+                readContext.Dispose();
+            }
+
+            readContext.Dispose(); // idempotent
+            readContext.ChannelSource.Should().BeNull();
+
+            var writeBinding = new Mock<IWriteBinding>();
+            var writeContext = new RetryableWriteContext(writeBinding.Object, retryRequested: true, maxAdaptiveRetries: 2, enableOverloadRetargeting: false);
+            try
+            {
+                writeContext.Channel.Should().BeNull();
+                writeContext.ChannelSource.Should().BeNull();
+                writeContext.MayUseSecondaryCriteria.Should().BeNull();
+                writeContext.Random.Should().BeSameAs(DefaultRandom.Instance);
+            }
+            finally
+            {
+                writeContext.Dispose();
+            }
+        }
+
+        [Fact]
+        public void Executors_UpdateServerList_tolerates_a_null_server_and_a_null_list()
+        {
+            // a failed selection leaves the server null; the list starts null and stays null when nothing is deprioritized
+            foreach (var executor in new[] { typeof(RetryableReadOperationExecutor), typeof(RetryableWriteOperationExecutor) })
+            {
+                var updateServerList = Methods(executor, "UpdateServerList").Single();
+                updateServerList.Invoke(null, new object[] { null, null, new TimeoutException(), true }).Should().BeNull();
+                var existing = new HashSet<ServerDescription>();
+                updateServerList.Invoke(null, new object[] { null, existing, new TimeoutException(), true }).Should().BeSameAs(existing);
+            }
+
+            // a null write concern means the server default, which is acknowledged
+            var isOperationAcknowledged = Methods(typeof(RetryableWriteOperationExecutor), "IsOperationAcknowledged").Single();
+            isOperationAcknowledged.Invoke(null, new object[] { null }).Should().Be(true);
+            isOperationAcknowledged.Invoke(null, new object[] { WriteConcern.Unacknowledged }).Should().Be(false);
+        }
+
+        [Fact]
+        public void End_transaction_operations_have_no_encoder_settings_and_omit_a_null_recovery_token()
+        {
+            // E15: product code never sets MessageEncoderSettings; the short constructors pass a null recovery token
+            new CommitTransactionOperation(null, WriteConcern.Acknowledged).MessageEncoderSettings.Should().BeNull();
+            new AbortTransactionOperation(WriteConcern.Acknowledged).MessageEncoderSettings.Should().BeNull();
+
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+            var createCommand = typeof(EndTransactionOperation).GetMethod("CreateCommand", BindingFlags.NonPublic | BindingFlags.Instance);
+
+            createCommand.Invoke(new AbortTransactionOperation(WriteConcern.Acknowledged), new object[] { operationContext, WriteConcern.Acknowledged })
+                .Should().Be(new BsonDocument("abortTransaction", 1));
+            createCommand.Invoke(new AbortTransactionOperation(null, WriteConcern.WMajority), new object[] { operationContext, WriteConcern.WMajority })
+                .Should().Be(new BsonDocument { { "abortTransaction", 1 }, { "writeConcern", new BsonDocument("w", "majority") } });
+            var recoveryToken = new BsonDocument("id", 1);
+            createCommand.Invoke(new CommitTransactionOperation(recoveryToken, WriteConcern.Acknowledged), new object[] { operationContext, WriteConcern.Acknowledged })
+                .Should().Be(new BsonDocument { { "commitTransaction", 1 }, { "recoveryToken", recoveryToken } });
+        }
+
+        [Fact]
+        public void Command_operations_report_their_optional_members_as_null()
+        {
+            // E15: a read command created from a command creator has no command document; without a name the operation name is null
+            var creator = new Mock<ICommandCreator>();
+            var fromCreator = new ReadCommandOperation<BsonDocument>(DatabaseNamespace.Admin, creator.Object, BsonDocumentSerializer.Instance, messageEncoderSettings: null);
+            fromCreator.Command.Should().BeNull();
+            fromCreator.OperationName.Should().BeNull();
+            fromCreator.MessageEncoderSettings.Should().BeNull();
+            new ReadCommandOperation<BsonDocument>(DatabaseNamespace.Admin, new BsonDocument("ping", 1), BsonDocumentSerializer.Instance, new MessageEncoderSettings(), "ping")
+                .OperationName.Should().Be("ping");
+
+            // E1c/E2: the retryable write commands start with an acknowledged write concern and no comment, and the
+            // insert/update/delete commands report no operation name (the E2 premise of the abstract string? OperationName)
+            var insert = new RetryableInsertCommandOperation<BsonDocument>(new CollectionNamespace("d", "c"), new BatchableSource<BsonDocument>(new List<BsonDocument>()), BsonDocumentSerializer.Instance, new MessageEncoderSettings());
+            insert.WriteConcern.Should().Be(WriteConcern.Acknowledged);
+            insert.Comment.Should().BeNull();
+            insert.OperationName.Should().BeNull();
+            insert.WriteConcern = null;
+            insert.WriteConcern.Should().BeNull();
         }
     }
 }

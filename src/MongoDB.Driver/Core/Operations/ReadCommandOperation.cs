@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading.Tasks;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -25,9 +27,9 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal sealed class ReadCommandOperation<TCommandResult> : CommandOperationBase<TCommandResult>, IReadOperation<TCommandResult>, IRetryableReadOperation<TCommandResult>
     {
-        private readonly string _operationName;
-        private readonly ICommandCreator _commandCreator;
-        private readonly BsonDocument _command;
+        private readonly string? _operationName;
+        private readonly ICommandCreator? _commandCreator;
+        private readonly BsonDocument? _command;
         private bool _enableOverloadRetargeting;
         private int _maxAdaptiveRetries;
         private bool _retryRequested;
@@ -36,24 +38,24 @@ namespace MongoDB.Driver.Core.Operations
             DatabaseNamespace databaseNamespace,
             BsonDocument command,
             IBsonSerializer<TCommandResult> resultSerializer,
-            MessageEncoderSettings messageEncoderSettings,
-            string operationName = null)
+            MessageEncoderSettings? messageEncoderSettings,
+            string? operationName = null)
             : base(databaseNamespace, resultSerializer, messageEncoderSettings)
         {
             _command = Ensure.IsNotNull(command, nameof(command));
             _operationName = operationName;
         }
 
-        public BsonDocument Command => _command;
+        public BsonDocument? Command => _command;
 
-        public string OperationName => _operationName;
+        public string? OperationName => _operationName;
 
         public ReadCommandOperation(
             DatabaseNamespace databaseNamespace,
             ICommandCreator commandCreator,
             IBsonSerializer<TCommandResult> resultSerializer,
-            MessageEncoderSettings messageEncoderSettings,
-            string operationName = null)
+            MessageEncoderSettings? messageEncoderSettings,
+            string? operationName = null)
             : base(databaseNamespace, resultSerializer, messageEncoderSettings)
         {
             _commandCreator = Ensure.IsNotNull(commandCreator, nameof(commandCreator));
@@ -124,7 +126,7 @@ namespace MongoDB.Driver.Core.Operations
         {
             var command = _commandCreator != null
                 ? _commandCreator.CreateCommand(operationContext, context.Channel.ConnectionDescription)
-                : _command;
+                : _command!; // invariant: _commandCreator is null only when the command constructor ran, which guards and sets _command
 
             return ExecuteProtocol(operationContext, context.Channel, context.Binding.ReadPreference, command);
         }
@@ -133,7 +135,7 @@ namespace MongoDB.Driver.Core.Operations
         {
             var command = _commandCreator != null
                 ? _commandCreator.CreateCommand(operationContext, context.Channel.ConnectionDescription)
-                : _command;
+                : _command!; // invariant: _commandCreator is null only when the command constructor ran, which guards and sets _command
 
             return ExecuteProtocolAsync(operationContext, context.Channel, context.Binding.ReadPreference, command);
         }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -25,11 +27,11 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal abstract class EndTransactionOperation : IRetryableWriteOperation<BsonDocument>
     {
-        private MessageEncoderSettings _messageEncoderSettings;
-        private readonly BsonDocument _recoveryToken;
+        private MessageEncoderSettings? _messageEncoderSettings;
+        private readonly BsonDocument? _recoveryToken;
         private readonly WriteConcern _writeConcern;
 
-        protected EndTransactionOperation(BsonDocument recoveryToken, WriteConcern writeConcern)
+        protected EndTransactionOperation(BsonDocument? recoveryToken, WriteConcern writeConcern)
         {
             _recoveryToken = recoveryToken;
             _writeConcern = Ensure.IsNotNull(writeConcern, nameof(writeConcern));
@@ -40,7 +42,7 @@ namespace MongoDB.Driver.Core.Operations
         {
         }
 
-        public MessageEncoderSettings MessageEncoderSettings
+        public MessageEncoderSettings? MessageEncoderSettings
         {
             get { return _messageEncoderSettings; }
             set { _messageEncoderSettings = value; }
@@ -127,7 +129,7 @@ namespace MongoDB.Driver.Core.Operations
 
     internal sealed class AbortTransactionOperation : EndTransactionOperation
     {
-        public AbortTransactionOperation(BsonDocument recoveryToken, WriteConcern writeConcern)
+        public AbortTransactionOperation(BsonDocument? recoveryToken, WriteConcern writeConcern)
             : base(recoveryToken, writeConcern)
         {
         }
@@ -155,7 +157,7 @@ namespace MongoDB.Driver.Core.Operations
         {
         }
 
-        public CommitTransactionOperation(BsonDocument recoveryToken, WriteConcern writeConcern)
+        public CommitTransactionOperation(BsonDocument? recoveryToken, WriteConcern writeConcern)
             : base(recoveryToken, writeConcern)
         {
         }
@@ -177,7 +179,7 @@ namespace MongoDB.Driver.Core.Operations
 
         internal override void OnRetry(OperationContext operationContext, RetryableWriteContext context, Exception exception)
         {
-            TransactionHelper.UnpinServerIfNeededOnRetryableCommitException(operationContext.Session.CurrentTransaction, exception);
+            TransactionHelper.UnpinServerIfNeededOnRetryableCommitException(operationContext.Session.CurrentTransaction!, exception); // invariant: only CoreSession.CommitTransaction(Async) creates it, after EnsureCommitTransactionCanBeCalled; a commit in progress keeps the transaction
 
             if (!RetryabilityHelper.IsSystemOverloadedException(exception))
             {

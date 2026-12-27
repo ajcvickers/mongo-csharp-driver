@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -25,7 +27,7 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal static class RetryableWriteOperationExecutor
     {
-        public static TResult Execute<TResult>(OperationContext operationContext, IRetryableWriteOperation<TResult> operation, IWriteBinding binding, bool retryRequested, int maxAdaptiveRetries, bool enableOverloadRetargeting, IMayUseSecondaryCriteria mayUseSecondary = null)
+        public static TResult Execute<TResult>(OperationContext operationContext, IRetryableWriteOperation<TResult> operation, IWriteBinding binding, bool retryRequested, int maxAdaptiveRetries, bool enableOverloadRetargeting, IMayUseSecondaryCriteria? mayUseSecondary = null)
         {
             using var context = new RetryableWriteContext(binding, retryRequested, maxAdaptiveRetries, enableOverloadRetargeting, mayUseSecondaryCriteria: mayUseSecondary);
             return Execute(operationContext, operation, context);
@@ -33,11 +35,11 @@ namespace MongoDB.Driver.Core.Operations
 
         public static TResult Execute<TResult>(OperationContext operationContext, IRetryableWriteOperation<TResult> operation, RetryableWriteContext context)
         {
-            HashSet<ServerDescription> deprioritizedServers = null;
+            HashSet<ServerDescription>? deprioritizedServers = null;
             var totalAttempts = 0;
             var operationExecutionAttempts = 0;
             var overloadErrorSeen = false;
-            Exception originalException = null;
+            Exception? originalException = null;
             var isEndTransactionOperation = operation is EndTransactionOperation;
 
             long? transactionNumber = null;
@@ -46,7 +48,7 @@ namespace MongoDB.Driver.Core.Operations
             {
                 totalAttempts++;
                 operationContext.ThrowIfTimedOutOrCanceled();
-                ServerDescription server = null;
+                ServerDescription? server = null;
 
                 try
                 {
@@ -99,7 +101,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        public static async Task<TResult> ExecuteAsync<TResult>(OperationContext operationContext, IRetryableWriteOperation<TResult> operation, IWriteBinding binding, bool retryRequested, int maxAdaptiveRetries, bool enableOverloadRetargeting, IMayUseSecondaryCriteria mayUseSecondary = null)
+        public static async Task<TResult> ExecuteAsync<TResult>(OperationContext operationContext, IRetryableWriteOperation<TResult> operation, IWriteBinding binding, bool retryRequested, int maxAdaptiveRetries, bool enableOverloadRetargeting, IMayUseSecondaryCriteria? mayUseSecondary = null)
         {
             using var context = new RetryableWriteContext(binding, retryRequested, maxAdaptiveRetries, enableOverloadRetargeting, mayUseSecondaryCriteria: mayUseSecondary);
             return await ExecuteAsync(operationContext, operation, context).ConfigureAwait(false);
@@ -107,11 +109,11 @@ namespace MongoDB.Driver.Core.Operations
 
         public static async Task<TResult> ExecuteAsync<TResult>(OperationContext operationContext, IRetryableWriteOperation<TResult> operation, RetryableWriteContext context)
         {
-            HashSet<ServerDescription> deprioritizedServers = null;
+            HashSet<ServerDescription>? deprioritizedServers = null;
             var totalAttempts = 0;
             var operationExecutionAttempts = 0;
             var overloadErrorSeen = false;
-            Exception originalException = null;
+            Exception? originalException = null;
             var isEndTransactionOperation = operation is EndTransactionOperation;
 
             long? transactionNumber = null;
@@ -119,7 +121,7 @@ namespace MongoDB.Driver.Core.Operations
             {
                 totalAttempts++;
                 operationContext.ThrowIfTimedOutOrCanceled();
-                ServerDescription server = null;
+                ServerDescription? server = null;
 
                 try
                 {
@@ -175,8 +177,8 @@ namespace MongoDB.Driver.Core.Operations
         private static bool ShouldRetry(
             OperationContext operationContext,
             bool errorDuringChannelAcquisition,
-            ServerDescription server,
-            WriteConcern writeConcern,
+            ServerDescription? server,
+            WriteConcern? writeConcern,
             RetryableWriteContext context,
             Exception exception,
             int attempt,
@@ -197,7 +199,7 @@ namespace MongoDB.Driver.Core.Operations
             if (errorDuringChannelAcquisition)
             {
                 // Exceptions from channel acquisition could be wrapped in a MongoAuthenticationException, in which case we need to look at the inner exception to decide if it's retryable or not
-                var exceptionToAnalyze = exception is MongoAuthenticationException mongoAuthenticationException ? mongoAuthenticationException.InnerException : exception;
+                var exceptionToAnalyze = exception is MongoAuthenticationException mongoAuthenticationException ? mongoAuthenticationException.InnerException! : exception; // invariant: wrapped authentication failures carry their cause; exception: one without (SCRAM signature/nonce checks) passes null and throws NullReferenceException as before
 
                 var isRetryableReadException = RetryabilityHelper.IsRetryableReadException(exceptionToAnalyze);
                 isRetryableRead = isOperationRetryable && !operationContext.Session.IsInTransaction && isRetryableReadException;
@@ -213,7 +215,7 @@ namespace MongoDB.Driver.Core.Operations
             var isRetryableWrites = isRetryableWriteException &&
                 (isEndTransactionOperation
                     ? IsOperationAcknowledged(writeConcern)
-                    : AreRetriesAllowed(operationContext, writeConcern, isOperationRetryable, context, server));
+                    : AreRetriesAllowed(operationContext, writeConcern, isOperationRetryable, context, server!)); // invariant: RetryableWriteError labels come from commands, which run after SelectServer returned; exception: a labelled selection failure passes null and throws NullReferenceException as before
 
             var isRetryableReadOrWrite = isRetryableRead || isRetryableWrites;
 
@@ -254,7 +256,7 @@ namespace MongoDB.Driver.Core.Operations
             return operationContext.IsRootContextTimeoutConfigured() || attempt < 2;
         }
 
-        private static bool AreRetriesAllowed(OperationContext operationContext, WriteConcern writeConcern, bool isOperationRetryable, RetryableWriteContext context, ServerDescription server)
+        private static bool AreRetriesAllowed(OperationContext operationContext, WriteConcern? writeConcern, bool isOperationRetryable, RetryableWriteContext context, ServerDescription server)
             => IsOperationAcknowledged(writeConcern) && isOperationRetryable && DoesContextAllowRetries(operationContext, context, server);
 
         private static bool AreRetryableWritesSupported(ServerDescription serverDescription)
@@ -272,11 +274,11 @@ namespace MongoDB.Driver.Core.Operations
         private static bool WritesWereAttempted(Exception exception, bool channelAcquisitionSuccessful)
             => channelAcquisitionSuccessful && !RetryabilityHelper.IsNoWritesPerformedException(exception);
 
-        private static bool IsOperationAcknowledged(WriteConcern writeConcern)
+        private static bool IsOperationAcknowledged(WriteConcern? writeConcern)
             => writeConcern == null || // null means use server default write concern which implies acknowledged
                writeConcern.IsAcknowledged;
 
-        private static HashSet<ServerDescription> UpdateServerList(ServerDescription server, HashSet<ServerDescription> deprioritizedServers, Exception ex, bool enableOverloadRetargeting)
+        private static HashSet<ServerDescription>? UpdateServerList(ServerDescription? server, HashSet<ServerDescription>? deprioritizedServers, Exception ex, bool enableOverloadRetargeting)
         {
             if (server != null && (server.Type == ServerType.ShardRouter ||
                                    (enableOverloadRetargeting && ex is MongoException mongoException && mongoException.HasErrorLabel("SystemOverloadedError"))))

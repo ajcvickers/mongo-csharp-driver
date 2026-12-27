@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading.Tasks;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -26,12 +28,12 @@ namespace MongoDB.Driver.Core.Operations
     internal abstract class CommandOperationBase<TCommandResult>
     {
         private readonly DatabaseNamespace _databaseNamespace;
-        private readonly MessageEncoderSettings _messageEncoderSettings;
+        private readonly MessageEncoderSettings? _messageEncoderSettings;
         private readonly IBsonSerializer<TCommandResult> _resultSerializer;
 
         protected CommandOperationBase(DatabaseNamespace databaseNamespace,
             IBsonSerializer<TCommandResult> resultSerializer,
-            MessageEncoderSettings messageEncoderSettings)
+            MessageEncoderSettings? messageEncoderSettings)
         {
             _databaseNamespace = Ensure.IsNotNull(databaseNamespace, nameof(databaseNamespace));
             _resultSerializer = Ensure.IsNotNull(resultSerializer, nameof(resultSerializer));
@@ -43,7 +45,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _databaseNamespace; }
         }
 
-        public MessageEncoderSettings MessageEncoderSettings
+        public MessageEncoderSettings? MessageEncoderSettings
         {
             get { return _messageEncoderSettings; }
         }
@@ -63,7 +65,7 @@ namespace MongoDB.Driver.Core.Operations
                 null, // postWriteAction,
                 CommandResponseHandling.Return,
                 _resultSerializer,
-                _messageEncoderSettings);
+                _messageEncoderSettings)!; // invariant: CommandResponseHandling.Return always reads and deserializes the reply; only NoResponseExpected yields default
 
         protected TCommandResult ExecuteProtocol(
             OperationContext operationContext,
@@ -87,7 +89,7 @@ namespace MongoDB.Driver.Core.Operations
                 null, // postWriteAction,
                 CommandResponseHandling.Return,
                 _resultSerializer,
-                _messageEncoderSettings);
+                _messageEncoderSettings)!; // invariant: CommandResponseHandling.Return always reads and deserializes the reply; only NoResponseExpected yields default
 
         protected async Task<TCommandResult> ExecuteProtocolAsync(
             OperationContext operationContext,

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading.Tasks;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -26,10 +28,10 @@ namespace MongoDB.Driver.Core.Operations
     internal sealed class WriteCommandOperation<TCommandResult> : CommandOperationBase<TCommandResult>, IWriteOperation<TCommandResult>
     {
         private readonly BsonDocument _command;
-        private readonly string _operationName;
+        private readonly string? _operationName;
         private ReadPreference _readPreference = ReadPreference.Primary;
 
-        public WriteCommandOperation(DatabaseNamespace databaseNamespace, BsonDocument command, IBsonSerializer<TCommandResult> resultSerializer, MessageEncoderSettings messageEncoderSettings, string operationName = null)
+        public WriteCommandOperation(DatabaseNamespace databaseNamespace, BsonDocument command, IBsonSerializer<TCommandResult> resultSerializer, MessageEncoderSettings? messageEncoderSettings, string? operationName = null)
             : base(databaseNamespace, resultSerializer, messageEncoderSettings)
         {
             _command = Ensure.IsNotNull(command, nameof(command));
@@ -38,7 +40,7 @@ namespace MongoDB.Driver.Core.Operations
 
         public BsonDocument Command => _command;
 
-        public string OperationName => _operationName;
+        public string? OperationName => _operationName;
 
         public ReadPreference ReadPreference
         {

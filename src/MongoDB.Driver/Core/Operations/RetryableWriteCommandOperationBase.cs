@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -28,9 +30,9 @@ using MongoDB.Driver.Core.WireProtocol.Messages.Encoders;
 
 namespace MongoDB.Driver.Core.Operations
 {
-    internal abstract class RetryableWriteCommandOperationBase : IWriteOperation<BsonDocument>, IRetryableWriteOperation<BsonDocument>
+    internal abstract class RetryableWriteCommandOperationBase : IWriteOperation<BsonDocument?>, IRetryableWriteOperation<BsonDocument?>
     {
-        private BsonValue _comment;
+        private BsonValue? _comment;
         private readonly DatabaseNamespace _databaseNamespace;
         private bool _enableOverloadRetargeting;
         private bool _isOrdered = true;
@@ -39,7 +41,7 @@ namespace MongoDB.Driver.Core.Operations
         private readonly MessageEncoderSettings _messageEncoderSettings;
         private bool _retryRequested;
         private bool _isOperationRetryable;
-        private WriteConcern _writeConcern = WriteConcern.Acknowledged;
+        private WriteConcern? _writeConcern = WriteConcern.Acknowledged;
 
         public RetryableWriteCommandOperationBase(
             DatabaseNamespace databaseNamespace,
@@ -49,7 +51,7 @@ namespace MongoDB.Driver.Core.Operations
             _messageEncoderSettings = Ensure.IsNotNull(messageEncoderSettings, nameof(messageEncoderSettings));
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
@@ -89,7 +91,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _messageEncoderSettings; }
         }
 
-        public abstract string OperationName { get; }
+        public abstract string? OperationName { get; }
 
         public bool RetryRequested
         {
@@ -103,13 +105,13 @@ namespace MongoDB.Driver.Core.Operations
             set { _isOperationRetryable = value; }
         }
 
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }
         }
 
-        public virtual BsonDocument Execute(OperationContext operationContext, IWriteBinding binding)
+        public virtual BsonDocument? Execute(OperationContext operationContext, IWriteBinding binding)
         {
             using (var context = new RetryableWriteContext(binding, _retryRequested, _maxAdaptiveRetries, _enableOverloadRetargeting))
             {
@@ -117,12 +119,12 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        public virtual BsonDocument Execute(OperationContext operationContext, RetryableWriteContext context)
+        public virtual BsonDocument? Execute(OperationContext operationContext, RetryableWriteContext context)
         {
             return RetryableWriteOperationExecutor.Execute(operationContext, this, context);
         }
 
-        public virtual async Task<BsonDocument> ExecuteAsync(OperationContext operationContext, IWriteBinding binding)
+        public virtual async Task<BsonDocument?> ExecuteAsync(OperationContext operationContext, IWriteBinding binding)
         {
             using (var context = new RetryableWriteContext(binding, _retryRequested, _maxAdaptiveRetries, _enableOverloadRetargeting))
             {
@@ -130,19 +132,19 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        public virtual Task<BsonDocument> ExecuteAsync(OperationContext operationContext, RetryableWriteContext context)
+        public virtual Task<BsonDocument?> ExecuteAsync(OperationContext operationContext, RetryableWriteContext context)
         {
             return RetryableWriteOperationExecutor.ExecuteAsync(operationContext, this, context);
         }
 
-        public BsonDocument ExecuteAttempt(OperationContext operationContext, RetryableWriteContext context, int attempt, long? transactionNumber)
+        public BsonDocument? ExecuteAttempt(OperationContext operationContext, RetryableWriteContext context, int attempt, long? transactionNumber)
         {
             var args = GetCommandArgs(operationContext, context, attempt, transactionNumber);
             return context.Channel.Command<BsonDocument>(
                 operationContext,
                 ReadPreference.Primary,
                 _databaseNamespace,
-                args.Command,
+                args.Command!, // invariant: GetCommandArgs assigns Command before returning args
                 args.CommandPayloads,
                 args.PostWriteAction,
                 args.ResponseHandling,
@@ -150,14 +152,14 @@ namespace MongoDB.Driver.Core.Operations
                 args.MessageEncoderSettings);
         }
 
-        public Task<BsonDocument> ExecuteAttemptAsync(OperationContext operationContext, RetryableWriteContext context, int attempt, long? transactionNumber)
+        public Task<BsonDocument?> ExecuteAttemptAsync(OperationContext operationContext, RetryableWriteContext context, int attempt, long? transactionNumber)
         {
             var args = GetCommandArgs(operationContext, context, attempt, transactionNumber);
             return context.Channel.CommandAsync<BsonDocument>(
                 operationContext,
                 ReadPreference.Primary,
                 _databaseNamespace,
-                args.Command,
+                args.Command!, // invariant: GetCommandArgs assigns Command before returning args
                 args.CommandPayloads,
                 args.PostWriteAction,
                 args.ResponseHandling,
@@ -189,9 +191,9 @@ namespace MongoDB.Driver.Core.Operations
             return args;
         }
 
-        private Action<IMessageEncoderPostProcessor> GetPostWriteAction(List<BatchableCommandMessageSection> commandPayloads)
+        private Action<IMessageEncoderPostProcessor>? GetPostWriteAction(List<BatchableCommandMessageSection> commandPayloads)
         {
-            if (!_writeConcern.IsAcknowledged && _isOrdered)
+            if (!_writeConcern!.IsAcknowledged && _isOrdered) // invariant: product creators set one (the bulk operations pass theirs; MongoClient.BulkWrite falls back to its settings); exception: a caller leaving it null throws NullReferenceException as before
             {
                 return encoder =>
                 {
@@ -210,16 +212,16 @@ namespace MongoDB.Driver.Core.Operations
 
         private CommandResponseHandling GetResponseHandling()
         {
-            return _writeConcern.IsAcknowledged ? CommandResponseHandling.Return : CommandResponseHandling.NoResponseExpected;
+            return _writeConcern!.IsAcknowledged ? CommandResponseHandling.Return : CommandResponseHandling.NoResponseExpected; // invariant: product creators set one (the bulk operations pass theirs; MongoClient.BulkWrite falls back to its settings); exception: a caller leaving it null throws NullReferenceException as before
         }
 
         private class CommandArgs
         {
-            public BsonDocument Command { get; set; }
-            public List<BatchableCommandMessageSection> CommandPayloads { get; set; }
-            public Action<IMessageEncoderPostProcessor> PostWriteAction { get; set; }
+            public BsonDocument? Command { get; set; }
+            public List<BatchableCommandMessageSection>? CommandPayloads { get; set; }
+            public Action<IMessageEncoderPostProcessor>? PostWriteAction { get; set; }
             public CommandResponseHandling ResponseHandling { get; set; }
-            public MessageEncoderSettings MessageEncoderSettings { get; set; }
+            public MessageEncoderSettings? MessageEncoderSettings { get; set; }
         }
     }
 }
