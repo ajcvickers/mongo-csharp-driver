@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading.Tasks;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -24,17 +26,17 @@ using MongoDB.Driver.Core.WireProtocol.Messages.Encoders;
 
 namespace MongoDB.Driver.Core.Operations
 {
-    internal abstract class FindAndModifyOperationBase<TResult> : IWriteOperation<TResult>, IRetryableWriteOperation<TResult>
+    internal abstract class FindAndModifyOperationBase<TResult> : IWriteOperation<TResult?>, IRetryableWriteOperation<TResult?>
     {
-        private Collation _collation;
-        private BsonValue _comment;
+        private Collation? _collation;
+        private BsonValue? _comment;
         private readonly CollectionNamespace _collectionNamespace;
         private bool _enableOverloadRetargeting;
         private int _maxAdaptiveRetries;
         private readonly MessageEncoderSettings _messageEncoderSettings;
         private readonly IBsonSerializer<TResult> _resultSerializer;
         private bool _retryRequested;
-        private WriteConcern _writeConcern;
+        private WriteConcern? _writeConcern;
 
         public FindAndModifyOperationBase(CollectionNamespace collectionNamespace, IBsonSerializer<TResult> resultSerializer, MessageEncoderSettings messageEncoderSettings)
         {
@@ -43,13 +45,13 @@ namespace MongoDB.Driver.Core.Operations
             _messageEncoderSettings = Ensure.IsNotNull(messageEncoderSettings, nameof(messageEncoderSettings));
         }
 
-        public Collation Collation
+        public Collation? Collation
         {
             get { return _collation; }
             set { _collation = value; }
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
@@ -84,7 +86,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _resultSerializer; }
         }
 
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }
@@ -98,7 +100,7 @@ namespace MongoDB.Driver.Core.Operations
 
         public bool IsOperationRetryable => true;
 
-        public TResult Execute(OperationContext operationContext, IWriteBinding binding)
+        public TResult? Execute(OperationContext operationContext, IWriteBinding binding)
         {
             using (BeginOperation())
             {
@@ -106,7 +108,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        public TResult Execute(OperationContext operationContext, RetryableWriteContext context)
+        public TResult? Execute(OperationContext operationContext, RetryableWriteContext context)
         {
             using (BeginOperation())
             {
@@ -114,7 +116,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        public Task<TResult> ExecuteAsync(OperationContext operationContext, IWriteBinding binding)
+        public Task<TResult?> ExecuteAsync(OperationContext operationContext, IWriteBinding binding)
         {
             using (BeginOperation())
             {
@@ -122,7 +124,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        public Task<TResult> ExecuteAsync(OperationContext operationContext, RetryableWriteContext context)
+        public Task<TResult?> ExecuteAsync(OperationContext operationContext, RetryableWriteContext context)
         {
             using (BeginOperation())
             {
@@ -130,7 +132,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        public TResult ExecuteAttempt(OperationContext operationContext, RetryableWriteContext context, int attempt, long? transactionNumber)
+        public TResult? ExecuteAttempt(OperationContext operationContext, RetryableWriteContext context, int attempt, long? transactionNumber)
         {
             var channelSource = context.ChannelSource;
             var channel = context.Channel;
@@ -142,7 +144,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        public async Task<TResult> ExecuteAttemptAsync(OperationContext operationContext, RetryableWriteContext context, int attempt, long? transactionNumber)
+        public async Task<TResult?> ExecuteAttemptAsync(OperationContext operationContext, RetryableWriteContext context, int attempt, long? transactionNumber)
         {
             var channelSource = context.ChannelSource;
             var channel = context.Channel;

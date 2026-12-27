@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson;
@@ -31,7 +33,7 @@ namespace MongoDB.Driver.Core.Operations
     {
         private readonly CollectionNamespace _collectionNamespace;
         private readonly BatchableSource<DeleteRequest> _deletes;
-        private BsonDocument _let;
+        private BsonDocument? _let;
 
         public RetryableDeleteCommandOperation(
             CollectionNamespace collectionNamespace,
@@ -43,7 +45,7 @@ namespace MongoDB.Driver.Core.Operations
             _deletes = Ensure.IsNotNull(deletes, nameof(deletes));
         }
 
-        public BsonDocument Let
+        public BsonDocument? Let
         {
             get { return _let; }
             set { _let = value; }
@@ -54,7 +56,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        public override string OperationName => null;
+        public override string? OperationName => null;
 
         public BatchableSource<DeleteRequest> Deletes
         {
@@ -72,7 +74,7 @@ namespace MongoDB.Driver.Core.Operations
                 { "comment", Comment, Comment != null },
                 { "readConcern", readConcern, readConcern != null },
                 { "writeConcern", writeConcern, writeConcern != null },
-                { "txnNumber", () => transactionNumber.Value, transactionNumber.HasValue },
+                { "txnNumber", () => transactionNumber!.Value, transactionNumber.HasValue }, // invariant: Add invokes the factory only when its condition (transactionNumber.HasValue) is true
                 { "let", _let, _let != null }
             };
         }

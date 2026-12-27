@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 
@@ -27,9 +29,9 @@ namespace MongoDB.Driver.Core.Operations
             Limit = 1;
         }
 
-        public Collation Collation { get; init; }
+        public Collation? Collation { get; init; }
         public BsonDocument Filter { get; init; }
-        public BsonValue Hint { get; init; }
+        public BsonValue? Hint { get; init; }
         public int Limit { get; init; }
 
         public override bool IsRetryable() => Limit != 0;

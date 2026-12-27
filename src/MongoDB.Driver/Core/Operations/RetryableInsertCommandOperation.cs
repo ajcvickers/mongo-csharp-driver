@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson;
@@ -56,7 +58,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        public override string OperationName => null;
+        public override string? OperationName => null;
 
         public BatchableSource<TDocument> Documents
         {
@@ -80,7 +82,7 @@ namespace MongoDB.Driver.Core.Operations
                 { "comment", Comment, Comment != null },
                 { "readConcern", readConcern, readConcern != null },
                 { "writeConcern", writeConcern, writeConcern != null },
-                { "txnNumber", () => transactionNumber.Value, transactionNumber.HasValue }
+                { "txnNumber", () => transactionNumber!.Value, transactionNumber.HasValue } // invariant: Add invokes the factory only when its condition (transactionNumber.HasValue) is true
             };
         }
 

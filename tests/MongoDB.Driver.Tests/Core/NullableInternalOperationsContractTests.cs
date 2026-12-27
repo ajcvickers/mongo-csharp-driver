@@ -1955,6 +1955,350 @@ namespace MongoDB.Driver.Tests.Core
             binding.Verify(b => b.Dispose(), Times.Once);
             session.Verify(s => s.Dispose(), Times.Once);
         }
+
+        // ---- Task 6: write requests, retryable insert/update/delete commands and find-and-modify ----
+
+        // every type declared in the 12 Task 6 files (RetryableDeleteCommandOperation.cs and RetryableUpdateCommandOperation.cs
+        // also declare their private nested request serializers; compiler-generated closures and async state machines are skipped)
+        private static Type[] Task6Types() => new[]
+        {
+            typeof(WriteRequest), typeof(InsertRequest), typeof(DeleteRequest), typeof(UpdateRequest),
+            typeof(RetryableInsertCommandOperation<>), typeof(RetryableDeleteCommandOperation), Nested(typeof(RetryableDeleteCommandOperation), "DeleteRequestSerializer"),
+            typeof(RetryableUpdateCommandOperation), Nested(typeof(RetryableUpdateCommandOperation), "UpdateRequestSerializer"),
+            typeof(FindAndModifyOperationBase<>), typeof(FindAndModifyValueDeserializer<>),
+            typeof(FindOneAndDeleteOperation<>), typeof(FindOneAndReplaceOperation<>), typeof(FindOneAndUpdateOperation<>)
+        };
+
+        // the nullable reference positions: E11, the optional init members of the delete and update requests (every creator
+        // uses the guarded constructor for the filter, update and document; the request serializers write the optional members
+        // only when they are not null); E2, the insert/update/delete commands' null operation name; E1a, the optional settable
+        // members and their backing fields (unguarded setters, left null by every constructor; the commands add them only when
+        // they are not null), the find-and-modify write concern included (no initializer; null means the server default, like
+        // IRetryableWriteOperation.WriteConcern); E4/E16, the value deserializer's Equals(object?). The find-and-modify results
+        // (TResult?) are bare type-parameter positions, which the sweep skips: they are pinned through raw flags in Task6_pins
+        private static string[] Task6Nullable() => new[]
+        {
+            "DeleteRequest.Collation", "DeleteRequest.Hint",
+            "UpdateRequest.ArrayFilters", "UpdateRequest.Collation", "UpdateRequest.Hint", "UpdateRequest.Sort",
+            "RetryableInsertCommandOperation`1.OperationName",
+            "RetryableDeleteCommandOperation._let", "RetryableDeleteCommandOperation.Let", "RetryableDeleteCommandOperation.OperationName",
+            "RetryableUpdateCommandOperation._let", "RetryableUpdateCommandOperation.Let", "RetryableUpdateCommandOperation.OperationName",
+            "FindAndModifyOperationBase`1._collation", "FindAndModifyOperationBase`1._comment", "FindAndModifyOperationBase`1._writeConcern",
+            "FindAndModifyOperationBase`1.Collation", "FindAndModifyOperationBase`1.Comment", "FindAndModifyOperationBase`1.WriteConcern",
+            "FindAndModifyValueDeserializer`1.Equals(obj)",
+            "FindOneAndDeleteOperation`1._hint", "FindOneAndDeleteOperation`1._let", "FindOneAndDeleteOperation`1._projection", "FindOneAndDeleteOperation`1._sort",
+            "FindOneAndDeleteOperation`1.Hint", "FindOneAndDeleteOperation`1.Let", "FindOneAndDeleteOperation`1.Projection", "FindOneAndDeleteOperation`1.Sort",
+            "FindOneAndReplaceOperation`1._hint", "FindOneAndReplaceOperation`1._let", "FindOneAndReplaceOperation`1._projection", "FindOneAndReplaceOperation`1._sort",
+            "FindOneAndReplaceOperation`1.Hint", "FindOneAndReplaceOperation`1.Let", "FindOneAndReplaceOperation`1.Projection", "FindOneAndReplaceOperation`1.Sort",
+            "FindOneAndUpdateOperation`1._arrayFilters", "FindOneAndUpdateOperation`1._hint", "FindOneAndUpdateOperation`1._let",
+            "FindOneAndUpdateOperation`1._projection", "FindOneAndUpdateOperation`1._sort",
+            "FindOneAndUpdateOperation`1.ArrayFilters", "FindOneAndUpdateOperation`1.Hint", "FindOneAndUpdateOperation`1.Let",
+            "FindOneAndUpdateOperation`1.Projection", "FindOneAndUpdateOperation`1.Sort"
+        };
+
+        [Fact]
+        public void Task6_reflection_sweep()
+        {
+            var nullable = Task6Nullable();
+            nullable.Should().HaveCount(46).And.OnlyHaveUniqueItems(); // requests 6, retryable commands 7, find-and-modify base 6, deserializer 1, find-one-and-* 26
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task6Types(), nullable, failures);
+
+            failures.Should().BeEmpty();
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Should().HaveCount(174); // every reference position of the 14 types (independent of the annotations), counted by hand:
+            // WriteRequest 0 (int?/enum members only), InsertRequest 2, DeleteRequest 4, UpdateRequest 10 (6 properties, 2
+            // constructor parameters, EnsureUpdateIsValid 2), RetryableInsertCommandOperation 16 (3 fields, 4 properties, 4
+            // constructor parameters, CreateCommand 3, CreateCommandPayloads 2), RetryableDeleteCommandOperation 15,
+            // DeleteRequestSerializer 3, RetryableUpdateCommandOperation 15, UpdateRequestSerializer 5,
+            // FindAndModifyOperationBase 37 (6 fields, 7 properties, 3 constructor parameters, 21 method positions; the bare
+            // TResult results are skipped and the operation-name disposer is a struct), FindAndModifyValueDeserializer 4,
+            // FindOneAndDeleteOperation 17, FindOneAndReplaceOperation 22, FindOneAndUpdateOperation 24
+        }
+
+        [Fact]
+        public void Task6_pins()
+        {
+            // E4: FindAndModifyOperationBase<T> implements IWriteOperation<TResult?> and IRetryableWriteOperation<TResult?> (and
+            // through it IExecutableInRetryableWriteContext<TResult?>): raw flag 2 on the type argument of each InterfaceImpl
+            foreach (var @interface in new[] { typeof(IWriteOperation<>), typeof(IRetryableWriteOperation<>), typeof(IExecutableInRetryableWriteContext<>) })
+            {
+                InterfaceImplNullableFlag(typeof(FindAndModifyOperationBase<>), @interface, 1).Should().Be(2, $"FindAndModifyOperationBase : {@interface.Name}<TResult?>");
+            }
+
+            // E4: its results are TResult? (findAndModify returns value: null when nothing matched), Task<TResult?> too
+            foreach (var name in new[] { "Execute", "ExecuteAttempt" })
+            {
+                foreach (var method in Methods(typeof(FindAndModifyOperationBase<>), name))
+                {
+                    NullableFlag(method.ReturnParameter, 0).Should().Be(2, $"FindAndModifyOperationBase.{name} returns TResult?");
+                }
+
+                foreach (var method in Methods(typeof(FindAndModifyOperationBase<>), name + "Async"))
+                {
+                    NullableFlag(method.ReturnParameter, 0).Should().Be(1, $"FindAndModifyOperationBase.{name}Async returns a non-null Task");
+                    NullableFlag(method.ReturnParameter, 1).Should().Be(2, $"FindAndModifyOperationBase.{name}Async returns Task<TResult?>");
+                }
+            }
+
+            // its inner write command, result serializer and the value deserializer carry the caller's bare TResult
+            var createOperation = Methods(typeof(FindAndModifyOperationBase<>), "CreateOperation").Single();
+            NullableFlag(createOperation.ReturnParameter, 0).Should().Be(1, "CreateOperation returns a non-null WriteCommandOperation<TResult>");
+            NullableFlag(createOperation.ReturnParameter, 1).Should().Be(1, "CreateOperation returns WriteCommandOperation<TResult> of a bare TResult");
+            NullableFlag(typeof(FindAndModifyOperationBase<>).GetProperty("ResultSerializer"), 1).Should().Be(1, "ResultSerializer is IBsonSerializer<TResult>");
+            NullableFlag(Methods(typeof(FindAndModifyValueDeserializer<>), "Deserialize").Single().ReturnParameter, 0).Should().Be(1, "FindAndModifyValueDeserializer.Deserialize returns a bare TResult");
+
+            // E2: the insert/update/delete commands report no operation name; findAndModify reports a literal one
+            Property(typeof(FindAndModifyOperationBase<>), "OperationName").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the guarded inputs stay non-null (no T6 constructor takes an optional argument)
+            foreach (var type in Task6Types())
+            {
+                foreach (var constructor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+                {
+                    AssertParameters(constructor);
+                }
+            }
+
+            // no flow attribute anywhere in the 12 files
+            foreach (var type in Task6Types())
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
+                {
+                    foreach (var parameter in method.GetParameters().Concat(method is MethodInfo m ? new[] { m.ReturnParameter } : Array.Empty<ParameterInfo>()))
+                    {
+                        FlowAttributes(parameter).Should().BeEmpty($"{type.Name}.{method.Name} {parameter.Name}");
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void Task6_interface_parity()
+        {
+            // the interfaces are annotated (oblivious positions on both sides would compare equal)
+            Property(typeof(IWriteOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(IRetryableWriteOperation<>), "WriteConcern").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Methods(typeof(IRetryableWriteOperation<>), "ExecuteAttempt").Single(), "context").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the find-and-modify operations report a literal operation name (a legal narrowing of the interface's string?) and a
+            // nullable write concern like the interface's
+            foreach (var type in new[] { typeof(FindOneAndDeleteOperation<BsonDocument>), typeof(FindOneAndReplaceOperation<BsonDocument>), typeof(FindOneAndUpdateOperation<BsonDocument>) })
+            {
+                AssertInterfaceParityWithNarrowedResults(type, typeof(IWriteOperation<BsonDocument>), "get_OperationName");
+                AssertInterfaceParity(type, typeof(IRetryableWriteOperation<BsonDocument>));
+                AssertInterfaceParity(type, typeof(IExecutableInRetryableWriteContext<BsonDocument>));
+            }
+
+            // E2/E3: the insert/update/delete commands report a null operation name like the interface's (no narrowing)
+            foreach (var type in new[] { typeof(RetryableInsertCommandOperation<BsonDocument>), typeof(RetryableDeleteCommandOperation), typeof(RetryableUpdateCommandOperation) })
+            {
+                AssertInterfaceParity(type, typeof(IWriteOperation<BsonDocument>));
+                AssertInterfaceParity(type, typeof(IRetryableWriteOperation<BsonDocument>));
+                Property(type, "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
+            }
+        }
+
+        [Fact]
+        public void Task6_async_twin_parity()
+        {
+            AssertAsyncTwinParity(typeof(FindAndModifyOperationBase<>)).Should().Be(3); // Execute (binding), Execute (context), ExecuteAttempt
+            foreach (var type in Task6Types().Where(t => t != typeof(FindAndModifyOperationBase<>)))
+            {
+                AssertAsyncTwinParity(type).Should().Be(0, type.Name);
+            }
+        }
+
+        [Fact]
+        public void Write_requests_start_without_their_optional_members_and_their_serializers_omit_them()
+        {
+            // E11: the delete and update requests' optional members start null and the private request serializers write them
+            // only when they are set (the wire shape of the deletes/updates payload documents)
+            var filter = new BsonDocument("x", 1);
+            var update = new BsonDocument("$set", new BsonDocument("y", 2));
+            var updateRequest = new UpdateRequest(UpdateType.Update, filter, update);
+            new object[] { updateRequest.Collation, updateRequest.Hint, updateRequest.Sort, updateRequest.ArrayFilters, updateRequest.CorrelationId }.Should().OnlyContain(x => x == null);
+            var deleteRequest = new DeleteRequest(filter);
+            new object[] { deleteRequest.Collation, deleteRequest.Hint, deleteRequest.CorrelationId }.Should().OnlyContain(x => x == null);
+            deleteRequest.Limit.Should().Be(1);
+            new InsertRequest(filter).CorrelationId.Should().NotHaveValue();
+
+            var deleteSerializer = (IBsonSerializer<DeleteRequest>)Nested(typeof(RetryableDeleteCommandOperation), "DeleteRequestSerializer").GetField("Instance").GetValue(null);
+            SerializeRequest(deleteSerializer, deleteRequest).Should().Be(new BsonDocument { { "q", filter }, { "limit", 1 } });
+            SerializeRequest(deleteSerializer, new DeleteRequest(filter) { Collation = new Collation("en"), Hint = "x_1", Limit = 0 })
+                .Should().Be(new BsonDocument { { "q", filter }, { "limit", 0 }, { "collation", new BsonDocument("locale", "en") }, { "hint", "x_1" } });
+
+            var updateSerializer = (IBsonSerializer<UpdateRequest>)Nested(typeof(RetryableUpdateCommandOperation), "UpdateRequestSerializer").GetField("Instance").GetValue(null);
+            SerializeRequest(updateSerializer, updateRequest).Should().Be(new BsonDocument { { "q", filter }, { "u", update } });
+            var arrayFilter = new BsonDocument("e.v", 1);
+            var fullUpdate = new UpdateRequest(UpdateType.Update, filter, update)
+            {
+                IsMulti = true,
+                IsUpsert = true,
+                Collation = new Collation("en"),
+                ArrayFilters = new[] { arrayFilter },
+                Hint = "x_1",
+                Sort = new BsonDocument("z", -1)
+            };
+            SerializeRequest(updateSerializer, fullUpdate).Should().Be(new BsonDocument
+            {
+                { "q", filter }, { "u", update }, { "multi", true }, { "upsert", true }, { "collation", new BsonDocument("locale", "en") },
+                { "arrayFilters", new BsonArray { arrayFilter } }, { "hint", "x_1" }, { "sort", new BsonDocument("z", -1) }
+            });
+        }
+
+        private static BsonDocument SerializeRequest<TRequest>(IBsonSerializer<TRequest> serializer, TRequest request)
+        {
+            using var stream = new MemoryStream();
+            using (var writer = new BsonBinaryWriter(stream))
+            {
+                serializer.Serialize(BsonSerializationContext.CreateRoot(writer), request);
+            }
+
+            using var reader = new BsonBinaryReader(new MemoryStream(stream.ToArray()));
+            return BsonDocumentSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(reader));
+        }
+
+        [Fact]
+        public void Retryable_write_commands_report_no_operation_name_and_omit_their_optional_members_from_their_commands()
+        {
+            // E2: the insert/update/delete commands report no operation name; E1a/E13: let and bypassDocumentValidation start
+            // null, and the commands add them (and txnNumber) only when set; an acknowledged (server default) write concern and
+            // a plain session send no writeConcern and no readConcern
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+            var connectionDescription = CreateConnectionDescription(supportsSessions: false);
+            var collectionNamespace = new CollectionNamespace("d", "c");
+            var settings = new MessageEncoderSettings();
+            BsonDocument CreateCommand(RetryableWriteCommandOperationBase operation, long? transactionNumber) =>
+                (BsonDocument)operation.GetType().GetMethod("CreateCommand", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(operation, new object[] { operationContext, connectionDescription, transactionNumber });
+
+            var insert = new RetryableInsertCommandOperation<BsonDocument>(collectionNamespace, new BatchableSource<BsonDocument>(new List<BsonDocument>()), BsonDocumentSerializer.Instance, settings);
+            insert.OperationName.Should().BeNull();
+            insert.BypassDocumentValidation.Should().NotHaveValue();
+            CreateCommand(insert, null).Should().Be(new BsonDocument { { "insert", "c" }, { "ordered", true } });
+            insert.BypassDocumentValidation = true;
+            insert.Comment = "note";
+            insert.WriteConcern = WriteConcern.WMajority;
+            CreateCommand(insert, 5L).Should().Be(new BsonDocument
+            {
+                { "insert", "c" }, { "ordered", true }, { "bypassDocumentValidation", true }, { "comment", "note" },
+                { "writeConcern", new BsonDocument("w", "majority") }, { "txnNumber", 5L }
+            });
+
+            var delete = new RetryableDeleteCommandOperation(collectionNamespace, new BatchableSource<DeleteRequest>(new List<DeleteRequest>()), settings);
+            delete.OperationName.Should().BeNull();
+            delete.Let.Should().BeNull();
+            CreateCommand(delete, null).Should().Be(new BsonDocument { { "delete", "c" }, { "ordered", true } });
+            delete.Let = new BsonDocument("v", 1);
+            delete.IsOrdered = false;
+            CreateCommand(delete, 5L).Should().Be(new BsonDocument { { "delete", "c" }, { "ordered", false }, { "txnNumber", 5L }, { "let", new BsonDocument("v", 1) } });
+
+            var update = new RetryableUpdateCommandOperation(collectionNamespace, new BatchableSource<UpdateRequest>(new List<UpdateRequest>()), settings);
+            update.OperationName.Should().BeNull();
+            update.Let.Should().BeNull();
+            update.BypassDocumentValidation.Should().NotHaveValue();
+            CreateCommand(update, null).Should().Be(new BsonDocument { { "update", "c" }, { "ordered", true } });
+            update.BypassDocumentValidation = false;
+            update.Let = new BsonDocument("v", 1);
+            CreateCommand(update, 5L).Should().Be(new BsonDocument
+            {
+                { "update", "c" }, { "ordered", true }, { "bypassDocumentValidation", false }, { "txnNumber", 5L }, { "let", new BsonDocument("v", 1) }
+            });
+        }
+
+        [Fact]
+        public void Find_and_modify_operations_start_without_their_optional_members_and_omit_them_from_their_commands()
+        {
+            // E1a: the collation, comment, write concern, hint, let, projection, sort and array filters start null and the
+            // findAndModify commands add them only when set (the E13 factories run only when their condition holds); a null
+            // write concern sends none (the server default)
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+            var connectionDescription = CreateConnectionDescription(supportsSessions: false);
+            var collectionNamespace = new CollectionNamespace("d", "c");
+            var settings = new MessageEncoderSettings();
+            var filter = new BsonDocument("x", 1);
+            var resultSerializer = new FindAndModifyValueDeserializer<BsonDocument>(BsonDocumentSerializer.Instance);
+
+            var delete = new FindOneAndDeleteOperation<BsonDocument>(collectionNamespace, filter, resultSerializer, settings);
+            new object[] { delete.Collation, delete.Comment, delete.WriteConcern, delete.Hint, delete.Let, delete.Projection, delete.Sort }.Should().OnlyContain(x => x == null);
+            delete.OperationName.Should().Be("findAndModify");
+            delete.CreateCommand(operationContext, connectionDescription, transactionNumber: null).Should().Be(new BsonDocument
+            {
+                { "findAndModify", "c" }, { "query", filter }, { "remove", true }
+            });
+            delete.Sort = new BsonDocument("s", 1);
+            delete.Projection = new BsonDocument("p", 1);
+            delete.MaxTime = TimeSpan.FromSeconds(1);
+            delete.WriteConcern = WriteConcern.WMajority;
+            delete.Collation = new Collation("en");
+            delete.Comment = "note";
+            delete.Hint = "x_1";
+            delete.Let = new BsonDocument("v", 1);
+            delete.CreateCommand(operationContext, connectionDescription, transactionNumber: 5L).Should().Be(new BsonDocument
+            {
+                { "findAndModify", "c" }, { "query", filter }, { "remove", true }, { "sort", new BsonDocument("s", 1) }, { "fields", new BsonDocument("p", 1) },
+                { "maxTimeMS", 1000 }, { "writeConcern", new BsonDocument("w", "majority") }, { "collation", new BsonDocument("locale", "en") },
+                { "comment", "note" }, { "hint", "x_1" }, { "txnNumber", 5L }, { "let", new BsonDocument("v", 1) }
+            });
+
+            var replacement = new BsonDocument("y", 2);
+            var replace = new FindOneAndReplaceOperation<BsonDocument>(collectionNamespace, filter, replacement, resultSerializer, settings);
+            new object[] { replace.Collation, replace.Comment, replace.WriteConcern, replace.Hint, replace.Let, replace.Projection, replace.Sort }.Should().OnlyContain(x => x == null);
+            replace.CreateCommand(operationContext, connectionDescription, transactionNumber: null).Should().Be(new BsonDocument
+            {
+                { "findAndModify", "c" }, { "query", filter }, { "update", replacement }
+            });
+            replace.ReturnDocument = ReturnDocument.After;
+            replace.IsUpsert = true;
+            replace.BypassDocumentValidation = true;
+            replace.Collation = new Collation("en");
+            replace.CreateCommand(operationContext, connectionDescription, transactionNumber: null).Should().Be(new BsonDocument
+            {
+                { "findAndModify", "c" }, { "query", filter }, { "update", replacement }, { "new", true }, { "upsert", true },
+                { "bypassDocumentValidation", true }, { "collation", new BsonDocument("locale", "en") }
+            });
+
+            var update = new BsonDocument("$set", new BsonDocument("y", 2));
+            var updateOperation = new FindOneAndUpdateOperation<BsonDocument>(collectionNamespace, filter, update, resultSerializer, settings);
+            new object[] { updateOperation.ArrayFilters, updateOperation.Collation, updateOperation.Comment, updateOperation.WriteConcern, updateOperation.Hint, updateOperation.Let, updateOperation.Projection, updateOperation.Sort }
+                .Should().OnlyContain(x => x == null);
+            updateOperation.CreateCommand(operationContext, connectionDescription, transactionNumber: null).Should().Be(new BsonDocument
+            {
+                { "findAndModify", "c" }, { "query", filter }, { "update", update }
+            });
+            var arrayFilter = new BsonDocument("e.v", 1);
+            updateOperation.ArrayFilters = new[] { arrayFilter };
+            updateOperation.BypassDocumentValidation = false;
+            updateOperation.MaxTime = TimeSpan.FromSeconds(2);
+            updateOperation.CreateCommand(operationContext, connectionDescription, transactionNumber: null).Should().Be(new BsonDocument
+            {
+                { "findAndModify", "c" }, { "query", filter }, { "update", update }, { "maxTimeMS", 2000 }, { "bypassDocumentValidation", false },
+                { "arrayFilters", new BsonArray { arrayFilter } }
+            });
+        }
+
+        [Fact]
+        public void FindAndModifyValueDeserializer_returns_default_when_nothing_matched()
+        {
+            // E4: value: null (no document matched, or ReturnDocument.Before of an upsert that inserted) and a missing value both
+            // deserialize to default, the reason for the TResult? results
+            var deserializer = new FindAndModifyValueDeserializer<BsonDocument>(BsonDocumentSerializer.Instance);
+            BsonDocument Deserialize(BsonDocument reply)
+            {
+                using var reader = new BsonDocumentReader(reply);
+                return deserializer.Deserialize(BsonDeserializationContext.CreateRoot(reader));
+            }
+
+            Deserialize(new BsonDocument { { "value", BsonNull.Value }, { "ok", 1 } }).Should().BeNull();
+            Deserialize(new BsonDocument("ok", 1)).Should().BeNull();
+            Deserialize(new BsonDocument { { "value", new BsonDocument("a", 1) }, { "ok", 1 } }).Should().Be(new BsonDocument("a", 1));
+
+            deserializer.Equals(null).Should().BeFalse();
+            deserializer.Equals(new FindAndModifyValueDeserializer<BsonDocument>(BsonDocumentSerializer.Instance)).Should().BeTrue();
+        }
     }
 }
 #endif

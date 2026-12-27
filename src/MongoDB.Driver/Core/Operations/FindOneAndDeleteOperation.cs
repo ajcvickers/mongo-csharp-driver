@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -25,11 +27,11 @@ namespace MongoDB.Driver.Core.Operations
     internal sealed class FindOneAndDeleteOperation<TResult> : FindAndModifyOperationBase<TResult>
     {
         private readonly BsonDocument _filter;
-        private BsonValue _hint;
-        private BsonDocument _let;
+        private BsonValue? _hint;
+        private BsonDocument? _let;
         private TimeSpan? _maxTime;
-        private BsonDocument _projection;
-        private BsonDocument _sort;
+        private BsonDocument? _projection;
+        private BsonDocument? _sort;
 
         public FindOneAndDeleteOperation(CollectionNamespace collectionNamespace, BsonDocument filter, IBsonSerializer<TResult> resultSerializer, MessageEncoderSettings messageEncoderSettings)
             : base(collectionNamespace, resultSerializer, messageEncoderSettings)
@@ -42,13 +44,13 @@ namespace MongoDB.Driver.Core.Operations
             get { return _filter; }
         }
 
-        public BsonValue Hint
+        public BsonValue? Hint
         {
             get { return _hint; }
             set { _hint = value; }
         }
 
-        public BsonDocument Let
+        public BsonDocument? Let
         {
             get { return _let; }
             set { _let = value; }
@@ -60,13 +62,13 @@ namespace MongoDB.Driver.Core.Operations
             set { _maxTime = Ensure.IsNullOrInfiniteOrGreaterThanOrEqualToZero(value, nameof(value)); }
         }
 
-        public BsonDocument Projection
+        public BsonDocument? Projection
         {
             get { return _projection; }
             set { _projection = value; }
         }
 
-        public BsonDocument Sort
+        public BsonDocument? Sort
         {
             get { return _sort; }
             set { _sort = value; }
@@ -83,10 +85,10 @@ namespace MongoDB.Driver.Core.Operations
                 { "remove", true },
                 { "sort", _sort, _sort != null },
                 { "fields", _projection, _projection != null },
-                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() },
+                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime!.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() }, // invariant: Add invokes the factory only when its condition, which requires _maxTime.HasValue, is true
                 { "readConcern", readConcern, readConcern != null },
                 { "writeConcern", writeConcern, writeConcern != null },
-                { "collation", () => Collation.ToBsonDocument(), Collation != null },
+                { "collation", () => Collation!.ToBsonDocument(), Collation != null }, // invariant: Add invokes the factory only when its condition (Collation != null) is true
                 { "comment", Comment, Comment != null },
                 { "hint", _hint, _hint != null },
                 { "txnNumber", () => transactionNumber, transactionNumber.HasValue },

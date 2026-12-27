@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson;
@@ -30,13 +32,13 @@ namespace MongoDB.Driver.Core.Operations
             Update = EnsureUpdateIsValid(update, updateType);
         }
 
-        public IEnumerable<BsonDocument> ArrayFilters { get; init; }
-        public Collation Collation { get; init; }
+        public IEnumerable<BsonDocument>? ArrayFilters { get; init; }
+        public Collation? Collation { get; init; }
         public BsonDocument Filter { get; init; }
-        public BsonValue Hint { get; init; }
+        public BsonValue? Hint { get; init; }
         public bool IsMulti { get; init; }
         public bool IsUpsert { get; init; }
-        public BsonDocument Sort { get; init; }
+        public BsonDocument? Sort { get; init; }
         public BsonValue Update { get; init; }
         public UpdateType UpdateType { get; init; }
 

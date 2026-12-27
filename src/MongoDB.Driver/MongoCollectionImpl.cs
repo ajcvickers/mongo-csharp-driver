@@ -411,7 +411,7 @@ namespace MongoDB.Driver
             Ensure.IsNotNull(filter, nameof(filter));
 
             var operation = CreateFindOneAndDeleteOperation(filter, options);
-            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken)!; // invariant: nullability-only conversion Task<TProjection> to Task<TProjection?>; no runtime effect
+            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken);
         }
 
         public override TProjection? FindOneAndReplace<TProjection>(FilterDefinition<TDocument> filter, TDocument replacement, FindOneAndReplaceOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
@@ -443,7 +443,7 @@ namespace MongoDB.Driver
             var replacementObject = Ensure.IsNotNull((object?)replacement, nameof(replacement)); // only box once if it's a struct
 
             var operation = CreateFindOneAndReplaceOperation(filter, replacementObject, options);
-            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken)!; // invariant: nullability-only conversion Task<TProjection> to Task<TProjection?>; no runtime effect
+            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken);
         }
 
         public override TProjection? FindOneAndUpdate<TProjection>(FilterDefinition<TDocument> filter, UpdateDefinition<TDocument> update, FindOneAndUpdateOptions<TDocument, TProjection>? options, CancellationToken cancellationToken = default) where TProjection : default
@@ -486,7 +486,7 @@ namespace MongoDB.Driver
             }
 
             var operation = CreateFindOneAndUpdateOperation(filter, update, options);
-            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken)!; // invariant: nullability-only conversion Task<TProjection> to Task<TProjection?>; no runtime effect
+            return ExecuteWriteOperationAsync(session, operation, options?.Timeout, cancellationToken);
         }
 
         [Obsolete("Use Aggregation pipeline instead.")]

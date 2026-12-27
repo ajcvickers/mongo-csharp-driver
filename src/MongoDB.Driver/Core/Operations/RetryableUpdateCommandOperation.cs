@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson;
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.Core.Operations
     {
         private bool? _bypassDocumentValidation;
         private readonly CollectionNamespace _collectionNamespace;
-        private BsonDocument _let;
+        private BsonDocument? _let;
         private readonly BatchableSource<UpdateRequest> _updates;
 
         public RetryableUpdateCommandOperation(
@@ -56,9 +58,9 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        public override string OperationName => null;
+        public override string? OperationName => null;
 
-        public BsonDocument Let
+        public BsonDocument? Let
         {
             get { return _let; }
             set { _let = value; }
@@ -77,11 +79,11 @@ namespace MongoDB.Driver.Core.Operations
             {
                 { "update", _collectionNamespace.CollectionName },
                 { "ordered", IsOrdered },
-                { "bypassDocumentValidation", () => _bypassDocumentValidation.Value, _bypassDocumentValidation.HasValue },
+                { "bypassDocumentValidation", () => _bypassDocumentValidation!.Value, _bypassDocumentValidation.HasValue }, // invariant: Add invokes the factory only when its condition (_bypassDocumentValidation.HasValue) is true
                 { "comment", Comment, Comment != null },
                 { "readConcern", readConcern, readConcern != null },
                 { "writeConcern", writeConcern, writeConcern != null },
-                { "txnNumber", () => transactionNumber.Value, transactionNumber.HasValue },
+                { "txnNumber", () => transactionNumber!.Value, transactionNumber.HasValue }, // invariant: Add invokes the factory only when its condition (transactionNumber.HasValue) is true
                 { "let", _let, _let != null }
             };
         }

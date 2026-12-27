@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson;
@@ -25,16 +27,16 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal sealed class FindOneAndUpdateOperation<TResult> : FindAndModifyOperationBase<TResult>
     {
-        private IEnumerable<BsonDocument> _arrayFilters;
+        private IEnumerable<BsonDocument>? _arrayFilters;
         private bool? _bypassDocumentValidation;
         private readonly BsonDocument _filter;
-        private BsonValue _hint;
+        private BsonValue? _hint;
         private bool _isUpsert;
-        private BsonDocument _let;
+        private BsonDocument? _let;
         private TimeSpan? _maxTime;
-        private BsonDocument _projection;
+        private BsonDocument? _projection;
         private ReturnDocument _returnDocument;
-        private BsonDocument _sort;
+        private BsonDocument? _sort;
         private readonly BsonValue _update;
 
         public FindOneAndUpdateOperation(CollectionNamespace collectionNamespace, BsonDocument filter, BsonValue update, IBsonSerializer<TResult> resultSerializer, MessageEncoderSettings messageEncoderSettings)
@@ -45,7 +47,7 @@ namespace MongoDB.Driver.Core.Operations
             _returnDocument = ReturnDocument.Before;
         }
 
-        public IEnumerable<BsonDocument> ArrayFilters
+        public IEnumerable<BsonDocument>? ArrayFilters
         {
             get { return _arrayFilters; }
             set { _arrayFilters = value; }
@@ -62,7 +64,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _filter; }
         }
 
-        public BsonValue Hint
+        public BsonValue? Hint
         {
             get { return _hint; }
             set { _hint = value; }
@@ -74,7 +76,7 @@ namespace MongoDB.Driver.Core.Operations
             set { _isUpsert = value; }
         }
 
-        public BsonDocument Let
+        public BsonDocument? Let
         {
             get { return _let; }
             set { _let = value; }
@@ -86,7 +88,7 @@ namespace MongoDB.Driver.Core.Operations
             set { _maxTime = Ensure.IsNullOrInfiniteOrGreaterThanOrEqualToZero(value, nameof(value)); }
         }
 
-        public BsonDocument Projection
+        public BsonDocument? Projection
         {
             get { return _projection; }
             set { _projection = value; }
@@ -98,7 +100,7 @@ namespace MongoDB.Driver.Core.Operations
             set { _returnDocument = value; }
         }
 
-        public BsonDocument Sort
+        public BsonDocument? Sort
         {
             get { return _sort; }
             set { _sort = value; }
@@ -122,14 +124,14 @@ namespace MongoDB.Driver.Core.Operations
                 { "sort", _sort, _sort != null },
                 { "fields", _projection, _projection != null },
                 { "upsert", true, _isUpsert },
-                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() },
+                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime!.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() }, // invariant: Add invokes the factory only when its condition, which requires _maxTime.HasValue, is true
                 { "readConcern", readConcern, readConcern != null },
                 { "writeConcern", writeConcern, writeConcern != null },
-                { "bypassDocumentValidation", () => _bypassDocumentValidation.Value, _bypassDocumentValidation.HasValue },
-                { "collation", () => Collation.ToBsonDocument(), Collation != null },
+                { "bypassDocumentValidation", () => _bypassDocumentValidation!.Value, _bypassDocumentValidation.HasValue }, // invariant: Add invokes the factory only when its condition (_bypassDocumentValidation.HasValue) is true
+                { "collation", () => Collation!.ToBsonDocument(), Collation != null }, // invariant: Add invokes the factory only when its condition (Collation != null) is true
                 { "comment", Comment, Comment != null },
                 { "hint", _hint, _hint != null },
-                { "arrayFilters", () => new BsonArray(_arrayFilters), _arrayFilters != null },
+                { "arrayFilters", () => new BsonArray(_arrayFilters!), _arrayFilters != null }, // invariant: Add invokes the factory only when its condition (_arrayFilters != null) is true
                 { "txnNumber", () => transactionNumber, transactionNumber.HasValue },
                 { "let", _let, _let != null }
             };
