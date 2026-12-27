@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -34,7 +36,7 @@ namespace MongoDB.Driver.Core.Operations
         private int _maxAdaptiveRetries;
         private readonly MessageEncoderSettings _messageEncoderSettings;
         private bool _retryRequested;
-        private WriteConcern _writeConcern;
+        private WriteConcern? _writeConcern;
 
         public UpdateSearchIndexOperation(
             CollectionNamespace collectionNamespace,
@@ -48,7 +50,7 @@ namespace MongoDB.Driver.Core.Operations
             _messageEncoderSettings = Ensure.IsNotNull(messageEncoderSettings, nameof(messageEncoderSettings));
         }
 
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }

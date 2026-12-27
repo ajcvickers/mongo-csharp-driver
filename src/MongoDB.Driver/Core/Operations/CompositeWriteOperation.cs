@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Threading.Tasks;
 using MongoDB.Driver.Core.Bindings;
@@ -29,7 +31,7 @@ namespace MongoDB.Driver.Core.Operations
         {
         }
 
-        public CompositeWriteOperation(string operationName, params (IWriteOperation<TResult>, bool IsMainOperation)[] operations)
+        public CompositeWriteOperation(string? operationName, params (IWriteOperation<TResult>, bool IsMainOperation)[] operations)
         {
             OperationName = operationName;
             _operations = Ensure.IsNotNull(operations, nameof(operations));
@@ -37,11 +39,11 @@ namespace MongoDB.Driver.Core.Operations
             Ensure.That(operations.Count(o => o.IsMainOperation) == 1, message: $"{nameof(CompositeWriteOperation<TResult>)} must have a single main operation.");
         }
 
-        public string OperationName { get; }
+        public string? OperationName { get; }
 
         public TResult Execute(OperationContext operationContext, IWriteBinding binding)
         {
-            TResult result = default;
+            TResult? result = default;
             foreach (var operationInfo in _operations)
             {
                 var itemResult = operationInfo.Operation.Execute(operationContext, binding);
@@ -51,12 +53,12 @@ namespace MongoDB.Driver.Core.Operations
                 }
             }
 
-            return result;
+            return result!; // invariant: the constructor requires exactly one main operation, and the loop assigns its result
         }
 
         public async Task<TResult> ExecuteAsync(OperationContext operationContext, IWriteBinding binding)
         {
-            TResult result = default;
+            TResult? result = default;
             foreach (var operationInfo in _operations)
             {
                 var itemResult = await operationInfo.Operation.ExecuteAsync(operationContext, binding).ConfigureAwait(false);
@@ -66,7 +68,7 @@ namespace MongoDB.Driver.Core.Operations
                 }
             }
 
-            return result;
+            return result!; // invariant: the constructor requires exactly one main operation, and the loop assigns its result
         }
     }
 }

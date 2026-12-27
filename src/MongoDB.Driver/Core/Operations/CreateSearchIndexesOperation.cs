@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,7 +40,7 @@ namespace MongoDB.Driver.Core.Operations
         private readonly MessageEncoderSettings _messageEncoderSettings;
         private readonly IEnumerable<CreateSearchIndexRequest> _requests;
         private bool _retryRequested;
-        private WriteConcern _writeConcern;
+        private WriteConcern? _writeConcern;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="CreateIndexesOperation"/> class.
@@ -58,7 +60,7 @@ namespace MongoDB.Driver.Core.Operations
 
         public string OperationName => "createSearchIndexes";
 
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }

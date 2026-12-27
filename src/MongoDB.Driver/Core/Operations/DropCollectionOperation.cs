@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -33,9 +35,9 @@ namespace MongoDB.Driver.Core.Operations
 
         public static IWriteOperation<BsonDocument> CreateEncryptedDropCollectionOperationIfConfigured(
             CollectionNamespace collectionNamespace,
-            BsonDocument encryptedFields,
-            MessageEncoderSettings messageEncoderSettings,
-            Action<DropCollectionOperation> configureDropCollectionConfigurator)
+            BsonDocument? encryptedFields,
+            MessageEncoderSettings? messageEncoderSettings,
+            Action<DropCollectionOperation>? configureDropCollectionConfigurator)
         {
             var mainOperation = new DropCollectionOperation(collectionNamespace, messageEncoderSettings)
             {
@@ -64,15 +66,15 @@ namespace MongoDB.Driver.Core.Operations
 
         private readonly CollectionNamespace _collectionNamespace;
         private bool _enableOverloadRetargeting;
-        private BsonDocument _encryptedFields;
+        private BsonDocument? _encryptedFields;
         private int _maxAdaptiveRetries;
-        private readonly MessageEncoderSettings _messageEncoderSettings;
+        private readonly MessageEncoderSettings? _messageEncoderSettings;
         private bool _retryRequested;
-        private WriteConcern _writeConcern;
+        private WriteConcern? _writeConcern;
 
         public DropCollectionOperation(
             CollectionNamespace collectionNamespace,
-            MessageEncoderSettings messageEncoderSettings)
+            MessageEncoderSettings? messageEncoderSettings)
         {
             _collectionNamespace = Ensure.IsNotNull(collectionNamespace, nameof(collectionNamespace));
             _messageEncoderSettings = messageEncoderSettings;
@@ -83,20 +85,20 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        internal BsonDocument EncryptedFields
+        internal BsonDocument? EncryptedFields
         {
             get { return _encryptedFields; }
             private set { _encryptedFields = value; }
         }
 
-        public MessageEncoderSettings MessageEncoderSettings
+        public MessageEncoderSettings? MessageEncoderSettings
         {
             get { return _messageEncoderSettings; }
         }
 
         public string OperationName => "dropCollection";
 
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }
@@ -173,7 +175,7 @@ namespace MongoDB.Driver.Core.Operations
                     {
                         throw;
                     }
-                    result = ex.Result;
+                    result = ex.Result!; // invariant: ShouldIgnoreException matched it after reading ex.Code, which dereferences the reply document
                 }
                 return result;
             }
@@ -198,7 +200,7 @@ namespace MongoDB.Driver.Core.Operations
                     {
                         throw;
                     }
-                    result = ex.Result;
+                    result = ex.Result!; // invariant: ShouldIgnoreException matched it after reading ex.Code, which dereferences the reply document
                 }
                 return result;
             }

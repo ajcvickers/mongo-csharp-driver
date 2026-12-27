@@ -1572,7 +1572,7 @@ namespace MongoDB.Driver
                     MaxAdaptiveRetries = _collection.Database.Client.Settings.MaxAdaptiveRetries,
                     MaxTime = options?.MaxTime,
                     RetryRequested = _collection.Database.Client.Settings.RetryWrites,
-                    WriteConcern = _collection.Settings.WriteConcern
+                    WriteConcern = _collection.Settings.WriteConcern! // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
                 };
             }
 

@@ -2723,6 +2723,476 @@ namespace MongoDB.Driver.Tests.Core
                 success.InsertResults.Should().BeEmpty();
             }
         }
+
+        // ---- Task 8: collection, view, index and search-index admin operations ----
+
+        // every type declared in the 13 Task 8 files (compiler-generated closures, local functions and async state machines are
+        // skipped)
+        private static Type[] Task8Types() => new[]
+        {
+            typeof(CompositeWriteOperation<>), typeof(CreateCollectionOperation), typeof(CreateViewOperation), typeof(CreateIndexRequest),
+            typeof(CreateIndexesOperation), typeof(CreateSearchIndexRequest), typeof(CreateSearchIndexesOperation), typeof(UpdateSearchIndexOperation),
+            typeof(DropCollectionOperation), typeof(DropDatabaseOperation), typeof(DropIndexOperation), typeof(DropSearchIndexOperation),
+            typeof(RenameCollectionOperation)
+        };
+
+        // the 10 admin operations (each implements IWriteOperation<BsonDocument> and IRetryableWriteOperation<BsonDocument>)
+        private static Type[] Task8Operations() => Task8Types().Where(t => t.Name.EndsWith("Operation")).ToArray();
+
+        // the nullable reference positions: E1a, the optional settable members and their backing fields (unguarded setters, left
+        // null by every constructor; the commands add them only when they are not null, and a null write concern is the server
+        // default for WriteConcernHelper and the retryable write executor); E12, the search index request's name (null means
+        // the server's default name; the request document omits it), the optional index request members, the encrypted fields
+        // of the create/drop factories (null means a plain operation, no composite) and their internal copies, the create
+        // operation's supported feature (only the encrypted-collection operations require one) and the composite's operation
+        // name (the short constructor passes null); P3/R1, the configurator actions (invoked through ?.) and the encoder
+        // settings that the create-collection, drop-collection, drop-database and rename constructors (and the drop factory)
+        // do not guard and only forward into the T2 WriteCommandOperation(…, MessageEncoderSettings?). The create factory's
+        // settings stay non-null (its encrypted branch forwards them into the guarded CreateIndexesOperation constructor), and
+        // CreateIndexesOperation.WriteConcern is guarded (Task8_guarded_write_concern_setter_rejects_null)
+        private static string[] Task8Nullable() => new[]
+        {
+            "CompositeWriteOperation`1.OperationName", "CompositeWriteOperation`1..ctor(operationName)",
+            "CreateCollectionOperation.CreateEncryptedCreateCollectionOperationIfConfigured(encryptedFields)",
+            "CreateCollectionOperation.CreateEncryptedCreateCollectionOperationIfConfigured(createCollectionOperationConfigurator)",
+            "CreateCollectionOperation._changeStreamPreAndPostImages", "CreateCollectionOperation._clusteredIndex", "CreateCollectionOperation._collation",
+            "CreateCollectionOperation._comment", "CreateCollectionOperation._encryptedFields", "CreateCollectionOperation._indexOptionDefaults",
+            "CreateCollectionOperation._messageEncoderSettings", "CreateCollectionOperation._storageEngine", "CreateCollectionOperation._timeSeriesOptions",
+            "CreateCollectionOperation._validator", "CreateCollectionOperation._writeConcern", "CreateCollectionOperation._supportedFeature",
+            "CreateCollectionOperation.ChangeStreamPreAndPostImages", "CreateCollectionOperation.ClusteredIndex", "CreateCollectionOperation.Collation",
+            "CreateCollectionOperation.Comment", "CreateCollectionOperation.EncryptedFields", "CreateCollectionOperation.IndexOptionDefaults",
+            "CreateCollectionOperation.MessageEncoderSettings", "CreateCollectionOperation.StorageEngine", "CreateCollectionOperation.TimeSeriesOptions",
+            "CreateCollectionOperation.Validator", "CreateCollectionOperation.WriteConcern",
+            "CreateCollectionOperation..ctor(messageEncoderSettings)", "CreateCollectionOperation..ctor(supportedFeature)",
+            "CreateViewOperation._collation", "CreateViewOperation._writeConcern", "CreateViewOperation.Collation", "CreateViewOperation.WriteConcern",
+            "CreateIndexRequest.AdditionalOptions", "CreateIndexRequest.Collation", "CreateIndexRequest.DefaultLanguage", "CreateIndexRequest.LanguageOverride",
+            "CreateIndexRequest.Name", "CreateIndexRequest.PartialFilterExpression", "CreateIndexRequest.StorageEngine", "CreateIndexRequest.Weights",
+            "CreateIndexRequest.WildcardProjection",
+            "CreateIndexesOperation._comment", "CreateIndexesOperation._commitQuorum", "CreateIndexesOperation.Comment", "CreateIndexesOperation.CommitQuorum",
+            "CreateSearchIndexRequest.Name", "CreateSearchIndexRequest..ctor(name)",
+            "CreateSearchIndexesOperation._writeConcern", "CreateSearchIndexesOperation.WriteConcern",
+            "UpdateSearchIndexOperation._writeConcern", "UpdateSearchIndexOperation.WriteConcern",
+            "DropCollectionOperation.CreateEncryptedDropCollectionOperationIfConfigured(encryptedFields)",
+            "DropCollectionOperation.CreateEncryptedDropCollectionOperationIfConfigured(messageEncoderSettings)",
+            "DropCollectionOperation.CreateEncryptedDropCollectionOperationIfConfigured(configureDropCollectionConfigurator)",
+            "DropCollectionOperation._encryptedFields", "DropCollectionOperation._messageEncoderSettings", "DropCollectionOperation._writeConcern",
+            "DropCollectionOperation.EncryptedFields", "DropCollectionOperation.MessageEncoderSettings", "DropCollectionOperation.WriteConcern",
+            "DropCollectionOperation..ctor(messageEncoderSettings)",
+            "DropDatabaseOperation._messageEncoderSettings", "DropDatabaseOperation._writeConcern", "DropDatabaseOperation.MessageEncoderSettings",
+            "DropDatabaseOperation.WriteConcern", "DropDatabaseOperation..ctor(messageEncoderSettings)",
+            "DropIndexOperation._comment", "DropIndexOperation._writeConcern", "DropIndexOperation.Comment", "DropIndexOperation.WriteConcern",
+            "DropSearchIndexOperation._writeConcern", "DropSearchIndexOperation.WriteConcern",
+            "RenameCollectionOperation._messageEncoderSettings", "RenameCollectionOperation._writeConcern", "RenameCollectionOperation.MessageEncoderSettings",
+            "RenameCollectionOperation.WriteConcern", "RenameCollectionOperation..ctor(messageEncoderSettings)"
+        };
+
+        [Fact]
+        public void Task8_reflection_sweep()
+        {
+            var nullable = Task8Nullable();
+            nullable.Should().HaveCount(78).And.OnlyHaveUniqueItems(); // composite 2, create collection 27, view 4, index request 9, indexes 4, search request 2, search create/update 4, drop collection 10, drop database 5, drop index 4, drop search 2, rename 5
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task8Types(), nullable, failures);
+
+            failures.Should().BeEmpty();
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Should().HaveCount(430); // every reference position of the 13 types (independent of the annotations), counted by hand:
+            // CompositeWriteOperation 10 (the operations field, 3 constructor parameters, OperationName, Execute 2 and ExecuteAsync 3
+            // positions; the bare TResult result is skipped), CreateCollectionOperation 60 (13 fields, 13 properties, the factory's
+            // 5 positions, the 2 constructors' 2 and 3 reference parameters, 24 method positions), CreateViewOperation 45 (7 fields,
+            // 8 properties, 5 constructor parameters, 25 method positions), CreateIndexRequest 13 (10 properties, the keys parameter,
+            // GetIndexName and CreateIndexDocument), CreateIndexesOperation 40, CreateSearchIndexRequest 5, CreateSearchIndexesOperation
+            // 34, UpdateSearchIndexOperation 36, DropCollectionOperation 41, DropDatabaseOperation 33, DropIndexOperation 42 (two
+            // constructors), DropSearchIndexOperation 35, RenameCollectionOperation 36 (the operation-name disposers are structs)
+        }
+
+        [Fact]
+        public void Task8_pins()
+        {
+            // the admin operations' results are non-null (raw flag 1 on the type argument of each InterfaceImpl row, the
+            // IExecutableInRetryableWriteContext<BsonDocument> row the compiler emits for the inherited interface included)
+            Task8Operations().Should().HaveCount(10);
+            foreach (var type in Task8Operations())
+            {
+                foreach (var @interface in new[] { typeof(IWriteOperation<>), typeof(IRetryableWriteOperation<>), typeof(IExecutableInRetryableWriteContext<>) })
+                {
+                    InterfaceImplNullableFlag(type, @interface, 1).Should().Be(1, $"{type.Name} : {@interface.Name}<BsonDocument>");
+                }
+            }
+
+            // the composite returns its main operation's bare TResult (raw flag 1 on its InterfaceImpl row and its results)
+            InterfaceImplNullableFlag(typeof(CompositeWriteOperation<>), typeof(IWriteOperation<>), 1).Should().Be(1, "CompositeWriteOperation<TResult> : IWriteOperation<TResult>");
+            NullableFlag(Methods(typeof(CompositeWriteOperation<>), "Execute").Single().ReturnParameter, 0).Should().Be(1, "CompositeWriteOperation.Execute returns a bare TResult");
+            NullableFlag(Methods(typeof(CompositeWriteOperation<>), "ExecuteAsync").Single().ReturnParameter, 1).Should().Be(1, "CompositeWriteOperation.ExecuteAsync returns Task<TResult> of a bare TResult");
+
+            // the admin operations report a literal operation name
+            foreach (var type in Task8Operations())
+            {
+                Property(type, "OperationName").ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.OperationName");
+            }
+
+            // the inputs: only the optional ones are nullable (the guarded namespaces, names, keys, pipelines, definitions and
+            // requests stay non-null)
+            var optional = new Dictionary<Type, string[]>
+            {
+                [typeof(CreateSearchIndexRequest)] = new[] { "name" },
+                [typeof(DropCollectionOperation)] = new[] { "messageEncoderSettings" },
+                [typeof(DropDatabaseOperation)] = new[] { "messageEncoderSettings" },
+                [typeof(RenameCollectionOperation)] = new[] { "messageEncoderSettings" }
+            };
+            foreach (var type in Task8Types().Where(t => t != typeof(CompositeWriteOperation<>) && t != typeof(CreateCollectionOperation)))
+            {
+                foreach (var constructor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+                {
+                    AssertParameters(constructor, optional.TryGetValue(type, out var names) ? names : Array.Empty<string>());
+                }
+            }
+
+            foreach (var constructor in typeof(CreateCollectionOperation).GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                AssertParameters(constructor, constructor.GetParameters().Length == 2 ? new[] { "messageEncoderSettings" } : new[] { "messageEncoderSettings", "supportedFeature" });
+            }
+
+            foreach (var constructor in typeof(CompositeWriteOperation<>).GetConstructors())
+            {
+                AssertParameters(constructor, constructor.GetParameters().Length == 1 ? Array.Empty<string>() : new[] { "operationName" });
+            }
+
+            AssertParameters(Methods(typeof(CreateCollectionOperation), "CreateEncryptedCreateCollectionOperationIfConfigured").Single(), "encryptedFields", "createCollectionOperationConfigurator");
+            AssertParameters(Methods(typeof(DropCollectionOperation), "CreateEncryptedDropCollectionOperationIfConfigured").Single(), "encryptedFields", "messageEncoderSettings", "configureDropCollectionConfigurator");
+
+            // no flow attribute anywhere in the 13 files
+            foreach (var type in Task8Types())
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
+                {
+                    foreach (var parameter in method.GetParameters().Concat(method is MethodInfo m ? new[] { m.ReturnParameter } : Array.Empty<ParameterInfo>()))
+                    {
+                        FlowAttributes(parameter).Should().BeEmpty($"{type.Name}.{method.Name} {parameter.Name}");
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void Task8_guarded_write_concern_setter_rejects_null()
+        {
+            // E1b: CreateIndexesOperation.WriteConcern stays non-null (guard wins) with its WriteConcern.Acknowledged default
+            var operation = new CreateIndexesOperation(new CollectionNamespace("d", "c"), new[] { new CreateIndexRequest(new BsonDocument("x", 1)) }, new MessageEncoderSettings());
+            var info = Property(typeof(CreateIndexesOperation), "WriteConcern");
+            info.ReadState.Should().Be(NullabilityState.NotNull);
+            info.WriteState.Should().Be(NullabilityState.NotNull);
+            operation.WriteConcern.Should().BeSameAs(WriteConcern.Acknowledged);
+            Record.Exception(() => operation.WriteConcern = null).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
+            operation.WriteConcern = WriteConcern.WMajority;
+            operation.WriteConcern.Should().BeSameAs(WriteConcern.WMajority);
+        }
+
+        [Fact]
+        public void Task8_interface_parity()
+        {
+            // the interfaces are annotated (oblivious positions on both sides would compare equal)
+            Property(typeof(IWriteOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(IRetryableWriteOperation<>), "WriteConcern").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Methods(typeof(IExecutableInRetryableWriteContext<>), "Execute").Single(), "context").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the admin operations report a literal operation name (a legal narrowing of the interface's string?) and a nullable
+            // write concern like the interface's, except CreateIndexesOperation, whose guarded write concern narrows it
+            foreach (var type in Task8Operations())
+            {
+                AssertInterfaceParityWithNarrowedResults(type, typeof(IWriteOperation<BsonDocument>), "get_OperationName");
+                AssertInterfaceParity(type, typeof(IExecutableInRetryableWriteContext<BsonDocument>));
+                if (type == typeof(CreateIndexesOperation))
+                {
+                    AssertInterfaceParityWithNarrowedResults(type, typeof(IRetryableWriteOperation<BsonDocument>), "get_WriteConcern");
+                }
+                else
+                {
+                    AssertInterfaceParity(type, typeof(IRetryableWriteOperation<BsonDocument>));
+                    Property(type, "WriteConcern").ReadState.Should().Be(NullabilityState.Nullable, $"{type.Name}.WriteConcern");
+                }
+            }
+
+            // the composite's operation name is nullable like the interface's (the short constructor passes null)
+            AssertInterfaceParity(typeof(CompositeWriteOperation<BsonDocument>), typeof(IWriteOperation<BsonDocument>));
+            Property(typeof(CompositeWriteOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void Task8_async_twin_parity()
+        {
+            AssertAsyncTwinParity(typeof(CompositeWriteOperation<>)).Should().Be(1); // Execute (binding)
+            foreach (var type in Task8Operations())
+            {
+                AssertAsyncTwinParity(type).Should().Be(3, type.Name); // Execute (binding), Execute (context), ExecuteAttempt
+            }
+
+            AssertAsyncTwinParity(typeof(CreateIndexRequest)).Should().Be(0);
+            AssertAsyncTwinParity(typeof(CreateSearchIndexRequest)).Should().Be(0);
+        }
+
+        [Fact]
+        public void Search_index_requests_and_operations_omit_a_null_name_and_type_from_their_commands()
+        {
+            // E12: a null name means the server's default index name, and a null type the default "search" type; neither is sent
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+            var connectionDescription = CreateConnectionDescription(supportsSessions: false);
+            var collectionNamespace = new CollectionNamespace("d", "c");
+            var settings = new MessageEncoderSettings();
+            var definition = new BsonDocument("mappings", new BsonDocument("dynamic", true));
+
+            var request = new CreateSearchIndexRequest(null, null, new BsonDocument());
+            request.Name.Should().BeNull();
+            request.CreateIndexDocument().Should().Be(new BsonDocument("definition", new BsonDocument()));
+            new CreateSearchIndexRequest("i", SearchIndexType.VectorSearch, definition).CreateIndexDocument()
+                .Should().Be(new BsonDocument { { "name", "i" }, { "type", "vectorSearch" }, { "definition", definition } });
+            new CreateSearchIndexRequest(null, SearchIndexType.Search, definition).CreateIndexDocument()
+                .Should().Be(new BsonDocument { { "type", "search" }, { "definition", definition } });
+            Record.Exception(() => new CreateSearchIndexRequest("i", null, null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("definition");
+
+            var create = new CreateSearchIndexesOperation(collectionNamespace, new[] { request }, settings);
+            create.WriteConcern.Should().BeNull();
+            create.CreateCommand(operationContext, connectionDescription, null)
+                .Should().Be(new BsonDocument { { "createSearchIndexes", "c" }, { "indexes", new BsonArray { new BsonDocument("definition", new BsonDocument()) } } });
+
+            var update = new UpdateSearchIndexOperation(collectionNamespace, "i", definition, settings);
+            update.WriteConcern.Should().BeNull();
+            update.CreateCommand(operationContext, connectionDescription, null)
+                .Should().Be(new BsonDocument { { "updateSearchIndex", "c" }, { "name", "i" }, { "definition", definition } });
+
+            var drop = new DropSearchIndexOperation(collectionNamespace, "i", settings);
+            drop.WriteConcern.Should().BeNull();
+            drop.CreateCommand(operationContext, connectionDescription, null).Should().Be(new BsonDocument { { "dropSearchIndex", "c" }, { "name", "i" } });
+        }
+
+        [Fact]
+        public void CreateIndexRequest_starts_without_its_optional_members_and_renders_only_the_key_and_the_default_name()
+        {
+            // E12: the optional members start null and are rendered only when set (the E13 factories); the name falls back to
+            // the additional options' name, then to the name derived from the keys
+            var keys = new BsonDocument { { "x", 1 }, { "y", -1 } };
+            var request = new CreateIndexRequest(keys);
+            new object[]
+            {
+                request.AdditionalOptions, request.Collation, request.DefaultLanguage, request.LanguageOverride, request.Name, request.PartialFilterExpression,
+                request.StorageEngine, request.Weights, request.WildcardProjection
+            }.Should().OnlyContain(x => x == null);
+            request.GetIndexName().Should().Be("x_1_y_-1");
+            request.CreateIndexDocument().Should().Be(new BsonDocument { { "key", keys }, { "name", "x_1_y_-1" } });
+            new CreateIndexRequest(keys) { AdditionalOptions = new BsonDocument { { "name", "fromOptions" }, { "extra", true } } }.CreateIndexDocument()
+                .Should().Be(new BsonDocument { { "key", keys }, { "name", "fromOptions" }, { "extra", true } });
+            new CreateIndexRequest(keys) { Name = "n", AdditionalOptions = new BsonDocument("name", "ignored") }.GetIndexName().Should().Be("n");
+            Record.Exception(() => new CreateIndexRequest(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("keys");
+
+            var full = new CreateIndexRequest(keys)
+            {
+                Name = "n",
+                Background = true,
+                Bits = 26,
+                Collation = new Collation("en"),
+                DefaultLanguage = "fr",
+                ExpireAfter = TimeSpan.FromSeconds(3),
+                Hidden = false,
+                LanguageOverride = "lang",
+                Max = 10,
+                Min = -10,
+                PartialFilterExpression = new BsonDocument("a", 1),
+                Sparse = true,
+                SphereIndexVersion = 3,
+                StorageEngine = new BsonDocument("wiredTiger", new BsonDocument()),
+                TextIndexVersion = 3,
+                Unique = true,
+                Version = 2,
+                Weights = new BsonDocument("t", 5),
+                WildcardProjection = new BsonDocument("w", 1)
+            };
+            full.CreateIndexDocument().Should().Be(new BsonDocument
+            {
+                { "key", keys }, { "name", "n" }, { "background", true }, { "bits", 26 }, { "collation", new BsonDocument("locale", "en") },
+                { "default_language", "fr" }, { "expireAfterSeconds", 3.0 }, { "hidden", false }, { "language_override", "lang" }, { "max", 10.0 },
+                { "min", -10.0 }, { "partialFilterExpression", new BsonDocument("a", 1) }, { "sparse", true }, { "2dsphereIndexVersion", 3 },
+                { "storageEngine", new BsonDocument("wiredTiger", new BsonDocument()) }, { "textIndexVersion", 3 }, { "unique", true }, { "v", 2 },
+                { "weights", new BsonDocument("t", 5) }, { "wildcardProjection", new BsonDocument("w", 1) }
+            });
+        }
+
+        [Fact]
+        public void CreateIndexesOperation_starts_without_its_optional_members_and_omits_them_from_its_command()
+        {
+            // E1a: the comment and commit quorum start null and are sent only when set; the guarded write concern defaults to
+            // Acknowledged, the server default, which sends no writeConcern
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+            var connectionDescription = CreateConnectionDescription(supportsSessions: false);
+            var operation = new CreateIndexesOperation(new CollectionNamespace("d", "c"), new[] { new CreateIndexRequest(new BsonDocument("x", 1)) }, new MessageEncoderSettings());
+            operation.Comment.Should().BeNull();
+            operation.CommitQuorum.Should().BeNull();
+            operation.MaxTime.Should().NotHaveValue();
+            var index = new BsonDocument { { "key", new BsonDocument("x", 1) }, { "name", "x_1" } };
+            operation.CreateCommand(operationContext, connectionDescription, null)
+                .Should().Be(new BsonDocument { { "createIndexes", "c" }, { "indexes", new BsonArray { index } } });
+
+            operation.Comment = "note";
+            operation.CommitQuorum = CreateIndexCommitQuorum.Majority;
+            operation.MaxTime = TimeSpan.FromSeconds(2);
+            operation.WriteConcern = WriteConcern.WMajority;
+            operation.CreateCommand(operationContext, connectionDescription, null).Should().Be(new BsonDocument
+            {
+                { "createIndexes", "c" }, { "indexes", new BsonArray { index } }, { "maxTimeMS", 2000 }, { "writeConcern", new BsonDocument("w", "majority") },
+                { "comment", "note" }, { "commitQuorum", "majority" }
+            });
+        }
+
+        [Fact]
+        public void Create_collection_and_view_operations_start_without_their_optional_members_and_omit_them_from_their_commands()
+        {
+            // E1a/E12: the create-collection factory returns a plain operation without encrypted fields (a null configurator is
+            // tolerated), and a composite (whose operation name is the main operation's) with them; R1: the constructor accepts
+            // null encoder settings
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+            var connectionDescription = CreateConnectionDescription(supportsSessions: false);
+            var collectionNamespace = new CollectionNamespace("d", "c");
+            var settings = new MessageEncoderSettings();
+
+            var plain = CreateCollectionOperation.CreateEncryptedCreateCollectionOperationIfConfigured(collectionNamespace, null, settings, null);
+            var operation = plain.Should().BeOfType<CreateCollectionOperation>().Subject;
+            new object[]
+            {
+                operation.ChangeStreamPreAndPostImages, operation.ClusteredIndex, operation.Collation, operation.Comment, operation.EncryptedFields,
+                operation.IndexOptionDefaults, operation.StorageEngine, operation.TimeSeriesOptions, operation.Validator, operation.WriteConcern
+            }.Should().OnlyContain(x => x == null);
+            operation.CreateCommand(operationContext, connectionDescription, null).Should().Be(new BsonDocument("create", "c"));
+            new CreateCollectionOperation(collectionNamespace, null).MessageEncoderSettings.Should().BeNull();
+
+            var configured = (CreateCollectionOperation)CreateCollectionOperation.CreateEncryptedCreateCollectionOperationIfConfigured(collectionNamespace, null, settings, o =>
+            {
+                o.Capped = true;
+                o.MaxSize = 4096;
+                o.MaxDocuments = 10;
+                o.ValidationAction = DocumentValidationAction.Warn;
+                o.ValidationLevel = DocumentValidationLevel.Moderate;
+                o.Collation = new Collation("en");
+                o.ExpireAfter = TimeSpan.FromSeconds(60);
+                o.TimeSeriesOptions = new TimeSeriesOptions("t");
+            });
+            configured.CreateCommand(operationContext, connectionDescription, null).Should().Be(new BsonDocument
+            {
+                { "create", "c" }, { "capped", true }, { "size", 4096L }, { "max", 10L }, { "validationAction", "warn" }, { "validationLevel", "moderate" },
+                { "collation", new BsonDocument("locale", "en") }, { "expireAfterSeconds", 60.0 }, { "timeseries", new BsonDocument("timeField", "t") }
+            });
+
+            var encrypted = CreateCollectionOperation.CreateEncryptedCreateCollectionOperationIfConfigured(collectionNamespace, new BsonDocument("fields", new BsonArray()), settings, null);
+            encrypted.Should().BeOfType<CompositeWriteOperation<BsonDocument>>().Which.OperationName.Should().Be("createCollection");
+
+            // the view operation's collation and write concern start null and are sent only when set
+            var view = new CreateViewOperation(new DatabaseNamespace("d"), "v", "c", Array.Empty<BsonDocument>(), settings);
+            view.Collation.Should().BeNull();
+            view.WriteConcern.Should().BeNull();
+            view.CreateCommand(operationContext, connectionDescription, null).Should().Be(new BsonDocument { { "create", "v" }, { "viewOn", "c" }, { "pipeline", new BsonArray() } });
+            view.Collation = new Collation("en");
+            view.CreateCommand(operationContext, connectionDescription, null)["collation"].Should().Be(new BsonDocument("locale", "en"));
+        }
+
+        [Fact]
+        public void Drop_and_rename_operations_start_without_their_optional_members_and_omit_them_from_their_commands()
+        {
+            // E1a/E12: the drop-collection factory returns a plain operation without encrypted fields (a null configurator is
+            // tolerated), and a composite with them; R1: the drop-collection, drop-database and rename constructors accept null
+            // encoder settings; the optional members start null and are sent only when set
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+            var connectionDescription = CreateConnectionDescription(supportsSessions: false);
+            var collectionNamespace = new CollectionNamespace("d", "c");
+            var settings = new MessageEncoderSettings();
+
+            var dropCollection = DropCollectionOperation.CreateEncryptedDropCollectionOperationIfConfigured(collectionNamespace, null, null, null)
+                .Should().BeOfType<DropCollectionOperation>().Subject;
+            dropCollection.EncryptedFields.Should().BeNull();
+            dropCollection.WriteConcern.Should().BeNull();
+            dropCollection.MessageEncoderSettings.Should().BeNull();
+            dropCollection.CreateCommand(operationContext, connectionDescription, null).Should().Be(new BsonDocument("drop", "c"));
+            new DropCollectionOperation(collectionNamespace, settings).WriteConcern.Should().BeNull();
+            DropCollectionOperation.CreateEncryptedDropCollectionOperationIfConfigured(collectionNamespace, new BsonDocument("fields", new BsonArray()), settings, null)
+                .Should().BeOfType<CompositeWriteOperation<BsonDocument>>().Which.OperationName.Should().Be("dropCollection");
+
+            var dropDatabase = new DropDatabaseOperation(new DatabaseNamespace("d"), null);
+            dropDatabase.WriteConcern.Should().BeNull();
+            dropDatabase.MessageEncoderSettings.Should().BeNull();
+            dropDatabase.CreateCommand(operationContext, connectionDescription, null).Should().Be(new BsonDocument("dropDatabase", 1));
+
+            var dropIndex = new DropIndexOperation(collectionNamespace, new BsonDocument("x", 1), settings);
+            dropIndex.Comment.Should().BeNull();
+            dropIndex.WriteConcern.Should().BeNull();
+            dropIndex.IndexName.Should().Be("x_1");
+            dropIndex.CreateCommand(operationContext, connectionDescription, null).Should().Be(new BsonDocument { { "dropIndexes", "c" }, { "index", "x_1" } });
+            dropIndex.MaxTime = TimeSpan.FromSeconds(1);
+            dropIndex.Comment = "note";
+            dropIndex.CreateCommand(operationContext, connectionDescription, null).Should().Be(new BsonDocument { { "dropIndexes", "c" }, { "index", "x_1" }, { "maxTimeMS", 1000 }, { "comment", "note" } });
+
+            var rename = new RenameCollectionOperation(collectionNamespace, new CollectionNamespace("d", "c2"), null);
+            rename.WriteConcern.Should().BeNull();
+            rename.MessageEncoderSettings.Should().BeNull();
+            rename.CreateCommand(operationContext, connectionDescription, null).Should().Be(new BsonDocument { { "renameCollection", "d.c" }, { "to", "d.c2" } });
+            rename.DropTarget = true;
+            rename.WriteConcern = WriteConcern.WMajority;
+            rename.CreateCommand(operationContext, connectionDescription, null).Should().Be(new BsonDocument
+            {
+                { "renameCollection", "d.c" }, { "to", "d.c2" }, { "dropTarget", true }, { "writeConcern", new BsonDocument("w", "majority") }
+            });
+        }
+
+        [Fact]
+        public void Drop_operations_ignore_only_namespace_not_found_errors_and_read_their_code_from_the_reply()
+        {
+            // E12: the drop operations' catch returns ex.Result only after ShouldIgnoreException matched it, and the match reads
+            // ex.Code, which dereferences the reply document: an exception without a reply throws before Result is read
+            var connectionId = new ConnectionId(new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017)));
+            var notFound = new MongoCommandException(connectionId, "ns not found", new BsonDocument("drop", "c"), new BsonDocument { { "ok", 0 }, { "code", 26 }, { "errmsg", "ns not found" } });
+            var other = new MongoCommandException(connectionId, "boom", new BsonDocument("drop", "c"), new BsonDocument { { "ok", 0 }, { "code", 2 }, { "errmsg", "boom" } });
+            var withoutReply = new MongoCommandException(connectionId, "no reply", new BsonDocument("drop", "c"));
+            var settings = new MessageEncoderSettings();
+            var collectionNamespace = new CollectionNamespace("d", "c");
+            foreach (var operation in new object[] { new DropCollectionOperation(collectionNamespace, settings), new DropIndexOperation(collectionNamespace, "x_1", settings), new DropSearchIndexOperation(collectionNamespace, "i", settings) })
+            {
+                var shouldIgnoreException = operation.GetType().GetMethod("ShouldIgnoreException", BindingFlags.NonPublic | BindingFlags.Instance);
+                ((bool)shouldIgnoreException.Invoke(operation, new object[] { notFound })).Should().BeTrue(operation.GetType().Name);
+                ((bool)shouldIgnoreException.Invoke(operation, new object[] { other })).Should().BeFalse(operation.GetType().Name);
+                Record.Exception(() => shouldIgnoreException.Invoke(operation, new object[] { withoutReply }))
+                    .Should().BeOfType<TargetInvocationException>().Which.InnerException.Should().BeOfType<NullReferenceException>(operation.GetType().Name);
+            }
+        }
+
+        [Fact]
+        public void CompositeWriteOperation_returns_its_main_operations_result()
+        {
+            // E12: the short constructor leaves the operation name null; the constructor requires exactly one main operation, and
+            // Execute/ExecuteAsync run every operation in order and return the main one's result
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+            var binding = new Mock<IWriteBinding>().Object;
+            var calls = new List<string>();
+            IWriteOperation<BsonDocument> Operation(string name)
+            {
+                var mock = new Mock<IWriteOperation<BsonDocument>>();
+                mock.Setup(o => o.Execute(operationContext, binding)).Returns(() => { calls.Add(name); return new BsonDocument("from", name); });
+                mock.Setup(o => o.ExecuteAsync(operationContext, binding)).Returns(() => { calls.Add(name + "Async"); return Task.FromResult(new BsonDocument("from", name)); });
+                return mock.Object;
+            }
+
+            var composite = new CompositeWriteOperation<BsonDocument>((Operation("a"), false), (Operation("main"), true), (Operation("b"), false));
+            composite.OperationName.Should().BeNull();
+            composite.Execute(operationContext, binding).Should().Be(new BsonDocument("from", "main"));
+            composite.ExecuteAsync(operationContext, binding).GetAwaiter().GetResult().Should().Be(new BsonDocument("from", "main"));
+            calls.Should().Equal("a", "main", "b", "aAsync", "mainAsync", "bAsync");
+            new CompositeWriteOperation<BsonDocument>("named", (Operation("main"), true)).OperationName.Should().Be("named");
+
+            Record.Exception(() => new CompositeWriteOperation<BsonDocument>((Operation("a"), false))).Should().BeOfType<ArgumentException>();
+            Record.Exception(() => new CompositeWriteOperation<BsonDocument>((Operation("a"), true), (Operation("b"), true))).Should().BeOfType<ArgumentException>();
+            Record.Exception(() => new CompositeWriteOperation<BsonDocument>()).Should().BeOfType<ArgumentOutOfRangeException>();
+        }
     }
 }
 #endif

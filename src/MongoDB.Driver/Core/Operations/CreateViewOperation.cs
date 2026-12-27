@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -29,7 +31,7 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal sealed class CreateViewOperation : IWriteOperation<BsonDocument>, IRetryableWriteOperation<BsonDocument>
     {
-        private Collation _collation;
+        private Collation? _collation;
         private readonly DatabaseNamespace _databaseNamespace;
         private bool _enableOverloadRetargeting;
         private int _maxAdaptiveRetries;
@@ -38,7 +40,7 @@ namespace MongoDB.Driver.Core.Operations
         private readonly string _viewName;
         private readonly string _viewOn;
         private bool _retryRequested;
-        private WriteConcern _writeConcern;
+        private WriteConcern? _writeConcern;
 
         public CreateViewOperation(
             DatabaseNamespace databaseNamespace,
@@ -54,7 +56,7 @@ namespace MongoDB.Driver.Core.Operations
             _messageEncoderSettings = Ensure.IsNotNull(messageEncoderSettings, nameof(messageEncoderSettings));
         }
 
-        public Collation Collation
+        public Collation? Collation
         {
             get { return _collation; }
             set { _collation = value; }
@@ -87,7 +89,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _viewOn; }
         }
 
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }
@@ -177,7 +179,7 @@ namespace MongoDB.Driver.Core.Operations
                 { "create", _viewName },
                 { "viewOn", _viewOn },
                 { "pipeline", new BsonArray(_pipeline) },
-                { "collation", () => _collation.ToBsonDocument(), _collation != null },
+                { "collation", () => _collation!.ToBsonDocument(), _collation != null }, // invariant: Add invokes the factory only when its condition (_collation != null) is true
                 { "writeConcern", writeConcern, writeConcern != null }
             };
         }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -30,8 +32,8 @@ namespace MongoDB.Driver.Core.Operations
     internal sealed class CreateIndexesOperation : IWriteOperation<BsonDocument>, IRetryableWriteOperation<BsonDocument>
     {
         private readonly CollectionNamespace _collectionNamespace;
-        private BsonValue _comment;
-        private CreateIndexCommitQuorum _commitQuorum;
+        private BsonValue? _comment;
+        private CreateIndexCommitQuorum? _commitQuorum;
         private bool _enableOverloadRetargeting;
         private int _maxAdaptiveRetries;
         private TimeSpan? _maxTime;
@@ -55,13 +57,13 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
         }
 
-        public CreateIndexCommitQuorum CommitQuorum
+        public CreateIndexCommitQuorum? CommitQuorum
         {
             get => _commitQuorum;
             set => _commitQuorum = value;
@@ -181,11 +183,11 @@ namespace MongoDB.Driver.Core.Operations
             {
                 { "createIndexes", _collectionNamespace.CollectionName },
                 { "indexes", new BsonArray(_requests.Select(request => request.CreateIndexDocument())) },
-                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() },
+                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime!.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() }, // invariant: Add invokes the factory only when its condition, which requires _maxTime.HasValue, is true
                 { "readConcern", readConcern, readConcern != null },
                 { "writeConcern", writeConcern, writeConcern != null },
                 { "comment", _comment, _comment != null },
-                { "commitQuorum", () => _commitQuorum.ToBsonValue(), _commitQuorum != null }
+                { "commitQuorum", () => _commitQuorum!.ToBsonValue(), _commitQuorum != null } // invariant: Add invokes the factory only when its condition (_commitQuorum != null) is true
             };
         }
 

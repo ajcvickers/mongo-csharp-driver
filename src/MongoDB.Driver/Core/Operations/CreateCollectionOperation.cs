@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -33,9 +35,9 @@ namespace MongoDB.Driver.Core.Operations
 
         public static IWriteOperation<BsonDocument> CreateEncryptedCreateCollectionOperationIfConfigured(
             CollectionNamespace collectionNamespace,
-            BsonDocument encryptedFields,
+            BsonDocument? encryptedFields,
             MessageEncoderSettings messageEncoderSettings,
-            Action<CreateCollectionOperation> createCollectionOperationConfigurator)
+            Action<CreateCollectionOperation>? createCollectionOperationConfigurator)
         {
             var mainOperation = new CreateCollectionOperation(
                 collectionNamespace,
@@ -70,40 +72,40 @@ namespace MongoDB.Driver.Core.Operations
         #endregion
 
         private bool? _capped;
-        private BsonDocument _changeStreamPreAndPostImages;
-        private BsonDocument _clusteredIndex;
-        private Collation _collation;
+        private BsonDocument? _changeStreamPreAndPostImages;
+        private BsonDocument? _clusteredIndex;
+        private Collation? _collation;
         private readonly CollectionNamespace _collectionNamespace;
-        private BsonValue _comment;
-        private BsonDocument _encryptedFields;
+        private BsonValue? _comment;
+        private BsonDocument? _encryptedFields;
         private TimeSpan? _expireAfter;
-        private BsonDocument _indexOptionDefaults;
+        private BsonDocument? _indexOptionDefaults;
         private long? _maxDocuments;
         private long? _maxSize;
-        private readonly MessageEncoderSettings _messageEncoderSettings;
-        private BsonDocument _storageEngine;
-        private TimeSeriesOptions _timeSeriesOptions;
+        private readonly MessageEncoderSettings? _messageEncoderSettings;
+        private BsonDocument? _storageEngine;
+        private TimeSeriesOptions? _timeSeriesOptions;
         private DocumentValidationAction? _validationAction;
         private DocumentValidationLevel? _validationLevel;
-        private BsonDocument _validator;
+        private BsonDocument? _validator;
         private bool _enableOverloadRetargeting;
         private int _maxAdaptiveRetries;
         private bool _retryRequested;
-        private WriteConcern _writeConcern;
+        private WriteConcern? _writeConcern;
 
-        private readonly Feature _supportedFeature;
+        private readonly Feature? _supportedFeature;
 
         public CreateCollectionOperation(
             CollectionNamespace collectionNamespace,
-            MessageEncoderSettings messageEncoderSettings)
+            MessageEncoderSettings? messageEncoderSettings)
             : this(collectionNamespace, messageEncoderSettings, supportedFeature: null)
         {
         }
 
         private CreateCollectionOperation(
             CollectionNamespace collectionNamespace,
-            MessageEncoderSettings messageEncoderSettings,
-            Feature supportedFeature)
+            MessageEncoderSettings? messageEncoderSettings,
+            Feature? supportedFeature)
         {
             _collectionNamespace = Ensure.IsNotNull(collectionNamespace, nameof(collectionNamespace));
             _messageEncoderSettings = messageEncoderSettings;
@@ -116,19 +118,19 @@ namespace MongoDB.Driver.Core.Operations
             set { _capped = value; }
         }
 
-        public BsonDocument ChangeStreamPreAndPostImages
+        public BsonDocument? ChangeStreamPreAndPostImages
         {
             get { return _changeStreamPreAndPostImages; }
             set { _changeStreamPreAndPostImages = value; }
         }
 
-        public Collation Collation
+        public Collation? Collation
         {
             get { return _collation; }
             set { _collation = value; }
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
@@ -139,7 +141,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        internal BsonDocument EncryptedFields
+        internal BsonDocument? EncryptedFields
         {
             get { return _encryptedFields; }
             private set { _encryptedFields = value; }
@@ -151,7 +153,7 @@ namespace MongoDB.Driver.Core.Operations
             set { _expireAfter = value; }
         }
 
-        public BsonDocument IndexOptionDefaults
+        public BsonDocument? IndexOptionDefaults
         {
             get { return _indexOptionDefaults; }
             set { _indexOptionDefaults = value; }
@@ -169,20 +171,20 @@ namespace MongoDB.Driver.Core.Operations
             set { _maxSize = Ensure.IsNullOrGreaterThanZero(value, nameof(value)); }
         }
 
-        public MessageEncoderSettings MessageEncoderSettings
+        public MessageEncoderSettings? MessageEncoderSettings
         {
             get { return _messageEncoderSettings; }
         }
 
         public string OperationName => "createCollection";
 
-        public BsonDocument StorageEngine
+        public BsonDocument? StorageEngine
         {
             get { return _storageEngine; }
             set { _storageEngine = value; }
         }
 
-        public TimeSeriesOptions TimeSeriesOptions
+        public TimeSeriesOptions? TimeSeriesOptions
         {
             get { return _timeSeriesOptions; }
             set { _timeSeriesOptions = value; }
@@ -200,13 +202,13 @@ namespace MongoDB.Driver.Core.Operations
             set { _validationLevel = value; }
         }
 
-        public BsonDocument Validator
+        public BsonDocument? Validator
         {
             get { return _validator; }
             set { _validator = value; }
         }
 
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }
@@ -232,7 +234,7 @@ namespace MongoDB.Driver.Core.Operations
             set { _retryRequested = value; }
         }
 
-        public BsonDocument ClusteredIndex
+        public BsonDocument? ClusteredIndex
         {
             get => _clusteredIndex;
             set => _clusteredIndex = value;
@@ -246,20 +248,20 @@ namespace MongoDB.Driver.Core.Operations
             {
                 { "create", _collectionNamespace.CollectionName },
                 { "clusteredIndex", _clusteredIndex, _clusteredIndex != null },
-                { "capped", () => _capped.Value, _capped.HasValue },
-                { "size", () => _maxSize.Value, _maxSize.HasValue },
-                { "max", () => _maxDocuments.Value, _maxDocuments.HasValue },
+                { "capped", () => _capped!.Value, _capped.HasValue }, // invariant: Add invokes the factory only when its condition (_capped.HasValue) is true
+                { "size", () => _maxSize!.Value, _maxSize.HasValue }, // invariant: Add invokes the factory only when its condition (_maxSize.HasValue) is true
+                { "max", () => _maxDocuments!.Value, _maxDocuments.HasValue }, // invariant: Add invokes the factory only when its condition (_maxDocuments.HasValue) is true
                 { "storageEngine", _storageEngine, _storageEngine != null },
                 { "indexOptionDefaults", _indexOptionDefaults, _indexOptionDefaults != null },
                 { "validator", _validator, _validator != null },
-                { "validationAction", () => _validationAction.Value.ToString().ToLowerInvariant(), _validationAction.HasValue },
-                { "validationLevel", () => _validationLevel.Value.ToString().ToLowerInvariant(), _validationLevel.HasValue },
-                { "collation", () => _collation.ToBsonDocument(), _collation != null },
+                { "validationAction", () => _validationAction!.Value.ToString().ToLowerInvariant(), _validationAction.HasValue }, // invariant: Add invokes the factory only when its condition (_validationAction.HasValue) is true
+                { "validationLevel", () => _validationLevel!.Value.ToString().ToLowerInvariant(), _validationLevel.HasValue }, // invariant: Add invokes the factory only when its condition (_validationLevel.HasValue) is true
+                { "collation", () => _collation!.ToBsonDocument(), _collation != null }, // invariant: Add invokes the factory only when its condition (_collation != null) is true
                 { "comment",  _comment, _comment != null },
                 { "readConcern", readConcern, readConcern != null },
                 { "writeConcern", writeConcern, writeConcern != null },
-                { "expireAfterSeconds", () => _expireAfter.Value.TotalSeconds, _expireAfter.HasValue },
-                { "timeseries", () => _timeSeriesOptions.ToBsonDocument(), _timeSeriesOptions != null },
+                { "expireAfterSeconds", () => _expireAfter!.Value.TotalSeconds, _expireAfter.HasValue }, // invariant: Add invokes the factory only when its condition (_expireAfter.HasValue) is true
+                { "timeseries", () => _timeSeriesOptions!.ToBsonDocument(), _timeSeriesOptions != null }, // invariant: Add invokes the factory only when its condition (_timeSeriesOptions != null) is true
                 { "encryptedFields", _encryptedFields, _encryptedFields != null },
                 { "changeStreamPreAndPostImages", _changeStreamPreAndPostImages, _changeStreamPreAndPostImages != null }
             };

@@ -626,7 +626,7 @@ namespace MongoDB.Driver.GridFS
                 EnableOverloadRetargeting = _database.Client.Settings.EnableOverloadRetargeting,
                 MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
                 RetryRequested = _database.Client.Settings.RetryWrites,
-                WriteConcern = _options.WriteConcern ?? _database.Settings.WriteConcern
+                WriteConcern = _options.WriteConcern ?? _database.Settings.WriteConcern! // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
             };
         }
 
@@ -640,7 +640,7 @@ namespace MongoDB.Driver.GridFS
                 EnableOverloadRetargeting = _database.Client.Settings.EnableOverloadRetargeting,
                 MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
                 RetryRequested = _database.Client.Settings.RetryWrites,
-                WriteConcern = _options.WriteConcern ?? _database.Settings.WriteConcern
+                WriteConcern = _options.WriteConcern ?? _database.Settings.WriteConcern! // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
             };
         }
 

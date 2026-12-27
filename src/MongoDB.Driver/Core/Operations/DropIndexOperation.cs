@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -28,14 +30,14 @@ namespace MongoDB.Driver.Core.Operations
     internal sealed class DropIndexOperation : IWriteOperation<BsonDocument>, IRetryableWriteOperation<BsonDocument>
     {
         private readonly CollectionNamespace _collectionNamespace;
-        private BsonValue _comment;
+        private BsonValue? _comment;
         private bool _enableOverloadRetargeting;
         private readonly string _indexName;
         private int _maxAdaptiveRetries;
         private TimeSpan? _maxTime;
         private readonly MessageEncoderSettings _messageEncoderSettings;
         private bool _retryRequested;
-        private WriteConcern _writeConcern;
+        private WriteConcern? _writeConcern;
 
         public DropIndexOperation(
             CollectionNamespace collectionNamespace,
@@ -60,7 +62,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
@@ -78,7 +80,7 @@ namespace MongoDB.Driver.Core.Operations
 
         public string OperationName => "dropIndexes";
 
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }
@@ -118,7 +120,7 @@ namespace MongoDB.Driver.Core.Operations
             {
                 { "dropIndexes", _collectionNamespace.CollectionName },
                 { "index", _indexName },
-                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() },
+                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime!.Value), _maxTime.HasValue && !operationContext.IsRootContextTimeoutConfigured() }, // invariant: Add invokes the factory only when its condition, which requires _maxTime.HasValue, is true
                 { "readConcern", readConcern, readConcern != null },
                 { "writeConcern", writeConcern, writeConcern != null },
                 { "comment", _comment, _comment != null }
@@ -176,7 +178,7 @@ namespace MongoDB.Driver.Core.Operations
                     {
                         throw;
                     }
-                    result = ex.Result;
+                    result = ex.Result!; // invariant: ShouldIgnoreException matched it after reading ex.Code, which dereferences the reply document
                 }
                 return result;
             }
@@ -201,7 +203,7 @@ namespace MongoDB.Driver.Core.Operations
                     {
                         throw;
                     }
-                    result = ex.Result;
+                    result = ex.Result!; // invariant: ShouldIgnoreException matched it after reading ex.Code, which dereferences the reply document
                 }
                 return result;
             }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading.Tasks;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Serializers;
@@ -29,13 +31,13 @@ namespace MongoDB.Driver.Core.Operations
         private readonly DatabaseNamespace _databaseNamespace;
         private bool _enableOverloadRetargeting;
         private int _maxAdaptiveRetries;
-        private readonly MessageEncoderSettings _messageEncoderSettings;
+        private readonly MessageEncoderSettings? _messageEncoderSettings;
         private bool _retryRequested;
-        private WriteConcern _writeConcern;
+        private WriteConcern? _writeConcern;
 
         public DropDatabaseOperation(
             DatabaseNamespace databaseNamespace,
-            MessageEncoderSettings messageEncoderSettings)
+            MessageEncoderSettings? messageEncoderSettings)
         {
             _databaseNamespace = Ensure.IsNotNull(databaseNamespace, nameof(databaseNamespace));
             _messageEncoderSettings = messageEncoderSettings;
@@ -46,14 +48,14 @@ namespace MongoDB.Driver.Core.Operations
             get { return _databaseNamespace; }
         }
 
-        public MessageEncoderSettings MessageEncoderSettings
+        public MessageEncoderSettings? MessageEncoderSettings
         {
             get { return _messageEncoderSettings; }
         }
 
         public string OperationName => "dropDatabase";
 
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }

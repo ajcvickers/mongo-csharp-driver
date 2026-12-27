@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -36,7 +38,7 @@ namespace MongoDB.Driver.Core.Operations
         private int _maxAdaptiveRetries;
         private readonly MessageEncoderSettings _messageEncoderSettings;
         private bool _retryRequested;
-        private WriteConcern _writeConcern;
+        private WriteConcern? _writeConcern;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DropIndexOperation"/> class.
@@ -56,7 +58,7 @@ namespace MongoDB.Driver.Core.Operations
 
         public string OperationName => "dropSearchIndex";
 
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }
@@ -132,7 +134,7 @@ namespace MongoDB.Driver.Core.Operations
                 }
                 catch (MongoCommandException ex) when (ShouldIgnoreException(ex))
                 {
-                    return ex.Result;
+                    return ex.Result!; // invariant: ShouldIgnoreException matched it after reading ex.Code, which dereferences the reply document
                 }
             }
         }
@@ -151,7 +153,7 @@ namespace MongoDB.Driver.Core.Operations
                 }
                 catch (MongoCommandException ex) when (ShouldIgnoreException(ex))
                 {
-                    return ex.Result;
+                    return ex.Result!; // invariant: ShouldIgnoreException matched it after reading ex.Code, which dereferences the reply document
                 }
             }
         }

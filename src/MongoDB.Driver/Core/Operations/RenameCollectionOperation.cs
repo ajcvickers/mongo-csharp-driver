@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading.Tasks;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Serializers;
@@ -30,15 +32,15 @@ namespace MongoDB.Driver.Core.Operations
         private bool? _dropTarget;
         private bool _enableOverloadRetargeting;
         private int _maxAdaptiveRetries;
-        private readonly MessageEncoderSettings _messageEncoderSettings;
+        private readonly MessageEncoderSettings? _messageEncoderSettings;
         private readonly CollectionNamespace _newCollectionNamespace;
         private bool _retryRequested;
-        private WriteConcern _writeConcern;
+        private WriteConcern? _writeConcern;
 
         public RenameCollectionOperation(
             CollectionNamespace collectionNamespace,
             CollectionNamespace newCollectionNamespace,
-            MessageEncoderSettings messageEncoderSettings)
+            MessageEncoderSettings? messageEncoderSettings)
         {
             _collectionNamespace = Ensure.IsNotNull(collectionNamespace, nameof(collectionNamespace));
             _newCollectionNamespace = Ensure.IsNotNull(newCollectionNamespace, nameof(newCollectionNamespace));
@@ -56,7 +58,7 @@ namespace MongoDB.Driver.Core.Operations
             set { _dropTarget = value; }
         }
 
-        public MessageEncoderSettings MessageEncoderSettings
+        public MessageEncoderSettings? MessageEncoderSettings
         {
             get { return _messageEncoderSettings; }
         }
@@ -68,7 +70,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _newCollectionNamespace; }
         }
 
-        public WriteConcern WriteConcern
+        public WriteConcern? WriteConcern
         {
             get { return _writeConcern; }
             set { _writeConcern = value; }
@@ -101,7 +103,7 @@ namespace MongoDB.Driver.Core.Operations
             {
                 { "renameCollection", _collectionNamespace.FullName },
                 { "to", _newCollectionNamespace.FullName },
-                { "dropTarget", () => _dropTarget.Value, _dropTarget.HasValue },
+                { "dropTarget", () => _dropTarget!.Value, _dropTarget.HasValue }, // invariant: Add invokes the factory only when its condition (_dropTarget.HasValue) is true
                 { "writeConcern", writeConcern, writeConcern != null }
             };
         }

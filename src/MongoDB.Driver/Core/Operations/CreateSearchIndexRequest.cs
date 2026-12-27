@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 
@@ -20,11 +22,11 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal sealed class CreateSearchIndexRequest
     {
-        public string Name { get; }
+        public string? Name { get; }
         public SearchIndexType? Type { get; }
         public BsonDocument Definition { get; }
 
-        public CreateSearchIndexRequest(string name, SearchIndexType? type, BsonDocument definition)
+        public CreateSearchIndexRequest(string? name, SearchIndexType? type, BsonDocument definition)
         {
             Name = name;
             Type = type;
