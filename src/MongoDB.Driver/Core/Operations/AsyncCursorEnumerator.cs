@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -24,7 +26,7 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal sealed class AsyncCursorEnumerator<TDocument> : IEnumerator<TDocument>, IAsyncEnumerator<TDocument>
     {
-        private IEnumerator<TDocument> _batchEnumerator;
+        private IEnumerator<TDocument>? _batchEnumerator;
         private readonly CancellationToken _cancellationToken;
         private readonly IAsyncCursor<TDocument> _cursor;
         private bool _disposed;
@@ -50,11 +52,11 @@ namespace MongoDB.Driver.Core.Operations
                 {
                     throw new InvalidOperationException("Enumeration already finished.");
                 }
-                return _batchEnumerator.Current;
+                return _batchEnumerator!.Current; // invariant: started and not finished means MoveNext assigned it; exception: a MoveNext that threw before the first batch leaves null (NullReferenceException as before)
             }
         }
 
-        object IEnumerator.Current
+        object? IEnumerator.Current
         {
             get { return Current; }
         }

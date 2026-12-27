@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
@@ -35,7 +37,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <param name="messageEncoderSettings">The message encoder settings.</param>
         /// <returns>The documents.</returns>
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA2202:Do not dispose objects multiple times")]
-        public static List<TDocument> DeserializeBatch<TDocument>(RawBsonArray batch, IBsonSerializer<TDocument> documentSerializer, MessageEncoderSettings messageEncoderSettings)
+        public static List<TDocument> DeserializeBatch<TDocument>(RawBsonArray batch, IBsonSerializer<TDocument> documentSerializer, MessageEncoderSettings? messageEncoderSettings)
         {
             var documents = new List<TDocument>();
 
@@ -46,7 +48,7 @@ namespace MongoDB.Driver.Core.Operations
             }
             ;
 
-            using (var stream = new ByteBufferStream(batch.Slice, ownsBuffer: false))
+            using (var stream = new ByteBufferStream(batch.Slice!, ownsBuffer: false)) // invariant: both callers pass a reply's raw batch before their using disposes it; Slice is null only after Dispose
             using (var reader = new BsonBinaryReader(stream, readerSettings))
             {
                 var context = BsonDeserializationContext.CreateRoot(reader);

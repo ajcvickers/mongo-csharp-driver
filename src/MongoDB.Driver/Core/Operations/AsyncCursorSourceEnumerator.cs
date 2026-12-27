@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -24,7 +26,7 @@ namespace MongoDB.Driver.Core.Operations
     internal sealed class AsyncCursorSourceEnumerator<TDocument> : IAsyncEnumerator<TDocument>
     {
         private readonly CancellationToken _cancellationToken;
-        private AsyncCursorEnumerator<TDocument> _cursorEnumerator;
+        private AsyncCursorEnumerator<TDocument>? _cursorEnumerator;
         private readonly IAsyncCursorSource<TDocument> _cursorSource;
         private bool _disposed;
 

@@ -23,6 +23,7 @@ using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
@@ -979,6 +980,240 @@ namespace MongoDB.Driver.Tests.Core
             insert.OperationName.Should().BeNull();
             insert.WriteConcern = null;
             insert.WriteConcern.Should().BeNull();
+        }
+
+        // ---- Task 3: cursors, enumerators and adapters ----
+
+        // every type declared in the 6 Task 3 files (compiler-generated closures and async state machines are skipped)
+        private static Type[] Task3Types() => new[]
+        {
+            typeof(AsyncCursor<>), typeof(AsyncCursorEnumerator<>), typeof(AsyncCursorEnumerableOneTimeAdapter<>),
+            typeof(AsyncCursorSourceEnumerableAdapter<>), typeof(AsyncCursorSourceEnumerator<>), typeof(CursorBatchDeserializationHelper)
+        };
+
+        // the nullable reference positions: E8, the cursor's batches (the first batch is consumed by the first MoveNext,
+        // the current batch is null before it and after the last one), its channel source and session (released as soon as
+        // the server cursor is closed), its comment (ClientBulkWriteOperation passes none), its post-batch resume token (the
+        // short constructor passes none) and its encoder settings (every reader tolerates null), the enumerators' batch and
+        // cursor enumerators (null before the first MoveNext and after the last), the non-generic IEnumerator.Current (the BCL
+        // object? shape), and the batch helper's encoder settings (tested for null)
+        private static string[] Task3Nullable() => new[]
+        {
+            "AsyncCursor`1._session", "AsyncCursor`1._channelSource", "AsyncCursor`1._comment", "AsyncCursor`1._currentBatch",
+            "AsyncCursor`1._firstBatch", "AsyncCursor`1._messageEncoderSettings", "AsyncCursor`1._postBatchResumeToken",
+            "AsyncCursor`1.PostBatchResumeToken", "AsyncCursor`1..ctor(comment)", "AsyncCursor`1..ctor(postBatchResumeToken)",
+            "AsyncCursor`1..ctor(messageEncoderSettings)",
+            "AsyncCursorEnumerator`1._batchEnumerator", "AsyncCursorEnumerator`1.System.Collections.IEnumerator.Current",
+            "AsyncCursorEnumerator`1.System.Collections.IEnumerator.get_Current()",
+            "AsyncCursorSourceEnumerator`1._cursorEnumerator",
+            "CursorBatchDeserializationHelper.DeserializeBatch(messageEncoderSettings)"
+        };
+
+        [Fact]
+        public void Task3_reflection_sweep()
+        {
+            var nullable = Task3Nullable();
+            nullable.Should().HaveCount(16).And.OnlyHaveUniqueItems(); // cursor 11, enumerators 4, batch helper 1
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task3Types(), nullable, failures);
+
+            failures.Should().BeEmpty();
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Should().HaveCount(76); // every reference position of the 6 types (independent of the annotations), counted by hand:
+            // AsyncCursor 54 (10 fields, 2 properties, 7 + 8 constructor parameters, 27 method positions; CursorBatch<T> is a
+            // struct), AsyncCursorEnumerator 5, AsyncCursorEnumerableOneTimeAdapter 5, AsyncCursorSourceEnumerableAdapter 5,
+            // AsyncCursorSourceEnumerator 3, CursorBatchDeserializationHelper 4
+        }
+
+        [Fact]
+        public void Task3_pins()
+        {
+            // the cursor and enumerator types carry their caller's TDocument: bare on every interface they implement
+            foreach (var (type, @interface) in new[]
+            {
+                (typeof(AsyncCursor<>), typeof(IAsyncCursor<>)), (typeof(AsyncCursorEnumerator<>), typeof(IEnumerator<>)),
+                (typeof(AsyncCursorEnumerator<>), typeof(IAsyncEnumerator<>)), (typeof(AsyncCursorSourceEnumerator<>), typeof(IAsyncEnumerator<>)),
+                (typeof(AsyncCursorEnumerableOneTimeAdapter<>), typeof(IEnumerable<>)), (typeof(AsyncCursorEnumerableOneTimeAdapter<>), typeof(IAsyncEnumerable<>)),
+                (typeof(AsyncCursorSourceEnumerableAdapter<>), typeof(IEnumerable<>)), (typeof(AsyncCursorSourceEnumerableAdapter<>), typeof(IAsyncEnumerable<>))
+            })
+            {
+                InterfaceImplNullableFlag(type, @interface, 1).Should().Be(1, $"{type.Name} : {@interface.Name}<TDocument>");
+            }
+
+            // E8: AsyncCursor<T>.Current is a non-null IEnumerable<TDocument> (the 1e interface shape, with a pass-through !) and
+            // the enumerators' Current a bare TDocument; the batch helper returns a non-null List<TDocument>
+            var current = typeof(AsyncCursor<>).GetProperty("Current");
+            NullableFlag(current, 0).Should().Be(1, "AsyncCursor.Current is IEnumerable<TDocument>");
+            NullableFlag(current, 1).Should().Be(1, "AsyncCursor.Current carries a bare TDocument");
+            NullableFlag(typeof(AsyncCursorEnumerator<>).GetProperty("Current"), 0).Should().Be(1, "AsyncCursorEnumerator.Current is a bare TDocument");
+            NullableFlag(typeof(AsyncCursorSourceEnumerator<>).GetProperty("Current"), 0).Should().Be(1, "AsyncCursorSourceEnumerator.Current is a bare TDocument");
+            var deserializeBatch = Methods(typeof(CursorBatchDeserializationHelper), "DeserializeBatch").Single();
+            NullableFlag(deserializeBatch.ReturnParameter, 0).Should().Be(1, "DeserializeBatch returns a List<TDocument>");
+            NullableFlag(deserializeBatch.ReturnParameter, 1).Should().Be(1, "DeserializeBatch returns a List<TDocument>");
+
+            // the guarded (or, for the channel source, creator-evidenced) cursor inputs stay non-null on both constructors
+            foreach (var constructor in typeof(AsyncCursor<>).GetConstructors())
+            {
+                AssertParameters(constructor, constructor.GetParameters().Any(p => p.Name == "postBatchResumeToken") ? new[] { "comment", "postBatchResumeToken", "messageEncoderSettings" } : new[] { "comment", "messageEncoderSettings" });
+            }
+
+            // no flow attribute anywhere in the 6 files
+            foreach (var type in Task3Types())
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
+                {
+                    foreach (var parameter in method.GetParameters().Concat(method is MethodInfo m ? new[] { m.ReturnParameter } : Array.Empty<ParameterInfo>()))
+                    {
+                        FlowAttributes(parameter).Should().BeEmpty($"{type.Name}.{method.Name} {parameter.Name}");
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void Task3_interface_parity()
+        {
+            // the 1e cursor interfaces are annotated (oblivious positions on both sides would compare equal)
+            Property(typeof(ICursorBatchInfo), "PostBatchResumeToken").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(IAsyncCursor<>), "Current").ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(IAsyncCursor<>), "MoveNextAsync").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            AssertInterfaceParity(typeof(AsyncCursor<BsonDocument>), typeof(IAsyncCursor<BsonDocument>));
+            AssertInterfaceParity(typeof(AsyncCursor<BsonDocument>), typeof(ICursorBatchInfo));
+            // IAsyncCursor<T>.Current is declared with the interface's type parameter, which the parity helper skips: compare it here
+            Property(typeof(AsyncCursor<>), "Current").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // The enumerators and adapters implement BCL interfaces (IEnumerator<T>, IEnumerator, IAsyncEnumerator<T>,
+            // IEnumerable<T>, IAsyncEnumerable<T>), whose runtime System.Private.CoreLib carries no nullable metadata
+            // (NullabilityInfoContext reads Unknown for IEnumerator.Current), so their parity cannot be read at run time. The
+            // compiler checks it against the annotated net6.0+ reference assemblies (CS8766/CS8767 otherwise); the BCL shapes
+            // are pinned by the sweep (object? IEnumerator.Current) and by the raw flags in Task3_pins (bare TDocument Current).
+            Property(typeof(AsyncCursorEnumerator<>), "System.Collections.IEnumerator.Current").ReadState.Should().Be(NullabilityState.Nullable);
+        }
+
+        [Fact]
+        public void Task3_async_twin_parity()
+        {
+            // Dispose, ExecuteGetMoreCommand, ExecuteKillCursorsCommand, CloseIfNotAlreadyClosedFromDispose, GetNextBatch,
+            // KillCursors (MoveNext, Close and CloseIfNotAlreadyClosed take only a CancellationToken on both twins)
+            AssertAsyncTwinParity(typeof(AsyncCursor<>)).Should().Be(6);
+            AssertAsyncTwinParity(typeof(AsyncCursorEnumerator<>)).Should().Be(2); // MoveNext, Dispose
+            AssertAsyncTwinParity(typeof(AsyncCursorSourceEnumerator<>)).Should().Be(0);
+            AssertAsyncTwinParity(typeof(AsyncCursorEnumerableOneTimeAdapter<>)).Should().Be(0);
+            AssertAsyncTwinParity(typeof(AsyncCursorSourceEnumerableAdapter<>)).Should().Be(0);
+            AssertAsyncTwinParity(typeof(CursorBatchDeserializationHelper)).Should().Be(0);
+        }
+
+        private static AsyncCursor<BsonDocument> CreateClosedServerCursor(IChannelSource channelSource, ICoreSessionHandle session, BsonDocument document) =>
+            new AsyncCursor<BsonDocument>(
+                channelSource,
+                session,
+                new CollectionNamespace("d", "c"),
+                comment: null,
+                new List<BsonDocument> { document },
+                cursorId: 0,
+                batchSize: null,
+                limit: null,
+                BsonDocumentSerializer.Instance,
+                messageEncoderSettings: null,
+                maxTime: null,
+                retryRequested: false,
+                maxAdaptiveRetries: 2,
+                enableOverloadRetargeting: false);
+
+        [Fact]
+        public async Task AsyncCursor_yields_a_closed_server_cursors_first_batch_without_a_channel_request()
+        {
+            // E8: with cursor id 0 the constructor releases the channel source and the session, the first batch is all there
+            // is, and Current is null before the first MoveNext and after MoveNext returned false (the pass-through !)
+            foreach (var async in new[] { false, true })
+            {
+                var channelSource = new Mock<IChannelSource>();
+                var session = new Mock<ICoreSessionHandle>();
+                var document = new BsonDocument("x", 1);
+                var cursor = CreateClosedServerCursor(channelSource.Object, session.Object, document);
+                try
+                {
+                    cursor.Current.Should().BeNull();
+                    cursor.PostBatchResumeToken.Should().BeNull(); // the short constructor passes no post-batch resume token
+                    (async ? await cursor.MoveNextAsync(CancellationToken.None) : cursor.MoveNext(CancellationToken.None)).Should().BeTrue();
+                    cursor.Current.Should().Equal(document);
+                    (async ? await cursor.MoveNextAsync(CancellationToken.None) : cursor.MoveNext(CancellationToken.None)).Should().BeFalse();
+                    cursor.Current.Should().BeNull();
+                }
+                finally
+                {
+                    if (async)
+                    {
+                        await cursor.DisposeAsync();
+                    }
+                    else
+                    {
+                        cursor.Dispose();
+                    }
+                }
+
+                channelSource.Verify(s => s.Dispose(), Times.Once);
+                session.Verify(s => s.Dispose(), Times.Once);
+                channelSource.Verify(s => s.GetChannel(It.IsAny<OperationContext>()), Times.Never);
+                channelSource.Verify(s => s.GetChannelAsync(It.IsAny<OperationContext>()), Times.Never);
+                Record.Exception(() => cursor.Current).Should().BeOfType<ObjectDisposedException>();
+            }
+        }
+
+        [Fact]
+        public async Task Cursor_enumerators_enumerate_the_cursor_and_report_their_state()
+        {
+            // AsyncCursorEnumerator: the batch enumerator is null before the first MoveNext and after the last
+            var document = new BsonDocument("x", 1);
+            var cursor = CreateClosedServerCursor(Mock.Of<IChannelSource>(), Mock.Of<ICoreSessionHandle>(), document);
+            var enumerator = new AsyncCursorEnumerator<BsonDocument>(cursor, default);
+            try
+            {
+                Record.Exception(() => enumerator.Current).Should().BeOfType<InvalidOperationException>();
+                enumerator.MoveNext().Should().BeTrue();
+                enumerator.Current.Should().Be(document);
+                ((System.Collections.IEnumerator)enumerator).Current.Should().Be(document);
+                enumerator.MoveNext().Should().BeFalse();
+                Record.Exception(() => enumerator.Current).Should().BeOfType<InvalidOperationException>();
+            }
+            finally
+            {
+                enumerator.Dispose();
+            }
+
+            Record.Exception(() => cursor.Current).Should().BeOfType<ObjectDisposedException>(); // the enumerator disposed the cursor
+
+            // AsyncCursorSourceEnumerator: no cursor enumerator before the first MoveNextAsync
+            var source = new Mock<IAsyncCursorSource<BsonDocument>>();
+            source.Setup(s => s.ToCursorAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => CreateClosedServerCursor(Mock.Of<IChannelSource>(), Mock.Of<ICoreSessionHandle>(), document));
+            var sourceEnumerator = new AsyncCursorSourceEnumerator<BsonDocument>(source.Object, default);
+            try
+            {
+                Record.Exception(() => sourceEnumerator.Current).Should().BeOfType<InvalidOperationException>();
+                (await sourceEnumerator.MoveNextAsync()).Should().BeTrue();
+                sourceEnumerator.Current.Should().Be(document);
+                (await sourceEnumerator.MoveNextAsync()).Should().BeFalse();
+            }
+            finally
+            {
+                await sourceEnumerator.DisposeAsync();
+            }
+
+            await sourceEnumerator.DisposeAsync(); // idempotent
+        }
+
+        [Fact]
+        public void CursorBatchDeserializationHelper_accepts_null_encoder_settings()
+        {
+            // the helper tests the settings for null and then reads the batch with the default reader settings
+            using var rawDocument = new RawBsonDocument(BsonDocument.Parse("{ batch : [ { a : 1 }, { b : 2 } ] }").ToBson());
+            using var batch = (RawBsonArray)rawDocument["batch"];
+
+            var documents = CursorBatchDeserializationHelper.DeserializeBatch(batch, BsonDocumentSerializer.Instance, messageEncoderSettings: null);
+
+            documents.Should().Equal(BsonDocument.Parse("{ a : 1 }"), BsonDocument.Parse("{ b : 2 }"));
         }
     }
 }

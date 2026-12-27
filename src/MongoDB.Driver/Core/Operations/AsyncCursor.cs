@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,20 +43,20 @@ namespace MongoDB.Driver.Core.Operations
 
         private readonly int? _batchSize;
         private readonly CollectionNamespace _collectionNamespace;
-        private ICoreSessionHandle _session;
-        private IChannelSource _channelSource;
+        private ICoreSessionHandle? _session;
+        private IChannelSource? _channelSource;
         private bool _closed;
-        private readonly BsonValue _comment;
+        private readonly BsonValue? _comment;
         private int _count;
-        private IReadOnlyList<TDocument> _currentBatch;
+        private IReadOnlyList<TDocument>? _currentBatch;
         private long _cursorId;
         private bool _disposed;
-        private IReadOnlyList<TDocument> _firstBatch;
+        private IReadOnlyList<TDocument>? _firstBatch;
         private readonly int? _limit;
         private readonly TimeSpan? _maxTime;
-        private readonly MessageEncoderSettings _messageEncoderSettings;
+        private readonly MessageEncoderSettings? _messageEncoderSettings;
         private readonly long? _operationId;
-        private BsonDocument _postBatchResumeToken;
+        private BsonDocument? _postBatchResumeToken;
         private readonly IBsonSerializer<TDocument> _serializer;
         private readonly bool _wasFirstBatchEmpty;
         private readonly bool _retryRequested;
@@ -65,13 +67,13 @@ namespace MongoDB.Driver.Core.Operations
             IChannelSource channelSource,
             ICoreSessionHandle session,
             CollectionNamespace collectionNamespace,
-            BsonValue comment,
+            BsonValue? comment,
             IReadOnlyList<TDocument> firstBatch,
             long cursorId,
             int? batchSize,
             int? limit,
             IBsonSerializer<TDocument> serializer,
-            MessageEncoderSettings messageEncoderSettings,
+            MessageEncoderSettings? messageEncoderSettings,
             TimeSpan? maxTime,
             bool retryRequested,
             int maxAdaptiveRetries,
@@ -99,14 +101,14 @@ namespace MongoDB.Driver.Core.Operations
             IChannelSource channelSource,
             ICoreSessionHandle session,
             CollectionNamespace collectionNamespace,
-            BsonValue comment,
+            BsonValue? comment,
             IReadOnlyList<TDocument> firstBatch,
             long cursorId,
-            BsonDocument postBatchResumeToken,
+            BsonDocument? postBatchResumeToken,
             int? batchSize,
             int? limit,
             IBsonSerializer<TDocument> serializer,
-            MessageEncoderSettings messageEncoderSettings,
+            MessageEncoderSettings? messageEncoderSettings,
             TimeSpan? maxTime,
             bool retryRequested,
             int maxAdaptiveRetries,
@@ -144,13 +146,13 @@ namespace MongoDB.Driver.Core.Operations
             get
             {
                 ThrowIfDisposed();
-                return _currentBatch;
+                return _currentBatch!; // invariant: none (deliberate, unchanged): null before the first MoveNext and after the last; IAsyncCursor<T>.Current is defined only after MoveNext returned true
             }
         }
 
         public bool WasFirstBatchEmpty => _wasFirstBatchEmpty;
 
-        public BsonDocument PostBatchResumeToken
+        public BsonDocument? PostBatchResumeToken
         {
             get { return _postBatchResumeToken; }
         }
@@ -198,7 +200,7 @@ namespace MongoDB.Driver.Core.Operations
             var cursorDocument = result["cursor"].AsBsonDocument;
             var cursorId = cursorDocument["id"].ToInt64();
             var batch = (RawBsonArray)cursorDocument["nextBatch"];
-            var postBatchResumeToken = (BsonDocument)cursorDocument.GetValue("postBatchResumeToken", null);
+            var postBatchResumeToken = (BsonDocument?)cursorDocument.GetValue("postBatchResumeToken", null);
 
             using (batch)
             {
@@ -214,7 +216,7 @@ namespace MongoDB.Driver.Core.Operations
                 { "getMore", _cursorId },
                 { "collection", _collectionNamespace.CollectionName },
                 { "batchSize", () => CalculateGetMoreNumberToReturn(), _batchSize > 0 || _limit > 0 },
-                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime.Value), _maxTime.HasValue },
+                { "maxTimeMS", () => MaxTimeHelper.ToMaxTimeMS(_maxTime!.Value), _maxTime.HasValue }, // invariant: Add invokes the factory only when its condition (_maxTime.HasValue) is true
                 { "comment", _comment, _comment != null && Feature.GetMoreComment.IsSupported(connectionDescription.MaxWireVersion) },
             };
 
@@ -251,7 +253,7 @@ namespace MongoDB.Driver.Core.Operations
                 };
 
                 using var channelBinding = new ChannelReadWriteBinding(
-                    _channelSource.Server,
+                    _channelSource!.Server, // invariant: only reached for a non-zero cursor id; it is cleared only once the cursor id is 0, which is final
                     channel);
                 result = operation.Execute(operationContext, channelBinding);
             }
@@ -282,7 +284,7 @@ namespace MongoDB.Driver.Core.Operations
                 };
 
                 using var channelBinding = new ChannelReadWriteBinding(
-                    _channelSource.Server,
+                    _channelSource!.Server, // invariant: only reached for a non-zero cursor id; it is cleared only once the cursor id is 0, which is final
                     channel);
                 result = await operation.ExecuteAsync(operationContext, channelBinding).ConfigureAwait(false);
             }
@@ -308,7 +310,7 @@ namespace MongoDB.Driver.Core.Operations
                 BsonDocumentSerializer.Instance,
                 _messageEncoderSettings);
 
-            ThrowIfKillCursorsCommandFailed(result, channel.ConnectionDescription.ConnectionId);
+            ThrowIfKillCursorsCommandFailed(result!, channel.ConnectionDescription.ConnectionId); // invariant: CommandResponseHandling.Return always reads and deserializes the reply; only NoResponseExpected yields default
         }
 
         private async Task ExecuteKillCursorsCommandAsync(OperationContext operationContext, IChannelHandle channel)
@@ -326,7 +328,7 @@ namespace MongoDB.Driver.Core.Operations
                 _messageEncoderSettings)
                 .ConfigureAwait(false);
 
-            ThrowIfKillCursorsCommandFailed(result, channel.ConnectionDescription.ConnectionId);
+            ThrowIfKillCursorsCommandFailed(result!, channel.ConnectionDescription.ConnectionId); // invariant: CommandResponseHandling.Return always reads and deserializes the reply; only NoResponseExpected yields default
         }
 
         public void Dispose()
@@ -372,7 +374,7 @@ namespace MongoDB.Driver.Core.Operations
                     {
                         try
                         {
-                            using var operationContext = new OperationContext(_session, cancellationToken: cancellationToken);
+                            using var operationContext = new OperationContext(_session!, cancellationToken: cancellationToken); // invariant: the cursor id is non-zero; the session is cleared only once it is 0, which is final
                             KillCursors(operationContext);
                         }
                         catch
@@ -398,7 +400,7 @@ namespace MongoDB.Driver.Core.Operations
                     {
                         try
                         {
-                            using var operationContext = new OperationContext(_session, cancellationToken: cancellationToken);
+                            using var operationContext = new OperationContext(_session!, cancellationToken: cancellationToken); // invariant: the cursor id is non-zero; the session is cleared only once it is 0, which is final
                             await KillCursorsAsync(operationContext).ConfigureAwait(false);
                         }
                         catch
@@ -456,7 +458,7 @@ namespace MongoDB.Driver.Core.Operations
         private CursorBatch<TDocument> GetNextBatch(OperationContext operationContext)
         {
             using (EventContext.BeginOperation(_operationId))
-            using (var channel = _channelSource.GetChannel(operationContext))
+            using (var channel = _channelSource!.GetChannel(operationContext)) // invariant: only reached for a non-zero cursor id; it is cleared only once the cursor id is 0, which is final
             {
                 return ExecuteGetMoreCommand(operationContext, channel);
             }
@@ -465,7 +467,7 @@ namespace MongoDB.Driver.Core.Operations
         private async Task<CursorBatch<TDocument>> GetNextBatchAsync(OperationContext operationContext)
         {
             using (EventContext.BeginOperation(_operationId))
-            using (var channel = await _channelSource.GetChannelAsync(operationContext).ConfigureAwait(false))
+            using (var channel = await _channelSource!.GetChannelAsync(operationContext).ConfigureAwait(false)) // invariant: only reached for a non-zero cursor id; it is cleared only once the cursor id is 0, which is final
             {
                 return await ExecuteGetMoreCommandAsync(operationContext, channel).ConfigureAwait(false);
             }
@@ -484,7 +486,7 @@ namespace MongoDB.Driver.Core.Operations
             using (EventContext.BeginOperation(_operationId))
             using (EventContext.BeginKillCursors(_collectionNamespace))
             using (var killCursorGetChannelOperationContext = operationContext.WithTimeout(TimeSpan.FromSeconds(10)))
-            using (var channel = _channelSource.GetChannel(killCursorGetChannelOperationContext))
+            using (var channel = _channelSource!.GetChannel(killCursorGetChannelOperationContext)) // invariant: only reached for a non-zero cursor id; it is cleared only once the cursor id is 0, which is final
             {
                 if (!channel.Connection.IsExpired)
                 {
@@ -501,7 +503,7 @@ namespace MongoDB.Driver.Core.Operations
             using (EventContext.BeginOperation(_operationId))
             using (EventContext.BeginKillCursors(_collectionNamespace))
             using (var killCursorGetChannelOperationContext = operationContext.WithTimeout(TimeSpan.FromSeconds(10)))
-            using (var channel = await _channelSource.GetChannelAsync(killCursorGetChannelOperationContext).ConfigureAwait(false))
+            using (var channel = await _channelSource!.GetChannelAsync(killCursorGetChannelOperationContext).ConfigureAwait(false)) // invariant: only reached for a non-zero cursor id; it is cleared only once the cursor id is 0, which is final
             {
                 if (!channel.Connection.IsExpired)
                 {
@@ -523,7 +525,7 @@ namespace MongoDB.Driver.Core.Operations
 
 
             // TODO: CSOT implement proper way to obtain the operationContext
-            using var operationContext = new OperationContext(_session, cancellationToken: cancellationToken);
+            using var operationContext = new OperationContext(_session!, cancellationToken: cancellationToken); // invariant: TryMoveNext returned false, so the cursor id is non-zero; the session is cleared only once it is 0, which is final
             var batch = GetNextBatch(operationContext);
             SaveBatch(batch);
             return true;
@@ -541,7 +543,7 @@ namespace MongoDB.Driver.Core.Operations
             }
 
             // TODO: CSOT implement proper way to obtain the operationContext
-            using var operationContext = new OperationContext(_session, cancellationToken: cancellationToken);
+            using var operationContext = new OperationContext(_session!, cancellationToken: cancellationToken); // invariant: TryMoveNext returned false, so the cursor id is non-zero; the session is cleared only once it is 0, which is final
             var batch = await GetNextBatchAsync(operationContext).ConfigureAwait(false);
             SaveBatch(batch);
             return true;
