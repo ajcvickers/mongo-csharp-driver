@@ -161,7 +161,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        protected abstract IRetryableWriteOperation<BsonDocument> CreateBatchOperation(Batch batch);
+        protected abstract IRetryableWriteOperation<BsonDocument?> CreateBatchOperation(Batch batch);
 
         protected abstract bool RequestHasHint(TWriteRequest request);
 

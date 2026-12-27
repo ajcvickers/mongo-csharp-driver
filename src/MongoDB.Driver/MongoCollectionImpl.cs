@@ -837,7 +837,7 @@ namespace MongoDB.Driver
                 Let = options.Let,
                 MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
                 RetryRequested = _database.Client.Settings.RetryWrites,
-                WriteConcern = effectiveWriteConcern
+                WriteConcern = effectiveWriteConcern! // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
             };
         }
 

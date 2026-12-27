@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -34,9 +36,9 @@ namespace MongoDB.Driver.Core.Operations
         public static BulkWriteBatchResult Create(
             bool isOrdered,
             IReadOnlyList<WriteRequest> requests,
-            BsonDocument writeCommandResponse,
+            BsonDocument? writeCommandResponse,
             IndexMap indexMap,
-            MongoWriteConcernException writeConcernException)
+            MongoWriteConcernException? writeConcernException)
         {
             var writeErrors = CreateWriteErrors(writeCommandResponse);
             var writeConcernError = CreateWriteConcernError(writeCommandResponse, writeConcernException);
@@ -62,7 +64,7 @@ namespace MongoDB.Driver.Core.Operations
                         break;
                     case WriteRequestType.Update:
                         matchedCount = n - upserts.Count();
-                        BsonValue nModified;
+                        BsonValue? nModified;
                         if (writeCommandResponse != null && writeCommandResponse.TryGetValue("nModified", out nModified))
                         {
                             modifiedCount = nModified.ToInt64();
@@ -91,7 +93,7 @@ namespace MongoDB.Driver.Core.Operations
 
         public static BulkWriteBatchResult Create(
            BulkWriteOperationResult result,
-           MongoBulkWriteOperationException exception,
+           MongoBulkWriteOperationException? exception,
            IndexMap indexMap)
         {
             var matchedCount = 0L;
@@ -110,7 +112,7 @@ namespace MongoDB.Driver.Core.Operations
 
             var unprocessedRequests = __noWriteRequests;
             var writeErrors = __noWriteErrors;
-            BulkWriteConcernError writeConcernError = null;
+            BulkWriteConcernError? writeConcernError = null;
             if (exception != null)
             {
                 unprocessedRequests = exception.UnprocessedRequests;
@@ -158,7 +160,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        private static IReadOnlyList<BulkWriteOperationUpsert> CreateUpserts(BsonDocument writeCommandResponse)
+        private static IReadOnlyList<BulkWriteOperationUpsert> CreateUpserts(BsonDocument? writeCommandResponse)
         {
             var upserts = new List<BulkWriteOperationUpsert>();
 
@@ -176,17 +178,17 @@ namespace MongoDB.Driver.Core.Operations
             return upserts;
         }
 
-        private static BulkWriteConcernError CreateWriteConcernError(
-            BsonDocument writeCommandResponse,
-            MongoWriteConcernException writeConcernException)
+        private static BulkWriteConcernError? CreateWriteConcernError(
+            BsonDocument? writeCommandResponse,
+            MongoWriteConcernException? writeConcernException)
         {
             if (writeCommandResponse != null && writeCommandResponse.Contains("writeConcernError"))
             {
                 var value = (BsonDocument)writeCommandResponse["writeConcernError"];
                 var code = value["code"].ToInt32();
-                var codeName = (string)value.GetValue("codeName", null);
+                var codeName = (string?)value.GetValue("codeName", null);
                 var message = value["errmsg"].AsString;
-                var details = (BsonDocument)value.GetValue("errInfo", null);
+                var details = (BsonDocument?)value.GetValue("errInfo", null);
                 var errorLabels = writeConcernException?.ErrorLabels ?? Array.Empty<string>();
 
                 return new BulkWriteConcernError(code, codeName, message, details, errorLabels);
@@ -195,7 +197,7 @@ namespace MongoDB.Driver.Core.Operations
             return null;
         }
 
-        private static IReadOnlyList<BulkWriteOperationError> CreateWriteErrors(BsonDocument writeCommandResponse)
+        private static IReadOnlyList<BulkWriteOperationError> CreateWriteErrors(BsonDocument? writeCommandResponse)
         {
             var writeErrors = new List<BulkWriteOperationError>();
 
@@ -206,7 +208,7 @@ namespace MongoDB.Driver.Core.Operations
                     var index = value["index"].ToInt32();
                     var code = value["code"].ToInt32();
                     var message = value["errmsg"].AsString;
-                    var details = (BsonDocument)value.GetValue("errInfo", null);
+                    var details = (BsonDocument?)value.GetValue("errInfo", null);
                     var writeError = new BulkWriteOperationError(index, code, message, details);
                     writeErrors.Add(writeError);
                 }
@@ -226,7 +228,7 @@ namespace MongoDB.Driver.Core.Operations
         private readonly IReadOnlyList<WriteRequest> _processedRequests;
         private readonly IReadOnlyList<WriteRequest> _unprocessedRequests;
         private readonly IReadOnlyList<BulkWriteOperationUpsert> _upserts;
-        private readonly BulkWriteConcernError _writeConcernError;
+        private readonly BulkWriteConcernError? _writeConcernError;
         private readonly IReadOnlyList<BulkWriteOperationError> _writeErrors;
 
         public BulkWriteBatchResult(
@@ -239,7 +241,7 @@ namespace MongoDB.Driver.Core.Operations
             long? modifiedCount,
             IReadOnlyList<BulkWriteOperationUpsert> upserts,
             IReadOnlyList<BulkWriteOperationError> writeErrors,
-            BulkWriteConcernError writeConcernError,
+            BulkWriteConcernError? writeConcernError,
             IndexMap indexMap)
         {
             _batchCount = batchCount;
@@ -310,7 +312,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _upserts; }
         }
 
-        public BulkWriteConcernError WriteConcernError
+        public BulkWriteConcernError? WriteConcernError
         {
             get { return _writeConcernError; }
         }

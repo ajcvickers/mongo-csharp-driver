@@ -294,7 +294,7 @@ namespace MongoDB.Driver.GridFS
             var messageEncoderSettings = _bucket.GetMessageEncoderSettings();
             return new BulkMixedWriteOperation(chunksCollectionNamespace, requests, messageEncoderSettings)
             {
-                WriteConcern = _bucket.Options.WriteConcern ?? _bucket.Database.Settings.WriteConcern,
+                WriteConcern = _bucket.Options.WriteConcern ?? _bucket.Database.Settings.WriteConcern!, // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
                 RetryRequested = _bucket.Database.Client.Settings.RetryWrites
             };
         }

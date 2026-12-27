@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -22,11 +24,11 @@ namespace MongoDB.Driver.Core.Operations
     internal sealed class BulkWriteOperationError
     {
         private readonly int _code;
-        private readonly BsonDocument _details;
+        private readonly BsonDocument? _details;
         private readonly int _index;
         private readonly string _message;
 
-        public BulkWriteOperationError(int index, int code, string message, BsonDocument details)
+        public BulkWriteOperationError(int index, int code, string message, BsonDocument? details)
         {
             _code = code;
             _details = details;
@@ -57,7 +59,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _code; }
         }
 
-        public BsonDocument Details
+        public BsonDocument? Details
         {
             get { return _details; }
         }

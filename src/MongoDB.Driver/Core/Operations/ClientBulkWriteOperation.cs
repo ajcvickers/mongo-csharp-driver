@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -32,14 +34,14 @@ namespace MongoDB.Driver.Core.Operations
     {
         private readonly bool? _bypassDocumentValidation;
         private readonly bool _errorsOnly;
-        private readonly Dictionary<int, object> _idsMap = new();
-        private readonly BsonDocument _let;
+        private readonly Dictionary<int, object?> _idsMap = new();
+        private readonly BsonDocument? _let;
         private readonly RenderArgs<BsonDocument> _renderArgs;
         private readonly IBatchableSource<BulkWriteModel> _writeModels;
 
         public ClientBulkWriteOperation(
             IReadOnlyList<BulkWriteModel> writeModels,
-            ClientBulkWriteOptions options,
+            ClientBulkWriteOptions? options,
             MessageEncoderSettings messageEncoderSettings,
             RenderArgs<BsonDocument> renderArgs)
             : base(DatabaseNamespace.Admin, messageEncoderSettings)
@@ -72,7 +74,7 @@ namespace MongoDB.Driver.Core.Operations
                 { "let", _let, _let != null },
                 { "readConcern", readConcern, readConcern != null },
                 { "writeConcern", writeConcern, writeConcern != null },
-                { "txnNumber", () => transactionNumber.Value, transactionNumber.HasValue }
+                { "txnNumber", () => transactionNumber!.Value, transactionNumber.HasValue } // invariant: Add invokes the factory only when its condition (transactionNumber.HasValue) is true
             };
         }
 
@@ -100,7 +102,7 @@ namespace MongoDB.Driver.Core.Operations
             while (true)
             {
                 using var context = new RetryableWriteContext(binding, GetEffectiveRetryRequested(), MaxAdaptiveRetries, EnableOverloadRetargeting);
-                BsonDocument serverResponse = null;
+                BsonDocument? serverResponse = null;
                 try
                 {
                     serverResponse = base.Execute(operationContext, context);
@@ -158,7 +160,7 @@ namespace MongoDB.Driver.Core.Operations
             while (true)
             {
                 using var context = new RetryableWriteContext(binding, GetEffectiveRetryRequested(), MaxAdaptiveRetries, EnableOverloadRetargeting);
-                BsonDocument serverResponse = null;
+                BsonDocument? serverResponse = null;
                 try
                 {
                     serverResponse = await base.ExecuteAsync(operationContext, context).ConfigureAwait(false);
@@ -215,7 +217,7 @@ namespace MongoDB.Driver.Core.Operations
         {
             if (bulkWriteResult.TopLevelException != null)
             {
-                ClientBulkWriteResult partialResult = null;
+                ClientBulkWriteResult? partialResult = null;
                 if (_writeModels.Offset != 0)
                 {
                     partialResult = ToClientBulkWriteResult(bulkWriteResult);
@@ -269,10 +271,10 @@ namespace MongoDB.Driver.Core.Operations
                     bulkWriteResult.ConcernErrors);
             }
 
-            return result;
+            return result!; // invariant: ToClientBulkWriteResult returns null only when there are write errors (writeModels is non-empty), and those throw above
         }
 
-        private IAsyncCursor<BsonDocument> GetIndividualResultsCursor(OperationContext operationContext, RetryableWriteContext context, BsonDocument bulkWriteResponse)
+        private IAsyncCursor<BsonDocument>? GetIndividualResultsCursor(OperationContext operationContext, RetryableWriteContext context, BsonDocument bulkWriteResponse)
         {
             if (!bulkWriteResponse.TryGetElement("cursor", out var cursorElement))
             {
@@ -370,7 +372,7 @@ namespace MongoDB.Driver.Core.Operations
                 }
                 else
                 {
-                    BsonDocument errInfo = null;
+                    BsonDocument? errInfo = null;
                     if (operationResponse.TryGetElement("errInfo", out var errInfoElement))
                     {
                         errInfo = errInfoElement.Value.AsBsonDocument;
@@ -379,7 +381,7 @@ namespace MongoDB.Driver.Core.Operations
                     var operationError = new BulkWriteOperationError(
                         operationIndex,
                         operationResponse["code"].AsInt32,
-                        operationResponse["errmsg"]?.AsString,
+                        (operationResponse["errmsg"]?.AsString)!, // invariant: the BsonDocument indexer throws for a missing element and never returns null, so the ?. is dead
                         errInfo);
 
                     bulkWriteResult.Errors.Add(
@@ -389,7 +391,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        private ClientBulkWriteResult ToClientBulkWriteResult(BulkWriteRawResult rawResult)
+        private ClientBulkWriteResult? ToClientBulkWriteResult(BulkWriteRawResult rawResult)
         {
             if (WriteConcern?.Equals(WriteConcern.Unacknowledged) == true)
             {
@@ -431,7 +433,7 @@ namespace MongoDB.Driver.Core.Operations
             public long MatchedCount { get; set; }
             public long ModifiedCount { get; set; }
             public long UpsertedCount { get; set; }
-            public Exception TopLevelException { get; set; }
+            public Exception? TopLevelException { get; set; }
             public List<MongoWriteConcernException> ConcernErrors { get; set; } = new();
             public Dictionary<int, BulkWriteDeleteResult> DeleteResults { get; } = new();
             public Dictionary<int, WriteError> Errors { get; } = new();

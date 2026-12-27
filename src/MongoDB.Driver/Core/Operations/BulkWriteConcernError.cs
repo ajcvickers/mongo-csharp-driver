@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson;
@@ -23,22 +25,22 @@ namespace MongoDB.Driver.Core.Operations
     internal sealed class BulkWriteConcernError
     {
         private readonly int _code;
-        private readonly string _codeName;
-        private readonly BsonDocument _details;
+        private readonly string? _codeName;
+        private readonly BsonDocument? _details;
         private readonly IEnumerable<string> _errorLabels;
         private readonly string _message;
 
-        public BulkWriteConcernError(int code, string message, BsonDocument details)
+        public BulkWriteConcernError(int code, string message, BsonDocument? details)
             : this(code, null, message, details)
         {
         }
 
-        public BulkWriteConcernError(int code, string codeName, string message, BsonDocument details)
+        public BulkWriteConcernError(int code, string? codeName, string message, BsonDocument? details)
             : this(code, codeName, message, details, new string[0])
         {
         }
 
-        public BulkWriteConcernError(int code, string codeName, string message, BsonDocument details, IEnumerable<string> errorLabels)
+        public BulkWriteConcernError(int code, string? codeName, string message, BsonDocument? details, IEnumerable<string> errorLabels)
         {
             _code = code;
             _codeName = codeName;
@@ -52,12 +54,12 @@ namespace MongoDB.Driver.Core.Operations
             get { return _code; }
         }
 
-        public string CodeName
+        public string? CodeName
         {
             get { return _codeName; }
         }
 
-        public BsonDocument Details
+        public BsonDocument? Details
         {
             get { return _details; }
         }

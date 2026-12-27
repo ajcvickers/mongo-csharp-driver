@@ -2299,6 +2299,430 @@ namespace MongoDB.Driver.Tests.Core
             deserializer.Equals(null).Should().BeFalse();
             deserializer.Equals(new FindAndModifyValueDeserializer<BsonDocument>(BsonDocumentSerializer.Instance)).Should().BeTrue();
         }
+
+        // ---- Task 7: bulk write results and errors, the bulk operations and client bulk write ----
+
+        // every type declared in the 12 Task 7 files (BulkInsertOperation.cs also declares its private request serializer,
+        // BulkMixedWriteOperation.cs its private Batch, BatchHelper and BatchHelper.WriteRequestWithIndex,
+        // ClientBulkWriteOperation.cs its private BulkWriteRawResult; compiler-generated closures, iterators and async state
+        // machines are skipped)
+        private static Type[] Task7Types() => new[]
+        {
+            typeof(BulkWriteOperationError), typeof(BulkWriteConcernError), typeof(BulkWriteOperationUpsert), typeof(MongoBulkWriteOperationException),
+            typeof(BulkWriteBatchResult), typeof(BulkWriteBatchResultCombiner), typeof(BulkWriteOperationResultConverter),
+            typeof(BulkInsertOperation), Nested(typeof(BulkInsertOperation), "InsertRequestSerializer"), typeof(BulkDeleteOperation), typeof(BulkUpdateOperation),
+            typeof(BulkMixedWriteOperation), Nested(typeof(BulkMixedWriteOperation), "Batch"), Nested(typeof(BulkMixedWriteOperation), "BatchHelper"),
+            Nested(Nested(typeof(BulkMixedWriteOperation), "BatchHelper"), "WriteRequestWithIndex"),
+            typeof(ClientBulkWriteOperation), Nested(typeof(ClientBulkWriteOperation), "BulkWriteRawResult")
+        };
+
+        // the nullable reference positions: E10, the optional error details and code name (the replies' errInfo and codeName
+        // are optional), the write concern error of a batch result and of the bulk exception (null unless the reply carried
+        // one), the batch result's inputs (no response for an unacknowledged write, no write concern exception, no bulk
+        // exception), the combiner's connection id (the 1g base passes channel?.ConnectionDescription.ConnectionId) and the
+        // converter's write concern result (null for an unacknowledged result); E1a, the optional let/comment members and
+        // backing fields and BulkMixedWriteOperation's defaulted operation name; E14, the private Batch members its single
+        // creator fills after construction (Result after the batch has been yielded); E9, ClientBulkWriteOperation's options
+        // (every read is options?.), let, its null individual-results cursor and partial result, and the raw result's top-level
+        // exception. BulkMixedWriteOperation.WriteConcern is guarded and stays non-null (Task7_guarded_write_concern_setter...)
+        private static string[] Task7Nullable() => new[]
+        {
+            "BulkWriteOperationError._details", "BulkWriteOperationError.Details", "BulkWriteOperationError..ctor(details)",
+            "BulkWriteConcernError._codeName", "BulkWriteConcernError._details", "BulkWriteConcernError.CodeName", "BulkWriteConcernError.Details",
+            "BulkWriteConcernError..ctor(codeName)", "BulkWriteConcernError..ctor(details)",
+            "MongoBulkWriteOperationException._writeConcernError", "MongoBulkWriteOperationException.WriteConcernError",
+            "MongoBulkWriteOperationException..ctor(writeConcernError)", "MongoBulkWriteOperationException.FormatMessage(writeConcernError)",
+            "BulkWriteBatchResult.Create(writeCommandResponse)", "BulkWriteBatchResult.Create(writeConcernException)", "BulkWriteBatchResult.Create(exception)",
+            "BulkWriteBatchResult.CreateUpserts(writeCommandResponse)", "BulkWriteBatchResult.CreateWriteConcernError(writeCommandResponse)",
+            "BulkWriteBatchResult.CreateWriteConcernError(writeConcernException)", "BulkWriteBatchResult.CreateWriteConcernError()",
+            "BulkWriteBatchResult.CreateWriteErrors(writeCommandResponse)", "BulkWriteBatchResult._writeConcernError", "BulkWriteBatchResult.WriteConcernError",
+            "BulkWriteBatchResult..ctor(writeConcernError)",
+            "BulkWriteBatchResultCombiner.CombineWriteConcernErrors()", "BulkWriteBatchResultCombiner.CreateResultOrThrowIfHasErrors(connectionId)",
+            "BulkWriteOperationResultConverter.ToWriteConcernResult()", "BulkWriteOperationResultConverter.ToWriteConcernResult(bulkWriteException)",
+            "BulkDeleteOperation._let", "BulkDeleteOperation.Let",
+            "BulkUpdateOperation._let", "BulkUpdateOperation.Let",
+            "BulkMixedWriteOperation._comment", "BulkMixedWriteOperation._let", "BulkMixedWriteOperation._operationName",
+            "BulkMixedWriteOperation.Comment", "BulkMixedWriteOperation.Let", "BulkMixedWriteOperation..ctor(operationName)",
+            "Batch.Requests", "Batch.IndexMap", "Batch.WriteConcern", "Batch.Result",
+            "ClientBulkWriteOperation._let", "ClientBulkWriteOperation..ctor(options)", "ClientBulkWriteOperation.GetIndividualResultsCursor()",
+            "ClientBulkWriteOperation.ToClientBulkWriteResult()",
+            "BulkWriteRawResult.TopLevelException"
+        };
+
+        // nested nullable positions: the 1g base's CreateBatchOperation returns an IRetryableWriteOperation<BsonDocument?> (the
+        // retryable insert/update/delete commands return null for an unacknowledged write, E3), copied by the three overrides;
+        // E9, ClientBulkWriteOperation's ids map (Dictionary<int, object?>, the 2d ClientBulkWriteOpsCommandMessageSection type)
+        private static readonly string[] __task7NullableNested =
+        {
+            "BulkInsertOperation.CreateBatchOperation() nested BsonDocument is Nullable",
+            "BulkDeleteOperation.CreateBatchOperation() nested BsonDocument is Nullable",
+            "BulkUpdateOperation.CreateBatchOperation() nested BsonDocument is Nullable",
+            "ClientBulkWriteOperation._idsMap nested Object is Nullable"
+        };
+
+        [Fact]
+        public void Task7_reflection_sweep()
+        {
+            var nullable = Task7Nullable();
+            nullable.Should().HaveCount(47).And.OnlyHaveUniqueItems(); // errors 9, exception 4, batch result 11, combiner 2, converter 2, unmixed 4, mixed 6, Batch 4, client bulk write 5
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task7Types(), nullable, failures);
+
+            failures.Should().BeEquivalentTo(__task7NullableNested);
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Should().HaveCount(237); // every reference position of the 17 types (independent of the annotations), counted by hand:
+            // BulkWriteOperationError 8, BulkWriteConcernError 17 (4 fields, 4 properties, 3 constructors with 2, 3 and 4
+            // reference parameters), BulkWriteOperationUpsert 5, MongoBulkWriteOperationException 16, BulkWriteBatchResult 43 (9 fields
+            // including the 3 static empty lists, 6 properties, 28 method and constructor positions), BulkWriteBatchResultCombiner
+            // 15, BulkWriteOperationResultConverter 8, BulkInsertOperation 6, InsertRequestSerializer 5, BulkDeleteOperation 8,
+            // BulkUpdateOperation 8, BulkMixedWriteOperation 45 (7 fields, 7 properties, 23 method positions, 2 constructors
+            // with 4 reference parameters each; the operation-id disposer is a struct), Batch 4, BatchHelper 9,
+            // WriteRequestWithIndex 1, ClientBulkWriteOperation 33 (3 fields, OperationName, 26 method positions, 3 reference
+            // constructor parameters; RenderArgs is a struct), BulkWriteRawResult 6
+        }
+
+        [Fact]
+        public void Task7_pins()
+        {
+            // the bulk operations' results are non-null (raw flag 1 on the InterfaceImpl type argument)
+            InterfaceImplNullableFlag(typeof(BulkMixedWriteOperation), typeof(IWriteOperation<>), 1).Should().Be(1, "BulkMixedWriteOperation : IWriteOperation<BulkWriteOperationResult>");
+            InterfaceImplNullableFlag(typeof(ClientBulkWriteOperation), typeof(IWriteOperation<>), 1).Should().Be(1, "ClientBulkWriteOperation : IWriteOperation<ClientBulkWriteResult>");
+
+            // E3 through the 1g base: CreateBatchOperation returns a non-null IRetryableWriteOperation<BsonDocument?>, and the
+            // three overrides copy it
+            foreach (var type in new[] { typeof(BulkUnmixedWriteOperationBase<>), typeof(BulkInsertOperation), typeof(BulkDeleteOperation), typeof(BulkUpdateOperation) })
+            {
+                var createBatchOperation = Methods(type, "CreateBatchOperation").Single();
+                NullableFlag(createBatchOperation.ReturnParameter, 0).Should().Be(1, $"{type.Name}.CreateBatchOperation returns a non-null operation");
+                NullableFlag(createBatchOperation.ReturnParameter, 1).Should().Be(2, $"{type.Name}.CreateBatchOperation returns IRetryableWriteOperation<BsonDocument?>");
+            }
+
+            // E9: the ids map is the 2d Dictionary<int, object?> (SetDocumentIdIfMissing returns object?)
+            var idsMap = typeof(ClientBulkWriteOperation).GetField("_idsMap", BindingFlags.NonPublic | BindingFlags.Instance);
+            NullableFlag(idsMap, 0).Should().Be(1, "_idsMap is a non-null dictionary");
+            NullableFlag(idsMap, 1).Should().Be(2, "_idsMap is Dictionary<int, object?>");
+
+            // the operation names are literal (a null operation name falls back to "bulkWrite")
+            Property(typeof(BulkMixedWriteOperation), "OperationName").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(ClientBulkWriteOperation), "OperationName").ReadState.Should().Be(NullabilityState.NotNull);
+            // E10: the batch result's processed/unprocessed requests, upserts, write errors and index map stay non-null
+            foreach (var name in new[] { "IndexMap", "ProcessedRequests", "UnprocessedRequests", "Upserts", "WriteErrors" })
+            {
+                Property(typeof(BulkWriteBatchResult), name).ReadState.Should().Be(NullabilityState.NotNull, $"BulkWriteBatchResult.{name}");
+            }
+
+            // the inputs: only the optional ones are nullable
+            var optional = new Dictionary<Type, string[]>
+            {
+                [typeof(BulkWriteOperationError)] = new[] { "details" },
+                [typeof(MongoBulkWriteOperationException)] = new[] { "writeConcernError" },
+                [typeof(BulkWriteBatchResult)] = new[] { "writeConcernError" },
+                [typeof(BulkMixedWriteOperation)] = new[] { "operationName" },
+                [typeof(ClientBulkWriteOperation)] = new[] { "options" }
+            };
+            foreach (var type in Task7Types())
+            {
+                foreach (var constructor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+                {
+                    if (type == typeof(BulkWriteConcernError))
+                    {
+                        AssertParameters(constructor, constructor.GetParameters().Length == 3 ? new[] { "details" } : new[] { "codeName", "details" });
+                    }
+                    else
+                    {
+                        AssertParameters(constructor, optional.TryGetValue(type, out var names) ? names : Array.Empty<string>());
+                    }
+                }
+            }
+
+            AssertParameters(Methods(typeof(BulkWriteBatchResultCombiner), "CreateResultOrThrowIfHasErrors").Single(), "connectionId");
+            AssertParameters(Methods(typeof(BulkWriteBatchResultCombiner), "CreateBulkWriteException").Single());
+            AssertParameters(Methods(typeof(BulkWriteOperationResultConverter), "ToWriteConcernException").Single());
+
+            // no flow attribute anywhere in the 12 files
+            foreach (var type in Task7Types())
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
+                {
+                    foreach (var parameter in method.GetParameters().Concat(method is MethodInfo m ? new[] { m.ReturnParameter } : Array.Empty<ParameterInfo>()))
+                    {
+                        FlowAttributes(parameter).Should().BeEmpty($"{type.Name}.{method.Name} {parameter.Name}");
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void Task7_guarded_write_concern_setter_rejects_null()
+        {
+            // E1b: BulkMixedWriteOperation.WriteConcern stays non-null (guard wins) with its WriteConcern.Acknowledged default
+            var operation = new BulkMixedWriteOperation(new CollectionNamespace("d", "c"), new WriteRequest[] { new InsertRequest(new BsonDocument("x", 1)) }, new MessageEncoderSettings());
+            var info = Property(typeof(BulkMixedWriteOperation), "WriteConcern");
+            info.ReadState.Should().Be(NullabilityState.NotNull);
+            info.WriteState.Should().Be(NullabilityState.NotNull);
+            operation.WriteConcern.Should().BeSameAs(WriteConcern.Acknowledged);
+            Record.Exception(() => operation.WriteConcern = null).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
+            operation.WriteConcern = WriteConcern.WMajority;
+            operation.WriteConcern.Should().BeSameAs(WriteConcern.WMajority);
+        }
+
+        [Fact]
+        public void Task7_interface_parity()
+        {
+            // the interfaces are annotated (oblivious positions on both sides would compare equal)
+            Property(typeof(IWriteOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(IRetryableWriteOperation<>), "WriteConcern").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Methods(typeof(IExecutableInRetryableWriteContext<>), "Execute").Single(), "context").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // the bulk operations report a literal operation name (a legal narrowing of the interface's string?)
+            AssertInterfaceParityWithNarrowedResults(typeof(BulkMixedWriteOperation), typeof(IWriteOperation<BulkWriteOperationResult>), "get_OperationName");
+            foreach (var type in new[] { typeof(BulkInsertOperation), typeof(BulkDeleteOperation), typeof(BulkUpdateOperation) })
+            {
+                AssertInterfaceParityWithNarrowedResults(type, typeof(IWriteOperation<BulkWriteOperationResult>), "get_OperationName");
+                AssertInterfaceParity(type, typeof(IExecutableInRetryableWriteContext<BulkWriteOperationResult>));
+            }
+
+            AssertInterfaceParityWithNarrowedResults(typeof(ClientBulkWriteOperation), typeof(IWriteOperation<ClientBulkWriteResult>), "get_OperationName");
+            AssertInterfaceParityWithNarrowedResults(typeof(ClientBulkWriteOperation), typeof(IWriteOperation<BsonDocument>), "get_OperationName");
+            // its write concern is nullable like the interface's (options?.WriteConcern; MongoClient fills in the client's)
+            AssertInterfaceParity(typeof(ClientBulkWriteOperation), typeof(IRetryableWriteOperation<BsonDocument>));
+        }
+
+        [Fact]
+        public void Task7_async_twin_parity()
+        {
+            AssertAsyncTwinParity(typeof(BulkMixedWriteOperation)).Should().Be(2); // Execute (binding), ExecuteBatch
+            AssertAsyncTwinParity(typeof(ClientBulkWriteOperation)).Should().Be(1); // Execute (binding)
+            foreach (var type in Task7Types().Where(t => t != typeof(BulkMixedWriteOperation) && t != typeof(ClientBulkWriteOperation)))
+            {
+                AssertAsyncTwinParity(type).Should().Be(0, type.Name);
+            }
+        }
+
+        [Fact]
+        public void Bulk_write_errors_and_exceptions_leave_their_optional_members_null()
+        {
+            // E10: a write error without errInfo and a write concern error without codeName/errInfo; the short constructors
+            // pass null for both
+            var writeError = new BulkWriteOperationError(2, 11000, "dup", null);
+            writeError.Details.Should().BeNull();
+            writeError.Category.Should().Be(ServerErrorCategory.DuplicateKey);
+            var mapped = writeError.WithMappedIndex(new IndexMap.RangeBased(0, 5, 3));
+            mapped.Index.Should().Be(7);
+            mapped.Details.Should().BeNull();
+            mapped.Message.Should().Be("dup");
+
+            var shortConcernError = new BulkWriteConcernError(64, "timeout", null);
+            shortConcernError.CodeName.Should().BeNull();
+            shortConcernError.Details.Should().BeNull();
+            shortConcernError.ErrorLabels.Should().BeEmpty();
+            var concernError = new BulkWriteConcernError(64, null, "timeout", null);
+            concernError.CodeName.Should().BeNull();
+            concernError.Details.Should().BeNull();
+            Record.Exception(() => new BulkWriteConcernError(64, null, "timeout", null, null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("errorLabels");
+
+            // a bulk exception without a write concern error: no labels, and the message lists only the write errors
+            var connectionId = new ConnectionId(new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017)));
+            var result = new BulkWriteOperationResult.Acknowledged(1, 0, 0, 0, 0, Array.Empty<WriteRequest>(), Array.Empty<BulkWriteOperationUpsert>());
+            var exception = new MongoBulkWriteOperationException(connectionId, result, new[] { writeError }, null, Array.Empty<WriteRequest>());
+            exception.WriteConcernError.Should().BeNull();
+            exception.ErrorLabels.Should().BeEmpty();
+            exception.Message.Should().Be("A bulk write operation resulted in one or more errors." + Environment.NewLine + "  dup");
+            var withConcernError = new MongoBulkWriteOperationException(connectionId, result, Array.Empty<BulkWriteOperationError>(), new BulkWriteConcernError(64, "WriteConcernFailed", "timeout", null, new[] { "RetryableWriteError" }), Array.Empty<WriteRequest>());
+            withConcernError.ErrorLabels.Should().Equal("RetryableWriteError");
+            withConcernError.Message.Should().Be("A bulk write operation resulted in one or more errors." + Environment.NewLine + "  timeout");
+            Record.Exception(() => new MongoBulkWriteOperationException(null, result, new[] { writeError }, null, Array.Empty<WriteRequest>())).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("connectionId");
+        }
+
+        [Fact]
+        public void BulkWriteBatchResult_without_a_response_or_a_write_concern_error_has_no_write_concern_error()
+        {
+            // E10: an unacknowledged batch has no response and no write concern exception
+            var requests = new WriteRequest[] { new UpdateRequest(UpdateType.Update, new BsonDocument("x", 1), new BsonDocument("$set", new BsonDocument("y", 2))) };
+            var indexMap = new IndexMap.RangeBased(0, 0, 1);
+            var empty = BulkWriteBatchResult.Create(true, requests, null, indexMap, null);
+            empty.WriteConcernError.Should().BeNull();
+            empty.HasWriteConcernError.Should().BeFalse();
+            empty.HasWriteErrors.Should().BeFalse();
+            empty.Upserts.Should().BeEmpty();
+            empty.UnprocessedRequests.Should().BeEmpty();
+            empty.ProcessedRequests.Should().Equal(requests);
+            empty.MatchedCount.Should().Be(0);
+            empty.ModifiedCount.Should().NotHaveValue(); // no nModified without a response
+            empty.IndexMap.Should().BeSameAs(indexMap);
+
+            // a reply whose write error has no errInfo and whose write concern error has no codeName/errInfo
+            var reply = new BsonDocument
+            {
+                { "ok", 1 }, { "n", 1 }, { "nModified", 1 },
+                { "writeErrors", new BsonArray { new BsonDocument { { "index", 0 }, { "code", 11000 }, { "errmsg", "dup" } } } },
+                { "writeConcernError", new BsonDocument { { "code", 64 }, { "errmsg", "timeout" } } }
+            };
+            var withErrors = BulkWriteBatchResult.Create(true, requests, reply, indexMap, null);
+            withErrors.WriteErrors.Should().ContainSingle().Which.Details.Should().BeNull();
+            withErrors.WriteConcernError.CodeName.Should().BeNull();
+            withErrors.WriteConcernError.Details.Should().BeNull();
+            withErrors.WriteConcernError.ErrorLabels.Should().BeEmpty();
+            withErrors.ModifiedCount.Should().Be(1);
+
+            // the conversion of an unmixed batch's result without a bulk exception
+            var acknowledged = new BulkWriteOperationResult.Acknowledged(1, 1, 0, 0, null, requests, Array.Empty<BulkWriteOperationUpsert>());
+            var converted = BulkWriteBatchResult.Create(acknowledged, null, indexMap);
+            converted.WriteConcernError.Should().BeNull();
+            converted.WriteErrors.Should().BeEmpty();
+            converted.UnprocessedRequests.Should().BeEmpty();
+            converted.MatchedCount.Should().Be(1);
+            converted.ModifiedCount.Should().NotHaveValue();
+        }
+
+        [Fact]
+        public void BulkWriteBatchResultCombiner_accepts_a_null_connection_id_when_there_is_nothing_to_throw()
+        {
+            // E10: the 1g base passes channel?.ConnectionDescription.ConnectionId, null only when no batch ran (and so nothing
+            // can fail); the bulk exception's constructor guards it
+            var requests = new WriteRequest[] { new InsertRequest(new BsonDocument("x", 1)) };
+            var indexMap = new IndexMap.RangeBased(0, 0, 1);
+            var clean = BulkWriteBatchResult.Create(false, requests, new BsonDocument { { "ok", 1 }, { "n", 1 } }, indexMap, null);
+            var result = new BulkWriteBatchResultCombiner(new[] { clean }, isAcknowledged: true).CreateResultOrThrowIfHasErrors(null, Array.Empty<WriteRequest>());
+            result.Should().BeOfType<BulkWriteOperationResult.Acknowledged>();
+            result.InsertedCount.Should().Be(1);
+            new BulkWriteBatchResultCombiner(Array.Empty<BulkWriteBatchResult>(), isAcknowledged: true).CreateResultOrThrowIfHasErrors(null, Array.Empty<WriteRequest>()).ProcessedRequests.Should().BeEmpty();
+
+            var failed = BulkWriteBatchResult.Create(false, requests, new BsonDocument { { "ok", 1 }, { "n", 0 }, { "writeErrors", new BsonArray { new BsonDocument { { "index", 0 }, { "code", 11000 }, { "errmsg", "dup" } } } } }, indexMap, null);
+            var connectionId = new ConnectionId(new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017)));
+            var exception = Record.Exception(() => new BulkWriteBatchResultCombiner(new[] { failed }, isAcknowledged: true).CreateResultOrThrowIfHasErrors(connectionId, Array.Empty<WriteRequest>()));
+            var bulkException = exception.Should().BeOfType<MongoBulkWriteOperationException>().Subject;
+            bulkException.WriteConcernError.Should().BeNull();
+            bulkException.ConnectionId.Should().BeSameAs(connectionId);
+            Record.Exception(() => new BulkWriteBatchResultCombiner(new[] { failed }, isAcknowledged: true).CreateResultOrThrowIfHasErrors(null, Array.Empty<WriteRequest>()))
+                .Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("connectionId");
+        }
+
+        [Fact]
+        public void BulkWriteOperationResultConverter_returns_no_write_concern_result_for_an_unacknowledged_result()
+        {
+            // E10: ToWriteConcernResult returns null for an unacknowledged result, and a legacy getLastError-style response
+            // otherwise (the upserted id is added only for an update with an upsert)
+            var converter = new BulkWriteOperationResultConverter();
+            var update = new UpdateRequest(UpdateType.Update, new BsonDocument("x", 1), new BsonDocument("$set", new BsonDocument("y", 2)));
+            converter.ToWriteConcernResult(new BulkWriteOperationResult.Unacknowledged(1, new WriteRequest[] { update })).Should().BeNull();
+            converter.ToWriteConcernResult(new BulkWriteOperationResult.Acknowledged(1, 0, 0, 1, null, new WriteRequest[] { new InsertRequest(new BsonDocument()) }, Array.Empty<BulkWriteOperationUpsert>()))
+                .Response.Should().Be(new BsonDocument { { "ok", 1 }, { "n", 0L } });
+            converter.ToWriteConcernResult(new BulkWriteOperationResult.Acknowledged(1, 0, 0, 0, 0, new WriteRequest[] { update }, Array.Empty<BulkWriteOperationUpsert>()))
+                .Response.Should().Be(new BsonDocument { { "ok", 1 }, { "n", 0L }, { "updatedExisting", false } });
+            converter.ToWriteConcernResult(new BulkWriteOperationResult.Acknowledged(1, 0, 0, 0, 0, new WriteRequest[] { update }, new[] { new BulkWriteOperationUpsert(0, 7) }))
+                .Response.Should().Be(new BsonDocument { { "ok", 1 }, { "n", 1L }, { "updatedExisting", false }, { "upserted", 7 } });
+
+            // a bulk exception with a write error (no details) becomes a write concern exception carrying its result
+            var connectionId = new ConnectionId(new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017)));
+            var result = new BulkWriteOperationResult.Acknowledged(1, 0, 0, 0, 0, new WriteRequest[] { new InsertRequest(new BsonDocument()) }, Array.Empty<BulkWriteOperationUpsert>());
+            var bulkException = new MongoBulkWriteOperationException(connectionId, result, new[] { new BulkWriteOperationError(0, 2, "bad", null) }, null, Array.Empty<WriteRequest>());
+            var exception = converter.ToWriteConcernException(connectionId, bulkException);
+            var writeConcernException = exception.Should().BeOfType<MongoWriteConcernException>().Subject;
+            writeConcernException.WriteConcernResult.Response.Should().Be(new BsonDocument { { "ok", 1 }, { "code", 2 }, { "err", "bad" }, { "n", 0L } });
+            writeConcernException.Data["results"].Should().BeOfType<List<WriteConcernResult>>().Which.Should().ContainSingle().Which.Should().BeSameAs(writeConcernException.WriteConcernResult);
+        }
+
+        [Fact]
+        public void Bulk_write_operations_start_without_their_optional_members()
+        {
+            // E1a: the optional comment and let members start null; a null operation name falls back to "bulkWrite"
+            var collectionNamespace = new CollectionNamespace("d", "c");
+            var settings = new MessageEncoderSettings();
+            var mixed = new BulkMixedWriteOperation(collectionNamespace, new WriteRequest[] { new InsertRequest(new BsonDocument("x", 1)) }, settings);
+            mixed.Comment.Should().BeNull();
+            mixed.Let.Should().BeNull();
+            mixed.OperationName.Should().Be("bulkWrite");
+            new BulkMixedWriteOperation(collectionNamespace, new List<WriteRequest> { new InsertRequest(new BsonDocument("x", 1)) }, settings, "insert").OperationName.Should().Be("insert");
+            new BulkDeleteOperation(collectionNamespace, new[] { new DeleteRequest(new BsonDocument("x", 1)) }, settings).Let.Should().BeNull();
+            new BulkUpdateOperation(collectionNamespace, new[] { new UpdateRequest(UpdateType.Update, new BsonDocument("x", 1), new BsonDocument("$set", new BsonDocument("y", 2))) }, settings).Let.Should().BeNull();
+
+            // the private insert request serializer writes the document as is (bare base, like the T6 request serializers)
+            var insertSerializer = (IBsonSerializer<InsertRequest>)Nested(typeof(BulkInsertOperation), "InsertRequestSerializer").GetField("Instance").GetValue(null);
+            SerializeRequest(insertSerializer, new InsertRequest(new BsonDocument { { "_id", 1 }, { "x", 2 } })).Should().Be(new BsonDocument { { "_id", 1 }, { "x", 2 } });
+        }
+
+        [Fact]
+        public void ClientBulkWriteOperation_starts_without_a_write_concern_or_comment_and_omits_them_from_its_command()
+        {
+            // E9: null options leave the write concern, comment and let null (MongoClient then sets the client's write concern),
+            // and the command adds them (and bypassDocumentValidation, txnNumber) only when set
+            using var session = NoCoreSession.NewHandle();
+            using var operationContext = new OperationContext(session);
+            var connectionDescription = CreateConnectionDescription(supportsSessions: false);
+            var models = new BulkWriteModel[] { new BulkWriteInsertOneModel<BsonDocument>("d.c", new BsonDocument("_id", 1)) };
+            var renderArgs = new RenderArgs<BsonDocument>(BsonDocumentSerializer.Instance, BsonSerializer.SerializerRegistry);
+            var settings = new MessageEncoderSettings();
+            BsonDocument CreateCommand(ClientBulkWriteOperation operation, long? transactionNumber) =>
+                (BsonDocument)typeof(ClientBulkWriteOperation).GetMethod("CreateCommand", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(operation, new object[] { operationContext, connectionDescription, transactionNumber });
+
+            var operation = new ClientBulkWriteOperation(models, null, settings, renderArgs);
+            operation.WriteConcern.Should().BeNull();
+            operation.Comment.Should().BeNull();
+            operation.IsOrdered.Should().BeTrue();
+            operation.OperationName.Should().Be("bulkWrite");
+            CreateCommand(operation, null).Should().Be(new BsonDocument { { "bulkWrite", 1 }, { "errorsOnly", true }, { "ordered", true } });
+
+            var options = new ClientBulkWriteOptions
+            {
+                BypassDocumentValidation = true,
+                Comment = "note",
+                IsOrdered = false,
+                Let = new BsonDocument("v", 1),
+                VerboseResult = true,
+                WriteConcern = WriteConcern.WMajority
+            };
+            var full = new ClientBulkWriteOperation(models, options, settings, renderArgs);
+            full.WriteConcern.Should().BeSameAs(WriteConcern.WMajority);
+            CreateCommand(full, 5L).Should().Be(new BsonDocument
+            {
+                { "bulkWrite", 1 }, { "errorsOnly", false }, { "ordered", false }, { "bypassDocumentValidation", true }, { "comment", "note" },
+                { "let", new BsonDocument("v", 1) }, { "writeConcern", new BsonDocument("w", "majority") }, { "txnNumber", 5L }
+            });
+
+            // E9: no cursor in the reply gives no individual-results cursor (the context is not touched on that path)
+            var getIndividualResultsCursor = typeof(ClientBulkWriteOperation).GetMethod("GetIndividualResultsCursor", BindingFlags.NonPublic | BindingFlags.Instance);
+            getIndividualResultsCursor.Invoke(operation, new object[] { operationContext, null, new BsonDocument("ok", 1) }).Should().BeNull();
+        }
+
+        [Fact]
+        public void ClientBulkWriteOperation_has_no_partial_result_when_nothing_succeeded()
+        {
+            // E9: ToClientBulkWriteResult returns null when an ordered write failed on its first model or every model of an
+            // unordered write failed; ToFinalResultsOrThrow then throws (there are write errors) with that null partial result
+            var models = new BulkWriteModel[] { new BulkWriteInsertOneModel<BsonDocument>("d.c", new BsonDocument("_id", 1)) };
+            var renderArgs = new RenderArgs<BsonDocument>(BsonDocumentSerializer.Instance, BsonSerializer.SerializerRegistry);
+            var rawResultType = Nested(typeof(ClientBulkWriteOperation), "BulkWriteRawResult");
+            object CreateRawResult(bool withError)
+            {
+                var raw = Activator.CreateInstance(rawResultType, nonPublic: true);
+                rawResultType.GetProperty("TopLevelException").GetValue(raw).Should().BeNull();
+                if (withError)
+                {
+                    ((Dictionary<int, WriteError>)rawResultType.GetProperty("Errors").GetValue(raw)).Add(0, new WriteError(ServerErrorCategory.DuplicateKey, 11000, "dup", null));
+                }
+
+                return raw;
+            }
+
+            var toClientBulkWriteResult = typeof(ClientBulkWriteOperation).GetMethod("ToClientBulkWriteResult", BindingFlags.NonPublic | BindingFlags.Instance);
+            var toFinalResultsOrThrow = typeof(ClientBulkWriteOperation).GetMethod("ToFinalResultsOrThrow", BindingFlags.NonPublic | BindingFlags.Instance);
+            var connectionId = new ConnectionId(new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017)));
+            foreach (var isOrdered in new[] { true, false })
+            {
+                var operation = new ClientBulkWriteOperation(models, new ClientBulkWriteOptions { IsOrdered = isOrdered }, new MessageEncoderSettings(), renderArgs);
+                toClientBulkWriteResult.Invoke(operation, new[] { CreateRawResult(withError: true) }).Should().BeNull($"isOrdered {isOrdered}");
+                var exception = Record.Exception(() => toFinalResultsOrThrow.Invoke(operation, new object[] { connectionId, CreateRawResult(withError: true) }));
+                var clientBulkWriteException = exception.Should().BeOfType<TargetInvocationException>().Which.InnerException.Should().BeOfType<ClientBulkWriteException>().Subject;
+                clientBulkWriteException.PartialResult.Should().BeNull();
+                clientBulkWriteException.WriteErrors.Keys.Should().Equal(0);
+
+                var success = (ClientBulkWriteResult)toFinalResultsOrThrow.Invoke(operation, new object[] { connectionId, CreateRawResult(withError: false) });
+                success.Acknowledged.Should().BeTrue();
+                success.InsertResults.Should().BeEmpty();
+            }
+        }
     }
 }
 #endif

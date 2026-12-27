@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using MongoDB.Bson;
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.Core.Operations
         {
         }
 
-        protected override IRetryableWriteOperation<BsonDocument> CreateBatchOperation(Batch batch)
+        protected override IRetryableWriteOperation<BsonDocument?> CreateBatchOperation(Batch batch)
         {
             return new RetryableInsertCommandOperation<InsertRequest>(CollectionNamespace, batch.Requests, InsertRequestSerializer.Instance, MessageEncoderSettings)
             {

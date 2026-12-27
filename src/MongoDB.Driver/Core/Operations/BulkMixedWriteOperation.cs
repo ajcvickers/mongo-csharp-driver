@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -30,18 +32,18 @@ namespace MongoDB.Driver.Core.Operations
     {
         private bool? _bypassDocumentValidation;
         private readonly CollectionNamespace _collectionNamespace;
-        private BsonValue _comment;
+        private BsonValue? _comment;
         private bool _enableOverloadRetargeting;
         private readonly bool _isOperationRetryable;
         private bool _isOrdered = true;
-        private BsonDocument _let;
+        private BsonDocument? _let;
         private int _maxAdaptiveRetries;
         private int? _maxBatchCount;
         private int? _maxBatchLength;
         private int? _maxDocumentSize;
         private int? _maxWireDocumentSize;
         private readonly MessageEncoderSettings _messageEncoderSettings;
-        private readonly string _operationName;
+        private readonly string? _operationName;
         private readonly List<WriteRequest> _requests;
         private bool _retryRequested;
         private WriteConcern _writeConcern;
@@ -50,7 +52,7 @@ namespace MongoDB.Driver.Core.Operations
             CollectionNamespace collectionNamespace,
             IEnumerable<WriteRequest> requests,
             MessageEncoderSettings messageEncoderSettings,
-            string operationName = null)
+            string? operationName = null)
             : this(collectionNamespace, Ensure.IsNotNull(requests, nameof(requests)).ToList(), messageEncoderSettings, operationName)
         {
         }
@@ -59,7 +61,7 @@ namespace MongoDB.Driver.Core.Operations
             CollectionNamespace collectionNamespace,
             List<WriteRequest> requests,
             MessageEncoderSettings messageEncoderSettings,
-            string operationName = null)
+            string? operationName = null)
         {
             _collectionNamespace = Ensure.IsNotNull(collectionNamespace, nameof(collectionNamespace));
             _requests = Ensure.IsNotNull(requests, nameof(requests));
@@ -80,7 +82,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _collectionNamespace; }
         }
 
-        public BsonValue Comment
+        public BsonValue? Comment
         {
             get { return _comment; }
             set { _comment = value; }
@@ -98,7 +100,7 @@ namespace MongoDB.Driver.Core.Operations
             set { _isOrdered = value; }
         }
 
-        public BsonDocument Let
+        public BsonDocument? Let
         {
             get { return _let; }
             set { _let = value; }
@@ -194,7 +196,7 @@ namespace MongoDB.Driver.Core.Operations
 
         private IExecutableInRetryableWriteContext<BulkWriteOperationResult> CreateBulkDeleteOperation(Batch batch)
         {
-            var requests = batch.Requests.Cast<DeleteRequest>();
+            var requests = batch.Requests!.Cast<DeleteRequest>(); // invariant: GetNextBatch, the only creator of a Batch, sets Requests, IndexMap and WriteConcern in its initializer
             return new BulkDeleteOperation(_collectionNamespace, requests, _messageEncoderSettings)
             {
                 Comment = _comment,
@@ -202,14 +204,14 @@ namespace MongoDB.Driver.Core.Operations
                 Let = _let,
                 MaxBatchCount = _maxBatchCount,
                 MaxBatchLength = _maxBatchLength,
-                WriteConcern = batch.WriteConcern,
+                WriteConcern = batch.WriteConcern!, // invariant: GetNextBatch, the only creator of a Batch, sets Requests, IndexMap and WriteConcern in its initializer
                 RetryRequested = _retryRequested
             };
         }
 
         private IExecutableInRetryableWriteContext<BulkWriteOperationResult> CreateBulkInsertOperation(Batch batch)
         {
-            var requests = batch.Requests.Cast<InsertRequest>();
+            var requests = batch.Requests!.Cast<InsertRequest>(); // invariant: GetNextBatch, the only creator of a Batch, sets Requests, IndexMap and WriteConcern in its initializer
             return new BulkInsertOperation(_collectionNamespace, requests, _messageEncoderSettings)
             {
                 BypassDocumentValidation = _bypassDocumentValidation,
@@ -218,14 +220,14 @@ namespace MongoDB.Driver.Core.Operations
                 MaxBatchCount = _maxBatchCount,
                 MaxBatchLength = _maxBatchLength,
                 MessageEncoderSettings = _messageEncoderSettings,
-                WriteConcern = batch.WriteConcern,
+                WriteConcern = batch.WriteConcern!, // invariant: GetNextBatch, the only creator of a Batch, sets Requests, IndexMap and WriteConcern in its initializer
                 RetryRequested = _retryRequested
             };
         }
 
         private IExecutableInRetryableWriteContext<BulkWriteOperationResult> CreateBulkUpdateOperation(Batch batch)
         {
-            var requests = batch.Requests.Cast<UpdateRequest>();
+            var requests = batch.Requests!.Cast<UpdateRequest>(); // invariant: GetNextBatch, the only creator of a Batch, sets Requests, IndexMap and WriteConcern in its initializer
             return new BulkUpdateOperation(_collectionNamespace, requests, _messageEncoderSettings)
             {
                 BypassDocumentValidation = _bypassDocumentValidation,
@@ -234,7 +236,7 @@ namespace MongoDB.Driver.Core.Operations
                 Let = _let,
                 MaxBatchCount = _maxBatchCount,
                 MaxBatchLength = _maxBatchLength,
-                WriteConcern = batch.WriteConcern,
+                WriteConcern = batch.WriteConcern!, // invariant: GetNextBatch, the only creator of a Batch, sets Requests, IndexMap and WriteConcern in its initializer
                 RetryRequested = _retryRequested
             };
         }
@@ -253,7 +255,7 @@ namespace MongoDB.Driver.Core.Operations
         private BulkWriteBatchResult ExecuteBatch(OperationContext operationContext, RetryableWriteContext context, Batch batch)
         {
             BulkWriteOperationResult result;
-            MongoBulkWriteOperationException exception = null;
+            MongoBulkWriteOperationException? exception = null;
             try
             {
                 var operation = CreateUnmixedBatchOperation(batch);
@@ -265,13 +267,13 @@ namespace MongoDB.Driver.Core.Operations
                 exception = ex;
             }
 
-            return BulkWriteBatchResult.Create(result, exception, batch.IndexMap);
+            return BulkWriteBatchResult.Create(result, exception, batch.IndexMap!); // invariant: GetNextBatch, the only creator of a Batch, sets Requests, IndexMap and WriteConcern in its initializer
         }
 
         private async Task<BulkWriteBatchResult> ExecuteBatchAsync(OperationContext operationContext, RetryableWriteContext context, Batch batch)
         {
             BulkWriteOperationResult result;
-            MongoBulkWriteOperationException exception = null;
+            MongoBulkWriteOperationException? exception = null;
             try
             {
                 var operation = CreateUnmixedBatchOperation(batch);
@@ -283,7 +285,7 @@ namespace MongoDB.Driver.Core.Operations
                 exception = ex;
             }
 
-            return BulkWriteBatchResult.Create(result, exception, batch.IndexMap);
+            return BulkWriteBatchResult.Create(result, exception, batch.IndexMap!); // invariant: GetNextBatch, the only creator of a Batch, sets Requests, IndexMap and WriteConcern in its initializer
         }
 
         private bool RequestHasHint(WriteRequest request)
@@ -304,10 +306,10 @@ namespace MongoDB.Driver.Core.Operations
         private class Batch
         {
             public WriteRequestType BatchType;
-            public List<WriteRequest> Requests;
-            public IndexMap IndexMap;
-            public WriteConcern WriteConcern;
-            public BulkWriteBatchResult Result;
+            public List<WriteRequest>? Requests;
+            public IndexMap? IndexMap;
+            public WriteConcern? WriteConcern;
+            public BulkWriteBatchResult? Result;
         }
 
         private class BatchHelper
@@ -345,8 +347,8 @@ namespace MongoDB.Driver.Core.Operations
 
                     yield return batch;
 
-                    _batchResults.Add(batch.Result);
-                    _hasWriteErrors |= batch.Result.HasWriteErrors;
+                    _batchResults.Add(batch.Result!); // invariant: Execute/ExecuteAsync (the only callers) assign the non-null ExecuteBatch result before resuming the iterator; when ExecuteBatch throws, it is disposed without resuming
+                    _hasWriteErrors |= batch.Result!.HasWriteErrors; // invariant: assigned before the iterator resumed, as above (the argument ! above does not narrow)
                 }
             }
 

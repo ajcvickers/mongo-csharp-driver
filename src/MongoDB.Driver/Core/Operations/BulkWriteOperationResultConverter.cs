@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -39,24 +41,24 @@ namespace MongoDB.Driver.Core.Operations
             }
             if (exception == null)
             {
-                exception = new MongoWriteConcernException(connectionId, bulkWriteException.Message, writeConcernResult);
+                exception = new MongoWriteConcernException(connectionId, bulkWriteException.Message, writeConcernResult!); // invariant: ToWriteConcernResult returns null only for an unacknowledged result, and the combiner, the only creator of the bulk exception, throws only for acknowledged writes
             }
 
             var writeConcernException = exception as MongoWriteConcernException;
             if (writeConcernException != null)
             {
-                writeConcernException.Data["results"] = new List<WriteConcernResult>(new[] { writeConcernResult });
+                writeConcernException.Data["results"] = new List<WriteConcernResult>(new[] { writeConcernResult! }); // invariant: only the constructor above (which dereferences it) or ExceptionMapper.Map of a non-null result yields a write concern exception
             }
 
             return exception; // usually a WriteConcernException unless ExceptionMapper chose a different type
         }
 
-        public WriteConcernResult ToWriteConcernResult(BulkWriteOperationResult bulkWriteResult)
+        public WriteConcernResult? ToWriteConcernResult(BulkWriteOperationResult bulkWriteResult)
         {
             return ToWriteConcernResult(bulkWriteResult, null);
         }
 
-        private WriteConcernResult ToWriteConcernResult(BulkWriteOperationResult bulkWriteResult, MongoBulkWriteOperationException bulkWriteException)
+        private WriteConcernResult? ToWriteConcernResult(BulkWriteOperationResult bulkWriteResult, MongoBulkWriteOperationException? bulkWriteException)
         {
             if (!bulkWriteResult.IsAcknowledged)
             {
@@ -72,7 +74,7 @@ namespace MongoDB.Driver.Core.Operations
             var isUpdate = bulkWriteResult.ProcessedRequests.Any(r => r.RequestType == WriteRequestType.Update);
 
             var updatedExisting = false;
-            BulkWriteOperationUpsert upsert = null;
+            BulkWriteOperationUpsert? upsert = null;
             if (isUpdate)
             {
                 upsert = bulkWriteResult.Upserts.LastOrDefault();
@@ -80,8 +82,8 @@ namespace MongoDB.Driver.Core.Operations
             }
 
             var code = 0;
-            string message = null;
-            BsonDocument details = null;
+            string? message = null;
+            BsonDocument? details = null;
             if (bulkWriteException != null)
             {
                 var lastWriteError = bulkWriteException.WriteErrors.LastOrDefault();
@@ -109,7 +111,7 @@ namespace MongoDB.Driver.Core.Operations
                 { "err", message, message != null },
                 { "n", documentsAffectedCount },
                 { "updatedExisting", updatedExisting, isUpdate },
-                { "upserted", () => upsert.Id, isUpdate && upsert != null },
+                { "upserted", () => upsert!.Id, isUpdate && upsert != null }, // invariant: Add invokes the factory only when its condition, which requires upsert != null, is true
             };
             if (details != null)
             {

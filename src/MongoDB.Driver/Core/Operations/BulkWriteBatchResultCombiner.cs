@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -56,7 +58,7 @@ namespace MongoDB.Driver.Core.Operations
         {
             if (_batchResults.All(r => r.ModifiedCount.HasValue))
             {
-                return _batchResults.Sum(r => r.ModifiedCount.Value);
+                return _batchResults.Sum(r => r.ModifiedCount!.Value); // invariant: the All(r => r.ModifiedCount.HasValue) test above held for every batch result, whose ModifiedCount is readonly
             }
             else
             {
@@ -100,7 +102,7 @@ namespace MongoDB.Driver.Core.Operations
             }
         }
 
-        private BulkWriteConcernError CombineWriteConcernErrors()
+        private BulkWriteConcernError? CombineWriteConcernErrors()
         {
             return _batchResults.Select(r => r.WriteConcernError).LastOrDefault(e => e != null);
         }
@@ -156,11 +158,11 @@ namespace MongoDB.Driver.Core.Operations
                 upserts);
         }
 
-        public BulkWriteOperationResult CreateResultOrThrowIfHasErrors(ConnectionId connectionId, IReadOnlyList<WriteRequest> remainingRequests)
+        public BulkWriteOperationResult CreateResultOrThrowIfHasErrors(ConnectionId? connectionId, IReadOnlyList<WriteRequest> remainingRequests)
         {
             if (_batchResults.Any(r => r.HasWriteErrors || r.HasWriteConcernError) && _isAcknowledged)
             {
-                throw CreateBulkWriteException(connectionId, remainingRequests);
+                throw CreateBulkWriteException(connectionId!, remainingRequests); // invariant: errors come from batches that acquired the channel whose connection id the callers pass; exception: a write concern error whose retry then failed to acquire a channel leaves it null, and the constructor throws ArgumentNullException as before
             }
 
             return CreateBulkWriteResult(remainingRequests.Count);

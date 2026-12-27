@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using MongoDB.Bson;
@@ -22,7 +24,7 @@ namespace MongoDB.Driver.Core.Operations
 {
     internal class BulkUpdateOperation : BulkUnmixedWriteOperationBase<UpdateRequest>
     {
-        private BsonDocument _let;
+        private BsonDocument? _let;
 
         public BulkUpdateOperation(
             CollectionNamespace collectionNamespace,
@@ -32,13 +34,13 @@ namespace MongoDB.Driver.Core.Operations
         {
         }
 
-        public BsonDocument Let
+        public BsonDocument? Let
         {
             get => _let;
             set => _let = value;
         }
 
-        protected override IRetryableWriteOperation<BsonDocument> CreateBatchOperation(Batch batch)
+        protected override IRetryableWriteOperation<BsonDocument?> CreateBatchOperation(Batch batch)
         {
             return new RetryableUpdateCommandOperation(CollectionNamespace, batch.Requests, MessageEncoderSettings)
             {

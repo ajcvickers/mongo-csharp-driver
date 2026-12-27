@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Text;
 using MongoDB.Driver.Core.Connections;
@@ -26,7 +28,7 @@ namespace MongoDB.Driver.Core.Operations
     {
         private readonly BulkWriteOperationResult _result;
         private readonly IReadOnlyList<WriteRequest> _unprocessedRequests;
-        private readonly BulkWriteConcernError _writeConcernError;
+        private readonly BulkWriteConcernError? _writeConcernError;
         private readonly IReadOnlyList<BulkWriteOperationError> _writeErrors;
 
         /// <summary>
@@ -41,7 +43,7 @@ namespace MongoDB.Driver.Core.Operations
             ConnectionId connectionId,
             BulkWriteOperationResult result,
             IReadOnlyList<BulkWriteOperationError> writeErrors,
-            BulkWriteConcernError writeConcernError,
+            BulkWriteConcernError? writeConcernError,
             IReadOnlyList<WriteRequest> unprocessedRequests)
             : base(connectionId, FormatMessage(writeErrors, writeConcernError))
         {
@@ -84,7 +86,7 @@ namespace MongoDB.Driver.Core.Operations
         /// <value>
         /// The write concern error.
         /// </value>
-        public BulkWriteConcernError WriteConcernError
+        public BulkWriteConcernError? WriteConcernError
         {
             get { return _writeConcernError; }
         }
@@ -100,7 +102,7 @@ namespace MongoDB.Driver.Core.Operations
             get { return _writeErrors; }
         }
 
-        private static string FormatMessage(IReadOnlyList<BulkWriteOperationError> writeErrors, BulkWriteConcernError writeConcernError)
+        private static string FormatMessage(IReadOnlyList<BulkWriteOperationError> writeErrors, BulkWriteConcernError? writeConcernError)
         {
             var sb = new StringBuilder("A bulk write operation resulted in one or more errors.");
             if (writeErrors != null)
