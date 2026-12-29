@@ -41,7 +41,7 @@ namespace MongoDB.Driver.Authentication.ScramSha
         {
             if (key.Equals(_cacheKey))
             {
-                entry = _cachedEntry!; // invariant: key.Equals(_cacheKey) is true only after Add, which assigns _cacheKey and a non-null _cachedEntry together
+                entry = _cachedEntry!; // invariant: key.Equals(_cacheKey) is true only after Add, which assigns _cacheKey then _cachedEntry; exception: unsynchronized, so a concurrent Add can expose the new key before the entry as before
                 return true;
             }
             else

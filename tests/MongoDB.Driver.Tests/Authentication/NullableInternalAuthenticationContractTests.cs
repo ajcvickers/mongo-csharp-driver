@@ -706,7 +706,7 @@ namespace MongoDB.Driver.Tests.Authentication
                 return new[] { used, arguments[1], arguments[2] };
             }
 
-            // true with the reply and a null continue step (CustomizeInitialHelloCommand never ran: the step is null on the true path)
+            // true with the reply and a null continue step (CustomizeInitialHelloCommand never ran: the step is null on the true path; the OIDC cached-credentials speculative step returns (payload, null), so the step out has no flow attribute)
             Invoke(CreateConnectionDescription(hello)).Should().Equal(true, speculativeReply, null);
             Invoke(CreateConnectionDescription(hello, initialized: true)).Should().Equal(false, null, null);
             Invoke(CreateConnectionDescription()).Should().Equal(false, null, null);
@@ -1409,7 +1409,7 @@ namespace MongoDB.Driver.Tests.Authentication
             var clock = FrozenClock.FreezeUtcNow();
             var calls = 0;
             var callback = CreateOidcCallback(() => new OidcAccessToken($"fake-token-{++calls}", TimeSpan.FromMinutes(10)));
-            using var adapter = new OidcCallbackAdapter(callback.Object, clock); // OidcSaslMechanism.Dispose disposes it too
+            using var adapter = new OidcCallbackAdapter(callback.Object, clock); // disposed here; OidcSaslMechanism.Dispose (not called in this test) would dispose it too
             var factory = new Mock<IOidcCallbackAdapterFactory>();
             factory.Setup(f => f.Get(It.IsAny<OidcConfiguration>())).Returns(adapter);
             var properties = new[] { new KeyValuePair<string, object>("OIDC_CALLBACK", callback.Object) };
