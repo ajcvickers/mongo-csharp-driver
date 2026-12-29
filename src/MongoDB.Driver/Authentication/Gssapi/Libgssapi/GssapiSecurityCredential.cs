@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Security;
 using MongoDB.Driver.Core.Misc;
@@ -21,7 +23,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Libgssapi
 {
     internal sealed class GssapiSecurityCredential : GssapiSafeHandle
     {
-        public static GssapiSecurityCredential Acquire(string username, SecureString password)
+        public static GssapiSecurityCredential Acquire(string username, SecureString? password)
         {
             var gssName = IntPtr.Zero;
             try

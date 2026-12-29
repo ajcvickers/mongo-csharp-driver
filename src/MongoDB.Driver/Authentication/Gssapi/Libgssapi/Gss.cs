@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
@@ -22,8 +24,8 @@ namespace MongoDB.Driver.Authentication.Gssapi.Libgssapi
     {
         public static void ThrowIfError(uint majorStatus, uint minorStatus)
         {
-            var majorMessages = new List<string>();
-            var minorMessages = new List<string>();
+            var majorMessages = new List<string?>();
+            var minorMessages = new List<string?>();
 
             if (majorStatus != (uint)GssStatus.GSS_S_COMPLETE && majorStatus != (uint)GssStatus.GSS_S_CONTINUE_NEEDED)
             {

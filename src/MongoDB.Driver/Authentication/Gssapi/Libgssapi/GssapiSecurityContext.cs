@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Driver.Authentication.Gssapi.Libgssapi
@@ -31,7 +33,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Libgssapi
 
         public bool IsInitialized => _isInitialized;
 
-        public byte[] Next(byte[] challenge)
+        public byte[] Next(byte[]? challenge)
         {
             using var inputToken = new GssInputBuffer(challenge);
             using var outputToken = new GssOutputBuffer();

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Security;
 using System.Threading;
@@ -24,11 +26,11 @@ namespace MongoDB.Driver.Authentication.Gssapi
     {
         private readonly string _serviceName;
         private readonly string _hostname;
-        private readonly string _realm;
-        private readonly string _username;
-        private readonly SecureString _password;
+        private readonly string? _realm;
+        private readonly string? _username;
+        private readonly SecureString? _password;
 
-        public GssapiFirstSaslStep(string serviceName, string hostname, string realm, string username, SecureString password)
+        public GssapiFirstSaslStep(string serviceName, string hostname, string? realm, string? username, SecureString? password)
         {
             _serviceName = serviceName;
             _hostname = hostname;
@@ -37,15 +39,15 @@ namespace MongoDB.Driver.Authentication.Gssapi
             _password = password;
         }
 
-        public (byte[] BytesToSendToServer, ISaslStep NextStep) Execute(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public (byte[]? BytesToSendToServer, ISaslStep? NextStep) Execute(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
         {
             try
             {
                 var context = SecurityContextFactory.InitializeSecurityContext(_serviceName, _hostname, _realm, _username, _password);
-                conversation.RegisterItemForDisposal(context);
+                conversation!.RegisterItemForDisposal(context); // invariant: SaslAuthenticator passes its conversation to every step (GSSAPI has no speculative step); exception: a null conversation throws NullReferenceException here, as before
                 var bytesToSendToServer = context.Next(null) ?? Array.Empty<byte>();
 
                 return (bytesToSendToServer, new GssapiInitializeSaslStep(context, _username));
@@ -54,16 +56,16 @@ namespace MongoDB.Driver.Authentication.Gssapi
             {
                 if (_password != null)
                 {
-                    throw new MongoAuthenticationException(conversation.ConnectionId, "Unable to initialize security context. Ensure the username and password are correct.", ex);
+                    throw new MongoAuthenticationException(conversation!.ConnectionId, "Unable to initialize security context. Ensure the username and password are correct.", ex); // invariant: SaslAuthenticator passes its conversation to every step (GSSAPI has no speculative step); exception: a null conversation throws NullReferenceException here instead of MongoAuthenticationException, as before
                 }
 
-                throw new MongoAuthenticationException(conversation.ConnectionId, "Unable to initialize security context.", ex);
+                throw new MongoAuthenticationException(conversation!.ConnectionId, "Unable to initialize security context.", ex); // invariant: SaslAuthenticator passes its conversation to every step (GSSAPI has no speculative step); exception: a null conversation throws NullReferenceException here instead of MongoAuthenticationException, as before
             }
         }
 
-        public Task<(byte[] BytesToSendToServer, ISaslStep NextStep)> ExecuteAsync(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> ExecuteAsync(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
             => Task.FromResult(Execute(conversation, bytesReceivedFromServer, cancellationToken));
     }

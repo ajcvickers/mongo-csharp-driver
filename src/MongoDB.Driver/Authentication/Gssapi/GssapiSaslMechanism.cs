@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Security;
 using MongoDB.Bson;
@@ -40,7 +43,7 @@ namespace MongoDB.Driver.Authentication.Gssapi
                 throw new InvalidOperationException($"Unexpected authentication mechanism: {context.Mechanism}");
             }
 
-            SecureString password = null;
+            SecureString? password = null;
             if (context.IdentityEvidence is PasswordEvidence passwordEvidence)
             {
                 password = passwordEvidence.SecurePassword;
@@ -48,7 +51,7 @@ namespace MongoDB.Driver.Authentication.Gssapi
 
             var serviceName = DefaultServiceName;
             var canonicalizeHostName = false;
-            string realm = null;
+            string? realm = null;
             if (context.MechanismProperties != null)
             {
                 foreach (var pair in context.MechanismProperties)
@@ -72,13 +75,13 @@ namespace MongoDB.Driver.Authentication.Gssapi
                 }
             }
 
-            return new GssapiSaslMechanism(serviceName, canonicalizeHostName, realm, context.Identity.Username, password);
+            return new GssapiSaslMechanism(serviceName, canonicalizeHostName, realm, context.Identity!.Username, password); // invariant: SaslAuthenticator always sets Identity; exception: a SaslContext without one (ISaslMechanismRegistry.TryCreate) throws NullReferenceException as before
         }
 
-        private readonly SecureString _password;
-        private readonly string _username;
+        private readonly SecureString? _password;
+        private readonly string? _username;
 
-        public GssapiSaslMechanism(string serviceName, bool canonicalizeHostName, string realm, string username, SecureString password)
+        public GssapiSaslMechanism(string serviceName, bool canonicalizeHostName, string? realm, string? username, SecureString? password)
         {
             ServiceName = serviceName;
             CanonicalizeHostName = canonicalizeHostName;
@@ -93,11 +96,11 @@ namespace MongoDB.Driver.Authentication.Gssapi
 
         public string Name => MechanismName;
 
-        public string Realm { get; }
+        public string? Realm { get; }
 
         public string ServiceName { get; }
 
-        public ISaslStep CreateSpeculativeAuthenticationStep() => null;
+        public ISaslStep? CreateSpeculativeAuthenticationStep() => null;
 
         public BsonDocument CustomizeSaslStartCommand(BsonDocument startCommand) => startCommand;
 
@@ -118,7 +121,7 @@ namespace MongoDB.Driver.Authentication.Gssapi
                 }
             }
 
-            return new GssapiFirstSaslStep(ServiceName, hostName, Realm, _username, _password);
+            return new GssapiFirstSaslStep(ServiceName, hostName!, Realm, _username, _password); // invariant: string.IsNullOrEmpty(hostName) returned false above (Dns's canonical HostName is non-null); net472's string.IsNullOrEmpty does not narrow
         }
 
         public void OnReAuthenticationRequired()
@@ -130,7 +133,7 @@ namespace MongoDB.Driver.Authentication.Gssapi
             ISaslStep step,
             SaslConversation conversation,
             ConnectionDescription description,
-            out ISaslStep nextStep)
+            [NotNullWhen(true)] out ISaslStep? nextStep)
         {
             nextStep = null;
             return false;

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Security;
 using MongoDB.Driver.Authentication.Gssapi.Libgssapi;
@@ -23,14 +25,14 @@ namespace MongoDB.Driver.Authentication.Gssapi
 {
     internal static class SecurityContextFactory
     {
-        public static ISecurityContext InitializeSecurityContext(string serviceName, string hostname, string realm, string authorizationId, SecureString password)
+        public static ISecurityContext InitializeSecurityContext(string serviceName, string hostname, string? realm, string? authorizationId, SecureString? password)
         {
             var operatingSystemPlatform = OperatingSystemHelper.CurrentOperatingSystem;
             switch (operatingSystemPlatform)
             {
                 case OperatingSystemPlatform.Windows:
                     {
-                        SspiSecurityCredential credential = null;
+                        SspiSecurityCredential? credential = null;
                         try
                         {
                             var servicePrincipalName = $"{serviceName}/{hostname}";
@@ -49,12 +51,12 @@ namespace MongoDB.Driver.Authentication.Gssapi
                     }
                 case OperatingSystemPlatform.Linux:
                     {
-                        GssapiServicePrincipalName servicePrincipalName = null;
-                        GssapiSecurityCredential credential = null;
+                        GssapiServicePrincipalName? servicePrincipalName = null;
+                        GssapiSecurityCredential? credential = null;
                         try
                         {
                             servicePrincipalName = GssapiServicePrincipalName.Create(serviceName, hostname, realm);
-                            credential = GssapiSecurityCredential.Acquire(authorizationId, password);
+                            credential = GssapiSecurityCredential.Acquire(authorizationId!, password); // invariant: GSSAPI credentials from the MongoCredential factories and connection strings have a username; exception: a username-less identity throws NullReferenceException from GssInputBuffer on Linux as before
                             return new GssapiSecurityContext(servicePrincipalName, credential);
                         }
                         catch (LibgssapiException)

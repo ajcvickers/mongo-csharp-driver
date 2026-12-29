@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Runtime.InteropServices;
 
@@ -30,7 +32,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Libgssapi
             _value = Marshal.StringToHGlobalAnsi(inputString);
         }
 
-        public GssInputBuffer(byte[] inputBytes)
+        public GssInputBuffer(byte[]? inputBytes)
         {
             if (inputBytes == null)
             {

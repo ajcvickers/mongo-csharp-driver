@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Driver.Authentication.Gssapi.Libgssapi
@@ -20,7 +22,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Libgssapi
     internal sealed class GssapiServicePrincipalName : GssapiSafeHandle
     {
         #region static
-        public static GssapiServicePrincipalName Create(string service, string host, string realm)
+        public static GssapiServicePrincipalName Create(string service, string host, string? realm)
         {
             var servicePrincipalName = $"{service}@{host}";
             if (!string.IsNullOrEmpty(realm))

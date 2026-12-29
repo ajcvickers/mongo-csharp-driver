@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,18 +23,18 @@ namespace MongoDB.Driver.Authentication.Gssapi
 {
     internal sealed class GssapiInitializeSaslStep : ISaslStep
     {
-        private readonly string _authorizationId;
+        private readonly string? _authorizationId;
         private readonly ISecurityContext _context;
 
-        public GssapiInitializeSaslStep(ISecurityContext context, string authorizationId)
+        public GssapiInitializeSaslStep(ISecurityContext context, string? authorizationId)
         {
             _context = context;
             _authorizationId = authorizationId;
         }
 
-        public (byte[] BytesToSendToServer, ISaslStep NextStep) Execute(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public (byte[]? BytesToSendToServer, ISaslStep? NextStep) Execute(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
         {
             byte[] bytesToSendToServer;
@@ -42,16 +44,16 @@ namespace MongoDB.Driver.Authentication.Gssapi
             }
             catch (GssapiException ex)
             {
-                throw new MongoAuthenticationException(conversation.ConnectionId, "Unable to initialize security context", ex);
+                throw new MongoAuthenticationException(conversation!.ConnectionId, "Unable to initialize security context", ex); // invariant: SaslAuthenticator passes its conversation to every step (GSSAPI has no speculative step); exception: a null conversation throws NullReferenceException here instead of MongoAuthenticationException, as before
             }
 
             ISaslStep nextStep = _context.IsInitialized ? new GssapiNegotiateSaslStep(_context, _authorizationId) : new GssapiInitializeSaslStep(_context, _authorizationId);
             return (bytesToSendToServer, nextStep);
         }
 
-        public Task<(byte[] BytesToSendToServer, ISaslStep NextStep)> ExecuteAsync(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> ExecuteAsync(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
             => Task.FromResult(Execute(conversation, bytesReceivedFromServer, cancellationToken));
     }

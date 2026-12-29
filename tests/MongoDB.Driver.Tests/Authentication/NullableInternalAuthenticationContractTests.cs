@@ -31,6 +31,7 @@ using MongoDB.Bson;
 using MongoDB.Driver.Authentication;
 using MongoDB.Driver.Authentication.External;
 using MongoDB.Driver.Authentication.Gssapi;
+using MongoDB.Driver.Authentication.Gssapi.Libgssapi;
 using MongoDB.Driver.Authentication.Gssapi.Sspi;
 using MongoDB.Driver.Authentication.Oidc;
 using MongoDB.Driver.Authentication.Plain;
@@ -43,6 +44,8 @@ using MongoDB.Driver.Core.Servers;
 using MongoDB.Driver.TestHelpers.Core;
 using Moq;
 using Xunit;
+using LibgssapiNativeMethods = MongoDB.Driver.Authentication.Gssapi.Libgssapi.NativeMethods;
+using SspiNativeMethods = MongoDB.Driver.Authentication.Gssapi.Sspi.NativeMethods;
 
 namespace MongoDB.Driver.Tests.Authentication
 {
@@ -1581,7 +1584,7 @@ namespace MongoDB.Driver.Tests.Authentication
         private static Type[] Task4Types() => new[]
         {
             typeof(ISecurityContext), typeof(AuthIdentity), typeof(AuthIdentityFlag), typeof(DataRepresentation), typeof(EncryptQualityOfProtection),
-            typeof(NativeMethods), typeof(QueryContextAttributes), typeof(SecurityBuffer), typeof(SecurityBufferDescriptor), typeof(SecurityBufferType),
+            typeof(SspiNativeMethods), typeof(QueryContextAttributes), typeof(SecurityBuffer), typeof(SecurityBufferDescriptor), typeof(SecurityBufferType),
             typeof(SecurityCredentialUse), typeof(SecurityPackageContextSizes), typeof(SecurityPackageInfo), typeof(SspiContextFlags), typeof(SspiHandle),
             typeof(SspiPackage), typeof(SspiSecurityContext), typeof(SspiSecurityCredential)
         };
@@ -1648,7 +1651,7 @@ namespace MongoDB.Driver.Tests.Authentication
 
             // F17: only the principal of the two AcquireCredentialsHandle declarations is nullable; the context's service principal
             // name and credential parameter stay non-null (SecurityContextFactory passes a built name and a just-acquired credential)
-            foreach (var acquire in Methods(typeof(NativeMethods), "AcquireCredentialsHandle"))
+            foreach (var acquire in Methods(typeof(SspiNativeMethods), "AcquireCredentialsHandle"))
             {
                 AssertParameters(acquire, "principal");
             }
@@ -1767,6 +1770,360 @@ namespace MongoDB.Driver.Tests.Authentication
 
             // the array constructor guards its input (non-null)
             Record.Exception(() => new SecurityBufferDescriptor((SecurityBuffer[])null)).Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("buffers");
+        }
+
+        // ---- Task 5: the libgssapi interop and the GSSAPI mechanism ----
+
+        private static object PrivateField(object instance, string name) =>
+            instance.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(instance);
+
+        private sealed class UnsupportedEndPoint : EndPoint
+        {
+        }
+
+        // every type declared in the 15 Task 5 files (GssEnums.cs declares GssCode, GssCredentialUsage, GssFlags and GssStatus;
+        // none declares a nested type; the libgssapi files are not behind an #if, so their types exist on every target
+        // framework). No test calls a libgssapi DllImport: the behavior pins below construct only the managed buffers
+        // (Marshal.AllocHGlobal/StringToHGlobalAnsi/FreeHGlobal), the mechanism and the second and third steps (over a fake
+        // ISecurityContext); they never construct GssapiSecurityContext, GssapiSecurityCredential or GssapiServicePrincipalName,
+        // never call SecurityContextFactory and never execute GssapiFirstSaslStep (it acquires a native credential).
+        private static Type[] Task5Types() => new[]
+        {
+            typeof(GssCode), typeof(GssCredentialUsage), typeof(GssFlags), typeof(GssStatus), typeof(Oid), typeof(GssInputBuffer),
+            typeof(GssOutputBuffer), typeof(GssapiSafeHandle), typeof(LibgssapiNativeMethods), typeof(Gss), typeof(GssapiServicePrincipalName),
+            typeof(GssapiSecurityCredential), typeof(GssapiSecurityContext), typeof(SecurityContextFactory), typeof(GssapiFirstSaslStep),
+            typeof(GssapiInitializeSaslStep), typeof(GssapiNegotiateSaslStep), typeof(GssapiSaslMechanism)
+        };
+
+        // the 3 ISaslStep implementers of Task 5
+        private static Type[] Task5Steps() => new[]
+        {
+            typeof(GssapiFirstSaslStep), typeof(GssapiInitializeSaslStep), typeof(GssapiNegotiateSaslStep)
+        };
+
+        // the nullable reference positions: F15, the realm, the username (the authorization id) and the password through the
+        // mechanism, the steps and SecurityContextFactory (a GSSAPI credential may carry no password, the realm is optional,
+        // and the third step and SSPI's AuthIdentity test the authorization id for null), the realm of
+        // GssapiServicePrincipalName.Create (tested with string.IsNullOrEmpty) and the password of GssapiSecurityCredential.Acquire
+        // (tested for null; the one-argument overload passes null); F2, the mechanism copies the 1g speculative step and Try*
+        // out; F1, the 3 steps copy the 1g ISaslStep inputs; F16, GssapiSecurityContext.Next copies the ISecurityContext
+        // challenge (the first step passes null), and GssInputBuffer(byte[]) tests its array for null
+        private static string[] Task5Nullable() => new[]
+        {
+            "GssapiSaslMechanism._password", "GssapiSaslMechanism._username", "GssapiSaslMechanism.Realm",
+            "GssapiSaslMechanism..ctor(realm)", "GssapiSaslMechanism..ctor(username)", "GssapiSaslMechanism..ctor(password)",
+            "GssapiSaslMechanism.CreateSpeculativeAuthenticationStep()", "GssapiSaslMechanism.TryHandleAuthenticationException(nextStep)",
+            "GssapiFirstSaslStep._realm", "GssapiFirstSaslStep._username", "GssapiFirstSaslStep._password",
+            "GssapiFirstSaslStep..ctor(realm)", "GssapiFirstSaslStep..ctor(username)", "GssapiFirstSaslStep..ctor(password)",
+            "GssapiInitializeSaslStep._authorizationId", "GssapiInitializeSaslStep..ctor(authorizationId)",
+            "GssapiNegotiateSaslStep._authorizationId", "GssapiNegotiateSaslStep..ctor(authorizationId)",
+            "SecurityContextFactory.InitializeSecurityContext(realm)", "SecurityContextFactory.InitializeSecurityContext(authorizationId)",
+            "SecurityContextFactory.InitializeSecurityContext(password)",
+            "GssapiServicePrincipalName.Create(realm)", "GssapiSecurityCredential.Acquire/2(password)",
+            "GssapiSecurityContext.Next(challenge)", "GssInputBuffer..ctor(inputBytes)",
+            "GssapiFirstSaslStep.Execute(conversation)", "GssapiFirstSaslStep.Execute(bytesReceivedFromServer)",
+            "GssapiFirstSaslStep.ExecuteAsync(conversation)", "GssapiFirstSaslStep.ExecuteAsync(bytesReceivedFromServer)",
+            "GssapiInitializeSaslStep.Execute(conversation)", "GssapiInitializeSaslStep.Execute(bytesReceivedFromServer)",
+            "GssapiInitializeSaslStep.ExecuteAsync(conversation)", "GssapiInitializeSaslStep.ExecuteAsync(bytesReceivedFromServer)",
+            "GssapiNegotiateSaslStep.Execute(conversation)", "GssapiNegotiateSaslStep.Execute(bytesReceivedFromServer)",
+            "GssapiNegotiateSaslStep.ExecuteAsync(conversation)", "GssapiNegotiateSaslStep.ExecuteAsync(bytesReceivedFromServer)"
+        };
+
+        [Fact]
+        public void Task5_reflection_sweep()
+        {
+            var nullable = Task5Nullable();
+            nullable.Should().HaveCount(37).And.OnlyHaveUniqueItems(); // F15 21 + F2 2 + F16 2 + F1 12
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task5Types(), nullable, failures, arityKeyed: new[] { "GssapiSecurityCredential.Acquire" });
+
+            // the only nested nullable positions: the Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> elements of the
+            // 3 ExecuteAsync results (the 1g ISaslStep shape; the Execute tuples are value types, compared by Task5_interface_parity)
+            failures.Should().BeEquivalentTo(Task5Steps().SelectMany(t => new[] { $"{t.Name}.ExecuteAsync() nested Byte[] is Nullable", $"{t.Name}.ExecuteAsync() nested ISaslStep is Nullable" }));
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Should().HaveCount(107); // every reference position of the 18 types (independent of the annotations), counted by hand:
+            // the 4 enums 0, Oid 1 (Create's array), GssInputBuffer 2, GssOutputBuffer 1, GssapiSafeHandle 0, NativeMethods 16 (the
+            // library-name const and the 15 GssInputBuffer, GssOutputBuffer and handle parameters, out handles included), Gss 0,
+            // GssapiServicePrincipalName 4, GssapiSecurityCredential 5, GssapiSecurityContext 10, SecurityContextFactory 6,
+            // GssapiFirstSaslStep 15, GssapiInitializeSaslStep 9, GssapiNegotiateSaslStep 9, GssapiSaslMechanism 29 (6 const fields)
+        }
+
+        [Fact]
+        public void Task5_pins()
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+            // F19: the one [NotNullWhen(true)] of Task 5, and no other flow attribute in the 15 files
+            FlowAttributes(Methods(typeof(GssapiSaslMechanism), "TryHandleAuthenticationException").Single().GetParameters().Single(p => p.Name == "nextStep")).Should().Equal("NotNullWhenAttribute(True)");
+            var flowAttributeCount = Task5Types()
+                .SelectMany(t => t.GetMethods(flags).Cast<MethodBase>().Concat(t.GetConstructors(flags)))
+                .SelectMany(m => m.GetParameters().Concat(m is MethodInfo mi ? new[] { mi.ReturnParameter } : Array.Empty<ParameterInfo>()))
+                .Sum(p => FlowAttributes(p).Length);
+            flowAttributeCount.Should().Be(1);
+
+            // F15: the service name and the host name stay non-null (the default service name or a SERVICE_NAME value; the host is
+            // checked with string.IsNullOrEmpty before the first step is created); the realm, username and password are optional
+            AssertParameters(Methods(typeof(GssapiSaslMechanism), "Create").Single());
+            Return(Methods(typeof(GssapiSaslMechanism), "Create").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(typeof(GssapiSaslMechanism).GetConstructors(flags).Single(), "realm", "username", "password");
+            Property(typeof(GssapiSaslMechanism), "ServiceName").ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(typeof(GssapiFirstSaslStep).GetConstructors(flags).Single(), "realm", "username", "password");
+            AssertParameters(typeof(GssapiInitializeSaslStep).GetConstructors(flags).Single(), "authorizationId");
+            AssertParameters(typeof(GssapiNegotiateSaslStep).GetConstructors(flags).Single(), "authorizationId");
+            var initializeSecurityContext = Methods(typeof(SecurityContextFactory), "InitializeSecurityContext").Single();
+            AssertParameters(initializeSecurityContext, "realm", "authorizationId", "password");
+            Return(initializeSecurityContext).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // F18: the libgssapi helpers: the realm is optional; the credential's username is required (GssInputBuffer(string)
+            // dereferences it: SecurityContextFactory's authorizationId! hybrid); the native out handles and the buffers' results
+            // stay non-null (the marshaler always creates the out handle; ToByteArray always allocates)
+            AssertParameters(Methods(typeof(GssapiServicePrincipalName), "Create").Single(), "realm");
+            AssertParameters(Methods(typeof(GssapiSecurityCredential), "Acquire").Single(m => m.GetParameters().Length == 2), "password");
+            AssertParameters(Methods(typeof(GssapiSecurityCredential), "Acquire").Single(m => m.GetParameters().Length == 1));
+            foreach (var factory in Methods(typeof(GssapiServicePrincipalName), "Create").Concat(Methods(typeof(GssapiSecurityCredential), "Acquire")))
+            {
+                Return(factory).ReadState.Should().Be(NullabilityState.NotNull, factory.Name);
+            }
+
+            AssertParameters(typeof(GssInputBuffer).GetConstructor(new[] { typeof(string) }));
+            AssertParameters(typeof(GssInputBuffer).GetConstructor(new[] { typeof(byte[]) }), "inputBytes");
+            Return(Methods(typeof(GssOutputBuffer), "ToByteArray").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var method in typeof(LibgssapiNativeMethods).GetMethods(flags))
+            {
+                AssertParameters(method);
+            }
+
+            AssertParameters(typeof(GssapiSecurityContext).GetConstructors(flags).Single());
+            Field(typeof(GssapiSecurityContext), "_credential").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(typeof(GssapiSecurityContext), "_servicePrincipalName").ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Task5_interface_parity()
+        {
+            // the interfaces are annotated (oblivious positions on both sides would compare equal)
+            var execute = Methods(typeof(ISaslStep), "Execute").Single();
+            Param(execute, "conversation").ReadState.Should().Be(NullabilityState.Nullable);
+            GenericArgumentStates(Return(execute)).Should().Equal(NullabilityState.Nullable, NullabilityState.Nullable);
+            Return(Methods(typeof(ISaslMechanism), "CreateSpeculativeAuthenticationStep").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Methods(typeof(ISaslMechanism), "Initialize").Single(), "conversation").ReadState.Should().Be(NullabilityState.NotNull);
+            FlowAttributes(Methods(typeof(ISaslMechanism), "TryHandleAuthenticationException").Single().GetParameters().Single(p => p.Name == "nextStep")).Should().Equal("NotNullWhenAttribute(True)");
+            Return(Methods(typeof(ISecurityContext), "Next").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Methods(typeof(ISecurityContext), "Next").Single(), "challenge").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Methods(typeof(ISecurityContext), "DecryptMessage").Single(), "encryptedBytes").ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(ISecurityContext), "EncryptMessage").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            foreach (var step in Task5Steps())
+            {
+                AssertInterfaceParity(step, typeof(ISaslStep));
+            }
+
+            AssertInterfaceParity(typeof(GssapiSaslMechanism), typeof(ISaslMechanism));
+
+            // F16: libgssapi's Next always returns the output token (GssOutputBuffer.ToByteArray allocates), narrower than the interface
+            AssertInterfaceParityWithNarrowedResults(typeof(GssapiSecurityContext), typeof(ISecurityContext), "Next");
+        }
+
+        [Fact]
+        public void Task5_async_twin_parity()
+        {
+            foreach (var step in Task5Steps())
+            {
+                AssertAsyncTwinParity(step).Should().Be(1, step.Name);
+            }
+        }
+
+        [Fact]
+        public void GssapiSaslMechanism_reads_the_optional_properties_and_does_not_speculate()
+        {
+            // F15: without properties the defaults apply; the mechanism neither speculates nor handles exceptions (F2)
+            var mechanism = GssapiSaslMechanism.Create(new SaslContext { Mechanism = "GSSAPI", Identity = new MongoExternalIdentity("u"), MechanismProperties = null });
+            mechanism.ServiceName.Should().Be("mongodb");
+            mechanism.Realm.Should().BeNull();
+            mechanism.CanonicalizeHostName.Should().BeFalse();
+            mechanism.CreateSpeculativeAuthenticationStep().Should().BeNull();
+            mechanism.DatabaseName.Should().Be("$external");
+            mechanism.Name.Should().Be("GSSAPI");
+            PrivateField(mechanism, "_username").Should().Be("u");
+            PrivateField(mechanism, "_password").Should().BeNull();
+            using var conversation = CreateSaslConversation();
+            mechanism.TryHandleAuthenticationException(new MongoAuthenticationException(conversation.ConnectionId, "fake"), null, conversation, CreateConnectionDescription(), out var nextStep).Should().BeFalse();
+            nextStep.Should().BeNull();
+
+            var withProperties = GssapiSaslMechanism.Create(new SaslContext
+            {
+                Mechanism = "GSSAPI",
+                Identity = new MongoExternalIdentity("u"),
+                IdentityEvidence = new PasswordEvidence("fake"),
+                MechanismProperties = new[] { new KeyValuePair<string, object>("SERVICE_NAME", "svc"), new KeyValuePair<string, object>("service_realm", "R"), new KeyValuePair<string, object>("CANONICALIZE_HOST_NAME", "true") }
+            });
+            withProperties.ServiceName.Should().Be("svc");
+            withProperties.Realm.Should().Be("R");
+            withProperties.CanonicalizeHostName.Should().BeTrue();
+            PrivateField(withProperties, "_password").Should().NotBeNull();
+
+            // F15/F21 pre-existing (recorded, not fixed): a boxed bool CANONICALIZE_HOST_NAME (as MongoClientSettings.FromUrl stores
+            // it) throws InvalidCastException, and a null SERVICE_NAME value is accepted silently
+            SaslContext Context(string key, object value) => new SaslContext { Mechanism = "GSSAPI", Identity = new MongoExternalIdentity("u"), MechanismProperties = new[] { new KeyValuePair<string, object>(key, value) } };
+            Record.Exception(() => GssapiSaslMechanism.Create(Context("CANONICALIZE_HOST_NAME", true))).Should().BeOfType<InvalidCastException>();
+            GssapiSaslMechanism.Create(Context("SERVICE_NAME", null)).ServiceName.Should().BeNull();
+            Record.Exception(() => GssapiSaslMechanism.Create(Context("OTHER", "x"))).Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("properties");
+            Record.Exception(() => GssapiSaslMechanism.Create(new SaslContext { Mechanism = "PLAIN", Identity = new MongoExternalIdentity("u") })).Should().BeOfType<InvalidOperationException>();
+
+            // F3 exception half: without an identity the factory throws NullReferenceException, as before; F15: a username-less
+            // identity is accepted (the username is optional all the way down to SecurityContextFactory)
+            Record.Exception(() => GssapiSaslMechanism.Create(new SaslContext { Mechanism = "GSSAPI" })).Should().BeOfType<NullReferenceException>();
+            PrivateField(GssapiSaslMechanism.Create(new SaslContext { Mechanism = "GSSAPI", Identity = new MongoX509Identity(null) }), "_username").Should().BeNull();
+        }
+
+        [Fact]
+        public void GssapiSaslMechanism_Initialize_requires_a_host_name_and_only_stores_it_in_the_first_step()
+        {
+            // F15/F21: an end point without a host name (GetHostAndPort returns a null host) throws before any DNS or native call,
+            // with the unchanged message and (pre-existing, recorded, not fixed) no inner exception
+            var mechanism = new GssapiSaslMechanism("mongodb", false, null, null, null);
+            var serverEndPoint = new DnsEndPoint("localhost", 27017);
+            using (var unsupported = new SaslConversation(new ConnectionId(new ServerId(new ClusterId(), serverEndPoint)), new UnsupportedEndPoint()))
+            {
+                var exception = Record.Exception(() => mechanism.Initialize(unsupported, CreateConnectionDescription()));
+                exception.Should().BeOfType<MongoAuthenticationException>().Which.Message.Should().Be("Only DnsEndPoint and IPEndPoint are supported for GSSAPI authentication.");
+                ((MongoAuthenticationException)exception).ConnectionId.Should().BeSameAs(unsupported.ConnectionId);
+                exception.InnerException.Should().BeNull();
+            }
+
+            // without CANONICALIZE_HOST_NAME the first step only stores its inputs (its constructor calls no native code)
+            var withRealm = new GssapiSaslMechanism("svc", false, "R", "u", SecureStringHelper.ToSecureString("fake"));
+            foreach (var (endPoint, host) in new (EndPoint, string)[] { (serverEndPoint, "localhost"), (new IPEndPoint(IPAddress.Loopback, 27017), "127.0.0.1") })
+            {
+                using var conversation = new SaslConversation(new ConnectionId(new ServerId(new ClusterId(), serverEndPoint)), endPoint);
+                var firstStep = withRealm.Initialize(conversation, CreateConnectionDescription());
+                firstStep.Should().BeOfType<GssapiFirstSaslStep>();
+                PrivateField(firstStep, "_serviceName").Should().Be("svc");
+                PrivateField(firstStep, "_hostname").Should().Be(host);
+                PrivateField(firstStep, "_realm").Should().Be("R");
+                PrivateField(firstStep, "_username").Should().Be("u");
+                PrivateField(firstStep, "_password").Should().NotBeNull();
+            }
+
+            using var withoutCredentials = CreateSaslConversation();
+            var anonymous = mechanism.Initialize(withoutCredentials, CreateConnectionDescription());
+            PrivateField(anonymous, "_realm").Should().BeNull();
+            PrivateField(anonymous, "_username").Should().BeNull();
+            PrivateField(anonymous, "_password").Should().BeNull();
+        }
+
+        [Fact]
+        public void GssapiInitializeSaslStep_passes_the_challenge_to_the_context_and_moves_on_once_it_is_initialized()
+        {
+            using var conversation = CreateSaslConversation();
+            var serverBytes = new byte[] { 1, 2 };
+            var context = new Mock<ISecurityContext>(MockBehavior.Strict);
+            context.Setup(c => c.Next(serverBytes)).Returns((byte[])null);
+            context.Setup(c => c.Next(null)).Returns(new byte[] { 3 });
+            context.SetupGet(c => c.IsInitialized).Returns(false);
+            var step = new GssapiInitializeSaslStep(context.Object, "u");
+
+            // F16: a null token from the context is sent as an empty payload; null server bytes are passed on unchanged (F1:
+            // the context's Next accepts null), and the step repeats until the context is initialized
+            var (bytes, next) = step.Execute(conversation, serverBytes, CancellationToken.None);
+            bytes.Should().BeEmpty();
+            next.Should().BeOfType<GssapiInitializeSaslStep>();
+            var (asyncBytes, asyncNext) = step.ExecuteAsync(conversation, null, CancellationToken.None).GetAwaiter().GetResult();
+            asyncBytes.Should().Equal(3);
+            asyncNext.Should().BeOfType<GssapiInitializeSaslStep>();
+            context.SetupGet(c => c.IsInitialized).Returns(true);
+            var negotiateStep = step.Execute(null, serverBytes, CancellationToken.None).NextStep;
+            negotiateStep.Should().BeOfType<GssapiNegotiateSaslStep>();
+            PrivateField(negotiateStep, "_authorizationId").Should().Be("u");
+
+            // a GssapiException becomes a MongoAuthenticationException; F1 hybrid exception half: with a null conversation the
+            // catch block throws NullReferenceException instead, as before
+            var failure = new LibgssapiException("fake");
+            context.Setup(c => c.Next(serverBytes)).Throws(failure);
+            var exception = Record.Exception(() => step.Execute(conversation, serverBytes, CancellationToken.None));
+            exception.Should().BeOfType<MongoAuthenticationException>().Which.Message.Should().Be("Unable to initialize security context");
+            exception.InnerException.Should().BeSameAs(failure);
+            Record.Exception(() => step.Execute(null, serverBytes, CancellationToken.None)).Should().BeOfType<NullReferenceException>();
+        }
+
+        [Fact]
+        public void GssapiNegotiateSaslStep_checks_the_server_message_and_sends_the_security_layer_with_the_optional_authorization_id()
+        {
+            using var conversation = CreateSaslConversation();
+            var serverBytes = new byte[] { 9, 9 };
+            var context = new Mock<ISecurityContext>(MockBehavior.Strict);
+            var decrypted = new List<byte[]>();
+            var plainTexts = new List<byte[]>();
+            context.Setup(c => c.DecryptMessage(0, It.IsAny<byte[]>())).Callback<int, byte[]>((_, b) => decrypted.Add(b)).Returns(new byte[] { 1, 0, 0, 0 });
+            context.Setup(c => c.EncryptMessage(It.IsAny<byte[]>())).Callback<byte[]>(b => plainTexts.Add(b)).Returns(new byte[] { 7, 7 });
+
+            // the security-layer message is 0x1 0x0 0x0 0x0 (NO_PROTECTION) followed by the UTF-8 authorization id, if any; the
+            // conversation is read only when the context fails
+            var (bytes, next) = new GssapiNegotiateSaslStep(context.Object, "u").Execute(null, serverBytes, CancellationToken.None);
+            bytes.Should().Equal(7, 7);
+            next.Should().BeNull();
+            var (asyncBytes, asyncNext) = new GssapiNegotiateSaslStep(context.Object, null).ExecuteAsync(conversation, serverBytes, CancellationToken.None).GetAwaiter().GetResult();
+            asyncBytes.Should().Equal(7, 7);
+            asyncNext.Should().BeNull();
+            decrypted.Should().HaveCount(2).And.OnlyContain(b => ReferenceEquals(b, serverBytes));
+            plainTexts.Should().HaveCount(2);
+            plainTexts[0].Should().Equal(1, 0, 0, 0, (byte)'u');
+            plainTexts[1].Should().Equal(1, 0, 0, 0);
+
+            // F1 hybrid exception half: null server bytes reach DecryptMessage unchanged, as before
+            new GssapiNegotiateSaslStep(context.Object, "u").Execute(conversation, null, CancellationToken.None);
+            decrypted.Last().Should().BeNull();
+
+            // a GssapiException becomes a MongoAuthenticationException; with a null conversation the catch blocks throw
+            // NullReferenceException instead, as before (F1 hybrid exception halves)
+            var failure = new LibgssapiException("fake");
+            context.Setup(c => c.EncryptMessage(It.IsAny<byte[]>())).Throws(failure);
+            var step = new GssapiNegotiateSaslStep(context.Object, "u");
+            var encryptException = Record.Exception(() => step.Execute(conversation, serverBytes, CancellationToken.None));
+            encryptException.Should().BeOfType<MongoAuthenticationException>().Which.Message.Should().Be("Unable to encrypt message.");
+            encryptException.InnerException.Should().BeSameAs(failure);
+            Record.Exception(() => step.Execute(null, serverBytes, CancellationToken.None)).Should().BeOfType<NullReferenceException>();
+            context.Setup(c => c.DecryptMessage(0, It.IsAny<byte[]>())).Throws(failure);
+            var decryptException = Record.Exception(() => step.Execute(conversation, serverBytes, CancellationToken.None));
+            decryptException.Should().BeOfType<MongoAuthenticationException>().Which.Message.Should().Be("Unable to decrypt message.");
+            decryptException.InnerException.Should().BeSameAs(failure);
+            Record.Exception(() => step.Execute(null, serverBytes, CancellationToken.None)).Should().BeOfType<NullReferenceException>();
+        }
+
+        [Fact]
+        public void GssInputBuffer_and_GssOutputBuffer_handle_empty_buffers_without_native_calls()
+        {
+            // F16: a null array gives an empty input buffer that disposes cleanly
+            var empty = new GssInputBuffer((byte[])null);
+            PrivateField(empty, "_length").Should().Be((nuint)0);
+            PrivateField(empty, "_value").Should().Be(IntPtr.Zero);
+            empty.Dispose();
+            empty.Dispose();
+
+            var bytes = new GssInputBuffer(new byte[] { 1, 2, 3 });
+            PrivateField(bytes, "_length").Should().Be((nuint)3);
+            PrivateField(bytes, "_value").Should().NotBe(IntPtr.Zero);
+            bytes.Dispose();
+            PrivateField(bytes, "_value").Should().Be(IntPtr.Zero);
+
+            var text = new GssInputBuffer("ab");
+            PrivateField(text, "_length").Should().Be((nuint)2);
+            text.Dispose();
+            PrivateField(text, "_value").Should().Be(IntPtr.Zero);
+
+            // F15: the string constructor dereferences its input, so a null username reaching GssapiSecurityCredential.Acquire
+            // throws NullReferenceException (SecurityContextFactory's authorizationId! hybrid), as before
+            Record.Exception(() => new GssInputBuffer((string)null)).Should().BeOfType<NullReferenceException>();
+
+            // an output buffer that libgssapi never filled reads as an empty (non-null) array and releases nothing
+            using var output = new GssOutputBuffer();
+            output.Value.Should().Be(IntPtr.Zero);
+            output.ToByteArray().Should().NotBeNull().And.BeEmpty();
+
+            // Gss.ThrowIfError reads no status text (no native call) for a complete or continue-needed status without a minor status
+            Gss.ThrowIfError((uint)GssStatus.GSS_S_COMPLETE, 0);
+            Gss.ThrowIfError((uint)GssStatus.GSS_S_CONTINUE_NEEDED, 0);
         }
     }
 }
