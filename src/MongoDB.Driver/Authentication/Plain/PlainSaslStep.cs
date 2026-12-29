@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading;
 using System.Threading.Tasks;
 using MongoDB.Bson.IO;
@@ -28,15 +30,15 @@ namespace MongoDB.Driver.Authentication.Plain
             _credential = credential;
         }
 
-        public (byte[] BytesToSendToServer, ISaslStep NextStep) Execute(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public (byte[]? BytesToSendToServer, ISaslStep? NextStep) Execute(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
             => (PreparePayload(), null);
 
-        public Task<(byte[] BytesToSendToServer, ISaslStep NextStep)> ExecuteAsync(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> ExecuteAsync(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
             => Task.FromResult(Execute(conversation, bytesReceivedFromServer, cancellationToken));
 

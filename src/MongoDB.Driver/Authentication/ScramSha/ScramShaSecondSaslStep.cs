@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -37,19 +39,19 @@ namespace MongoDB.Driver.Authentication.ScramSha
             _rPrefix = rPrefix;
         }
 
-        public (byte[] BytesToSendToServer, ISaslStep NextStep) Execute(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public (byte[]? BytesToSendToServer, ISaslStep? NextStep) Execute(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
         {
             var encoding = Utf8Encodings.Strict;
-            var serverFirstMessage = encoding.GetString(bytesReceivedFromServer);
+            var serverFirstMessage = encoding.GetString(bytesReceivedFromServer!); // invariant: SaslAuthenticator passes the server reply's payload to every step after the first; exception: null bytes throw ArgumentNullException from Encoding.GetString as before
             var map = SaslMapParser.Parse(serverFirstMessage);
 
             var r = map['r'];
             if (!r.StartsWith(_rPrefix, StringComparison.Ordinal))
             {
-                throw new MongoAuthenticationException(conversation.ConnectionId, message: "Server sent an invalid nonce.");
+                throw new MongoAuthenticationException(conversation!.ConnectionId, message: "Server sent an invalid nonce."); // invariant: SaslAuthenticator passes its conversation to every step after the first; exception: a null conversation throws NullReferenceException here (invalid nonce only) as before
             }
             var s = map['s'];
             var i = map['i'];
@@ -90,9 +92,9 @@ namespace MongoDB.Driver.Authentication.ScramSha
             return (encoding.GetBytes(clientFinalMessage), new ScramShaLastSaslStep(serverSignature));
         }
 
-        public Task<(byte[] BytesToSendToServer, ISaslStep NextStep)> ExecuteAsync(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> ExecuteAsync(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
             => Task.FromResult(Execute(conversation, bytesReceivedFromServer, cancellationToken));
 

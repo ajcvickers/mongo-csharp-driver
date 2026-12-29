@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
@@ -54,8 +57,8 @@ namespace MongoDB.Driver.Authentication.ScramSha
             if (context.IdentityEvidence is PasswordEvidence passwordEvidence)
             {
                 credential = new UsernamePasswordCredential(
-                    context.Identity.Source,
-                    context.Identity.Username,
+                    context.Identity!.Source, // invariant: SaslAuthenticator always sets Identity; exception: a SaslContext without one (ISaslMechanismRegistry.TryCreate) throws NullReferenceException as before
+                    context.Identity.Username!, // invariant: SCRAM credentials from the MongoCredential factories and connection strings have a username; exception: a username-less identity (public MongoCredential constructor) throws ArgumentNullException("username") from UsernamePasswordCredential as before
                     passwordEvidence.ToInsecureString());
             }
             else
@@ -89,7 +92,7 @@ namespace MongoDB.Driver.Authentication.ScramSha
 
         public string Name { get; }
 
-        public ISaslStep CreateSpeculativeAuthenticationStep()
+        public ISaslStep? CreateSpeculativeAuthenticationStep()
             => Initialize(null, null);
 
         public BsonDocument CustomizeSaslStartCommand(BsonDocument startCommand)
@@ -98,7 +101,7 @@ namespace MongoDB.Driver.Authentication.ScramSha
             return startCommand;
         }
 
-        public ISaslStep Initialize(SaslConversation conversation, ConnectionDescription description)
+        public ISaslStep Initialize(SaslConversation? conversation, ConnectionDescription? description)
             => new ScramShaFirstSaslStep(_algorithm, _credential, _random, _cache);
 
         public void OnReAuthenticationRequired()
@@ -110,7 +113,7 @@ namespace MongoDB.Driver.Authentication.ScramSha
             ISaslStep step,
             SaslConversation conversation,
             ConnectionDescription description,
-            out ISaslStep nextStep)
+            [NotNullWhen(true)] out ISaslStep? nextStep)
         {
             nextStep = null;
             return false;

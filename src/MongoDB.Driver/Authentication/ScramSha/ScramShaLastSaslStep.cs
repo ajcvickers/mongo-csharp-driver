@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,26 +31,26 @@ namespace MongoDB.Driver.Authentication.ScramSha
             _serverSignature64 = serverSignature64;
         }
 
-        public (byte[] BytesToSendToServer, ISaslStep NextStep) Execute(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public (byte[]? BytesToSendToServer, ISaslStep? NextStep) Execute(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
         {
             var encoding = Utf8Encodings.Strict;
-            var map = SaslMapParser.Parse(encoding.GetString(bytesReceivedFromServer));
+            var map = SaslMapParser.Parse(encoding.GetString(bytesReceivedFromServer!)); // invariant: SaslAuthenticator passes the server reply's payload to every step after the first; exception: null bytes throw ArgumentNullException from Encoding.GetString as before
             var serverSignature = Convert.FromBase64String(map['v']);
 
             if (!ConstantTimeEquals(_serverSignature64, serverSignature))
             {
-                throw new MongoAuthenticationException(conversation.ConnectionId, message: "Server signature was invalid.");
+                throw new MongoAuthenticationException(conversation!.ConnectionId, message: "Server signature was invalid."); // invariant: SaslAuthenticator passes its conversation to every step after the first; exception: a null conversation throws NullReferenceException here (invalid signature only) as before
             }
 
             return (Array.Empty<byte>(), null);
         }
 
-        public Task<(byte[] BytesToSendToServer, ISaslStep NextStep)> ExecuteAsync(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> ExecuteAsync(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
             => Task.FromResult(Execute(conversation, bytesReceivedFromServer, cancellationToken));
 

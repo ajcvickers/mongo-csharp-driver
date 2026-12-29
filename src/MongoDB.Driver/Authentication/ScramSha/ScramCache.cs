@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Security;
 using MongoDB.Driver.Core.Misc;
@@ -25,8 +28,8 @@ namespace MongoDB.Driver.Authentication.ScramSha
     /// </summary>
     internal class ScramCache
     {
-        private ScramCacheKey _cacheKey;
-        private ScramCacheEntry _cachedEntry;
+        private ScramCacheKey? _cacheKey;
+        private ScramCacheEntry? _cachedEntry;
 
         /// <summary>
         /// Try to get a cached entry.
@@ -34,11 +37,11 @@ namespace MongoDB.Driver.Authentication.ScramSha
         /// <param name="key">The key.</param>
         /// <param name="entry">The entry.</param>
         /// <returns>True if the cache contained an entry for the key.</returns>
-        public bool TryGet(ScramCacheKey key, out ScramCacheEntry entry)
+        public bool TryGet(ScramCacheKey key, [NotNullWhen(true)] out ScramCacheEntry? entry)
         {
             if (key.Equals(_cacheKey))
             {
-                entry = _cachedEntry;
+                entry = _cachedEntry!; // invariant: key.Equals(_cacheKey) is true only after Add, which assigns _cacheKey and a non-null _cachedEntry together
                 return true;
             }
             else
@@ -73,7 +76,7 @@ namespace MongoDB.Driver.Authentication.ScramSha
             _salt = salt;
         }
 
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (this == obj)
             {
@@ -102,7 +105,7 @@ namespace MongoDB.Driver.Authentication.ScramSha
                 .GetHashCode();
         }
 
-        private bool Equals(SecureString x, SecureString y)
+        private bool Equals(SecureString? x, SecureString? y)
         {
             if (object.ReferenceEquals(x, y))
             {

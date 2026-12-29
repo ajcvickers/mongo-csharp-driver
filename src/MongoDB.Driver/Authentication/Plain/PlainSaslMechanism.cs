@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
@@ -37,11 +40,11 @@ namespace MongoDB.Driver.Authentication.Plain
             {
                 var password = passwordEvidence.ToInsecureString();
 
-                EnsureNoNulCharacters(context.Identity.Username, password);
+                EnsureNoNulCharacters(context.Identity!.Username, password); // invariant: SaslAuthenticator always sets Identity; exception: a SaslContext without one (ISaslMechanismRegistry.TryCreate) throws NullReferenceException as before
 
                 credential = new UsernamePasswordCredential(
                     context.Identity.Source,
-                    context.Identity.Username,
+                    context.Identity.Username!, // invariant: PLAIN credentials from the MongoCredential factories and connection strings have a username; exception: a username-less identity (public MongoCredential constructor) throws ArgumentNullException("username") from UsernamePasswordCredential as before
                     password);
             }
             else
@@ -63,7 +66,7 @@ namespace MongoDB.Driver.Authentication.Plain
 
         public string Name => MechanismName;
 
-        public ISaslStep CreateSpeculativeAuthenticationStep() => null;
+        public ISaslStep? CreateSpeculativeAuthenticationStep() => null;
 
         public BsonDocument CustomizeSaslStartCommand(BsonDocument startCommand) => startCommand;
 
@@ -79,13 +82,13 @@ namespace MongoDB.Driver.Authentication.Plain
             ISaslStep step,
             SaslConversation conversation,
             ConnectionDescription description,
-            out ISaslStep nextStep)
+            [NotNullWhen(true)] out ISaslStep? nextStep)
         {
             nextStep = null;
             return false;
         }
 
-        internal static void EnsureNoNulCharacters(string username, string password)
+        internal static void EnsureNoNulCharacters(string? username, string? password)
         {
             if (StringUtilities.ContainsNul(username) || StringUtilities.ContainsNul(password))
             {

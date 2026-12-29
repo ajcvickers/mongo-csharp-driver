@@ -22,12 +22,14 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
 using MongoDB.Driver.Authentication;
 using MongoDB.Driver.Authentication.Plain;
+using MongoDB.Driver.Authentication.ScramSha;
 using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Connections;
@@ -198,8 +200,9 @@ namespace MongoDB.Driver.Tests.Authentication
         // every reference-typed position of ALL the members declared by the types, public or not (properties, fields, method
         // and constructor parameters and results; compiler-generated members are skipped), keyed "Type.Property",
         // "Type.Method(parameter)", "Type.Method()" (return); the methods named "Type.Method" in arityKeyed (overloads whose
-        // positions differ) are keyed "Type.Method/N(parameter)" and "Type.Method/N()", N being the parameter count
-        private static List<string> SweepAll(IEnumerable<Type> types, string[] nullable, ICollection<string> failures, string[] arityKeyed = null)
+        // positions differ) are keyed "Type.Method/N(parameter)" and "Type.Method/N()", N being the parameter count, and those
+        // in signatureKeyed (overloads of the same arity) "Type.Method[T1,T2](parameter)", T1, T2 being the parameter type names
+        private static List<string> SweepAll(IEnumerable<Type> types, string[] nullable, ICollection<string> failures, string[] arityKeyed = null, string[] signatureKeyed = null)
         {
             var visited = new List<string>();
             const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
@@ -220,7 +223,9 @@ namespace MongoDB.Driver.Tests.Authentication
                 var methods = type.GetMethods(flags).Where(m => !IsGenerated(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
                 foreach (var method in methods.Concat(type.GetConstructors(flags).Where(c => !IsGenerated(c))))
                 {
-                    var name = arityKeyed != null && arityKeyed.Contains($"{type.Name}.{method.Name}") ? $"{method.Name}/{method.GetParameters().Length}" : method.Name;
+                    var name = signatureKeyed != null && signatureKeyed.Contains($"{type.Name}.{method.Name}")
+                        ? $"{method.Name}[{string.Join(",", method.GetParameters().Select(p => p.ParameterType.Name))}]"
+                        : arityKeyed != null && arityKeyed.Contains($"{type.Name}.{method.Name}") ? $"{method.Name}/{method.GetParameters().Length}" : method.Name;
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
                         CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{name}()", visited, failures, nullable);
@@ -757,6 +762,307 @@ namespace MongoDB.Driver.Tests.Authentication
             credential.Username.Should().Be("u");
             credential.GetInsecurePassword().Should().Be("fa\u00ADke");
             SecureStringHelper.ToInsecureString(credential.SaslPreppedPassword).Should().Be("fake");
+        }
+
+        // ---- Task 2: SCRAM-SHA-1/256 and PLAIN ----
+
+        private static SaslConversation CreateSaslConversation()
+        {
+            var endPoint = new DnsEndPoint("localhost", 27017);
+            return new SaslConversation(new ConnectionId(new ServerId(new ClusterId(), endPoint)), endPoint);
+        }
+
+        // every type declared in the 10 Task 2 files (ScramCache.cs declares ScramCache, ScramCacheKey and ScramCacheEntry;
+        // none declares a nested type)
+        private static Type[] Task2Types() => new[]
+        {
+            typeof(IScramShaAlgorithm), typeof(ScramSha1Algorithm), typeof(ScramSha256Algorithm), typeof(ScramCache),
+            typeof(ScramCacheKey), typeof(ScramCacheEntry), typeof(ScramShaFirstSaslStep), typeof(ScramShaSecondSaslStep),
+            typeof(ScramShaLastSaslStep), typeof(ScramShaSaslMechanism), typeof(PlainSaslStep), typeof(PlainSaslMechanism)
+        };
+
+        // the 4 ISaslStep implementers of Task 2
+        private static Type[] Task2Steps() => new[]
+        {
+            typeof(ScramShaFirstSaslStep), typeof(ScramShaSecondSaslStep), typeof(ScramShaLastSaslStep), typeof(PlainSaslStep)
+        };
+
+        // the nullable reference positions: F10, the cache key and entry (null until the first Add), the cache's Try* out,
+        // Equals(object?) and the private SecureString comparison (P3: it returns false for a null); F1, the 4 steps copy
+        // the 1g ISaslStep inputs (null on the speculative first step); F2, both mechanisms copy the 1g speculative step
+        // and Try* out, and SCRAM's Initialize is widened (its own CreateSpeculativeAuthenticationStep passes null, null);
+        // F11, the PLAIN NUL check (StringUtilities.ContainsNul accepts null; MongoCredential passes the string? username)
+        private static string[] Task2Nullable() => new[]
+        {
+            "ScramCache._cacheKey", "ScramCache._cachedEntry", "ScramCache.TryGet(entry)",
+            "ScramCacheKey.Equals[Object](obj)", "ScramCacheKey.Equals[SecureString,SecureString](x)", "ScramCacheKey.Equals[SecureString,SecureString](y)",
+            "ScramShaFirstSaslStep.Execute(conversation)", "ScramShaFirstSaslStep.Execute(bytesReceivedFromServer)",
+            "ScramShaFirstSaslStep.ExecuteAsync(conversation)", "ScramShaFirstSaslStep.ExecuteAsync(bytesReceivedFromServer)",
+            "ScramShaSecondSaslStep.Execute(conversation)", "ScramShaSecondSaslStep.Execute(bytesReceivedFromServer)",
+            "ScramShaSecondSaslStep.ExecuteAsync(conversation)", "ScramShaSecondSaslStep.ExecuteAsync(bytesReceivedFromServer)",
+            "ScramShaLastSaslStep.Execute(conversation)", "ScramShaLastSaslStep.Execute(bytesReceivedFromServer)",
+            "ScramShaLastSaslStep.ExecuteAsync(conversation)", "ScramShaLastSaslStep.ExecuteAsync(bytesReceivedFromServer)",
+            "PlainSaslStep.Execute(conversation)", "PlainSaslStep.Execute(bytesReceivedFromServer)",
+            "PlainSaslStep.ExecuteAsync(conversation)", "PlainSaslStep.ExecuteAsync(bytesReceivedFromServer)",
+            "ScramShaSaslMechanism.CreateSpeculativeAuthenticationStep()", "ScramShaSaslMechanism.Initialize(conversation)",
+            "ScramShaSaslMechanism.Initialize(description)", "ScramShaSaslMechanism.TryHandleAuthenticationException(nextStep)",
+            "PlainSaslMechanism.CreateSpeculativeAuthenticationStep()", "PlainSaslMechanism.TryHandleAuthenticationException(nextStep)",
+            "PlainSaslMechanism.EnsureNoNulCharacters(username)", "PlainSaslMechanism.EnsureNoNulCharacters(password)"
+        };
+
+        [Fact]
+        public void Task2_reflection_sweep()
+        {
+            var nullable = Task2Nullable();
+            nullable.Should().HaveCount(30).And.OnlyHaveUniqueItems(); // F10 6 + F1 16 + F2 6 + F11 2
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task2Types(), nullable, failures, signatureKeyed: new[] { "ScramCacheKey.Equals" });
+
+            // the only nested nullable positions: the Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> elements of the
+            // 4 ExecuteAsync results (the 1g ISaslStep shape; the Execute tuples are value types, compared by Task2_interface_parity)
+            failures.Should().BeEquivalentTo(Task2Steps().SelectMany(t => new[] { $"{t.Name}.ExecuteAsync() nested Byte[] is Nullable", $"{t.Name}.ExecuteAsync() nested ISaslStep is Nullable" }));
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Should().HaveCount(161); // every reference position of the 12 types (independent of the annotations), counted by hand:
+            // IScramShaAlgorithm 9, ScramSha1Algorithm 9, ScramSha256Algorithm 12, ScramCache 6, ScramCacheKey 9, ScramCacheEntry 6,
+            // ScramShaFirstSaslStep 16, ScramShaSecondSaslStep 18, ScramShaLastSaslStep 9, ScramShaSaslMechanism 39 (2 const
+            // fields), PlainSaslStep 8, PlainSaslMechanism 20 (1 const field)
+        }
+
+        [Fact]
+        public void Task2_pins()
+        {
+            // F19: the three [NotNullWhen(true)] of Task 2, and no other flow attribute in the 10 files
+            FlowAttributes(Methods(typeof(ScramShaSaslMechanism), "TryHandleAuthenticationException").Single().GetParameters().Single(p => p.Name == "nextStep")).Should().Equal("NotNullWhenAttribute(True)");
+            FlowAttributes(Methods(typeof(PlainSaslMechanism), "TryHandleAuthenticationException").Single().GetParameters().Single(p => p.Name == "nextStep")).Should().Equal("NotNullWhenAttribute(True)");
+            FlowAttributes(Methods(typeof(ScramCache), "TryGet").Single().GetParameters().Single(p => p.Name == "entry")).Should().Equal("NotNullWhenAttribute(True)");
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            var flowAttributeCount = Task2Types()
+                .SelectMany(t => t.GetMethods(flags).Cast<MethodBase>().Concat(t.GetConstructors(flags)))
+                .SelectMany(m => m.GetParameters().Concat(m is MethodInfo mi ? new[] { mi.ReturnParameter } : Array.Empty<ParameterInfo>()))
+                .Sum(p => FlowAttributes(p).Length);
+            flowAttributeCount.Should().Be(3);
+
+            // the guarded or creator-evidenced inputs stay non-null: the mechanism factories (Ensure.IsNotNull on the context
+            // and random), the cache (its only caller, ScramShaSecondSaslStep, passes a new key and entry), the steps (created
+            // by the mechanisms and the previous step from non-null fields), and the credentials they carry
+            foreach (var factory in new[] { "CreateScramSha1Mechanism", "CreateScramSha256Mechanism", "Create" }.SelectMany(n => Methods(typeof(ScramShaSaslMechanism), n)))
+            {
+                AssertParameters(factory);
+                Return(factory).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+
+            AssertParameters(Methods(typeof(PlainSaslMechanism), "Create").Single());
+            AssertParameters(Methods(typeof(ScramCache), "Add").Single());
+            AssertParameters(typeof(ScramCacheKey).GetConstructors(flags).Single());
+            AssertParameters(typeof(ScramCacheEntry).GetConstructors(flags).Single());
+            foreach (var step in Task2Steps())
+            {
+                AssertParameters(step.GetConstructors(flags).Single());
+            }
+
+            AssertParameters(Methods(typeof(PlainSaslMechanism), "Initialize").Single());
+            Return(Methods(typeof(ScramShaSaslMechanism), "Initialize").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(PlainSaslMechanism), "Initialize").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(ScramCacheEntry), "ClientKey").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(ScramCacheEntry), "ServerKey").ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Task2_interface_parity()
+        {
+            // the interfaces are annotated (oblivious positions on both sides would compare equal)
+            var execute = Methods(typeof(ISaslStep), "Execute").Single();
+            Param(execute, "conversation").ReadState.Should().Be(NullabilityState.Nullable);
+            GenericArgumentStates(Return(execute)).Should().Equal(NullabilityState.Nullable, NullabilityState.Nullable);
+            Return(Methods(typeof(ISaslMechanism), "CreateSpeculativeAuthenticationStep").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Methods(typeof(ISaslMechanism), "Initialize").Single(), "conversation").ReadState.Should().Be(NullabilityState.NotNull);
+            FlowAttributes(Methods(typeof(ISaslMechanism), "TryHandleAuthenticationException").Single().GetParameters().Single(p => p.Name == "nextStep")).Should().Equal("NotNullWhenAttribute(True)");
+            Return(Methods(typeof(IScramShaAlgorithm), "Hi").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Methods(typeof(IScramShaAlgorithm), "Hi").Single(), "credentials").ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Methods(typeof(IScramShaAlgorithm), "Hmac").Single(), "key").ReadState.Should().Be(NullabilityState.NotNull);
+
+            foreach (var step in Task2Steps())
+            {
+                AssertInterfaceParity(step, typeof(ISaslStep));
+            }
+
+            // F2: SCRAM's Initialize accepts the null, null of its own CreateSpeculativeAuthenticationStep (wider than the interface)
+            AssertInterfaceParity(typeof(ScramShaSaslMechanism), typeof(ISaslMechanism), "Initialize(conversation)", "Initialize(description)");
+            AssertInterfaceParity(typeof(PlainSaslMechanism), typeof(ISaslMechanism));
+            AssertInterfaceParity(typeof(ScramSha1Algorithm), typeof(IScramShaAlgorithm));
+            AssertInterfaceParity(typeof(ScramSha256Algorithm), typeof(IScramShaAlgorithm));
+        }
+
+        [Fact]
+        public void Task2_async_twin_parity()
+        {
+            foreach (var step in Task2Steps())
+            {
+                AssertAsyncTwinParity(step).Should().Be(1, step.Name);
+            }
+        }
+
+        [Fact]
+        public void ScramShaSaslMechanism_runs_the_RFC_7677_SCRAM_SHA_256_example_conversation()
+        {
+            // RFC 7677 section 3 (user "user", password "pencil"), as in ScramSha256AuthenticatorTests; no server is involved
+            const string clientNonce = "rOprNGfwEbeRWgbNEkqO";
+            const string serverFirstMessage = "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096";
+            const string clientFinalMessage = "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=";
+            const string serverFinalMessage = "v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=";
+            var random = new Mock<IRandom>();
+            random.Setup(r => r.GenerateString(20, It.IsAny<string>())).Returns(clientNonce);
+            var context = new SaslContext { Mechanism = "SCRAM-SHA-256", Identity = new MongoInternalIdentity("admin", "user"), IdentityEvidence = new PasswordEvidence("pencil") };
+            var mechanism = ScramShaSaslMechanism.CreateScramSha256Mechanism(context, random.Object);
+            using var conversation = CreateSaslConversation();
+
+            // F2: SCRAM speculates, and the first step ignores its inputs (SaslAuthenticator passes null, null speculatively)
+            var firstStep = mechanism.CreateSpeculativeAuthenticationStep();
+            firstStep.Should().BeOfType<ScramShaFirstSaslStep>();
+            mechanism.Initialize(null, null).Should().BeOfType<ScramShaFirstSaslStep>();
+            var (clientFirst, secondStep) = firstStep.Execute(null, null, CancellationToken.None);
+            Encoding.UTF8.GetString(clientFirst).Should().Be($"n,,n=user,r={clientNonce}");
+            secondStep.Should().BeOfType<ScramShaSecondSaslStep>();
+            var (asyncClientFirst, _) = firstStep.ExecuteAsync(null, null, CancellationToken.None).GetAwaiter().GetResult();
+            asyncClientFirst.Should().Equal(clientFirst);
+
+            var (clientFinal, lastStep) = secondStep.Execute(conversation, Encoding.UTF8.GetBytes(serverFirstMessage), CancellationToken.None);
+            Encoding.UTF8.GetString(clientFinal).Should().Be(clientFinalMessage);
+            lastStep.Should().BeOfType<ScramShaLastSaslStep>();
+            var (cachedClientFinal, _) = secondStep.ExecuteAsync(conversation, Encoding.UTF8.GetBytes(serverFirstMessage), CancellationToken.None).GetAwaiter().GetResult();
+            cachedClientFinal.Should().Equal(clientFinal, "the second run uses the ScramCache entry of the first");
+
+            var (finalBytes, noStep) = lastStep.Execute(conversation, Encoding.UTF8.GetBytes(serverFinalMessage), CancellationToken.None);
+            finalBytes.Should().BeEmpty();
+            noStep.Should().BeNull();
+
+            // the server nonce must extend the client nonce; pre-existing (F21, recorded, not fixed): no inner exception
+            var wrongServerFirst = Encoding.UTF8.GetBytes("r=other,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096");
+            var wrongNonce = Record.Exception(() => secondStep.Execute(conversation, wrongServerFirst, CancellationToken.None));
+            wrongNonce.Should().BeOfType<MongoAuthenticationException>().Which.Message.Should().Be("Server sent an invalid nonce.");
+            wrongNonce.InnerException.Should().BeNull();
+
+            // F1 hybrid exception halves: null bytes throw ArgumentNullException from Encoding.GetString, and a null
+            // conversation throws NullReferenceException on an invalid nonce, as before
+            Record.Exception(() => secondStep.Execute(conversation, null, CancellationToken.None)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("bytes");
+            Record.Exception(() => secondStep.Execute(null, wrongServerFirst, CancellationToken.None)).Should().BeOfType<NullReferenceException>();
+        }
+
+        [Fact]
+        public void ScramShaSaslMechanism_requires_a_password_and_an_identity_with_a_username()
+        {
+            using var conversation = CreateSaslConversation();
+            var mechanism = ScramShaSaslMechanism.CreateScramSha1Mechanism(new SaslContext { Mechanism = "SCRAM-SHA-1", Identity = new MongoInternalIdentity("admin", "u"), IdentityEvidence = new PasswordEvidence("fake") });
+            mechanism.CreateSpeculativeAuthenticationStep().Should().BeOfType<ScramShaFirstSaslStep>();
+            var exception = new MongoAuthenticationException(conversation.ConnectionId, "fake");
+            mechanism.TryHandleAuthenticationException(exception, mechanism.Initialize(conversation, CreateConnectionDescription()), conversation, CreateConnectionDescription(), out var nextStep).Should().BeFalse();
+            nextStep.Should().BeNull();
+
+            // F3 exception halves: without an identity the factory throws NullReferenceException, and a username-less identity
+            // throws ArgumentNullException("username") from UsernamePasswordCredential, as before; no password: NotSupportedException
+            Record.Exception(() => ScramShaSaslMechanism.CreateScramSha256Mechanism(new SaslContext { Mechanism = "SCRAM-SHA-256", IdentityEvidence = new PasswordEvidence("fake") }))
+                .Should().BeOfType<NullReferenceException>();
+            Record.Exception(() => ScramShaSaslMechanism.CreateScramSha256Mechanism(new SaslContext { Mechanism = "SCRAM-SHA-256", Identity = new MongoX509Identity(null), IdentityEvidence = new PasswordEvidence("fake") }))
+                .Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("username");
+            Record.Exception(() => ScramShaSaslMechanism.CreateScramSha256Mechanism(new SaslContext { Mechanism = "SCRAM-SHA-256", Identity = new MongoInternalIdentity("admin", "u") }))
+                .Should().BeOfType<NotSupportedException>();
+        }
+
+        [Fact]
+        public void ScramCache_TryGet_returns_the_entry_only_for_an_equal_key()
+        {
+            static ScramCacheKey Key(string password, byte salt, int iterationCount) =>
+                new ScramCacheKey(SecureStringHelper.ToSecureString(password), new byte[] { 1, 2, salt }, iterationCount);
+
+            var cache = new ScramCache();
+            var key = Key("fake", 3, 4096);
+            cache.TryGet(key, out var entry).Should().BeFalse();
+            entry.Should().BeNull();
+
+            var added = new ScramCacheEntry(new byte[] { 4 }, new byte[] { 5 });
+            cache.Add(key, added);
+            cache.TryGet(Key("fake", 3, 4096), out entry).Should().BeTrue();
+            entry.Should().BeSameAs(added);
+            cache.TryGet(Key("fake", 3, 4095), out entry).Should().BeFalse();
+            entry.Should().BeNull();
+            cache.TryGet(Key("other", 3, 4096), out entry).Should().BeFalse();
+            cache.TryGet(Key("fake", 4, 4096), out entry).Should().BeFalse();
+
+            // F10: Equals(object?) is false for null; pre-existing (recorded, not fixed): it compares obj.GetType() with
+            // itself, so an argument of another type throws InvalidCastException instead of returning false
+            key.Equals(null).Should().BeFalse();
+            key.Equals(key).Should().BeTrue();
+            Record.Exception(() => key.Equals("fake")).Should().BeOfType<InvalidCastException>();
+
+            // P3: the private SecureString comparison accepts null
+            var equalsSecureStrings = typeof(ScramCacheKey).GetMethod("Equals", BindingFlags.NonPublic | BindingFlags.Instance, new[] { typeof(System.Security.SecureString), typeof(System.Security.SecureString) });
+            equalsSecureStrings.Invoke(key, new object[] { SecureStringHelper.ToSecureString("fake"), null }).Should().Be(false);
+            equalsSecureStrings.Invoke(key, new object[] { null, null }).Should().Be(true);
+        }
+
+        [Fact]
+        public void ScramShaLastSaslStep_accepts_only_the_expected_server_signature()
+        {
+            const string serverFinalMessage = "v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=";
+            var step = new ScramShaLastSaslStep(Convert.FromBase64String("6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4="));
+            using var conversation = CreateSaslConversation();
+
+            var (bytes, next) = step.Execute(conversation, Encoding.UTF8.GetBytes(serverFinalMessage), CancellationToken.None);
+            bytes.Should().BeEmpty();
+            next.Should().BeNull();
+            var (asyncBytes, asyncNext) = step.ExecuteAsync(conversation, Encoding.UTF8.GetBytes(serverFinalMessage), CancellationToken.None).GetAwaiter().GetResult();
+            asyncBytes.Should().BeEmpty();
+            asyncNext.Should().BeNull();
+
+            // a wrong or truncated signature; pre-existing (F21, recorded, not fixed): no inner exception
+            foreach (var wrong in new[] { "v=" + Convert.ToBase64String(new byte[32]), "v=" + Convert.ToBase64String(new byte[31]) })
+            {
+                var exception = Record.Exception(() => step.Execute(conversation, Encoding.UTF8.GetBytes(wrong), CancellationToken.None));
+                exception.Should().BeOfType<MongoAuthenticationException>().Which.Message.Should().Be("Server signature was invalid.");
+                ((MongoAuthenticationException)exception).ConnectionId.Should().BeSameAs(conversation.ConnectionId);
+                exception.InnerException.Should().BeNull();
+            }
+
+            // F1 hybrid exception halves: null bytes throw ArgumentNullException from Encoding.GetString, and a null
+            // conversation throws NullReferenceException only on an invalid signature, as before
+            Record.Exception(() => step.Execute(conversation, null, CancellationToken.None)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("bytes");
+            Record.Exception(() => step.Execute(null, Encoding.UTF8.GetBytes("v=" + Convert.ToBase64String(new byte[32])), CancellationToken.None)).Should().BeOfType<NullReferenceException>();
+            step.Execute(null, Encoding.UTF8.GetBytes(serverFinalMessage), CancellationToken.None).NextStep.Should().BeNull();
+        }
+
+        [Fact]
+        public void PlainSaslMechanism_rejects_NUL_characters_and_does_not_speculate()
+        {
+            // F11: null is accepted (no NUL), a NUL in either value is rejected with the spec message (DRIVERS-3599)
+            PlainSaslMechanism.EnsureNoNulCharacters(null, null);
+            PlainSaslMechanism.EnsureNoNulCharacters("u", "fake");
+            Record.Exception(() => PlainSaslMechanism.EnsureNoNulCharacters("a\0b", "p")).Should().BeOfType<ArgumentException>()
+                .Which.Message.Should().Be("PLAIN authentication username/password cannot contain NUL characters.");
+            Record.Exception(() => PlainSaslMechanism.EnsureNoNulCharacters(null, "p\0")).Should().BeOfType<ArgumentException>();
+
+            using var conversation = CreateSaslConversation();
+            var description = CreateConnectionDescription();
+            var mechanism = PlainSaslMechanism.Create(new SaslContext { Mechanism = "PLAIN", Identity = new MongoExternalIdentity("$external", "u"), IdentityEvidence = new PasswordEvidence("fake") });
+            mechanism.CreateSpeculativeAuthenticationStep().Should().BeNull();
+            var step = mechanism.Initialize(conversation, description);
+            var (payload, next) = step.Execute(null, null, CancellationToken.None);
+            payload.Should().Equal(Encoding.UTF8.GetBytes("\0u\0fake"));
+            next.Should().BeNull();
+            var (asyncPayload, asyncNext) = step.ExecuteAsync(null, null, CancellationToken.None).GetAwaiter().GetResult();
+            asyncPayload.Should().Equal(payload);
+            asyncNext.Should().BeNull();
+            mechanism.TryHandleAuthenticationException(new MongoAuthenticationException(conversation.ConnectionId, "fake"), step, conversation, description, out var nextStep).Should().BeFalse();
+            nextStep.Should().BeNull();
+
+            // F3 exception halves: without an identity the factory throws NullReferenceException, and a username-less identity
+            // throws ArgumentNullException("username") from UsernamePasswordCredential, as before; a NUL is rejected first
+            Record.Exception(() => PlainSaslMechanism.Create(new SaslContext { Mechanism = "PLAIN", IdentityEvidence = new PasswordEvidence("fake") }))
+                .Should().BeOfType<NullReferenceException>();
+            Record.Exception(() => PlainSaslMechanism.Create(new SaslContext { Mechanism = "PLAIN", Identity = new MongoX509Identity(null), IdentityEvidence = new PasswordEvidence("fake") }))
+                .Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("username");
+            Record.Exception(() => PlainSaslMechanism.Create(new SaslContext { Mechanism = "PLAIN", Identity = new MongoExternalIdentity("$external", "u"), IdentityEvidence = new PasswordEvidence("fa\0ke") }))
+                .Should().BeOfType<ArgumentException>();
         }
     }
 }
