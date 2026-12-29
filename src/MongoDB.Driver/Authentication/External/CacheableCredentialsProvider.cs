@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using MongoDB.Driver.Core.Misc;
@@ -27,7 +30,7 @@ namespace MongoDB.Driver.Authentication.External
     internal sealed class CacheableCredentialsProvider<TCredentials> : IExternalAuthenticationCredentialsProvider<TCredentials>, ICredentialsCache<TCredentials>
         where TCredentials : IExternalCredentials
     {
-        private TCredentials _cachedCredentials;
+        private TCredentials? _cachedCredentials;
         private readonly IExternalAuthenticationCredentialsProvider<TCredentials> _provider;
 
         public CacheableCredentialsProvider(IExternalAuthenticationCredentialsProvider<TCredentials> provider)
@@ -35,7 +38,7 @@ namespace MongoDB.Driver.Authentication.External
             _provider = Ensure.IsNotNull(provider, nameof(provider));
         }
 
-        public TCredentials Credentials => _cachedCredentials;
+        public TCredentials? Credentials => _cachedCredentials;
 
         public TCredentials CreateCredentialsFromExternalSource(CancellationToken cancellationToken = default)
         {
@@ -91,7 +94,7 @@ namespace MongoDB.Driver.Authentication.External
             }
         }
 
-        private bool IsValidCache(TCredentials credentials) => credentials != null && !credentials.ShouldBeRefreshed;
+        private bool IsValidCache([NotNullWhen(true)] TCredentials? credentials) => credentials != null && !credentials.ShouldBeRefreshed;
         public void Clear() => _cachedCredentials = default;
     }
 }

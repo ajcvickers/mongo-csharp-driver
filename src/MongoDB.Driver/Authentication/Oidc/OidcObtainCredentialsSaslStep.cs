@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,26 +23,26 @@ namespace MongoDB.Driver.Authentication.Oidc
     internal sealed class OidcObtainCredentialsSaslStep : OidcSaslStep, ISaslStep
     {
         private readonly IOidcCallbackAdapter _oidcCallback;
-        private readonly string _principalName;
+        private readonly string? _principalName;
 
-        public OidcObtainCredentialsSaslStep(IOidcCallbackAdapter oidcCallback, string principalName)
+        public OidcObtainCredentialsSaslStep(IOidcCallbackAdapter oidcCallback, string? principalName)
         {
             _oidcCallback = oidcCallback;
             _principalName = principalName;
         }
 
-        public (byte[] BytesToSendToServer, ISaslStep NextStep) Execute(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public (byte[]? BytesToSendToServer, ISaslStep? NextStep) Execute(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
         {
             var credentials = _oidcCallback.GetCredentials(new OidcCallbackParameters(1, _principalName), cancellationToken);
             return PreparePayload(credentials);
         }
 
-        public async Task<(byte[] BytesToSendToServer, ISaslStep NextStep)> ExecuteAsync(
-            SaslConversation conversation,
-            byte[] bytesReceivedFromServer,
+        public async Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> ExecuteAsync(
+            SaslConversation? conversation,
+            byte[]? bytesReceivedFromServer,
             CancellationToken cancellationToken)
         {
             var credentials = await _oidcCallback.GetCredentialsAsync(new OidcCallbackParameters(1, _principalName), cancellationToken).ConfigureAwait(false);

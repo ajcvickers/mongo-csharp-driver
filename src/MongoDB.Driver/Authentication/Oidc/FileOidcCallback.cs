@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,13 +31,13 @@ namespace MongoDB.Driver.Authentication.Oidc
             IEnvironmentVariableProvider environmentVariableProvider,
             IFileSystemProvider fileSystemProvider,
             string[] environmentVariableNames,
-            string defaultPath = null)
+            string? defaultPath = null)
         {
             Ensure.IsNotNull(environmentVariableProvider, nameof(environmentVariableProvider));
             Ensure.IsNotNull(fileSystemProvider, nameof(fileSystemProvider));
             Ensure.IsNotNullOrEmpty(environmentVariableNames, nameof(environmentVariableNames));
 
-            string filePath = null;
+            string? filePath = null;
             foreach (var variableName in environmentVariableNames)
             {
                 filePath = environmentVariableProvider.GetEnvironmentVariable(variableName);
@@ -46,7 +48,7 @@ namespace MongoDB.Driver.Authentication.Oidc
             }
 
             filePath ??= defaultPath;
-            return new FileOidcCallback(fileSystemProvider, filePath);
+            return new FileOidcCallback(fileSystemProvider, filePath!); // invariant: k8s passes a default path; exception: test passes none, so a missing OIDC_TOKEN_FILE throws ArgumentNullException from the constructor as before
         }
         #endregion
 

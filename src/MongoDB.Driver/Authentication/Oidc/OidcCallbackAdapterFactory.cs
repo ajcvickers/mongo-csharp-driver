@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Concurrent;
 using MongoDB.Driver.Core.Misc;
@@ -57,8 +59,8 @@ namespace MongoDB.Driver.Authentication.Oidc
             {
                 callback = configuration.Environment switch
                 {
-                    "azure" => new AzureOidcCallback(configuration.TokenResource),
-                    "gcp" => new GcpOidcCallback(configuration.TokenResource),
+                    "azure" => new AzureOidcCallback(configuration.TokenResource!), // invariant: OidcConfiguration.ValidateOptions requires a non-empty TOKEN_RESOURCE for azure
+                    "gcp" => new GcpOidcCallback(configuration.TokenResource!), // invariant: OidcConfiguration.ValidateOptions requires a non-empty TOKEN_RESOURCE for gcp
                     "test" => FileOidcCallback.CreateFromEnvironmentVariable(
                         _environmentVariableProvider,
                         _fileSystemProvider,
@@ -72,7 +74,7 @@ namespace MongoDB.Driver.Authentication.Oidc
                 };
             }
 
-            return new OidcCallbackAdapter(callback, _clock);
+            return new OidcCallbackAdapter(callback!, _clock); // invariant: ValidateOptions requires OIDC_CALLBACK when ENVIRONMENT is unset (an empty one is rejected), and a set ENVIRONMENT replaced it above
         }
     }
 }

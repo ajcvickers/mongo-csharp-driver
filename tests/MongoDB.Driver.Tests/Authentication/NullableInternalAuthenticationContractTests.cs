@@ -21,6 +21,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Reflection;
 using System.Text;
 using System.Threading;
@@ -28,6 +29,8 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using MongoDB.Bson;
 using MongoDB.Driver.Authentication;
+using MongoDB.Driver.Authentication.External;
+using MongoDB.Driver.Authentication.Oidc;
 using MongoDB.Driver.Authentication.Plain;
 using MongoDB.Driver.Authentication.ScramSha;
 using MongoDB.Driver.Core.Bindings;
@@ -35,6 +38,7 @@ using MongoDB.Driver.Core.Clusters;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Core.Servers;
+using MongoDB.Driver.TestHelpers.Core;
 using Moq;
 using Xunit;
 
@@ -43,7 +47,8 @@ namespace MongoDB.Driver.Tests.Authentication
     // Contract tests for the nullable rollout of the Driver's internal Authentication types (Pass 2f): annotations that
     // encode a deliberate decision must be visible through reflection. Every type here is internal (reached through the
     // test project's InternalsVisibleTo, or through BindingFlags.NonPublic for private members). These tests never connect
-    // to a server, never open a socket, never call native code, never read real environment variables or files, register
+    // to a server, never open a socket (HTTP requests are answered by a fake HttpMessageHandler or a fake IHttpClientWrapper),
+    // never call native code, never read real environment variables or files, register
     // nothing globally (they only read the default MongoClientSettings.Extensions.SaslMechanisms registry), and use only
     // obviously fake credentials.
     public class NullableInternalAuthenticationContractTests
@@ -1063,6 +1068,507 @@ namespace MongoDB.Driver.Tests.Authentication
                 .Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("username");
             Record.Exception(() => PlainSaslMechanism.Create(new SaslContext { Mechanism = "PLAIN", Identity = new MongoExternalIdentity("$external", "u"), IdentityEvidence = new PasswordEvidence("fa\0ke") }))
                 .Should().BeOfType<ArgumentException>();
+        }
+
+        // ---- Task 3: OIDC and the External cloud credential providers ----
+
+        private static readonly EndPoint[] __oidcEndPoints = { new DnsEndPoint("localhost", 27017) };
+
+        private static OidcConfiguration CreateOidcConfiguration(string principalName, params (string Key, object Value)[] properties) =>
+            new OidcConfiguration(__oidcEndPoints, principalName, properties.Select(p => new KeyValuePair<string, object>(p.Key, p.Value)));
+
+        private static Mock<IOidcCallback> CreateOidcCallback(Func<OidcAccessToken> response)
+        {
+            var callback = new Mock<IOidcCallback>();
+            callback.Setup(c => c.GetOidcAccessToken(It.IsAny<OidcCallbackParameters>(), It.IsAny<CancellationToken>())).Returns(response);
+            callback.Setup(c => c.GetOidcAccessTokenAsync(It.IsAny<OidcCallbackParameters>(), It.IsAny<CancellationToken>())).ReturnsAsync(response);
+            return callback;
+        }
+
+        private sealed class FakeHttpMessageHandler : HttpMessageHandler
+        {
+            private readonly string _body;
+            private readonly HttpStatusCode _statusCode;
+
+            public FakeHttpMessageHandler(HttpStatusCode statusCode, string body)
+            {
+                _statusCode = statusCode;
+                _body = body;
+            }
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+                Task.FromResult(new HttpResponseMessage(_statusCode) { Content = new StringContent(_body), RequestMessage = request });
+        }
+
+        // every type declared in the 19 Task 3 files, including the two private nested HTTP helpers (HttpClientWrapper.cs also
+        // declares IHttpClientWrapper, CacheableCredentialsProvider.cs ICredentialsCache<T>, the two provider files their
+        // credentials, OidcCallbackAdapter.cs IOidcCallbackAdapter and OidcCallbackAdapterFactory.cs IOidcCallbackAdapterFactory)
+        private static Type[] Task3Types() => new[]
+        {
+            typeof(IExternalCredentials), typeof(IExternalAuthenticationCredentialsProvider<>), typeof(IHttpClientWrapper), typeof(HttpClientWrapper),
+            typeof(ICredentialsCache<>), typeof(CacheableCredentialsProvider<>), typeof(AzureCredentials), typeof(AzureAuthenticationCredentialsProvider),
+            Nested(typeof(AzureAuthenticationCredentialsProvider), "AzureHttpClientHelper"), typeof(GcpCredentials), typeof(GcpAuthenticationCredentialsProvider),
+            Nested(typeof(GcpAuthenticationCredentialsProvider), "GcpHttpClientHelper"), typeof(ExternalCredentialsAuthenticators),
+            typeof(OidcCredentials), typeof(OidcConfiguration), typeof(HttpRequestOidcCallback), typeof(AzureOidcCallback), typeof(GcpOidcCallback),
+            typeof(FileOidcCallback), typeof(IOidcCallbackAdapter), typeof(OidcCallbackAdapter), typeof(IOidcCallbackAdapterFactory),
+            typeof(OidcCallbackAdapterCachingFactory), typeof(OidcSaslStep), typeof(OidcCachedCredentialsSaslStep), typeof(OidcObtainCredentialsSaslStep),
+            typeof(OidcSaslMechanism)
+        };
+
+        // the 2 ISaslStep implementers of Task 3
+        private static Type[] Task3Steps() => new[] { typeof(OidcCachedCredentialsSaslStep), typeof(OidcObtainCredentialsSaslStep) };
+
+        // the nullable reference positions: F12, OidcConfiguration's principal name (the identity's optional username) and the
+        // three mechanism properties (each null unless present; ValidateOptions requires exactly one of ENVIRONMENT and
+        // OIDC_CALLBACK), Equals(object?), the FileOidcCallback default path (only k8s passes one); F13, the adapter's cached
+        // credentials (null until the first callback response, and after an invalidation), InvalidateCachedCredentials(null)
+        // (invalidate whatever is cached), the step's used credentials (null until PreparePayload), the two steps copy the 1g
+        // ISaslStep inputs (both ignore them), the obtain step's principal name; F2, the mechanism copies the 1g speculative step
+        // and Try* out. The generic CacheableCredentialsProvider<TCredentials> positions are pinned by raw flags in Task3_pins.
+        private static string[] Task3Nullable() => new[]
+        {
+            "OidcConfiguration..ctor(principalName)", "OidcConfiguration.Callback", "OidcConfiguration.Environment",
+            "OidcConfiguration.PrincipalName", "OidcConfiguration.TokenResource", "OidcConfiguration.Equals(obj)",
+            "FileOidcCallback.CreateFromEnvironmentVariable(defaultPath)",
+            "IOidcCallbackAdapter.CachedCredentials", "IOidcCallbackAdapter.InvalidateCachedCredentials(credentials)",
+            "OidcCallbackAdapter._cachedCredentials", "OidcCallbackAdapter.CachedCredentials", "OidcCallbackAdapter.InvalidateCachedCredentials(credentials)",
+            "OidcSaslStep.UsedCredentials",
+            "OidcCachedCredentialsSaslStep.Execute(conversation)", "OidcCachedCredentialsSaslStep.Execute(bytesReceivedFromServer)",
+            "OidcCachedCredentialsSaslStep.ExecuteAsync(conversation)", "OidcCachedCredentialsSaslStep.ExecuteAsync(bytesReceivedFromServer)",
+            "OidcObtainCredentialsSaslStep._principalName", "OidcObtainCredentialsSaslStep..ctor(principalName)",
+            "OidcObtainCredentialsSaslStep.Execute(conversation)", "OidcObtainCredentialsSaslStep.Execute(bytesReceivedFromServer)",
+            "OidcObtainCredentialsSaslStep.ExecuteAsync(conversation)", "OidcObtainCredentialsSaslStep.ExecuteAsync(bytesReceivedFromServer)",
+            "OidcSaslMechanism.CreateSpeculativeAuthenticationStep()", "OidcSaslMechanism.TryHandleAuthenticationException(nextStep)"
+        };
+
+        [Fact]
+        public void Task3_reflection_sweep()
+        {
+            var nullable = Task3Nullable();
+            nullable.Should().HaveCount(25).And.OnlyHaveUniqueItems(); // F12 7 + F13 16 + F2 2
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task3Types(), nullable, failures, arityKeyed: new[] { "OidcSaslMechanism.Create" }, signatureKeyed: new[] { "HttpRequestOidcCallback.ProcessHttpResponse" });
+
+            // the only nested nullable positions: the Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> elements of the
+            // 2 ExecuteAsync results (the 1g ISaslStep shape; the value-tuple and ValueTask results are pinned in Task3_pins)
+            failures.Should().BeEquivalentTo(Task3Steps().SelectMany(t => new[] { $"{t.Name}.ExecuteAsync() nested Byte[] is Nullable", $"{t.Name}.ExecuteAsync() nested ISaslStep is Nullable" }));
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Should().HaveCount(170); // every reference position of the 27 types (independent of the annotations), counted by hand:
+            // IExternalCredentials 0, IExternalAuthenticationCredentialsProvider 1, IHttpClientWrapper 3, HttpClientWrapper 6,
+            // ICredentialsCache 0, CacheableCredentialsProvider 3 (its TCredentials positions are bare type parameters),
+            // AzureCredentials 3, AzureAuthenticationCredentialsProvider 6, AzureHttpClientHelper 4, GcpCredentials 3,
+            // GcpAuthenticationCredentialsProvider 4, GcpHttpClientHelper 4, ExternalCredentialsAuthenticators 9, OidcCredentials 4,
+            // OidcConfiguration 13 (3 const fields), HttpRequestOidcCallback 11, AzureOidcCallback 5, GcpOidcCallback 5,
+            // FileOidcCallback 13, IOidcCallbackAdapter 5, OidcCallbackAdapter 12, IOidcCallbackAdapterFactory 2,
+            // OidcCallbackAdapterCachingFactory 12, OidcSaslStep 2, OidcCachedCredentialsSaslStep 7, OidcObtainCredentialsSaslStep 9,
+            // OidcSaslMechanism 24 (1 const field)
+        }
+
+        [Fact]
+        public void Task3_pins()
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+            // F19: the two [NotNullWhen(true)] of Task 3, and no other flow attribute in the 19 files
+            FlowAttributes(Methods(typeof(OidcSaslMechanism), "TryHandleAuthenticationException").Single().GetParameters().Single(p => p.Name == "nextStep")).Should().Equal("NotNullWhenAttribute(True)");
+            var isValidCache = Methods(typeof(CacheableCredentialsProvider<>), "IsValidCache").Single();
+            FlowAttributes(isValidCache.GetParameters().Single()).Should().Equal("NotNullWhenAttribute(True)");
+            var flowAttributeCount = Task3Types()
+                .SelectMany(t => t.GetMethods(flags).Cast<MethodBase>().Concat(t.GetConstructors(flags)))
+                .SelectMany(m => m.GetParameters().Concat(m is MethodInfo mi ? new[] { mi.ReturnParameter } : Array.Empty<ParameterInfo>()))
+                .Sum(p => FlowAttributes(p).Length);
+            flowAttributeCount.Should().Be(2);
+
+            // F14 (raw flags: 1 not annotated, 2 annotated): the cache and its accessor are TCredentials? (default until a
+            // credential with an expiration is fetched), as is IsValidCache's parameter; every provider returns a bare TCredentials
+            NullableFlag(typeof(CacheableCredentialsProvider<>).GetField("_cachedCredentials", flags), 0).Should().Be(2);
+            NullableFlag(typeof(CacheableCredentialsProvider<>).GetProperty("Credentials", flags), 0).Should().Be(2);
+            NullableFlag(isValidCache.GetParameters().Single(), 0).Should().Be(2);
+            foreach (var type in new[] { typeof(IExternalAuthenticationCredentialsProvider<>), typeof(CacheableCredentialsProvider<>) })
+            {
+                NullableFlag(Methods(type, "CreateCredentialsFromExternalSource").Single().ReturnParameter, 0).Should().Be(1, type.Name);
+                NullableFlag(Methods(type, "CreateCredentialsFromExternalSourceAsync").Single().ReturnParameter, 1).Should().Be(1, type.Name);
+            }
+
+            // the non-zero InterfaceImpl carriers: the closed and open IExternalAuthenticationCredentialsProvider<T> and
+            // ICredentialsCache<T> implementations carry a non-annotated type argument
+            InterfaceImplNullableFlag(typeof(AzureAuthenticationCredentialsProvider), typeof(IExternalAuthenticationCredentialsProvider<>), 1).Should().Be(1);
+            InterfaceImplNullableFlag(typeof(GcpAuthenticationCredentialsProvider), typeof(IExternalAuthenticationCredentialsProvider<>), 1).Should().Be(1);
+            InterfaceImplNullableFlag(typeof(CacheableCredentialsProvider<>), typeof(IExternalAuthenticationCredentialsProvider<>), 1).Should().Be(1);
+            InterfaceImplNullableFlag(typeof(CacheableCredentialsProvider<>), typeof(ICredentialsCache<>), 1).Should().Be(1);
+
+            // the value-type results the sweep skips: GetCredentialsAsync's ValueTask<OidcCredentials> (F13: both twins throw on a
+            // null callback response), PreparePayload's (byte[], ISaslStep?) (a payload or a throw; never a next step), and the
+            // HTTP request parameters of the OIDC callbacks
+            foreach (var type in new[] { typeof(IOidcCallbackAdapter), typeof(OidcCallbackAdapter) })
+            {
+                Return(Methods(type, "GetCredentials").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+                GenericArgumentStates(Return(Methods(type, "GetCredentialsAsync").Single())).Should().Equal(NullabilityState.NotNull);
+            }
+
+            var preparePayload = Methods(typeof(OidcSaslStep), "PreparePayload").Single();
+            GenericArgumentStates(Return(preparePayload)).Should().Equal(NullabilityState.NotNull, NullabilityState.Nullable);
+            foreach (var type in new[] { typeof(HttpRequestOidcCallback), typeof(AzureOidcCallback), typeof(GcpOidcCallback) })
+            {
+                GenericArgumentStates(Return(Methods(type, "GetHttpRequestParams").Single())).Should().Equal(new[] { NullabilityState.NotNull, NullabilityState.NotNull }, type.Name);
+            }
+
+            // Ruling: PreparePayload throws InvalidOperationException for a null credential (a guard), and every caller passes a
+            // non-null one, so its parameter stays non-null (pinned by behavior in OidcSaslMechanism_speculates_only_with_cached_credentials_and_replays_only_a_cached_step)
+            AssertParameters(preparePayload);
+        }
+
+        [Fact]
+        public void Task3_interface_parity()
+        {
+            // the interfaces are annotated (oblivious positions on both sides would compare equal)
+            Return(Methods(typeof(IOidcCallback), "GetOidcAccessToken").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Methods(typeof(IOidcCallback), "GetOidcAccessToken").Single(), "parameters").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(IOidcCallbackAdapter), "CachedCredentials").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Methods(typeof(IOidcCallbackAdapter), "InvalidateCachedCredentials").Single(), "credentials").ReadState.Should().Be(NullabilityState.Nullable);
+            Return(Methods(typeof(IOidcCallbackAdapterFactory), "Get").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Methods(typeof(IHttpClientWrapper), "GetHttpContentAsync").Single(), "request").ReadState.Should().Be(NullabilityState.NotNull);
+            GenericArgumentStates(Return(Methods(typeof(IHttpClientWrapper), "GetHttpContentAsync").Single())).Should().Equal(NullabilityState.NotNull);
+            Return(Methods(typeof(ISaslMechanism), "CreateSpeculativeAuthenticationStep").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            GenericArgumentStates(Return(Methods(typeof(ISaslStep), "Execute").Single())).Should().Equal(NullabilityState.Nullable, NullabilityState.Nullable);
+
+            foreach (var step in Task3Steps())
+            {
+                AssertInterfaceParity(step, typeof(ISaslStep));
+            }
+
+            AssertInterfaceParity(typeof(OidcSaslMechanism), typeof(ISaslMechanism));
+            AssertInterfaceParity(typeof(FileOidcCallback), typeof(IOidcCallback));
+            AssertInterfaceParity(typeof(HttpRequestOidcCallback), typeof(IOidcCallback));
+            AssertInterfaceParity(typeof(OidcCallbackAdapter), typeof(IOidcCallbackAdapter));
+            AssertInterfaceParity(typeof(OidcCallbackAdapterCachingFactory), typeof(IOidcCallbackAdapterFactory));
+            AssertInterfaceParity(typeof(HttpClientWrapper), typeof(IHttpClientWrapper));
+            AssertInterfaceParity(typeof(AzureCredentials), typeof(IExternalCredentials));
+            AssertInterfaceParity(typeof(GcpCredentials), typeof(IExternalCredentials));
+
+            // the TCredentials results of the generic interface are compared through the raw flags of Task3_pins
+            AssertInterfaceParity(typeof(AzureAuthenticationCredentialsProvider), typeof(IExternalAuthenticationCredentialsProvider<AzureCredentials>));
+            AssertInterfaceParity(typeof(GcpAuthenticationCredentialsProvider), typeof(IExternalAuthenticationCredentialsProvider<GcpCredentials>));
+            AssertInterfaceParity(typeof(CacheableCredentialsProvider<AzureCredentials>), typeof(IExternalAuthenticationCredentialsProvider<AzureCredentials>));
+            AssertInterfaceParity(typeof(CacheableCredentialsProvider<AzureCredentials>), typeof(ICredentialsCache<AzureCredentials>));
+        }
+
+        [Fact]
+        public void Task3_async_twin_parity()
+        {
+            foreach (var step in Task3Steps())
+            {
+                AssertAsyncTwinParity(step).Should().Be(1, step.Name);
+            }
+
+            AssertAsyncTwinParity(typeof(IOidcCallbackAdapter)).Should().Be(1); // GetCredentials, a ValueTask<OidcCredentials> twin
+            AssertAsyncTwinParity(typeof(OidcCallbackAdapter)).Should().Be(2); // GetCredentials and Throttle
+            AssertAsyncTwinParity(typeof(FileOidcCallback)).Should().Be(1);
+            AssertAsyncTwinParity(typeof(HttpRequestOidcCallback)).Should().Be(1);
+            AssertAsyncTwinParity(typeof(IExternalAuthenticationCredentialsProvider<>)).Should().Be(1);
+            AssertAsyncTwinParity(typeof(CacheableCredentialsProvider<>)).Should().Be(1);
+            AssertAsyncTwinParity(typeof(AzureAuthenticationCredentialsProvider)).Should().Be(1);
+            AssertAsyncTwinParity(typeof(GcpAuthenticationCredentialsProvider)).Should().Be(1);
+        }
+
+        [Fact]
+        public void OidcConfiguration_leaves_absent_properties_null_and_validates_the_combination()
+        {
+            // F12: each property is null unless present
+            var test = CreateOidcConfiguration(null, ("ENVIRONMENT", "test"));
+            test.Environment.Should().Be("test");
+            test.PrincipalName.Should().BeNull();
+            test.Callback.Should().BeNull();
+            test.TokenResource.Should().BeNull();
+            test.Equals(null).Should().BeFalse();
+            test.Equals(CreateOidcConfiguration(null, ("ENVIRONMENT", "test"))).Should().BeTrue();
+
+            var callback = Mock.Of<IOidcCallback>();
+            var withCallback = CreateOidcConfiguration("fake-user", ("OIDC_CALLBACK", callback));
+            withCallback.Environment.Should().BeNull();
+            withCallback.Callback.Should().BeSameAs(callback);
+            withCallback.PrincipalName.Should().Be("fake-user");
+
+            // the premises of the three real '!' in OidcCallbackAdapterCachingFactory.CreateCallbackAdapter: neither (or both) of
+            // ENVIRONMENT and OIDC_CALLBACK, an empty or unknown ENVIRONMENT, and azure/gcp without TOKEN_RESOURCE are rejected
+            Record.Exception(() => CreateOidcConfiguration(null)).Should().BeOfType<MongoConfigurationException>();
+            Record.Exception(() => CreateOidcConfiguration(null, ("ENVIRONMENT", "test"), ("OIDC_CALLBACK", callback))).Should().BeOfType<MongoConfigurationException>();
+            Record.Exception(() => CreateOidcConfiguration(null, ("ENVIRONMENT", ""))).Should().BeOfType<MongoConfigurationException>();
+            Record.Exception(() => CreateOidcConfiguration(null, ("ENVIRONMENT", "azure"))).Should().BeOfType<MongoConfigurationException>();
+            Record.Exception(() => CreateOidcConfiguration(null, ("ENVIRONMENT", "gcp"), ("TOKEN_RESOURCE", ""))).Should().BeOfType<MongoConfigurationException>();
+            CreateOidcConfiguration(null, ("ENVIRONMENT", "azure"), ("TOKEN_RESOURCE", "fake-resource")).TokenResource.Should().Be("fake-resource");
+        }
+
+        [Fact]
+        public void OidcCallbackAdapter_caches_invalidates_and_rejects_a_null_callback_response()
+        {
+            var clock = FrozenClock.FreezeUtcNow();
+            var parameters = new OidcCallbackParameters(1, null);
+            var calls = 0;
+            var callback = CreateOidcCallback(() => new OidcAccessToken($"fake-token-{++calls}", TimeSpan.FromMinutes(10)));
+            using var adapter = new OidcCallbackAdapter(callback.Object, clock);
+
+            // F13: nothing is cached before the first callback response
+            adapter.CachedCredentials.Should().BeNull();
+            var credentials = adapter.GetCredentials(parameters, CancellationToken.None);
+            credentials.AccessToken.Should().Be("fake-token-1");
+            adapter.CachedCredentials.Should().BeSameAs(credentials);
+            adapter.GetCredentialsAsync(parameters, CancellationToken.None).AsTask().GetAwaiter().GetResult().Should().BeSameAs(credentials);
+            calls.Should().Be(1);
+
+            // invalidating other credentials (a step that used an older token) keeps the cache; the used or null credentials clear it
+            adapter.InvalidateCachedCredentials(new OidcCredentials("fake-other", null, clock));
+            adapter.CachedCredentials.Should().BeSameAs(credentials);
+            adapter.InvalidateCachedCredentials(credentials);
+            adapter.CachedCredentials.Should().BeNull();
+            clock.AdvanceCurrentTime(TimeSpan.FromSeconds(1)); // past the 100 ms throttle
+            var refreshed = adapter.GetCredentialsAsync(parameters, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            refreshed.AccessToken.Should().Be("fake-token-2");
+            adapter.InvalidateCachedCredentials();
+            adapter.CachedCredentials.Should().BeNull();
+
+            // expired credentials are replaced
+            clock.AdvanceCurrentTime(TimeSpan.FromSeconds(1));
+            var expiring = adapter.GetCredentials(parameters, CancellationToken.None);
+            clock.AdvanceCurrentTime(TimeSpan.FromMinutes(11));
+            adapter.CachedCredentials.IsExpired.Should().BeTrue();
+            adapter.GetCredentials(parameters, CancellationToken.None).Should().NotBeSameAs(expiring).And.BeSameAs(adapter.CachedCredentials);
+            calls.Should().Be(4);
+
+            // a null callback response throws InvalidOperationException (both twins) and caches nothing
+            var nullCallback = CreateOidcCallback(() => null);
+            using var nullAdapter = new OidcCallbackAdapter(nullCallback.Object, clock);
+            Record.Exception(() => nullAdapter.GetCredentials(parameters, CancellationToken.None)).Should().BeOfType<InvalidOperationException>()
+                .Which.Message.Should().Be("Unexpected response from OIDC Callback.");
+            clock.AdvanceCurrentTime(TimeSpan.FromSeconds(1));
+            Record.Exception(() => nullAdapter.GetCredentialsAsync(parameters, CancellationToken.None).AsTask().GetAwaiter().GetResult()).Should().BeOfType<InvalidOperationException>();
+            nullAdapter.CachedCredentials.Should().BeNull();
+        }
+
+        [Fact]
+        public void FileOidcCallback_uses_the_first_set_variable_or_the_default_path()
+        {
+            var noVariables = new Mock<IEnvironmentVariableProvider>();
+            noVariables.Setup(e => e.GetEnvironmentVariable(It.IsAny<string>())).Returns((string)null);
+            var file = new Mock<IFile>();
+            file.Setup(f => f.ReadAllText("/fake/token")).Returns("fake-token");
+            file.Setup(f => f.ReadAllTextAsync("/fake/token")).Returns(Task.FromResult("fake-token"));
+            var fileSystem = new Mock<IFileSystemProvider>();
+            fileSystem.Setup(f => f.File).Returns(file.Object);
+
+            // F12 hybrid: without a set variable or a default path (the test environment), the constructor throws ArgumentNullException
+            Record.Exception(() => FileOidcCallback.CreateFromEnvironmentVariable(noVariables.Object, fileSystem.Object, new[] { "OIDC_TOKEN_FILE" }))
+                .Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("filePath");
+
+            var callback = FileOidcCallback.CreateFromEnvironmentVariable(noVariables.Object, fileSystem.Object, new[] { "OIDC_TOKEN_FILE" }, "/fake/token");
+            callback.FilePath.Should().Be("/fake/token");
+            var token = callback.GetOidcAccessToken(new OidcCallbackParameters(1, null), CancellationToken.None);
+            token.AccessToken.Should().Be("fake-token");
+            token.ExpiresIn.Should().NotHaveValue();
+            callback.GetOidcAccessTokenAsync(new OidcCallbackParameters(1, null), CancellationToken.None).GetAwaiter().GetResult().AccessToken.Should().Be("fake-token");
+
+            var withVariable = EnvironmentVariableProviderMock.Create("AWS_WEB_IDENTITY_TOKEN_FILE=/fake/env");
+            FileOidcCallback.CreateFromEnvironmentVariable(withVariable.Object, fileSystem.Object, new[] { "AZURE_FEDERATED_TOKEN_FILE", "AWS_WEB_IDENTITY_TOKEN_FILE" }, "/fake/token")
+                .FilePath.Should().Be("/fake/env");
+        }
+
+        [Fact]
+        public void OidcCallbackAdapterCachingFactory_wraps_the_environment_callback_or_the_user_callback()
+        {
+            var noVariables = new Mock<IEnvironmentVariableProvider>();
+            noVariables.Setup(e => e.GetEnvironmentVariable(It.IsAny<string>())).Returns((string)null);
+            var factory = new OidcCallbackAdapterCachingFactory(FrozenClock.FreezeUtcNow(), noVariables.Object, Mock.Of<IFileSystemProvider>());
+            var wrappedCallback = typeof(OidcCallbackAdapter).GetField("_wrappedCallback", BindingFlags.NonPublic | BindingFlags.Instance);
+            var tokenResource = typeof(AzureOidcCallback).GetField("_tokenResource", BindingFlags.NonPublic | BindingFlags.Instance);
+
+            // the three real '!': azure and gcp receive the validated TOKEN_RESOURCE, and the adapter wraps a non-null callback
+            using var azure = (OidcCallbackAdapter)factory.Get(CreateOidcConfiguration(null, ("ENVIRONMENT", "azure"), ("TOKEN_RESOURCE", "fake-resource")));
+            tokenResource.GetValue(wrappedCallback.GetValue(azure).Should().BeOfType<AzureOidcCallback>().Subject).Should().Be("fake-resource");
+            factory.Get(CreateOidcConfiguration(null, ("ENVIRONMENT", "azure"), ("TOKEN_RESOURCE", "fake-resource"))).Should().BeSameAs(azure);
+            using var gcp = (OidcCallbackAdapter)factory.Get(CreateOidcConfiguration(null, ("ENVIRONMENT", "gcp"), ("TOKEN_RESOURCE", "fake-resource")));
+            wrappedCallback.GetValue(gcp).Should().BeOfType<GcpOidcCallback>();
+            using var k8s = (OidcCallbackAdapter)factory.Get(CreateOidcConfiguration(null, ("ENVIRONMENT", "k8s")));
+            wrappedCallback.GetValue(k8s).Should().BeOfType<FileOidcCallback>().Which.FilePath.Should().Be("/var/run/secrets/kubernetes.io/serviceaccount/token");
+            var callback = Mock.Of<IOidcCallback>();
+            using var user = (OidcCallbackAdapter)factory.Get(CreateOidcConfiguration(null, ("OIDC_CALLBACK", callback)));
+            wrappedCallback.GetValue(user).Should().BeSameAs(callback);
+
+            // the FileOidcCallback hybrid through the factory: the test environment without OIDC_TOKEN_FILE throws ArgumentNullException
+            Record.Exception(() => factory.Get(CreateOidcConfiguration(null, ("ENVIRONMENT", "test")))).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("filePath");
+        }
+
+        [Fact]
+        public void OidcSaslMechanism_speculates_only_with_cached_credentials_and_replays_only_a_cached_step()
+        {
+            var clock = FrozenClock.FreezeUtcNow();
+            var calls = 0;
+            var callback = CreateOidcCallback(() => new OidcAccessToken($"fake-token-{++calls}", TimeSpan.FromMinutes(10)));
+            using var adapter = new OidcCallbackAdapter(callback.Object, clock); // OidcSaslMechanism.Dispose disposes it too
+            var factory = new Mock<IOidcCallbackAdapterFactory>();
+            factory.Setup(f => f.Get(It.IsAny<OidcConfiguration>())).Returns(adapter);
+            var properties = new[] { new KeyValuePair<string, object>("OIDC_CALLBACK", callback.Object) };
+            using var conversation = CreateSaslConversation();
+            var description = CreateConnectionDescription();
+            var mechanism = OidcSaslMechanism.Create(new SaslContext { Mechanism = "MONGODB-OIDC", ClusterEndPoints = __oidcEndPoints, Identity = new MongoOidcIdentity(), MechanismProperties = properties }, factory.Object);
+            mechanism.Configuration.PrincipalName.Should().BeNull();
+
+            // F2/F13: no cached credentials, no speculative step; the obtain step sends { jwt: token } and ends the conversation
+            mechanism.CreateSpeculativeAuthenticationStep().Should().BeNull();
+            var obtainStep = mechanism.Initialize(conversation, description).Should().BeOfType<OidcObtainCredentialsSaslStep>().Subject;
+            obtainStep.UsedCredentials.Should().BeNull();
+            var (payload, next) = obtainStep.Execute(null, null, CancellationToken.None);
+            payload.Should().Equal(new BsonDocument("jwt", "fake-token-1").ToBson());
+            next.Should().BeNull();
+            obtainStep.UsedCredentials.Should().BeSameAs(adapter.CachedCredentials);
+
+            // cached and not expired: the speculative and the initial step use the cached credentials
+            var cachedStep = mechanism.CreateSpeculativeAuthenticationStep().Should().BeOfType<OidcCachedCredentialsSaslStep>().Subject;
+            cachedStep.ExecuteAsync(null, null, CancellationToken.None).GetAwaiter().GetResult().BytesToSendToServer.Should().Equal(payload);
+            mechanism.Initialize(conversation, description).Should().BeOfType<OidcCachedCredentialsSaslStep>();
+
+            // the replay rule: only an AuthenticationFailed (18) of the cached step is retried with a new obtain step; the failed
+            // credentials are invalidated either way
+            var authenticationFailed = new MongoCommandException(conversation.ConnectionId, "fake", null, new BsonDocument("code", 18));
+            mechanism.TryHandleAuthenticationException(new MongoAuthenticationException(conversation.ConnectionId, "fake"), cachedStep, conversation, description, out var nextStep).Should().BeFalse();
+            nextStep.Should().BeNull();
+            adapter.CachedCredentials.Should().NotBeNull();
+            mechanism.TryHandleAuthenticationException(authenticationFailed, cachedStep, conversation, description, out nextStep).Should().BeTrue();
+            nextStep.Should().BeOfType<OidcObtainCredentialsSaslStep>();
+            adapter.CachedCredentials.Should().BeNull();
+            clock.AdvanceCurrentTime(TimeSpan.FromSeconds(1));
+            nextStep.Execute(null, null, CancellationToken.None);
+            adapter.CachedCredentials.AccessToken.Should().Be("fake-token-2");
+            mechanism.TryHandleAuthenticationException(authenticationFailed, nextStep, conversation, description, out var noStep).Should().BeFalse();
+            noStep.Should().BeNull();
+            adapter.CachedCredentials.Should().BeNull();
+
+            // expired cached credentials do not speculate (Initialize still uses them, as before); re-authentication clears them
+            clock.AdvanceCurrentTime(TimeSpan.FromSeconds(1));
+            mechanism.Initialize(conversation, description).Execute(null, null, CancellationToken.None);
+            clock.AdvanceCurrentTime(TimeSpan.FromMinutes(11));
+            mechanism.CreateSpeculativeAuthenticationStep().Should().BeNull();
+            mechanism.Initialize(conversation, description).Should().BeOfType<OidcCachedCredentialsSaslStep>();
+            mechanism.OnReAuthenticationRequired();
+            adapter.CachedCredentials.Should().BeNull();
+
+            // Ruling: PreparePayload rejects a null credential with InvalidOperationException (no caller passes one)
+            var preparePayload = typeof(OidcSaslStep).GetMethod("PreparePayload", BindingFlags.NonPublic | BindingFlags.Instance);
+            Record.Exception(() => preparePayload.Invoke(cachedStep, new object[] { null })).InnerException.Should().BeOfType<InvalidOperationException>()
+                .Which.Message.Should().Be("OIDC credentials have not been provided.");
+
+            // F3 exception halves: without an identity the factory throws NullReferenceException, and without end points or mechanism
+            // properties (only a registry caller can omit them) the OidcConfiguration guards throw ArgumentNullException, as before
+            Record.Exception(() => OidcSaslMechanism.Create(new SaslContext { Mechanism = "MONGODB-OIDC", ClusterEndPoints = __oidcEndPoints, MechanismProperties = properties }, factory.Object))
+                .Should().BeOfType<NullReferenceException>();
+            Record.Exception(() => OidcSaslMechanism.Create(new SaslContext { Mechanism = "MONGODB-OIDC", Identity = new MongoOidcIdentity(), MechanismProperties = properties }, factory.Object))
+                .Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("endPoints");
+            Record.Exception(() => OidcSaslMechanism.Create(new SaslContext { Mechanism = "MONGODB-OIDC", ClusterEndPoints = __oidcEndPoints, Identity = new MongoOidcIdentity() }, factory.Object))
+                .Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("authMechanismProperties");
+            factory.Verify(f => f.Get(It.IsAny<OidcConfiguration>()), Times.Once);
+        }
+
+        [Fact]
+        public void OidcObtainCredentialsSaslStep_passes_the_optional_principal_name_to_the_callback()
+        {
+            var clock = FrozenClock.FreezeUtcNow();
+            var adapter = new Mock<IOidcCallbackAdapter>(MockBehavior.Strict);
+            var credentials = new OidcCredentials("fake-token", null, clock);
+            adapter.Setup(a => a.GetCredentials(It.Is<OidcCallbackParameters>(p => p.Version == 1 && p.UserName == null), It.IsAny<CancellationToken>())).Returns(credentials);
+            adapter.Setup(a => a.GetCredentialsAsync(It.Is<OidcCallbackParameters>(p => p.Version == 1 && p.UserName == null), It.IsAny<CancellationToken>())).Returns(new ValueTask<OidcCredentials>(credentials));
+            var step = new OidcObtainCredentialsSaslStep(adapter.Object, null);
+
+            step.Execute(null, null, CancellationToken.None).BytesToSendToServer.Should().Equal(new BsonDocument("jwt", "fake-token").ToBson());
+            var (payload, next) = step.ExecuteAsync(null, null, CancellationToken.None).GetAwaiter().GetResult();
+            payload.Should().Equal(new BsonDocument("jwt", "fake-token").ToBson());
+            next.Should().BeNull();
+            step.UsedCredentials.Should().BeSameAs(credentials);
+        }
+
+        [Fact]
+        public void CacheableCredentialsProvider_caches_only_credentials_with_an_expiration()
+        {
+            var provider = new Mock<IExternalAuthenticationCredentialsProvider<AzureCredentials>>(MockBehavior.Strict);
+            var expiring = new AzureCredentials("fake-token", DateTime.UtcNow.AddHours(1));
+            provider.Setup(p => p.CreateCredentialsFromExternalSource(It.IsAny<CancellationToken>())).Returns(expiring);
+            var subject = new CacheableCredentialsProvider<AzureCredentials>(provider.Object);
+            var isValidCache = typeof(CacheableCredentialsProvider<AzureCredentials>).GetMethod("IsValidCache", BindingFlags.NonPublic | BindingFlags.Instance);
+
+            // F14: nothing is cached until a credential with an expiration is fetched; IsValidCache is false for null
+            subject.Credentials.Should().BeNull();
+            isValidCache.Invoke(subject, new object[] { null }).Should().Be(false);
+            subject.CreateCredentialsFromExternalSource().Should().BeSameAs(expiring);
+            subject.Credentials.Should().BeSameAs(expiring);
+            subject.CreateCredentialsFromExternalSource().Should().BeSameAs(expiring);
+            provider.Verify(p => p.CreateCredentialsFromExternalSource(It.IsAny<CancellationToken>()), Times.Once);
+            subject.Clear();
+            subject.Credentials.Should().BeNull();
+
+            // a credential without an expiration is returned but not cached; a failing fetch clears the cache and rethrows
+            var nonExpiring = new AzureCredentials("fake-token-2", null);
+            provider.Setup(p => p.CreateCredentialsFromExternalSourceAsync(It.IsAny<CancellationToken>())).ReturnsAsync(nonExpiring);
+            subject.CreateCredentialsFromExternalSourceAsync().GetAwaiter().GetResult().Should().BeSameAs(nonExpiring);
+            subject.Credentials.Should().BeNull();
+            provider.Setup(p => p.CreateCredentialsFromExternalSource(It.IsAny<CancellationToken>())).Throws(new InvalidOperationException("fake"));
+            Record.Exception(() => subject.CreateCredentialsFromExternalSource()).Should().BeOfType<InvalidOperationException>();
+            subject.Credentials.Should().BeNull();
+
+            // GcpCredentials never cache (no expiration, always refreshed)
+            var gcp = new GcpCredentials("fake-token");
+            gcp.Expiration.Should().NotHaveValue();
+            gcp.ShouldBeRefreshed.Should().BeTrue();
+        }
+
+        [Fact]
+        public void AzureAuthenticationCredentialsProvider_requests_the_IMDS_token_and_requires_an_access_token()
+        {
+            var wrapper = new Mock<IHttpClientWrapper>(MockBehavior.Strict);
+            HttpRequestMessage request = null;
+            string exceptionMessage = null;
+            var response = "{ \"access_token\" : \"fake-token\", \"expires_in\" : \"3600\" }";
+            wrapper
+                .Setup(w => w.GetHttpContentAsync(It.IsAny<HttpRequestMessage>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback<HttpRequestMessage, string, CancellationToken>((r, m, _) => { request = r; exceptionMessage = m; })
+                .ReturnsAsync(() => response);
+            var subject = new AzureAuthenticationCredentialsProvider(wrapper.Object);
+
+            var before = DateTime.UtcNow;
+            var credentials = subject.CreateCredentialsFromExternalSource(CancellationToken.None);
+            credentials.AccessToken.Should().Be("fake-token");
+            credentials.Expiration.Should().BeOnOrAfter(before.AddSeconds(3600));
+            credentials.ShouldBeRefreshed.Should().BeFalse();
+            using (request)
+            {
+                request.Method.Should().Be(HttpMethod.Get);
+                request.RequestUri.Should().Be(new Uri("http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://vault.azure.net"));
+                request.Headers.GetValues("Metadata").Should().Equal("true");
+                request.Headers.GetValues("Accept").Should().Equal("application/json");
+                exceptionMessage.Should().Be("Failed to acquire IMDS access token.");
+            }
+
+            response = "{ \"expires_in\" : \"3600\" }";
+            Record.Exception(() => subject.CreateCredentialsFromExternalSourceAsync(CancellationToken.None).GetAwaiter().GetResult()).Should().BeOfType<InvalidOperationException>()
+                .Which.Message.Should().Be("Azure IMDS response must contain access_token.");
+            request.Dispose();
+        }
+
+        [Fact]
+        public void HttpClientWrapper_returns_the_content_and_wraps_a_failure()
+        {
+            using (var client = new HttpClient(new FakeHttpMessageHandler(HttpStatusCode.OK, "fake-body")))
+            using (var request = new HttpRequestMessage(HttpMethod.Get, "http://localhost/fake"))
+            {
+                new HttpClientWrapper(client).GetHttpContentAsync(request, "Fake failure.", CancellationToken.None).GetAwaiter().GetResult().Should().Be("fake-body");
+            }
+
+            // pre-existing (recorded, not fixed): a failure response's body is appended to the MongoClientException message
+            using (var client = new HttpClient(new FakeHttpMessageHandler(HttpStatusCode.InternalServerError, "fake-error-body")))
+            using (var request = new HttpRequestMessage(HttpMethod.Get, "http://localhost/fake"))
+            {
+                var exception = Record.Exception(() => new HttpClientWrapper(client).GetHttpContentAsync(request, "Fake failure.", CancellationToken.None).GetAwaiter().GetResult());
+                exception.Should().BeOfType<MongoClientException>().Which.Message.Should().Be("Fake failure. Response body: fake-error-body.");
+                exception.InnerException.Should().BeOfType<HttpRequestException>();
+            }
         }
     }
 }

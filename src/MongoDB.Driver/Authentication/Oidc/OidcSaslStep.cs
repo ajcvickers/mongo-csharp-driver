@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 
@@ -20,9 +22,9 @@ namespace MongoDB.Driver.Authentication.Oidc
 {
     internal abstract class OidcSaslStep
     {
-        public OidcCredentials UsedCredentials { get; private set; }
+        public OidcCredentials? UsedCredentials { get; private set; }
 
-        protected (byte[], ISaslStep) PreparePayload(OidcCredentials oidcCredentials)
+        protected (byte[], ISaslStep?) PreparePayload(OidcCredentials oidcCredentials)
         {
             if (oidcCredentials?.AccessToken == null)
             {

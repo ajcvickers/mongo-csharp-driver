@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Net.Http;
 using System.Threading;
@@ -45,7 +47,7 @@ namespace MongoDB.Driver.Authentication.External
         public async Task<string> GetHttpContentAsync(HttpRequestMessage request, string exceptionMessage, CancellationToken cancellationToken)
         {
             HttpResponseMessage response;
-            string content = null;
+            string? content = null;
             try
             {
                 response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);

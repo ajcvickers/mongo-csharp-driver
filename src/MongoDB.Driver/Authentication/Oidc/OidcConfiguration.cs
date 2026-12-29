@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.Authentication.Oidc
 
         public OidcConfiguration(
             IEnumerable<EndPoint> endPoints,
-            string principalName,
+            string? principalName,
             IEnumerable<KeyValuePair<string, object>> authMechanismProperties)
         {
             EndPoints = Ensure.IsNotNullOrEmpty(endPoints, nameof(endPoints));
@@ -71,15 +73,15 @@ namespace MongoDB.Driver.Authentication.Oidc
             }
         }
 
-        public IOidcCallback Callback { get; }
+        public IOidcCallback? Callback { get; }
         public IEnumerable<EndPoint> EndPoints { get; }
-        public string Environment { get; }
-        public string PrincipalName { get; }
-        public string TokenResource { get; }
+        public string? Environment { get; }
+        public string? PrincipalName { get; }
+        public string? TokenResource { get; }
 
         public override int GetHashCode() => _hashCode;
 
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }

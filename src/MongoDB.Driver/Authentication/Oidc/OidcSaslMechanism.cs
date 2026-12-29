@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
@@ -38,7 +41,7 @@ namespace MongoDB.Driver.Authentication.Oidc
                 throw new InvalidOperationException($"Unexpected authentication mechanism: {context.Mechanism}");
             }
 
-            if (context.Identity.Source != "$external")
+            if (context.Identity!.Source != "$external") // invariant: SaslAuthenticator always sets Identity; exception: a SaslContext without one (ISaslMechanismRegistry.TryCreate) throws NullReferenceException as before
             {
                 throw new ArgumentException("MONGODB-OIDC authentication must use the $external authentication source.", nameof(context.Identity.Source));
             }
@@ -48,7 +51,7 @@ namespace MongoDB.Driver.Authentication.Oidc
                 throw new NotSupportedException("OIDC authenticator cannot be constructed with password.");
             }
 
-            var configuration = new OidcConfiguration(context.ClusterEndPoints, context.Identity.Username, context.MechanismProperties);
+            var configuration = new OidcConfiguration(context.ClusterEndPoints!, context.Identity.Username, context.MechanismProperties!); // invariant: OIDC contexts come from SaslAuthenticator.TryCreate via MongoCredential or ConnectionString, which pass non-null end points and properties; exception: a SaslContext without them throws ArgumentNullException from the OidcConfiguration guards as before
             var callbackAdapter = callbackAdapterFactory.Get(configuration);
             return new OidcSaslMechanism(callbackAdapter, configuration);
         }
@@ -67,7 +70,7 @@ namespace MongoDB.Driver.Authentication.Oidc
 
         public string Name => MechanismName;
 
-        public ISaslStep CreateSpeculativeAuthenticationStep()
+        public ISaslStep? CreateSpeculativeAuthenticationStep()
         {
             var oidcCredentials = _oidcCallback.CachedCredentials;
 
@@ -106,7 +109,7 @@ namespace MongoDB.Driver.Authentication.Oidc
             ISaslStep step,
             SaslConversation conversation,
             ConnectionDescription description,
-            out ISaslStep nextStep)
+            [NotNullWhen(true)] out ISaslStep? nextStep)
         {
             nextStep = null;
             if (!IsAuthenticationError(exception))

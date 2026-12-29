@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,9 +24,9 @@ namespace MongoDB.Driver.Authentication.Oidc
 {
     internal interface IOidcCallbackAdapter : IDisposable
     {
-        OidcCredentials CachedCredentials { get; }
+        OidcCredentials? CachedCredentials { get; }
 
-        void InvalidateCachedCredentials(OidcCredentials credentials = null);
+        void InvalidateCachedCredentials(OidcCredentials? credentials = null);
 
         OidcCredentials GetCredentials(OidcCallbackParameters parameters, CancellationToken cancellationToken);
 
@@ -39,7 +41,7 @@ namespace MongoDB.Driver.Authentication.Oidc
         private readonly IClock _clock;
         private readonly IOidcCallback _wrappedCallback;
         private readonly SemaphoreSlim _lock = new SemaphoreSlim(1, 1);
-        private OidcCredentials _cachedCredentials;
+        private OidcCredentials? _cachedCredentials;
         private DateTime? _lastRequestTime;
 
         public OidcCallbackAdapter(IOidcCallback wrappedCallback, IClock clock)
@@ -48,14 +50,14 @@ namespace MongoDB.Driver.Authentication.Oidc
             _clock = clock;
         }
 
-        public OidcCredentials CachedCredentials => _cachedCredentials;
+        public OidcCredentials? CachedCredentials => _cachedCredentials;
 
         public void Dispose()
         {
             _lock.Dispose();
         }
 
-        public void InvalidateCachedCredentials(OidcCredentials credentials = null)
+        public void InvalidateCachedCredentials(OidcCredentials? credentials = null)
         {
             _lock.Wait();
             try
