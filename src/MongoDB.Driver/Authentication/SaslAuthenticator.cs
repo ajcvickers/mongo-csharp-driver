@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -31,10 +34,10 @@ namespace MongoDB.Driver.Authentication
             string mechanism,
             IEnumerable<EndPoint> endPoints,
             MongoIdentity identity,
-            MongoIdentityEvidence identityEvidence,
-            IEnumerable<KeyValuePair<string, object>> mechanismProperties,
-            ServerApi serverApi,
-            out IAuthenticator authenticator)
+            MongoIdentityEvidence? identityEvidence,
+            IEnumerable<KeyValuePair<string, object>>? mechanismProperties,
+            ServerApi? serverApi,
+            [NotNullWhen(true)] out IAuthenticator? authenticator)
         {
             var context = new SaslContext
             {
@@ -58,10 +61,10 @@ namespace MongoDB.Driver.Authentication
         public const string SaslStartCommand = "saslStart";
         public const string SaslContinueCommand = "saslContinue";
 
-        private readonly ServerApi _serverApi;
-        private ISaslStep _speculativeContinueStep;
+        private readonly ServerApi? _serverApi;
+        private ISaslStep? _speculativeContinueStep;
 
-        internal SaslAuthenticator(ISaslMechanism mechanism, ServerApi serverApi)
+        internal SaslAuthenticator(ISaslMechanism mechanism, ServerApi? serverApi)
         {
             Mechanism = Ensure.IsNotNull(mechanism, nameof(mechanism));
             _serverApi = serverApi; // can be null
@@ -211,7 +214,7 @@ namespace MongoDB.Driver.Authentication
 #pragma warning disable CS0618 // Type or member is obsolete
                 (var bytesToSend, _speculativeContinueStep) = speculativeStep.Execute(null, null, operationContext.CombinedCancellationToken);
 #pragma warning restore CS0618 // Type or member is obsolete
-                var firstCommand = CreateStartCommand(bytesToSend);
+                var firstCommand = CreateStartCommand(bytesToSend!); // invariant: the in-repo speculative steps (ScramShaFirstSaslStep, OidcCachedCredentialsSaslStep) return bytes; exception: a custom step's null bytes throw ArgumentNullException from BsonDocument.Add as before
                 firstCommand.Add("db", Mechanism.DatabaseName);
                 helloCommand.Add("speculativeAuthenticate", firstCommand);
             }
@@ -219,7 +222,7 @@ namespace MongoDB.Driver.Authentication
             return helloCommand;
         }
 
-        private bool TryUseSpeculativeAuthentication(ConnectionDescription description, out BsonDocument result, out ISaslStep step)
+        private bool TryUseSpeculativeAuthentication(ConnectionDescription description, [NotNullWhen(true)] out BsonDocument? result, out ISaslStep? step)
         {
             if (description.IsInitialized())
             {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -35,15 +37,15 @@ namespace MongoDB.Driver.Authentication
     {
         private readonly IEnumerable<EndPoint> _endPoints;
         private readonly MongoIdentity _identity;
-        private readonly MongoIdentityEvidence _identityEvidence;
-        private readonly ServerApi _serverApi;
-        private IAuthenticator _speculativeAuthenticator;
+        private readonly MongoIdentityEvidence? _identityEvidence;
+        private readonly ServerApi? _serverApi;
+        private IAuthenticator? _speculativeAuthenticator;
 
         internal DefaultAuthenticator(
             MongoIdentity identity,
-            MongoIdentityEvidence identityEvidence,
+            MongoIdentityEvidence? identityEvidence,
             IEnumerable<EndPoint> endPoints,
-            ServerApi serverApi)
+            ServerApi? serverApi)
         {
             _endPoints = endPoints;
             _identity = Ensure.IsNotNull(identity, nameof(identity));
@@ -160,7 +162,7 @@ namespace MongoDB.Driver.Authentication
              * _speculativeScramSha256Authenticator to be null in the case of multiple authenticators */
             var speculativeAuthenticateResult = description.HelloResult.SpeculativeAuthenticate;
             var canUseSpeculativeAuthenticator = _speculativeAuthenticator != null && speculativeAuthenticateResult != null;
-            return canUseSpeculativeAuthenticator ? _speculativeAuthenticator : CreateAuthenticator(connection, description);
+            return canUseSpeculativeAuthenticator ? _speculativeAuthenticator! : CreateAuthenticator(connection, description); // invariant: canUseSpeculativeAuthenticator includes _speculativeAuthenticator != null (never reset to null)
         }
     }
 }

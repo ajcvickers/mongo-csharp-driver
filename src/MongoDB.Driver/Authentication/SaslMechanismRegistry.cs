@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Driver.Authentication.Gssapi;
 using MongoDB.Driver.Authentication.Oidc;
 using MongoDB.Driver.Authentication.Plain;
@@ -50,11 +53,11 @@ namespace MongoDB.Driver.Authentication
             }
         }
 
-        public bool TryCreate(SaslContext context, out ISaslMechanism mechanism)
+        public bool TryCreate(SaslContext context, [NotNullWhen(true)] out ISaslMechanism? mechanism)
         {
             Ensure.IsNotNull(context, nameof(context));
 
-            if (_registry.TryGetValue(context.Mechanism, out var factory))
+            if (_registry.TryGetValue(context.Mechanism!, out var factory)) // invariant: SaslAuthenticator.TryCreate always sets Mechanism; exception: a null Mechanism throws ArgumentNullException from ConcurrentDictionary as before
             {
                 mechanism = factory(context);
                 return true;

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -27,7 +29,7 @@ namespace MongoDB.Driver.Authentication
 {
     internal static class AuthenticationHelper
     {
-        public static void Authenticate(OperationContext operationContext, IConnection connection, ConnectionDescription description, IAuthenticator authenticator)
+        public static void Authenticate(OperationContext operationContext, IConnection connection, ConnectionDescription description, IAuthenticator? authenticator)
         {
             Ensure.IsNotNull(operationContext, nameof(operationContext));
             Ensure.IsNotNull(connection, nameof(connection));
@@ -45,7 +47,7 @@ namespace MongoDB.Driver.Authentication
             }
         }
 
-        public static async Task AuthenticateAsync(OperationContext operationContext, IConnection connection, ConnectionDescription description, IAuthenticator authenticator)
+        public static async Task AuthenticateAsync(OperationContext operationContext, IConnection connection, ConnectionDescription description, IAuthenticator? authenticator)
         {
             Ensure.IsNotNull(operationContext, nameof(operationContext));
             Ensure.IsNotNull(connection, nameof(connection));

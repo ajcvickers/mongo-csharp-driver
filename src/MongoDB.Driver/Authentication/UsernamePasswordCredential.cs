@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Security;
 using MongoDB.Driver.Core.Misc;

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -30,10 +32,10 @@ namespace MongoDB.Driver.Authentication
             get { return "MONGODB-X509"; }
         }
 
-        private readonly string _username;
-        private readonly ServerApi _serverApi;
+        private readonly string? _username;
+        private readonly ServerApi? _serverApi;
 
-        public MongoDBX509Authenticator(string username, ServerApi serverApi)
+        public MongoDBX509Authenticator(string? username, ServerApi? serverApi)
         {
             _username = Ensure.IsNullOrNotEmpty(username, nameof(username));
             _serverApi = serverApi; // can be null
