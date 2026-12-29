@@ -22,7 +22,7 @@ The authentication subsystem under `src/MongoDB.Driver/Authentication/` plus the
 
 - `IAuthenticator` — `Authenticate` / `AuthenticateAsync` / `CustomizeInitialHelloCommand`. Implementations: `DefaultAuthenticator` (negotiates SCRAM-SHA-1/256), `SaslAuthenticator` (wraps any `ISaslMechanism`), `MongoDBX509Authenticator`.
 - `ISaslMechanism` — algorithm-specific. Properties `Name` and `DatabaseName`; methods `Initialize`, `CreateSpeculativeAuthenticationStep`, `CustomizeSaslStartCommand`, `OnReAuthenticationRequired`, `TryHandleAuthenticationException`.
-- `ISaslStep` — one round-trip. `Execute` / `ExecuteAsync` return a `(byte[] BytesToSendToServer, ISaslStep NextStep)` value tuple — there is no named `SaslStepResult` type.
+- `ISaslStep` — one round-trip. `Execute` / `ExecuteAsync` return a `(byte[]? BytesToSendToServer, ISaslStep? NextStep)` value tuple — there is no named `SaslStepResult` type. The folder is fully annotated for nullable reference types (Pass 2f; see the "Nullable annotations" section of `src/MongoDB.Driver/AGENTS.md`).
 - `SaslAuthenticator` — drives the loop; calls `saslStart` (new conversation) or `saslContinue` (existing `conversationId`) per step.
 - `MongoClientSettings.Extensions` is a `public static readonly IExtensionManager` accessor (not an instance property), so the registry is reached via the static call `MongoClientSettings.Extensions.SaslMechanisms` and returns an `ISaslMechanismRegistry` — pluggable mechanism factories. Built-in mechanisms register at startup; consumers register `MONGODB-AWS` by explicitly calling `MongoClientSettings.Extensions.AddAWSAuthentication()` from the AWS assembly — registration is not automatic.
 
