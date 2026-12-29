@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Runtime.InteropServices;
 
 namespace MongoDB.Driver.Authentication.Gssapi.Sspi

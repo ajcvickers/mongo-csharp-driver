@@ -13,13 +13,15 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 
 namespace MongoDB.Driver.Authentication.Gssapi
 {
     internal interface ISecurityContext : IDisposable
     {
-        byte[] Next(byte[] challenge);
+        byte[]? Next(byte[]? challenge);
 
         bool IsInitialized { get; }
 

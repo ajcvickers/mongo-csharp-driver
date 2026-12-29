@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Runtime.InteropServices;
 
 namespace MongoDB.Driver.Authentication.Gssapi.Sspi
@@ -31,8 +33,8 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
         public ushort RpcIdentifier;
         public uint MaxTokenSize;
         [MarshalAs(UnmanagedType.LPWStr)]
-        public string Name;
+        public string? Name;
         [MarshalAs(UnmanagedType.LPWStr)]
-        public string Comment;
+        public string? Comment;
     }
 }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
@@ -48,7 +50,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
             Marshal.Copy(bytes, 0, Token, Count);
         }
 
-        public SecurityBuffer(byte[] bytes, SecurityBufferType bufferType)
+        public SecurityBuffer(byte[]? bytes, SecurityBufferType bufferType)
         {
             BufferType = bufferType;
 

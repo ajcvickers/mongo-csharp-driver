@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
@@ -110,9 +112,9 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
         /// </summary>
         /// <returns>A byte array.</returns>
         /// <exception cref="System.InvalidOperationException">Object has already been disposed!!!</exception>
-        public byte[] ToByteArray()
+        public byte[]? ToByteArray()
         {
-            byte[] bytes = null;
+            byte[]? bytes = null;
 
             if (BufferPtr == IntPtr.Zero)
             {

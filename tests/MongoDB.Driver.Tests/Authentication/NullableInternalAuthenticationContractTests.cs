@@ -30,6 +30,8 @@ using FluentAssertions;
 using MongoDB.Bson;
 using MongoDB.Driver.Authentication;
 using MongoDB.Driver.Authentication.External;
+using MongoDB.Driver.Authentication.Gssapi;
+using MongoDB.Driver.Authentication.Gssapi.Sspi;
 using MongoDB.Driver.Authentication.Oidc;
 using MongoDB.Driver.Authentication.Plain;
 using MongoDB.Driver.Authentication.ScramSha;
@@ -1569,6 +1571,202 @@ namespace MongoDB.Driver.Tests.Authentication
                 exception.Should().BeOfType<MongoClientException>().Which.Message.Should().Be("Fake failure. Response body: fake-error-body.");
                 exception.InnerException.Should().BeOfType<HttpRequestException>();
             }
+        }
+
+        // ---- Task 4: the Windows SSPI interop and ISecurityContext ----
+
+        // every type declared in the 18 Task 4 files (the SSPI files are not behind an #if, so their types exist on every target
+        // framework). No test constructs SspiSecurityContext (its static constructor calls EnumerateSecurityPackages) or calls
+        // any other DllImport: the behavior pins below use only managed code and Marshal.AllocHGlobal/Copy/FreeHGlobal.
+        private static Type[] Task4Types() => new[]
+        {
+            typeof(ISecurityContext), typeof(AuthIdentity), typeof(AuthIdentityFlag), typeof(DataRepresentation), typeof(EncryptQualityOfProtection),
+            typeof(NativeMethods), typeof(QueryContextAttributes), typeof(SecurityBuffer), typeof(SecurityBufferDescriptor), typeof(SecurityBufferType),
+            typeof(SecurityCredentialUse), typeof(SecurityPackageContextSizes), typeof(SecurityPackageInfo), typeof(SspiContextFlags), typeof(SspiHandle),
+            typeof(SspiPackage), typeof(SspiSecurityContext), typeof(SspiSecurityCredential)
+        };
+
+        // the nullable reference positions: F16, ISecurityContext.Next (the first call passes no challenge; SSPI returns null for
+        // an empty output token) copied by SspiSecurityContext, the SecurityBuffer(byte[], SecurityBufferType) array (P3: tested
+        // for null), ToByteArray (its single-buffer branch returns null for an empty buffer); F17, the AcquireCredentialsHandle
+        // principal (both call sites pass null), the marshaled AuthIdentity and SecurityPackageInfo strings (assigned null, or read
+        // from native memory), the AuthIdentity and Acquire username and password (both tested), the context's credential
+        // (nulled by Dispose)
+        private static string[] Task4Nullable() => new[]
+        {
+            "ISecurityContext.Next()", "ISecurityContext.Next(challenge)",
+            "SecurityBuffer..ctor/2(bytes)", "SecurityBufferDescriptor.ToByteArray()",
+            "NativeMethods.AcquireCredentialsHandle(principal)",
+            "AuthIdentity.Username", "AuthIdentity.Domain", "AuthIdentity..ctor(username)", "AuthIdentity..ctor(password)",
+            "SecurityPackageInfo.Name", "SecurityPackageInfo.Comment",
+            "SspiSecurityCredential.Acquire(username)", "SspiSecurityCredential.Acquire(password)",
+            "SspiSecurityContext._credential", "SspiSecurityContext.Next()", "SspiSecurityContext.Next(challenge)"
+        };
+
+        [Fact]
+        public void Task4_reflection_sweep()
+        {
+            var nullable = Task4Nullable();
+            nullable.Should().HaveCount(16).And.OnlyHaveUniqueItems(); // F16 6 + F17 10
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task4Types(), nullable, failures, arityKeyed: new[] { "SecurityBuffer..ctor" });
+
+            failures.Should().BeEmpty();
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Should().HaveCount(39); // every reference position of the 18 types (independent of the annotations), counted by hand:
+            // ISecurityContext 6, AuthIdentity 4, the 9 enums 0, NativeMethods 9 (the 2 AcquireCredentialsHandle principal and
+            // package, the first one's AuthIdentity, the 2 InitializeSecurityContext target names, CreateException's message and
+            // result), SecurityBuffer 2, SecurityBufferDescriptor 3, SecurityPackageContextSizes 0, SecurityPackageInfo 2,
+            // SspiHandle 0, SspiSecurityContext 10, SspiSecurityCredential 3
+        }
+
+        [Fact]
+        public void Task4_pins()
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+            // F19: no flow attribute in the 18 files
+            var flowAttributeCount = Task4Types()
+                .SelectMany(t => t.GetMethods(flags).Cast<MethodBase>().Concat(t.GetConstructors(flags)))
+                .SelectMany(m => m.GetParameters().Concat(m is MethodInfo mi ? new[] { mi.ReturnParameter } : Array.Empty<ParameterInfo>()))
+                .Sum(p => FlowAttributes(p).Length);
+            flowAttributeCount.Should().Be(0);
+
+            // F16: DecryptMessage and EncryptMessage stay non-null in and out (their descriptors hold several buffers, and
+            // ToByteArray's multi-buffer branch always allocates); the one-argument SecurityBuffer constructor dereferences its array
+            foreach (var type in new[] { typeof(ISecurityContext), typeof(SspiSecurityContext) })
+            {
+                AssertParameters(Methods(type, "DecryptMessage").Single());
+                Return(Methods(type, "DecryptMessage").Single()).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                AssertParameters(Methods(type, "EncryptMessage").Single());
+                Return(Methods(type, "EncryptMessage").Single()).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+            }
+
+            AssertParameters(typeof(SecurityBuffer).GetConstructor(new[] { typeof(byte[]) }));
+            AssertParameters(typeof(SecurityBuffer).GetConstructor(new[] { typeof(byte[]), typeof(SecurityBufferType) }), "bytes");
+
+            // F17: only the principal of the two AcquireCredentialsHandle declarations is nullable; the context's service principal
+            // name and credential parameter stay non-null (SecurityContextFactory passes a built name and a just-acquired credential)
+            foreach (var acquire in Methods(typeof(NativeMethods), "AcquireCredentialsHandle"))
+            {
+                AssertParameters(acquire, "principal");
+            }
+
+            AssertParameters(typeof(SspiSecurityContext).GetConstructors(flags).Single(c => !c.IsStatic));
+            Field(typeof(SspiSecurityContext), "_servicePrincipalName").ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Task4_interface_parity()
+        {
+            // the interface is annotated (oblivious positions on both sides would compare equal)
+            Return(Methods(typeof(ISecurityContext), "Next").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(Methods(typeof(ISecurityContext), "Next").Single(), "challenge").ReadState.Should().Be(NullabilityState.Nullable);
+            Return(Methods(typeof(ISecurityContext), "DecryptMessage").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Param(Methods(typeof(ISecurityContext), "EncryptMessage").Single(), "plainTextBytes").ReadState.Should().Be(NullabilityState.NotNull);
+
+            AssertInterfaceParity(typeof(SspiSecurityContext), typeof(ISecurityContext));
+        }
+
+        [Fact]
+        public void SecurityBuffer_accepts_a_null_or_empty_array_only_with_a_buffer_type()
+        {
+            // F16 P3: a null or empty array gives an empty buffer without allocating
+            foreach (var bytes in new[] { null, Array.Empty<byte>() })
+            {
+                var empty = new SecurityBuffer(bytes, SecurityBufferType.Data);
+                empty.Count.Should().Be(0);
+                empty.Token.Should().Be(IntPtr.Zero);
+                empty.BufferType.Should().Be(SecurityBufferType.Data);
+            }
+
+            var buffer = new SecurityBuffer(new byte[] { 1, 2 }, SecurityBufferType.Stream);
+            try
+            {
+                buffer.Count.Should().Be(2);
+                buffer.Token.Should().NotBe(IntPtr.Zero);
+            }
+            finally
+            {
+                buffer.Free();
+            }
+
+            buffer.Token.Should().Be(IntPtr.Zero);
+
+            // the one-argument constructor dereferences its array (non-null)
+            Record.Exception(() => new SecurityBuffer((byte[])null)).Should().BeOfType<NullReferenceException>();
+        }
+
+        [Fact]
+        public void AuthIdentity_stores_only_a_non_empty_username_and_password_and_zero_frees_the_password()
+        {
+            // F17: both inputs are optional; an empty username is stored as null (the net472 username! reads only a non-empty one)
+            foreach (var username in new[] { null, "" })
+            {
+                using var identity = new AuthIdentity(username, null);
+                identity.Username.Should().BeNull();
+                identity.UsernameLength.Should().Be(0);
+                identity.Domain.Should().BeNull();
+                identity.DomainLength.Should().Be(0);
+                identity.Password.Should().Be(IntPtr.Zero);
+                identity.PasswordLength.Should().Be(0);
+                identity.Flags.Should().Be(AuthIdentityFlag.Unicode);
+            }
+
+            var withPassword = new AuthIdentity("u", SecureStringHelper.ToSecureString("fake"));
+            withPassword.Username.Should().Be("u");
+            withPassword.UsernameLength.Should().Be(1);
+            withPassword.Password.Should().NotBe(IntPtr.Zero);
+            withPassword.PasswordLength.Should().Be(4);
+            withPassword.Dispose();
+            withPassword.Password.Should().Be(IntPtr.Zero);
+        }
+
+        [Fact]
+        public void SecurityBufferDescriptor_ToByteArray_returns_null_only_for_an_empty_single_buffer()
+        {
+            // F16: the multi-buffer branch (DecryptMessage, EncryptMessage) always allocates
+            var buffers = new[] { new SecurityBuffer(new byte[] { 1, 2 }, SecurityBufferType.Data), new SecurityBuffer(new byte[] { 3 }, SecurityBufferType.Stream) };
+            var descriptor = new SecurityBufferDescriptor(buffers);
+            try
+            {
+                descriptor.ToByteArray().Should().Equal(1, 2, 3);
+            }
+            finally
+            {
+                descriptor.Free();
+                buffers[0].Free(); // Free skips the first buffer of a multi-buffer descriptor (pre-existing, recorded)
+            }
+
+            Record.Exception(() => descriptor.ToByteArray()).Should().BeOfType<InvalidOperationException>();
+
+            // the single-buffer branch returns null for an empty buffer (an empty output token of Next)
+            foreach (var single in new[] { new SecurityBufferDescriptor(new[] { new SecurityBuffer(Array.Empty<byte>(), SecurityBufferType.Data) }), new SecurityBufferDescriptor(0) })
+            {
+                var copy = single;
+                try
+                {
+                    copy.ToByteArray().Should().BeNull();
+                }
+                finally
+                {
+                    copy.Free();
+                }
+            }
+
+            var token = new SecurityBufferDescriptor(new byte[] { 4, 5 });
+            try
+            {
+                token.ToByteArray().Should().Equal(4, 5);
+            }
+            finally
+            {
+                token.Free();
+            }
+
+            // the array constructor guards its input (non-null)
+            Record.Exception(() => new SecurityBufferDescriptor((SecurityBuffer[])null)).Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("buffers");
         }
     }
 }

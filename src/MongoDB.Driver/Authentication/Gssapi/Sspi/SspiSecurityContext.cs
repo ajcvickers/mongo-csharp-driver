@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Runtime.InteropServices;
 #if NET472
@@ -29,7 +31,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
         private static readonly int __maxTokenSize;
 
         private readonly string _servicePrincipalName;
-        private SspiSecurityCredential _credential;
+        private SspiSecurityCredential? _credential;
         private SspiHandle _sspiHandle;
         private bool _isInitialized;
         private bool _isDisposed;
@@ -112,7 +114,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
                         throw NativeMethods.CreateException(result, "Unable to decrypt message.");
                     }
 
-                    decryptedBytes = descriptor.ToByteArray();
+                    decryptedBytes = descriptor.ToByteArray()!; // invariant: the descriptor holds two buffers, and ToByteArray's multi-buffer branch always allocates
                 }
                 finally
                 {
@@ -209,7 +211,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
                         throw NativeMethods.CreateException(result, "Unable to encrypt message.");
                     }
 
-                    outBytes = descriptor.ToByteArray();
+                    outBytes = descriptor.ToByteArray()!; // invariant: the descriptor holds three buffers, and ToByteArray's multi-buffer branch always allocates
                 }
                 finally
                 {
@@ -220,9 +222,9 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
             return outBytes;
         }
 
-        public byte[] Next(byte[] challenge)
+        public byte[]? Next(byte[]? challenge)
         {
-            byte[] outBytes;
+            byte[]? outBytes;
 
             var outputBuffer = new SecurityBufferDescriptor(__maxTokenSize);
 
@@ -234,14 +236,14 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
 #endif
             try
             {
-                _credential.DangerousAddRef(ref credentialAddRefSuccess);
+                _credential!.DangerousAddRef(ref credentialAddRefSuccess); // invariant: Next runs only on an undisposed context; exception: after Dispose it throws NullReferenceException as before
                 DangerousAddRef(ref contextAddRefSuccess);
             }
             catch (Exception ex)
             {
                 if (credentialAddRefSuccess)
                 {
-                    _credential.DangerousRelease();
+                    _credential!.DangerousRelease(); // invariant: credentialAddRefSuccess is true only after _credential.DangerousAddRef above succeeded
                     credentialAddRefSuccess = false;
                 }
                 if (contextAddRefSuccess)
@@ -263,7 +265,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
 
                     uint result;
                     long timestamp;
-                    var credentialHandle = _credential._sspiHandle;
+                    var credentialHandle = _credential!._sspiHandle; // invariant: Next runs only on an undisposed context; exception: after Dispose it throws NullReferenceException as before
                     if (challenge == null || challenge.Length == 0)
                     {
                         result = NativeMethods.InitializeSecurityContext(

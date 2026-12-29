@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Runtime.InteropServices;
 #if NET472
@@ -142,7 +144,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
         /// </remarks>
         [DllImport("security.dll", CharSet = CharSet.Unicode, SetLastError = true, ThrowOnUnmappableChar = true)]
         public static extern uint AcquireCredentialsHandle(
-            string principal,
+            string? principal,
             string package,
             SecurityCredentialUse credentialUsage,
             IntPtr logonId,
@@ -170,7 +172,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
         /// </remarks>
         [DllImport("security.dll", CharSet = CharSet.Unicode, SetLastError = true, ThrowOnUnmappableChar = true)]
         public static extern uint AcquireCredentialsHandle(
-            string principal,
+            string? principal,
             string package,
             SecurityCredentialUse credentialUsage,
             IntPtr logonId,

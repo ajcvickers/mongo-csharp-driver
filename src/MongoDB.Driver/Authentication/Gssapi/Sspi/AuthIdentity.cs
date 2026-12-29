@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -26,23 +28,23 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
     internal sealed class AuthIdentity : IDisposable
     {
         [MarshalAs(UnmanagedType.LPWStr)]
-        public string Username;
+        public string? Username;
         public int UsernameLength;
         [MarshalAs(UnmanagedType.LPWStr)]
-        public string Domain;
+        public string? Domain;
         public int DomainLength;
         public IntPtr Password;
         public int PasswordLength;
         public AuthIdentityFlag Flags;
 
-        public AuthIdentity(string username, SecureString password)
+        public AuthIdentity(string? username, SecureString? password)
         {
             Username = null;
             UsernameLength = 0;
             if (!string.IsNullOrEmpty(username))
             {
                 Username = username;
-                UsernameLength = username.Length;
+                UsernameLength = username!.Length; // invariant: string.IsNullOrEmpty(username) returned false above; net472's string.IsNullOrEmpty does not narrow
             }
 
             Password = IntPtr.Zero;

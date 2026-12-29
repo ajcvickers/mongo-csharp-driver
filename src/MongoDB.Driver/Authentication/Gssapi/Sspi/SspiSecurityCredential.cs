@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -40,7 +42,7 @@ namespace MongoDB.Driver.Authentication.Gssapi.Sspi
             get { return base.IsClosed || _sspiHandle.IsZero; }
         }
 
-        public static SspiSecurityCredential Acquire(SspiPackage package, string username, SecureString password)
+        public static SspiSecurityCredential Acquire(SspiPackage package, string? username, SecureString? password)
         {
             long timestamp;
 
