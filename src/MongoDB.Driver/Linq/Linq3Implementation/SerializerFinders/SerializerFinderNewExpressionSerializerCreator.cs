@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,10 +29,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.SerializerFinders;
 
 internal partial class SerializerFinderVisitor
 {
-    public IBsonSerializer CreateNewExpressionSerializer(
+    public IBsonSerializer? CreateNewExpressionSerializer(
         Expression expression,
         NewExpression newExpression,
-        IReadOnlyList<MemberBinding> bindings)
+        IReadOnlyList<MemberBinding>? bindings)
     {
         var constructorInfo = newExpression.Constructor; // note: can be null when using the default constructor with a struct
         var constructorArguments = newExpression.Arguments;
@@ -88,20 +90,20 @@ internal partial class SerializerFinderVisitor
         classMap.Freeze();
 
         var serializerType = typeof(BsonClassMapSerializer<>).MakeGenericType(newExpression.Type);
-        return (IBsonSerializer)Activator.CreateInstance(serializerType, classMap);
+        return (IBsonSerializer)Activator.CreateInstance(serializerType, classMap)!; // invariant: BsonClassMapSerializer<> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
     }
 
-    private static BsonClassMap CreateClassMap(Type classType, ConstructorInfo constructorInfo, out BsonCreatorMap creatorMap)
+    private static BsonClassMap CreateClassMap(Type classType, ConstructorInfo? constructorInfo, out BsonCreatorMap? creatorMap)
     {
-        BsonClassMap baseClassMap = null;
+        BsonClassMap? baseClassMap = null;
         if (classType.BaseType != null)
         {
             baseClassMap = CreateClassMap(classType.BaseType, null, out _);
         }
 
         var classMapType = typeof(BsonClassMap<>).MakeGenericType(classType);
-        var classMapConstructorInfo = classMapType.GetConstructor(new Type[] { typeof(BsonClassMap) });
-        var classMap = (BsonClassMap)classMapConstructorInfo.Invoke(new object[] { baseClassMap });
+        var classMapConstructorInfo = classMapType.GetConstructor(new Type[] { typeof(BsonClassMap) })!; // invariant: BsonClassMap<TClass> declares a public constructor taking the base class map
+        var classMap = (BsonClassMap)classMapConstructorInfo.Invoke(new object?[] { baseClassMap });
         if (constructorInfo != null)
         {
             creatorMap = classMap.MapConstructor(constructorInfo);

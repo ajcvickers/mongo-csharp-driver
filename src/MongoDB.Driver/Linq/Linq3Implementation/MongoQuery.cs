@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -52,7 +54,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation
 
         public Expression Expression => _expression;
 
-        public BsonDocument[] LoggedStages => _provider.LoggedStages;
+        public BsonDocument[]? LoggedStages => _provider.LoggedStages;
 
         public IMongoQueryProvider Provider => _provider;
 
@@ -103,7 +105,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation
             {
                 var translationOptions = _provider.GetTranslationOptions();
                 var executableQuery = ExpressionToExecutableQueryTranslator.Translate<TDocument, TOutput>(_provider, _expression, translationOptions);
-                return executableQuery.ToString();
+                return executableQuery.ToString()!; // invariant: the only ExecutableQuery implementation overrides ToString with a non-null string
             }
             catch (ExpressionNotSupportedException ex)
             {
@@ -117,8 +119,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation
 
         Task<bool> IMongoQueryableForwarder<TOutput>.AnyAsync(CancellationToken cancellationToken) => MongoQueryable.AnyAsync(this, cancellationToken);
         Task<TOutput> IMongoQueryableForwarder<TOutput>.FirstAsync(CancellationToken cancellationToken) => MongoQueryable.FirstAsync(this, cancellationToken);
-        Task<TOutput> IMongoQueryableForwarder<TOutput>.FirstOrDefaultAsync(CancellationToken cancellationToken) => MongoQueryable.FirstOrDefaultAsync(this, cancellationToken);
+        Task<TOutput?> IMongoQueryableForwarder<TOutput>.FirstOrDefaultAsync(CancellationToken cancellationToken) => MongoQueryable.FirstOrDefaultAsync(this, cancellationToken);
         Task<TOutput> IMongoQueryableForwarder<TOutput>.SingleAsync(CancellationToken cancellationToken) => MongoQueryable.SingleAsync(this, cancellationToken);
-        Task<TOutput> IMongoQueryableForwarder<TOutput>.SingleOrDefaultAsync(CancellationToken cancellationToken) => MongoQueryable.SingleOrDefaultAsync(this, cancellationToken);
+        Task<TOutput?> IMongoQueryableForwarder<TOutput>.SingleOrDefaultAsync(CancellationToken cancellationToken) => MongoQueryable.SingleOrDefaultAsync(this, cancellationToken);
     }
 }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -273,7 +275,7 @@ internal partial class SerializerFinderVisitor
             RegisterSerializerDeducers(WindowMethod.StandardDeviationOverloads, DeduceWindowStandardDeviationMethodSerializers);
             RegisterSerializerDeducers(WindowMethod.SumOverloads, DeduceWindowSumMethodSerializers);
 
-            void RegisterSerializerDeducer(MethodInfo method, Action<SerializerFinderVisitor, MethodCallExpression> deducer)
+            void RegisterSerializerDeducer(MethodInfo? method, Action<SerializerFinderVisitor, MethodCallExpression> deducer)
             {
                 Ensure.IsNotNull(deducer, nameof(deducer));
 
@@ -288,7 +290,7 @@ internal partial class SerializerFinderVisitor
                 }
             }
 
-            void RegisterSerializerDeducers(IEnumerable<MethodInfo> methods, Action<SerializerFinderVisitor, MethodCallExpression> deducer)
+            void RegisterSerializerDeducers(IEnumerable<MethodInfo?> methods, Action<SerializerFinderVisitor, MethodCallExpression> deducer)
             {
                 foreach (var method in methods)
                 {
@@ -468,13 +470,13 @@ internal partial class SerializerFinderVisitor
                 {
                     throw new ExpressionNotSupportedException(expression, because: "stage argument must be a constant");
                 }
-                var stageDefinition = (IPipelineStageDefinition)stageConstantExpression.Value;
+                var stageDefinition = (IPipelineStageDefinition)stageConstantExpression.Value!; // invariant: MongoQueryable.AppendStage guards stage with Ensure.IsNotNull before building the constant
 
                 if (resultSerializerExpression is not ConstantExpression resultSerializerConstantExpression)
                 {
                     throw new ExpressionNotSupportedException(expression, because: "resultSerializer argument must be a constant");
                 }
-                var resultItemSerializer = (IBsonSerializer)resultSerializerConstantExpression.Value;
+                var resultItemSerializer = (IBsonSerializer?)resultSerializerConstantExpression.Value;
 
                 if (resultItemSerializer == null && visitor.IsItemSerializerKnown(sourceExpression, out var sourceItemSerializer))
                 {
@@ -502,7 +504,7 @@ internal partial class SerializerFinderVisitor
                     throw new ExpressionNotSupportedException(expression, because: "resultSerializer argument must be a constant");
                 }
 
-                var resultItemSerializer = (IBsonSerializer)resultSerializerConstantExpression.Value;
+                var resultItemSerializer = (IBsonSerializer?)resultSerializerConstantExpression.Value;
                 if (resultItemSerializer == null)
                 {
                     var resultItemType = expression.Method.GetGenericArguments()[1];
@@ -537,7 +539,7 @@ internal partial class SerializerFinderVisitor
         private static void DeduceConstantMethodSerializers(SerializerFinderVisitor visitor, MethodCallExpression expression)
         {
             var valueExpression = expression.Arguments[0];
-            IBsonSerializer serializer = null;
+            IBsonSerializer? serializer = null;
 
             if (visitor.IsNotKnown(expression) || visitor.IsNotKnown(valueExpression))
             {
@@ -650,7 +652,7 @@ internal partial class SerializerFinderVisitor
                             var itemSerializer = tupleSerializer.GetItemSerializer(i);
                             if (i == 8)
                             {
-                                itemSerializer = (itemSerializer as IBsonTupleSerializer)?.GetItemSerializer(1);
+                                itemSerializer = ((itemSerializer as IBsonTupleSerializer)?.GetItemSerializer(1))!; // invariant: never reached: with i == 8 the expression.Arguments[i] read above has already thrown ArgumentOutOfRangeException (Tuple.Create takes at most 8 arguments, indexes 0-7)
                             }
                             visitor.AddNodeSerializer(argumentExpression, itemSerializer);
                         }
@@ -731,7 +733,7 @@ internal partial class SerializerFinderVisitor
                 else
                 {
                     var documentsParameter = expression.Method.GetParameters()[1];
-                    var documentType = documentsParameter.ParameterType.GetElementType();
+                    var documentType = documentsParameter.ParameterType.GetElementType()!; // invariant: the documents parameter of MongoQueryable.Documents is a TDocument[] array
                     documentSerializer = visitor.SerializationDomain.LookupSerializer(documentType);
                 }
 
@@ -761,7 +763,7 @@ internal partial class SerializerFinderVisitor
             if (visitor.IsNotKnown(expression))
             {
                 var fieldSerializerExpression = expression.Arguments[2];
-                var fieldSerializer = fieldSerializerExpression.GetConstantValue<IBsonSerializer>(expression);
+                var fieldSerializer = fieldSerializerExpression.GetConstantValue<IBsonSerializer?>(expression);
                 if (fieldSerializer == null)
                 {
                     fieldSerializer = visitor.SerializationDomain.LookupSerializer(expression.Method.GetGenericArguments()[1]);
@@ -1503,7 +1505,7 @@ internal partial class SerializerFinderVisitor
 
         private static void DeduceEqualsMethodSerializers(SerializerFinderVisitor visitor, MethodCallExpression expression)
         {
-            var expression1 = expression.Method.IsStatic ? expression.Arguments[0] : expression.Object;
+            var expression1 = expression.Method.IsStatic ? expression.Arguments[0] : expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
             var expression2 = expression.Method.IsStatic ? expression.Arguments[1] : expression.Arguments[0];
 
             visitor.DeduceSerializers(expression1, expression2);
@@ -1559,7 +1561,7 @@ internal partial class SerializerFinderVisitor
             }
         }
 
-        public static Action<SerializerFinderVisitor, MethodCallExpression> GetSerializerDeducer(MethodInfo methodInfo)
+        public static Action<SerializerFinderVisitor, MethodCallExpression>? GetSerializerDeducer(MethodInfo methodInfo)
         {
             var methodKey = new MethodKey(methodInfo);
             if (__serializerDeducers.TryGetValue(methodKey, out var deducer))
@@ -1578,7 +1580,7 @@ internal partial class SerializerFinderVisitor
 
         // Processes special cases where we do not have fixed list of methodInfos that we support,
         // but trying to deduce serializers based on method name and arguments
-        private static Action<SerializerFinderVisitor, MethodCallExpression> CreateDynamicSerializerDeducer(MethodInfo method)
+        private static Action<SerializerFinderVisitor, MethodCallExpression>? CreateDynamicSerializerDeducer(MethodInfo method)
         {
             return method.Name switch
             {
@@ -1607,7 +1609,7 @@ internal partial class SerializerFinderVisitor
 
             static void DeduceCompareOrCompareToMethodSerializers(SerializerFinderVisitor visitor, MethodCallExpression expression)
             {
-                var valueExpression = expression.Method.IsStatic ? expression.Arguments[0] : expression.Object;
+                var valueExpression = expression.Method.IsStatic ? expression.Arguments[0] : expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 var comparandExpression = expression.Method.IsStatic ? expression.Arguments[1] : expression.Arguments[0];
                 visitor.DeduceSerializers(valueExpression, comparandExpression);
                 visitor.DeduceSerializer(expression, Int32Serializer.Instance);
@@ -1654,7 +1656,7 @@ internal partial class SerializerFinderVisitor
                 var keyExpression = expression.Arguments[0];
                 if (visitor.IsNotKnown(keyExpression) && visitor.IsKnown(dictionaryExpression, out var dictionarySerializer))
                 {
-                    var keySerializer = (dictionarySerializer as IBsonDictionarySerializer)?.KeySerializer;
+                    var keySerializer = ((dictionarySerializer as IBsonDictionarySerializer)?.KeySerializer)!; // invariant: the in-repo dictionary serializers implement IBsonDictionarySerializer; exception: a custom dictionary serializer that does not gives null and AddNodeSerializer throws NullReferenceException from SerializerMap.AddSerializer as before
                     visitor.AddNodeSerializer(keyExpression, keySerializer);
                 }
 
@@ -1675,7 +1677,7 @@ internal partial class SerializerFinderVisitor
 
             static void DeduceExistsMethodSerializers(SerializerFinderVisitor visitor, MethodCallExpression expression)
             {
-                var collectionExpression = expression.Method.IsStatic ? expression.Arguments[0] : expression.Object;
+                var collectionExpression = expression.Method.IsStatic ? expression.Arguments[0] : expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 var predicateExpression = ExpressionHelper.UnquoteLambdaIfQueryableMethod(expression.Method, expression.Method.IsStatic ? expression.Arguments[1] : expression.Arguments[0]);
                 var predicateParameter = predicateExpression.Parameters.Single();
                 visitor.DeduceItemAndCollectionSerializers(predicateParameter, collectionExpression);
@@ -1713,7 +1715,7 @@ internal partial class SerializerFinderVisitor
 
             static bool IsSubsetOfMethod(MethodInfo method)
             {
-                var declaringType = method.DeclaringType;
+                var declaringType = method.DeclaringType!; // invariant: read only after IsStatic == false, and an instance method always has a declaring type (only module-level methods, which are static, have none)
                 var parameters = method.GetParameters();
                 return
                     method.IsPublic &&
@@ -1729,7 +1731,7 @@ internal partial class SerializerFinderVisitor
 
             static void DeduceIsSubsetOfMethodSerializers(SerializerFinderVisitor visitor, MethodCallExpression expression)
             {
-                var objectExpression = expression.Object;
+                var objectExpression = expression.Object!; // invariant: IsSubsetOfMethod selected this deducer only for instance methods, and an instance method call always has an Object
                 var otherExpression = expression.Arguments[0];
 
                 visitor.DeduceCollectionAndCollectionSerializers(objectExpression, otherExpression);
@@ -1751,7 +1753,7 @@ internal partial class SerializerFinderVisitor
             {
                 if (visitor.IsNotKnown(expression))
                 {
-                    var declaringType = expression.Method.DeclaringType;
+                    var declaringType = expression.Method.DeclaringType!; // invariant: IsParseMethod selected this deducer only when ReturnType == DeclaringType, so the declaring type is non-null
                     var nodeSerializer = declaringType switch
                     {
                         _ when declaringType == typeof(DateTime) => DateTimeSerializer.Instance,
@@ -1771,7 +1773,7 @@ internal partial class SerializerFinderVisitor
 
             static void DeduceSetEqualsMethodSerializers(SerializerFinderVisitor visitor, MethodCallExpression expression)
             {
-                var objectExpression = expression.Object;
+                var objectExpression = expression.Object!; // invariant: ISetMethod.IsSetEqualsMethod selected this deducer only for instance methods, and an instance method call always has an Object
                 var otherExpression = expression.Arguments[0];
 
                 visitor.DeduceCollectionAndCollectionSerializers(objectExpression, otherExpression);
@@ -1785,7 +1787,7 @@ internal partial class SerializerFinderVisitor
 
             static void DeduceToArrayMethodSerializers(SerializerFinderVisitor visitor, MethodCallExpression expression)
             {
-                var sourceExpression = expression.Method.IsStatic ? expression.Arguments[0] : expression.Object;
+                var sourceExpression = expression.Method.IsStatic ? expression.Arguments[0] : expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 visitor.DeduceCollectionAndCollectionSerializers(expression, sourceExpression);
             }
 

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
 
@@ -23,7 +25,7 @@ internal static class SerializerFinder
     public static void FindSerializers(
         IBsonSerializationDomain serializationDomain,
         Expression expression,
-        ExpressionTranslationOptions translationOptions,
+        ExpressionTranslationOptions? translationOptions,
         SerializerMap nodeSerializers)
     {
         var visitor = new SerializerFinderVisitor(serializationDomain, translationOptions, nodeSerializers);

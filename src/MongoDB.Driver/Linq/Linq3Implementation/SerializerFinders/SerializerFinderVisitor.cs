@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver.Linq.Linq3Implementation.Serializers;
@@ -26,10 +29,10 @@ internal partial class SerializerFinderVisitor : ExpressionVisitor
     private readonly SerializerMap _nodeSerializers;
     private int _oldNodeSerializersCount = 0;
     private readonly IBsonSerializationDomain _serializationDomain;
-    private readonly ExpressionTranslationOptions _translationOptions;
+    private readonly ExpressionTranslationOptions? _translationOptions;
     private bool _useDefaultSerializerForConstants = false; // make as much progress as possible before setting this to true
 
-    public SerializerFinderVisitor(IBsonSerializationDomain serializationDomain, ExpressionTranslationOptions translationOptions, SerializerMap nodeSerializers)
+    public SerializerFinderVisitor(IBsonSerializationDomain serializationDomain, ExpressionTranslationOptions? translationOptions, SerializerMap nodeSerializers)
     {
         _serializationDomain = serializationDomain;
         _nodeSerializers = nodeSerializers;
@@ -61,7 +64,8 @@ internal partial class SerializerFinderVisitor : ExpressionVisitor
         _oldNodeSerializersCount = _nodeSerializers.Count;
     }
 
-    public override Expression Visit(Expression node)
+    [return: NotNullIfNotNull(nameof(node))]
+    public override Expression? Visit(Expression? node)
     {
         if (_nodeSerializers.IsKnown(node, out var nodeSerializer))
         {

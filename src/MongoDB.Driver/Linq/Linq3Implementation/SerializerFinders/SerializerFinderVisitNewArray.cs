@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
@@ -56,7 +59,7 @@ internal partial class SerializerFinderVisitor
         void DeduceNewArrayInitSerializers()
         {
             var itemExpressions = node.Expressions;
-            IBsonSerializer itemSerializer;
+            IBsonSerializer? itemSerializer;
 
             if (IsAnyNotKnown(itemExpressions) && IsKnown(node, out var arraySerializer))
             {
@@ -110,14 +113,14 @@ internal partial class SerializerFinderVisitor
                     }
                     else
                     {
-                        var itemType = node.Type.GetElementType();
+                        var itemType = node.Type.GetElementType()!; // invariant: the type of a NewArrayExpression is an array type
                         arraySerializer = PolymorphicArraySerializer.Create(itemType, itemSerializers);
                     }
                     AddNodeSerializer(node, arraySerializer);
                 }
             }
 
-            static bool AllItemSerializersAreEqual(IReadOnlyList<IBsonSerializer> itemSerializers, out IBsonSerializer itemSerializer)
+            static bool AllItemSerializersAreEqual(IReadOnlyList<IBsonSerializer> itemSerializers, [NotNullWhen(true)] out IBsonSerializer? itemSerializer)
             {
                 switch (itemSerializers.Count)
                 {

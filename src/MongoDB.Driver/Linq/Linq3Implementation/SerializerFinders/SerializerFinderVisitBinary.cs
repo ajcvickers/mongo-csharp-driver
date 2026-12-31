@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
@@ -107,7 +109,7 @@ internal partial class SerializerFinderVisitor
 
         return node;
 
-        static IBsonSerializer GetResultSerializer(Expression node, ExpressionType @operator)
+        static IBsonSerializer? GetResultSerializer(Expression node, ExpressionType @operator)
         {
             switch (@operator)
             {

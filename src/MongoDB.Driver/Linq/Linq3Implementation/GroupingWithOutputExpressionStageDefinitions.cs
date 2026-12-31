@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -53,13 +55,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation
         protected abstract AstStage RenderGroupingStage(
             IBsonSerializationDomain serializationDomain,
             IBsonSerializer<TInput> inputSerializer,
-            ExpressionTranslationOptions translationOptions,
+            ExpressionTranslationOptions? translationOptions,
             out IBsonSerializer<TGrouping> groupingOutputSerializer);
 
         private AstStage RenderProjectStage(
             IBsonSerializationDomain serializationDomain,
             IBsonSerializer<TGrouping> inputSerializer,
-            ExpressionTranslationOptions translationOptions,
+            ExpressionTranslationOptions? translationOptions,
             out IBsonSerializer<TOutput> outputSerializer)
         {
             var partiallyEvaluatedOutput = (Expression<Func<TGrouping, TOutput>>)LinqExpressionPreprocessor.Preprocess(_output);
@@ -71,7 +73,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation
             return projectStage;
         }
 
-        private IReadOnlyList<AstStage> OptimizeGroupingStages(AstStage groupingStage, AstStage projectStage, IBsonSerializer inputSerializer, IBsonSerializer outputSerializer, ExpressionTranslationOptions translationOptions)
+        private IReadOnlyList<AstStage> OptimizeGroupingStages(AstStage groupingStage, AstStage projectStage, IBsonSerializer inputSerializer, IBsonSerializer outputSerializer, ExpressionTranslationOptions? translationOptions)
         {
             var pipeline = new AstPipeline([groupingStage, projectStage]);
             var optimizedPipeline = AstPipelineOptimizer.Optimize(pipeline, translationOptions);
@@ -83,13 +85,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation
     {
         private readonly IReadOnlyList<TValue> _boundaries;
         private readonly Expression<Func<TInput, TValue>> _groupBy;
-        private readonly AggregateBucketOptions<TValue> _options;
+        private readonly AggregateBucketOptions<TValue>? _options;
 
         public BucketWithOutputExpressionStageDefinition(
             Expression<Func<TInput, TValue>> groupBy,
             IEnumerable<TValue> boundaries,
             Expression<Func<IGrouping<TValue, TInput>, TOutput>> output,
-            AggregateBucketOptions<TValue> options)
+            AggregateBucketOptions<TValue>? options)
             : base(output)
         {
             _groupBy = groupBy;
@@ -101,7 +103,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation
 
         protected override AstStage RenderGroupingStage(IBsonSerializationDomain serializationDomain,
             IBsonSerializer<TInput> inputSerializer,
-            ExpressionTranslationOptions translationOptions,
+            ExpressionTranslationOptions? translationOptions,
             out IBsonSerializer<IGrouping<TValue, TInput>> groupingOutputSerializer)
         {
             var partiallyEvaluatedGroupBy = (Expression<Func<TInput, TValue>>)LinqExpressionPreprocessor.Preprocess(_groupBy);
@@ -127,13 +129,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation
     {
         private readonly int _buckets;
         private readonly Expression<Func<TInput, TValue>> _groupBy;
-        private readonly AggregateBucketAutoOptions _options;
+        private readonly AggregateBucketAutoOptions? _options;
 
         public BucketAutoWithOutputExpressionStageDefinition(
             Expression<Func<TInput, TValue>> groupBy,
             int buckets,
             Expression<Func<IGrouping<AggregateBucketAutoResultId<TValue>, TInput>, TOutput>> output,
-            AggregateBucketAutoOptions options)
+            AggregateBucketAutoOptions? options)
             : base(output)
         {
             _groupBy = groupBy;
@@ -146,7 +148,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation
         protected override AstStage RenderGroupingStage(
             IBsonSerializationDomain serializationDomain,
             IBsonSerializer<TInput> inputSerializer,
-            ExpressionTranslationOptions translationOptions,
+            ExpressionTranslationOptions? translationOptions,
             out IBsonSerializer<IGrouping<AggregateBucketAutoResultId<TValue>, TInput>> groupingOutputSerializer)
         {
             var partiallyEvaluatedGroupBy = (Expression<Func<TInput, TValue>>)LinqExpressionPreprocessor.Preprocess(_groupBy);
@@ -155,7 +157,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation
             var groupByTranslation = ExpressionToAggregationExpressionTranslator.TranslateLambdaBody(context, partiallyEvaluatedGroupBy, inputSerializer, asRoot: true);
 
             var valueSerializer = (IBsonSerializer<TValue>)groupByTranslation.Serializer;
-            var keySerializer = AggregateBucketAutoResultIdSerializer.Create(valueSerializer);
+            // the serializer is an IBsonSerializer<AggregateBucketAutoResultId<TValue>?> (it maps BSON null to null); the $bucketAuto _id is always a { min, max } document
+            var keySerializer = (IBsonSerializer<AggregateBucketAutoResultId<TValue>>)AggregateBucketAutoResultIdSerializer.Create(valueSerializer);
             var serializedGranularity = _options != null && _options.Granularity.HasValue ? _options.Granularity.Value.Value : null;
             var pushElements = AstExpression.AccumulatorField("_elements", AstUnaryAccumulatorOperator.Push, AstExpression.RootVar);
             groupingOutputSerializer = IGroupingSerializer.Create(keySerializer, inputSerializer);
@@ -185,7 +188,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation
         protected override AstStage RenderGroupingStage(
             IBsonSerializationDomain serializationDomain,
             IBsonSerializer<TInput> inputSerializer,
-            ExpressionTranslationOptions translationOptions,
+            ExpressionTranslationOptions? translationOptions,
             out IBsonSerializer<IGrouping<TValue, TInput>> groupingOutputSerializer)
         {
             var partiallyEvaluatedGroupBy = (Expression<Func<TInput, TValue>>)LinqExpressionPreprocessor.Preprocess(_groupBy);

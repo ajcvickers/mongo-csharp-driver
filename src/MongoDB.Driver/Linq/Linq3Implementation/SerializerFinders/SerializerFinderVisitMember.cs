@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -30,9 +32,9 @@ internal partial class SerializerFinderVisitor
 {
     protected override Expression VisitMember(MemberExpression node)
     {
-        IBsonSerializer containingSerializer;
+        IBsonSerializer? containingSerializer;
         var member = node.Member;
-        var declaringType = member.DeclaringType;
+        var declaringType = member.DeclaringType!; // invariant: read only after IsKnown(node.Expression) returned true, so the member is an instance field or property, which always has a declaring type
         var memberName = member.Name;
 
         base.VisitMember(node);
@@ -57,7 +59,7 @@ internal partial class SerializerFinderVisitor
                     _ => GetPropertySerializer()
                 };
 
-                AddNodeSerializer(node, resultSerializer);
+                AddNodeSerializer(node, resultSerializer!); // invariant: only GetNullablePropertySerializer can return null, and Nullable<T> members have an INullableSerializer (NullableSerializer<T>); exception: a custom Nullable<T> serializer that is not an INullableSerializer gives null for .Value and AddNodeSerializer throws NullReferenceException from SerializerMap.AddSerializer as before
             }
         }
 
@@ -174,7 +176,7 @@ internal partial class SerializerFinderVisitor
             };
         }
 
-        IBsonSerializer GetNullablePropertySerializer()
+        IBsonSerializer? GetNullablePropertySerializer()
         {
             return memberName switch
             {

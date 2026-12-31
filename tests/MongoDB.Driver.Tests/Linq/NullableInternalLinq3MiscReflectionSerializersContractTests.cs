@@ -40,6 +40,7 @@ using BsonNull = MongoDB.Bson.BsonNull;
 using BsonType = MongoDB.Bson.BsonType;
 using BsonValue = MongoDB.Bson.BsonValue;
 using IBsonSerializer = MongoDB.Bson.Serialization.IBsonSerializer;
+using L3F = MongoDB.Driver.Linq.Linq3Implementation.SerializerFinders;
 using L3S = MongoDB.Driver.Linq.Linq3Implementation.Serializers;
 using MethodInfoExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.MethodInfoExtensions;
 using PropertyInfoExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.PropertyInfoExtensions;
@@ -330,7 +331,9 @@ namespace MongoDB.Driver.Tests.Linq
         // each declares its own type parameters) is annotated identically: the parameters carry the same nullability, and the
         // Task<T> or ValueTask<T> element of FooAsync carries Foo's return nullability, including the element states of a
         // value-tuple result such as the SASL steps' (byte[]? BytesToSendToServer, ISaslStep? NextStep) (the raw flag for a
-        // bare type parameter, whose NullabilityInfo state is TFM-variable). Returns the number of twin pairs compared.
+        // bare type parameter, whose NullabilityInfo state is TFM-variable). A generic FooAsync<T> pairs only with a generic
+        // Foo<T> (so MongoQueryProvider's Execute<TResult>(Expression) is the twin, not the non-generic Execute(Expression)).
+        // Returns the number of twin pairs compared.
         private static int AssertAsyncTwinParity(Type type)
         {
             const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
@@ -345,8 +348,9 @@ namespace MongoDB.Driver.Tests.Linq
                 var withoutToken = allAsyncParameters.Length > 0 && allAsyncParameters[allAsyncParameters.Length - 1].ParameterType == typeof(CancellationToken)
                     ? allAsyncParameters.Take(allAsyncParameters.Length - 1).ToArray()
                     : allAsyncParameters;
-                var syncMethod = methods.SingleOrDefault(m => m.Name == syncName && SameTypes(m.GetParameters(), withoutToken))
-                    ?? methods.SingleOrDefault(m => m.Name == syncName && SameTypes(m.GetParameters(), allAsyncParameters));
+                bool IsTwin(MethodInfo m, IEnumerable<ParameterInfo> parameters) =>
+                    m.Name == syncName && m.IsGenericMethodDefinition == asyncMethod.IsGenericMethodDefinition && SameTypes(m.GetParameters(), parameters);
+                var syncMethod = methods.SingleOrDefault(m => IsTwin(m, withoutToken)) ?? methods.SingleOrDefault(m => IsTwin(m, allAsyncParameters));
                 if (syncMethod == null)
                 {
                     continue;
@@ -1884,6 +1888,316 @@ namespace MongoDB.Driver.Tests.Linq
             ordered.Should().Equal(2, 1);
             Record.Exception(() => ordered.ThenBy(x => x)).Should().BeOfType<InvalidOperationException>();
             DeserializeValue(L3S.IOrderedEnumerableSerializer.Create(Int32Serializer.Instance), BsonNull.Value).Should().BeNull();
+        }
+
+        // ---- Task 5: the SerializerFinders and the root files (MongoQuery, MongoQueryProvider, the grouping stages) ----
+
+        // every type declared in the 21 Task 5 files (generic types as their definitions; the SerializerFinderVisitor partials
+        // are one type; its private MethodCallSerializerDeducers and their MethodKey record struct included)
+        private static Type[] Task5Types()
+        {
+            var deducers = Nested(typeof(L3F.SerializerFinderVisitor), "MethodCallSerializerDeducers");
+            return new[]
+            {
+                typeof(MongoQuery<>), typeof(MongoQuery<,>), typeof(MongoQueryProvider), typeof(MongoQueryProvider<>),
+                typeof(GroupingWithOutputExpressionStageDefinition<,,>), typeof(BucketWithOutputExpressionStageDefinition<,,>),
+                typeof(BucketAutoWithOutputExpressionStageDefinition<,,>), typeof(GroupWithOutputExpressionStageDefinition<,,>),
+                typeof(L3F.SerializerFinder), typeof(L3F.SerializerFinderVisitor), deducers, Nested(deducers, "MethodKey"),
+                typeof(L3F.IReadOnlySerializerMap), typeof(L3F.SerializerMap)
+            };
+        }
+
+        // the nullable reference positions: G12 (the 1n IMongoQueryProviderInternal/IMongoQueryProvider shapes copied by
+        // MongoQueryProvider; the session and options every constructor takes (LinqProviderAdapter passes a possibly-null
+        // implicit session, the Lookup-pipeline provider passes null for both); the collection or database that only one public
+        // constructor sets; the executed query, null until a query executes; MongoQuery.LoggedStages); G13 (the bucket options
+        // the public builders default to null, and the translation options RenderArgs carries); G16 (FindSerializers and the
+        // visitor's never-read translation options, the IsKnown family that tolerates a null node, the null-returning helpers,
+        // DeduceSerializer's null-tested serializer, the bindings and constructor the callers pass as null, the creator map
+        // that is null without a constructor); the deducer lookups that return null for an unsupported method
+        private static string[] Task5Nullable() => new[]
+        {
+            "MongoQuery`2.LoggedStages",
+            "MongoQueryProvider._options", "MongoQueryProvider._session", "MongoQueryProvider..ctor(session)", "MongoQueryProvider..ctor(options)",
+            "MongoQueryProvider.Client", "MongoQueryProvider.CollectionNamespace", "MongoQueryProvider.LoggedStages", "MongoQueryProvider.Options",
+            "MongoQueryProvider.Session", "MongoQueryProvider.GetTranslationOptions()",
+            "MongoQueryProvider`1._collection", "MongoQueryProvider`1._database", "MongoQueryProvider`1._executedQuery",
+            "MongoQueryProvider`1..ctor(session)", "MongoQueryProvider`1..ctor(options)", // the 3 constructors
+            "MongoQueryProvider`1.Client", "MongoQueryProvider`1.Collection", "MongoQueryProvider`1.CollectionNamespace", "MongoQueryProvider`1.Database",
+            "MongoQueryProvider`1.LoggedStages", "MongoQueryProvider`1.GetTranslationOptions()",
+            "GroupingWithOutputExpressionStageDefinition`3.RenderGroupingStage(translationOptions)", "GroupingWithOutputExpressionStageDefinition`3.RenderProjectStage(translationOptions)",
+            "GroupingWithOutputExpressionStageDefinition`3.OptimizeGroupingStages(translationOptions)",
+            "BucketWithOutputExpressionStageDefinition`3._options", "BucketWithOutputExpressionStageDefinition`3..ctor(options)", "BucketWithOutputExpressionStageDefinition`3.RenderGroupingStage(translationOptions)",
+            "BucketAutoWithOutputExpressionStageDefinition`3._options", "BucketAutoWithOutputExpressionStageDefinition`3..ctor(options)", "BucketAutoWithOutputExpressionStageDefinition`3.RenderGroupingStage(translationOptions)",
+            "GroupWithOutputExpressionStageDefinition`3.RenderGroupingStage(translationOptions)",
+            "SerializerFinder.FindSerializers(translationOptions)",
+            "SerializerFinderVisitor._translationOptions", "SerializerFinderVisitor..ctor(translationOptions)", "SerializerFinderVisitor.Visit(node)", "SerializerFinderVisitor.Visit()",
+            "SerializerFinderVisitor.AreAllKnown(nodeSerializers)", "SerializerFinderVisitor.IsAnyKnown(nodeSerializer)",
+            "SerializerFinderVisitor.IsItemSerializerKnown(node)", "SerializerFinderVisitor.IsItemSerializerKnown(itemSerializer)",
+            "SerializerFinderVisitor.IsKnown(node)", "SerializerFinderVisitor.IsKnown(nodeSerializer)",
+            "SerializerFinderVisitor.CreateCollectionSerializerFromCollectionSerializer()", "SerializerFinderVisitor.CreateCollectionSerializerFromItemSerializer()",
+            "SerializerFinderVisitor.DeduceSerializer(serializer)",
+            "SerializerFinderVisitor.CreateNewExpressionSerializer()", "SerializerFinderVisitor.CreateNewExpressionSerializer(bindings)",
+            "SerializerFinderVisitor.CreateClassMap(constructorInfo)", "SerializerFinderVisitor.CreateClassMap(creatorMap)",
+            "MethodCallSerializerDeducers.GetSerializerDeducer()", "MethodCallSerializerDeducers.CreateDynamicSerializerDeducer()",
+            "SerializerMap.IsKnown(node)", "SerializerMap.IsKnown(serializer)"
+        };
+
+        [Fact]
+        public void Task5_reflection_sweep()
+        {
+            var nullable = Task5Nullable();
+            nullable.Should().HaveCount(54).And.OnlyHaveUniqueItems(); // G12 22, G13 10, G16 20, the deducer lookups 2
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task5Types(), nullable, failures);
+
+            failures.Should().BeEmpty();
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+
+            // every reference position per type (independent of the annotations): fields, properties, the parameters and results
+            // of the methods and constructors (bare type parameters and value types are skipped; an explicit interface property is
+            // visited as a property and through its accessor; the record struct MethodKey's synthesized members are compiler-generated)
+            var perType = visited.GroupBy(key => key.Substring(0, key.IndexOf('.'))).ToDictionary(g => g.Key, g => g.Count());
+            perType.Should().Equal(new Dictionary<string, int>
+            {
+                ["MongoQuery`1"] = 2, // Execute(), ExecuteAsync()
+                ["MongoQuery`2"] = 23, // 5 properties, 2 fields, the explicit Provider accessor, 7 method results, the 5 forwarder results, the constructors 3
+                ["MongoQueryProvider"] = 21, // 7 properties, 2 fields, CreateQuery 2x2, Execute 3, ExecuteAsync 2, GetTranslationOptions, the constructor 2
+                ["MongoQueryProvider`1"] = 35, // 7 properties, 5 fields, CreateQuery 2x2, Execute 4, ExecuteAsync 4, GetTranslationOptions, the constructors 3+3+4
+                ["GroupingWithOutputExpressionStageDefinition`3"] = 19, // the field, Render result, RenderGroupingStage 5, RenderProjectStage 5, OptimizeGroupingStages 6, the constructor
+                ["BucketWithOutputExpressionStageDefinition`3"] = 13, // OperatorName, 3 fields, RenderGroupingStage 5, the constructor 4
+                ["BucketAutoWithOutputExpressionStageDefinition`3"] = 11, // OperatorName, 2 fields, RenderGroupingStage 5, the constructor 3
+                ["GroupWithOutputExpressionStageDefinition`3"] = 9, // OperatorName, the field, RenderGroupingStage 5, the constructor 2
+                ["SerializerFinder"] = 4, // FindSerializers (4 parameters)
+                ["SerializerFinderVisitor"] = 91, // SerializationDomain, 3 fields, the 23 helper methods 40, the class-map helpers 20, the 14 Visit overrides 28, the constructor 3
+                ["MethodCallSerializerDeducers"] = 165, // 8 fields, the 76 static Deduce* methods 153 (76 visitors, 75 expressions, DeduceWindowMethodSelectorParameterSerializer's partition and selector), GetSerializerDeducer 2, CreateDynamicSerializerDeducer 2
+                ["MethodKey"] = 2, // Module, the constructor
+                ["IReadOnlySerializerMap"] = 3, // GetSerializer 2, HasResultSerializer
+                ["SerializerMap"] = 9 // the field, AddSerializer 2, GetSerializer 2, HasResultSerializer, IsNotKnown, IsKnown 2
+            });
+            visited.Should().HaveCount(407);
+        }
+
+        // the compiler-generated method of the local function `name` of `containingMethod` (the C# compiler names it
+        // "<containingMethod>g__name|n_m")
+        private static MethodInfo LocalFunctionOf(Type type, string containingMethod, string name)
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            return type.GetMethods(flags).Single(m => m.Name.StartsWith($"<{containingMethod}>g__{name}|"));
+        }
+
+        [Fact]
+        public void Task5_pins()
+        {
+            // G19: the flow attributes of the 14 types (local functions included, their compiler-generated suffix removed):
+            // [NotNullWhen(true)] on the 7 G4 outs and [NotNullIfNotNull] on the G3 Visit override
+            AllFlowAttributes(Task5Types()).Select(s => Regex.Replace(s, @"\|\d+_\d+", "")).Should().BeEquivalentTo(
+                "SerializerMap.IsKnown(serializer): NotNullWhenAttribute(True)",
+                "SerializerFinderVisitor.AreAllKnown(nodeSerializers): NotNullWhenAttribute(True)",
+                "SerializerFinderVisitor.IsAnyKnown(nodeSerializer): NotNullWhenAttribute(True)",
+                "SerializerFinderVisitor.IsItemSerializerKnown(itemSerializer): NotNullWhenAttribute(True)",
+                "SerializerFinderVisitor.IsKnown(nodeSerializer): NotNullWhenAttribute(True)",
+                "SerializerFinderVisitor.<VisitNewArray>g__AllItemSerializersAreEqual(itemSerializer): NotNullWhenAttribute(True)",
+                "SerializerFinderVisitor.<VisitUnary>g__IsConvertToNullableType(valueType): NotNullWhenAttribute(True)",
+                "SerializerFinderVisitor.Visit(return): NotNullIfNotNullAttribute(node)");
+
+            // G16: the local functions the sweep skips: the null-returning helpers and their nullable inputs
+            var visitor = typeof(L3F.SerializerFinderVisitor);
+            Return(LocalFunctionOf(visitor, "VisitBinary", "GetResultSerializer")).ReadState.Should().Be(NullabilityState.Nullable);
+            Return(LocalFunctionOf(visitor, "VisitMemberInit", "GetResultSerializer")).ReadState.Should().Be(NullabilityState.Nullable);
+            Return(LocalFunction(visitor, "GetNullablePropertySerializer")).ReadState.Should().Be(NullabilityState.Nullable);
+            var createSerializer = LocalFunction(visitor, "CreateSerializer");
+            Return(createSerializer).ReadState.Should().Be(NullabilityState.Nullable);
+            Param(createSerializer, "constructor").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(LocalFunction(visitor, "AllItemSerializersAreEqual"), "itemSerializer").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(LocalFunction(visitor, "IsConvertToNullableType"), "valueType").ReadState.Should().Be(NullabilityState.Nullable);
+            // Ruling: GetTargetSerializer never returns null (its is-null test is defensive), so it stays non-null
+            Return(LocalFunction(visitor, "GetTargetSerializer")).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(LocalFunction(visitor, "GetConvertSerializer")).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // G1: the deducer registration accepts the TFM-conditional MethodInfo? members (and returns on null)
+            var deducers = Nested(visitor, "MethodCallSerializerDeducers");
+            Param(LocalFunction(deducers, "RegisterSerializerDeducer"), "method").ReadState.Should().Be(NullabilityState.Nullable);
+            var methods = Param(LocalFunction(deducers, "RegisterSerializerDeducers"), "methods");
+            methods.ReadState.Should().Be(NullabilityState.NotNull);
+            methods.GenericTypeArguments.Single().ReadState.Should().Be(NullabilityState.Nullable);
+
+            // G12: the forwarders copy the 1e/1n IMongoQueryableForwarder<T> Task<T?> results (raw flag 2 on the Task type
+            // argument; the non-OrDefault forwarders keep a bare T, flag 1)
+            foreach (var (name, flag) in new[] { ("FirstOrDefaultAsync", 2), ("SingleOrDefaultAsync", 2), ("FirstAsync", 1), ("SingleAsync", 1) })
+            {
+                var forwarder = typeof(MongoQuery<,>).GetMethods(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly).Single(m => m.Name.EndsWith("IMongoQueryableForwarder<TOutput>." + name));
+                NullableFlag(forwarder.ReturnParameter, 1).Should().Be((byte)flag, name);
+                NullableFlag(typeof(IMongoQueryableForwarder<>).GetMethod(name).ReturnParameter, 1).Should().Be((byte)flag, name);
+            }
+
+            // G12: MongoQuery<TDocument, TOutput> and MongoQueryProvider<TDocument> declare their interfaces with non-null type arguments
+            InterfaceImplNullableFlag(typeof(MongoQuery<,>), typeof(IOrderedQueryable<>), 1).Should().Be(1);
+            InterfaceImplNullableFlag(typeof(MongoQuery<,>), typeof(IAsyncCursorSource<>), 1).Should().Be(1);
+            InterfaceImplNullableFlag(typeof(MongoQuery<,>), typeof(IMongoQueryableForwarder<>), 1).Should().Be(1);
+
+            // G13: the out serializers of the grouping stages stay non-null (the typed IGroupingSerializer.Create results)
+            foreach (var type in new[] { typeof(BucketWithOutputExpressionStageDefinition<,,>), typeof(BucketAutoWithOutputExpressionStageDefinition<,,>), typeof(GroupWithOutputExpressionStageDefinition<,,>) })
+            {
+                var render = Methods(type, "RenderGroupingStage").Single();
+                NullableFlag(render.GetParameters().Single(p => p.Name == "groupingOutputSerializer"), 0).Should().Be(1, type.Name);
+            }
+
+            // the field names that MongoQueryProviderTests reads by reflection are unchanged
+            typeof(MongoQueryProvider).GetField("_options", BindingFlags.NonPublic | BindingFlags.Instance).Should().NotBeNull();
+            typeof(MongoQueryProvider).GetField("_session", BindingFlags.NonPublic | BindingFlags.Instance).Should().NotBeNull();
+            typeof(MongoQueryProvider<>).GetField("_collection", BindingFlags.NonPublic | BindingFlags.Instance).Should().NotBeNull();
+        }
+
+        [Fact]
+        public void Task5_interface_parity()
+        {
+            // G12: MongoQueryProvider copies the 1n IMongoQueryProviderInternal and IMongoQueryProvider shapes
+            AssertInterfaceParity(typeof(MongoQueryProvider<BsonDocument>), typeof(IMongoQueryProviderInternal));
+            AssertInterfaceParity(typeof(MongoQueryProvider<BsonDocument>), typeof(IMongoQueryProvider));
+            AssertInterfaceParity(typeof(MongoQuery<BsonDocument, BsonDocument>), typeof(IMongoQueryableForwarder<BsonDocument>));
+            AssertInterfaceParity(typeof(MongoQuery<BsonDocument, BsonDocument>), typeof(IAsyncCursorSource<BsonDocument>));
+            AssertInterfaceParity(typeof(L3F.SerializerMap), typeof(L3F.IReadOnlySerializerMap));
+
+            // G20: the sync/async twins are annotated identically
+            AssertAsyncTwinParity(typeof(MongoQuery<>)).Should().Be(1); // Execute/ExecuteAsync
+            AssertAsyncTwinParity(typeof(MongoQuery<,>)).Should().Be(2); // Execute/ExecuteAsync, ToCursor/ToCursorAsync
+            AssertAsyncTwinParity(typeof(MongoQueryProvider)).Should().Be(1); // Execute<TResult>/ExecuteAsync<TResult>
+            AssertAsyncTwinParity(typeof(MongoQueryProvider<>)).Should().Be(2); // the Expression and the ExecutableQuery overloads
+        }
+
+        private sealed class T5Document
+        {
+            public int Id { get; set; }
+            public int A { get; set; }
+            public Tuple<int, int> T { get; set; }
+            public int? N { get; set; }
+            public Dictionary<string, int> D { get; set; }
+            public void Frobnicate() { }
+        }
+
+        private sealed class T5Result
+        {
+            public int Min { get; set; }
+            public int Count { get; set; }
+        }
+
+        // a Nullable<int> serializer that is not an INullableSerializer, and a dictionary serializer that is not an
+        // IBsonDictionarySerializer (the third-party shapes the SerializerFinder hybrids name)
+        private sealed class NotINullableSerializer : SerializerBase<int?>
+        {
+        }
+
+        private sealed class NotIBsonDictionarySerializer : SerializerBase<Dictionary<string, int>>
+        {
+        }
+
+        private static MongoDB.Bson.Serialization.IBsonSerializer<T5Document> T5DocumentSerializer()
+        {
+            // a class map built locally and never registered
+            var classMap = new MongoDB.Bson.Serialization.BsonClassMap<T5Document>(cm => cm.AutoMap());
+            classMap.Freeze();
+            return new MongoDB.Bson.Serialization.BsonClassMapSerializer<T5Document>(classMap);
+        }
+
+        private static L3F.SerializerMap FindSerializers(LambdaExpression lambda, IBsonSerializer parameterSerializer)
+        {
+            var map = new L3F.SerializerMap();
+            map.AddSerializer(lambda.Parameters.Single(), parameterSerializer);
+            L3F.SerializerFinder.FindSerializers(MongoDB.Bson.Serialization.BsonSerializer.DefaultSerializationDomain, lambda.Body, translationOptions: null, map);
+            return map;
+        }
+
+        [Fact]
+        public void Lookup_provider_and_serializer_map_hand_out_null_as_before()
+        {
+            // G12: the Lookup-pipeline provider (LookupMethodToPipelineTranslator) has no collection, database, session or options
+            var provider = new MongoQueryProvider<BsonDocument>(MongoDB.Bson.Serialization.BsonSerializer.DefaultSerializationDomain, BsonDocumentSerializer.Instance, session: null, options: null);
+            provider.Client.Should().BeNull();
+            provider.CollectionNamespace.Should().BeNull();
+            provider.LoggedStages.Should().BeNull();
+            provider.Session.Should().BeNull();
+            provider.Options.Should().BeNull();
+            provider.Collection.Should().BeNull();
+            provider.Database.Should().BeNull();
+            provider.GetTranslationOptions().Should().BeNull();
+            provider.PipelineInputSerializer.Should().BeSameAs(BsonDocumentSerializer.Instance);
+            var query = new MongoQuery<BsonDocument, BsonDocument>(provider);
+            query.LoggedStages.Should().BeNull();
+            Record.Exception(() => provider.Execute(Expression.Constant(1))).Should().BeOfType<NotImplementedException>();
+
+            // G16: SerializerMap.IsKnown tolerates a null node and hands out null on the false path
+            var map = new L3F.SerializerMap();
+            map.IsKnown(null, out var serializer).Should().BeFalse();
+            serializer.Should().BeNull();
+            var node = Expression.Constant(1);
+            map.IsNotKnown(node).Should().BeTrue();
+            map.AddSerializer(node, Int32Serializer.Instance);
+            map.IsKnown(node, out serializer).Should().BeTrue();
+            serializer.Should().BeSameAs(Int32Serializer.Instance);
+            map.HasResultSerializer(node).Should().BeTrue();
+            Record.Exception(() => map.GetSerializer(Expression.Constant(2))).Should().BeOfType<ExpressionNotSupportedException>();
+        }
+
+        [Fact]
+        public void SerializerFinder_deduces_serializers_as_before()
+        {
+            var documentSerializer = T5DocumentSerializer();
+
+            // G16: FindSerializers takes null translation options (as all the SerializerFinder tests do)
+            var add = TestHelpers.MakeLambda((T5Document x) => x.Id + 1);
+            FindSerializers(add, documentSerializer).GetSerializer(add.Body).Should().BeOfType<Int32Serializer>();
+
+            // G16: the deducer lookup returns null for an unsupported method (and the registered deducer otherwise; neither call
+            // adds to the deducer cache)
+            var getSerializerDeducer = Nested(typeof(L3F.SerializerFinderVisitor), "MethodCallSerializerDeducers").GetMethod("GetSerializerDeducer");
+            getSerializerDeducer.Invoke(null, new object[] { typeof(T5Document).GetMethod(nameof(T5Document.Frobnicate)) }).Should().BeNull();
+            getSerializerDeducer.Invoke(null, new object[] { EnumerableMethod.AllWithPredicate }).Should().NotBeNull();
+
+            // G2: an IndexExpression over an indexer property (Expression.MakeIndex) deduces the dictionary value serializer
+            var d = Expression.Parameter(typeof(Dictionary<string, int>), "d");
+            var index = Expression.Lambda(Expression.MakeIndex(d, typeof(Dictionary<string, int>).GetProperty("Item"), new[] { Expression.Constant("a") }), d);
+            var dictionarySerializer = MongoDB.Bson.Serialization.BsonSerializer.LookupSerializer<Dictionary<string, int>>();
+            FindSerializers(index, dictionarySerializer).GetSerializer(index.Body).Should().BeOfType<Int32Serializer>();
+
+            // the hybrids' exception halves, as before: a hand-built Expression.ArrayAccess has no Indexer
+            var a = Expression.Parameter(typeof(int[]), "a");
+            var arrayAccess = Expression.Lambda(Expression.ArrayAccess(a, Expression.Constant(0)), a);
+            Record.Exception(() => FindSerializers(arrayAccess, new ArraySerializer<int>())).Should().BeOfType<NullReferenceException>();
+
+            // a Nullable<int> member serializer that is not an INullableSerializer gives a null .Value serializer
+            var value = TestHelpers.MakeLambda((int? n) => n.Value);
+            Record.Exception(() => FindSerializers(value, new NotINullableSerializer())).Should().BeOfType<NullReferenceException>();
+            FindSerializers(value, new NullableSerializer<int>()).GetSerializer(value.Body).Should().BeOfType<Int32Serializer>();
+
+            // a dictionary serializer that is not an IBsonDictionarySerializer gives a null ContainsKey key serializer
+            var containsKey = TestHelpers.MakeLambda((Dictionary<string, int> x) => x.ContainsKey("a"));
+            Record.Exception(() => FindSerializers(containsKey, new NotIBsonDictionarySerializer())).Should().BeOfType<NullReferenceException>();
+            FindSerializers(containsKey, dictionarySerializer).GetSerializer(containsKey.Body).Should().BeOfType<BooleanSerializer>();
+
+            // pre-existing (record only): DeduceTupleOrValueTupleCreateMethodSerializers indexes Arguments[1..Count], so a
+            // Tuple.Create call whose result serializer is known before its arguments' throws ArgumentOutOfRangeException
+            var tupleCreate = TestHelpers.MakeLambda((T5Document x) => Tuple.Create(x.A, 2) == x.T);
+            Record.Exception(() => FindSerializers(tupleCreate, documentSerializer)).Should().BeOfType<ArgumentOutOfRangeException>();
+        }
+
+        [Fact]
+        public void Grouping_stages_render_with_null_options_as_before()
+        {
+            // G13: the public builders pass their null default options and RenderArgs' null translation options through; the
+            // $bucketAuto key serializer is cast (nullability only) to the non-null IGrouping key type
+            var args = new RenderArgs<T5Document>(T5DocumentSerializer(), MongoDB.Bson.Serialization.BsonSerializer.SerializerRegistry);
+            var bucketAuto = PipelineStageDefinitionBuilder.BucketAuto<T5Document, int, T5Result>(x => x.A, 2, g => new T5Result { Min = g.Key.Min, Count = g.Count() });
+            var renderedBucketAuto = bucketAuto.Render(args);
+            renderedBucketAuto.Documents.First().GetElement(0).Name.Should().Be("$bucketAuto");
+            renderedBucketAuto.OutputSerializer.ValueType.Should().Be(typeof(T5Result));
+
+            var bucket = PipelineStageDefinitionBuilder.Bucket<T5Document, int, T5Result>(x => x.A, new[] { 0, 10 }, g => new T5Result { Min = g.Key, Count = g.Count() });
+            bucket.Render(args).Documents.First().GetElement(0).Name.Should().Be("$bucket");
+
+            var group = PipelineStageDefinitionBuilder.Group<T5Document, int, T5Result>(x => x.A, g => new T5Result { Min = g.Key, Count = g.Count() });
+            group.Render(args).Documents.First().GetElement(0).Name.Should().Be("$group");
         }
     }
 }

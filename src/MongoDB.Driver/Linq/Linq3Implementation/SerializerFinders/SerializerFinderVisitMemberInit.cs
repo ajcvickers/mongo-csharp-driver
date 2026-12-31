@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -83,7 +85,7 @@ internal partial class SerializerFinderVisitor
 
         return node;
 
-        IBsonSerializer GetResultSerializer()
+        IBsonSerializer? GetResultSerializer()
         {
             if (node.Type == typeof(BsonDocument))
             {

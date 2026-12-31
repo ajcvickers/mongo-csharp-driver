@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
@@ -30,7 +32,7 @@ internal partial class SerializerFinderVisitor
         base.VisitIndex(node);
 
         var collectionExpression = node.Object;
-        var indexer = node.Indexer;
+        var indexer = node.Indexer!; // invariant: the supported IndexExpressions access an indexer property (Expression.MakeIndex; the C# compiler emits get_Item calls instead); exception: a hand-built Expression.ArrayAccess has no Indexer and throws NullReferenceException in IsBsonValueIndexer as before
         var arguments = node.Arguments;
 
         if (IsBsonValueIndexer())
@@ -70,7 +72,7 @@ internal partial class SerializerFinderVisitor
 
         bool IsBsonValueIndexer()
         {
-            var declaringType = indexer.DeclaringType;
+            var declaringType = indexer.DeclaringType!; // invariant: a property always has a declaring type
             return
                 (declaringType == typeof(BsonValue) || declaringType.IsSubclassOf(typeof(BsonValue))) &&
                 arguments.Count == 1 &&
@@ -81,7 +83,7 @@ internal partial class SerializerFinderVisitor
         bool IsDictionaryIndexer()
         {
             return
-                collectionExpression.Type.ImplementsDictionaryInterface(out var keyType, out var valueType) &&
+                collectionExpression!.Type.ImplementsDictionaryInterface(out var keyType, out var valueType) && // invariant: an indexer property access has an instance (Object is null only for a static indexed property, which C# cannot declare); exception: a hand-built access to a static indexed property throws NullReferenceException here as before
                 arguments.Count == 1 &&
                 arguments[0] is var indexExpression &&
                 indexExpression.Type == keyType &&

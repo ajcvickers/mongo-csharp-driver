@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using MongoDB.Bson;
@@ -31,7 +34,7 @@ internal partial class SerializerFinderVisitor
 {
     private void AddNodeSerializer(Expression node, IBsonSerializer serializer) => _nodeSerializers.AddSerializer(node, serializer);
 
-    private bool AreAllKnown(IEnumerable<Expression> nodes, out IReadOnlyList<IBsonSerializer> nodeSerializers)
+    private bool AreAllKnown(IEnumerable<Expression> nodes, [NotNullWhen(true)] out IReadOnlyList<IBsonSerializer>? nodeSerializers)
     {
         var nodeSerializersList = new List<IBsonSerializer>();
         foreach (var node in nodes)
@@ -51,7 +54,7 @@ internal partial class SerializerFinderVisitor
         return true;
     }
 
-    private bool IsAnyKnown(IEnumerable<Expression> nodes, out IBsonSerializer nodeSerializer)
+    private bool IsAnyKnown(IEnumerable<Expression> nodes, [NotNullWhen(true)] out IBsonSerializer? nodeSerializer)
     {
         foreach (var node in nodes)
         {
@@ -71,7 +74,7 @@ internal partial class SerializerFinderVisitor
         return nodes.Any(IsNotKnown);
     }
 
-    private IBsonSerializer CreateCollectionSerializerFromCollectionSerializer(Type collectionType, IBsonSerializer collectionSerializer)
+    private IBsonSerializer? CreateCollectionSerializerFromCollectionSerializer(Type collectionType, IBsonSerializer collectionSerializer)
     {
         if (collectionSerializer.ValueType == collectionType)
         {
@@ -101,7 +104,7 @@ internal partial class SerializerFinderVisitor
         return CreateCollectionSerializerFromItemSerializer(collectionType, itemSerializer);
     }
 
-    private IBsonSerializer CreateCollectionSerializerFromItemSerializer(Type collectionType, IBsonSerializer itemSerializer)
+    private IBsonSerializer? CreateCollectionSerializerFromItemSerializer(Type collectionType, IBsonSerializer itemSerializer)
     {
         if (itemSerializer is IUnknowableSerializer)
         {
@@ -120,8 +123,8 @@ internal partial class SerializerFinderVisitor
 
     private void DeduceBaseTypeAndDerivedTypeSerializers(Expression baseTypeExpression, Expression derivedTypeExpression)
     {
-        IBsonSerializer baseTypeSerializer;
-        IBsonSerializer derivedTypeSerializer;
+        IBsonSerializer? baseTypeSerializer;
+        IBsonSerializer? derivedTypeSerializer;
 
         if (IsNotKnown(baseTypeExpression) && IsKnown(derivedTypeExpression, out derivedTypeSerializer))
         {
@@ -154,18 +157,18 @@ internal partial class SerializerFinderVisitor
 
     private void DeduceCollectionAndCollectionSerializers(Expression collectionExpression1, Expression collectionExpression2)
     {
-        IBsonSerializer collectionSerializer1;
-        IBsonSerializer collectionSerializer2;
+        IBsonSerializer? collectionSerializer1;
+        IBsonSerializer? collectionSerializer2;
 
         if (IsNotKnown(collectionExpression1) && IsKnown(collectionExpression2, out collectionSerializer2))
         {
-            collectionSerializer1 = CreateCollectionSerializerFromCollectionSerializer(collectionExpression1.Type, collectionSerializer2);
+            collectionSerializer1 = CreateCollectionSerializerFromCollectionSerializer(collectionExpression1.Type, collectionSerializer2)!; // invariant: the default serializers of the collection types reached here are IChildSerializerConfigurable (arrays and IEnumerable<T>/IOrderedEnumerable<T>/IQueryable<T> are built directly); exception: a collection type whose registered serializer is not IChildSerializerConfigurable gives null and AddNodeSerializer throws NullReferenceException from SerializerMap.AddSerializer as before
             AddNodeSerializer(collectionExpression1, collectionSerializer1);
         }
 
         if (IsNotKnown(collectionExpression2) && IsKnown(collectionExpression1, out collectionSerializer1))
         {
-            collectionSerializer2 = CreateCollectionSerializerFromCollectionSerializer(collectionExpression2.Type, collectionSerializer1);
+            collectionSerializer2 = CreateCollectionSerializerFromCollectionSerializer(collectionExpression2.Type, collectionSerializer1)!; // invariant: the default serializers of the collection types reached here are IChildSerializerConfigurable (arrays and IEnumerable<T>/IOrderedEnumerable<T>/IQueryable<T> are built directly); exception: a collection type whose registered serializer is not IChildSerializerConfigurable gives null and AddNodeSerializer throws NullReferenceException from SerializerMap.AddSerializer as before
             AddNodeSerializer(collectionExpression2, collectionSerializer2);
         }
     }
@@ -201,7 +204,7 @@ internal partial class SerializerFinderVisitor
         }
     }
 
-    private void DeduceSerializer(Expression node, IBsonSerializer serializer)
+    private void DeduceSerializer(Expression node, IBsonSerializer? serializer)
     {
         if (IsNotKnown(node) && serializer != null)
         {
@@ -248,7 +251,7 @@ internal partial class SerializerFinderVisitor
         }
     }
 
-    private bool IsItemSerializerKnown(Expression node, out IBsonSerializer itemSerializer)
+    private bool IsItemSerializerKnown(Expression? node, [NotNullWhen(true)] out IBsonSerializer? itemSerializer)
     {
         if (IsKnown(node, out var nodeSerializer) &&
             nodeSerializer is IBsonArraySerializer arraySerializer)
@@ -273,7 +276,7 @@ internal partial class SerializerFinderVisitor
         return false;
     }
 
-    private bool IsKnown(Expression node, out IBsonSerializer nodeSerializer)
+    private bool IsKnown(Expression? node, [NotNullWhen(true)] out IBsonSerializer? nodeSerializer)
     {
         return _nodeSerializers.IsKnown(node, out nodeSerializer) && nodeSerializer is not IUnknowableSerializer and not IIgnoreSubtreeSerializer;
     }

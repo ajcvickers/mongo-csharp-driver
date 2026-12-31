@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using System.Linq.Expressions;
@@ -33,7 +35,7 @@ internal partial class SerializerFinderVisitor
     {
         var constructor = node.Constructor;
         var arguments = node.Arguments;
-        IBsonSerializer nodeSerializer;
+        IBsonSerializer? nodeSerializer;
 
         if (IsKnown(node, out nodeSerializer) &&
             arguments.Any(IsNotKnown))
@@ -41,7 +43,7 @@ internal partial class SerializerFinderVisitor
             if (!typeof(BsonValue).IsAssignableFrom(node.Type) &&
                 nodeSerializer is IBsonDocumentSerializer)
             {
-                var matchingMemberSerializationInfos = nodeSerializer.GetMatchingMemberSerializationInfosForConstructorParameters(node, node.Constructor);
+                var matchingMemberSerializationInfos = nodeSerializer.GetMatchingMemberSerializationInfosForConstructorParameters(node, node.Constructor!); // invariant: arguments.Any(...) returned true, so the NewExpression has arguments, which implies a constructor (Constructor is null only for new S() of a struct)
                 for (var i = 0; i < matchingMemberSerializationInfos.Count; i++)
                 {
                     var argument = arguments[i];
@@ -69,7 +71,7 @@ internal partial class SerializerFinderVisitor
 
         return node;
 
-        IBsonSerializer CreateSerializer(ConstructorInfo constructor)
+        IBsonSerializer? CreateSerializer(ConstructorInfo? constructor)
         {
             if (constructor == null)
             {
@@ -126,7 +128,7 @@ internal partial class SerializerFinderVisitor
             {
                 if (AreAllKnown(arguments, out var argumentSerializers))
                 {
-                    return TupleOrValueTupleSerializer.Create(constructor.DeclaringType, argumentSerializers);
+                    return TupleOrValueTupleSerializer.Create(constructor.DeclaringType!, argumentSerializers); // invariant: a constructor always has a declaring type
                 }
             }
             else

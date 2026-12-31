@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -107,7 +110,7 @@ internal partial class SerializerFinderVisitor
                 {
                     var valueSerializer = valueType == targetType ? sourceSerializer : GetTargetSerializer(node, sourceType, valueType, sourceSerializer);
                     return valueSerializer is null or IUnknowableSerializer
-                        ? valueSerializer
+                        ? valueSerializer! // invariant: GetTargetSerializer never returns null (every return is a serializer instance or a factory result), so the is-null test is defensive and this arm returns an IUnknowableSerializer
                         : GetConvertToNullableTypeSerializer(node, sourceType, targetType, valueSerializer);
                 }
 
@@ -285,7 +288,7 @@ internal partial class SerializerFinderVisitor
                 return sourceType.IsAssignableFrom(targetType); // targetType either derives from sourceType or implements sourceType interface
             }
 
-            static bool IsConvertToNullableType(Type targetType, out Type valueType)
+            static bool IsConvertToNullableType(Type targetType, [NotNullWhen(true)] out Type? valueType)
             {
                 return targetType.IsNullable(out valueType);
             }

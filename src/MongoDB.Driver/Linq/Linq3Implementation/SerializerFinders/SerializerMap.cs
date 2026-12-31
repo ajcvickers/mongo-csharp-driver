@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -98,7 +101,7 @@ internal class SerializerMap : IReadOnlySerializerMap
         return !IsKnown(node, out _);
     }
 
-    public bool IsKnown(Expression node, out IBsonSerializer serializer)
+    public bool IsKnown(Expression? node, [NotNullWhen(true)] out IBsonSerializer? serializer)
     {
         serializer = null;
         return node != null && _map.TryGetValue(node, out serializer);
