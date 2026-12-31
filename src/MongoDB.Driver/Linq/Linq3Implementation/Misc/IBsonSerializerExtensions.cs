@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -99,7 +102,7 @@ internal static class IBsonSerializerExtensions
         static BsonSerializationInfo GetMatchingMemberSerializationInfo(
             Expression expression,
             IBsonDocumentSerializer documentSerializer,
-            string constructorParameterName)
+            string? constructorParameterName)
         {
             var possibleMatchingMembers = documentSerializer.ValueType.GetMembers().Where(m => m.Name.Equals(constructorParameterName, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (possibleMatchingMembers.Length == 0)
@@ -130,10 +133,10 @@ internal static class IBsonSerializerExtensions
 
     public static bool IsKeyValuePairSerializer(
         this IBsonSerializer serializer,
-        out string keyElementName,
-        out string valueElementName,
-        out IBsonSerializer keySerializer,
-        out IBsonSerializer valueSerializer)
+        [NotNullWhen(true)] out string? keyElementName,
+        [NotNullWhen(true)] out string? valueElementName,
+        [NotNullWhen(true)] out IBsonSerializer? keySerializer,
+        [NotNullWhen(true)] out IBsonSerializer? valueSerializer)
     {
         // TODO: add properties to IKeyValuePairSerializer to let us extract the needed information
         // note: we can only verify the existence of "Key" and "Value" properties, but can't verify there are no others
@@ -144,8 +147,8 @@ internal static class IBsonSerializerExtensions
             documentSerializer.TryGetMemberSerializationInfo("Key", out var keySerializationInfo) &&
             documentSerializer.TryGetMemberSerializationInfo("Value", out var valueSerializationInfo))
         {
-            keyElementName = keySerializationInfo.ElementName;
-            valueElementName = valueSerializationInfo.ElementName;
+            keyElementName = keySerializationInfo.ElementName!; // invariant: TryGetMemberSerializationInfo returned true, and the in-repo IBsonDocumentSerializers return named member infos or path infos whose ElementName getter throws; exception: a third-party serializer returning an unnamed member info passes null on, as before
+            valueElementName = valueSerializationInfo.ElementName!; // invariant: TryGetMemberSerializationInfo returned true, and the in-repo IBsonDocumentSerializers return named member infos or path infos whose ElementName getter throws; exception: a third-party serializer returning an unnamed member info passes null on, as before
             keySerializer = keySerializationInfo.Serializer;
             valueSerializer = valueSerializationInfo.Serializer;
             return true;

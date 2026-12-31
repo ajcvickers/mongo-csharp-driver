@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections;
 using System.Linq.Expressions;
 using MongoDB.Bson;
@@ -233,7 +235,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             throw new ExpressionNotSupportedException(constantExpression, containingExpression, because: "it was not possible to determine how to serialize the constant");
         }
 
-        public static BsonValue SerializeValue(IBsonSerializer serializer, object value)
+        public static BsonValue SerializeValue(IBsonSerializer serializer, object? value)
         {
             var document = new BsonDocument();
             using (var writer = new BsonDocumentWriter(document))

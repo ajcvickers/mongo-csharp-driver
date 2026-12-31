@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using MongoDB.Bson;
@@ -98,7 +101,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             throw new ArgumentException($"{widerType} is not a wider type for {narrowerType}", nameof(widerType));
         }
 
-        public static bool IsNullableNumericOrCharConversion(Type sourceType, Type targetType, out Type sourceUnderlyingType, out Type targetUnderlyingType)
+        public static bool IsNullableNumericOrCharConversion(Type sourceType, Type targetType, [NotNullWhen(true)] out Type? sourceUnderlyingType, [NotNullWhen(true)] out Type? targetUnderlyingType)
         {
             if (sourceType.IsNullable(out sourceUnderlyingType) &&
                 targetType.IsNullable(out targetUnderlyingType) &&

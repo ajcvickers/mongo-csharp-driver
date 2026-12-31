@@ -35,6 +35,9 @@ using MongoDB.Driver.Linq.Linq3Implementation.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Reflection;
 using Xunit;
 using BsonDocument = MongoDB.Bson.BsonDocument;
+using BsonNull = MongoDB.Bson.BsonNull;
+using BsonType = MongoDB.Bson.BsonType;
+using IBsonSerializer = MongoDB.Bson.Serialization.IBsonSerializer;
 using MethodInfoExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.MethodInfoExtensions;
 using PropertyInfoExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.PropertyInfoExtensions;
 using TypeExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.TypeExtensions;
@@ -1165,6 +1168,257 @@ namespace MongoDB.Driver.Tests.Linq
             IComparableMethod.IsCompareToMethod(typeof(int).GetMethod("CompareTo", new[] { typeof(int) })).Should().BeTrue();
             IComparableMethod.IsCompareToMethod(typeof(IComparable<string>).GetMethod("CompareTo")).Should().BeTrue();
             IComparableMethod.IsCompareToMethod(trim).Should().BeFalse();
+        }
+
+        // ---- Task 3: the LINQ and driver method families and the Misc serialization, projection and symbol helpers ----
+
+        // every type declared in the 22 Task 3 files (one type per file)
+        private static Type[] Task3Types() => new[]
+        {
+            typeof(EnumerableMethod), typeof(EnumerableOrQueryableMethod), typeof(EnumerableProperty), typeof(LinqExtensionsMethod),
+            typeof(MongoDBMathMethod), typeof(MongoEnumerableMethod), typeof(MongoQueryableMethod), typeof(MqlMethod),
+            typeof(NullableDateTimeMethod), typeof(QueryableMethod), typeof(WindowMethod), typeof(ArraySerializerHelper),
+            typeof(ClientSideProjectionHelper), typeof(ConvertHelper), typeof(DocumentSerializerHelper), typeof(IBsonSerializerExtensions),
+            typeof(MemberSerializationInfo), typeof(NestedAsQueryableHelper), typeof(ProjectionHelper), typeof(SerializationHelper),
+            typeof(Symbol), typeof(SymbolTable)
+        };
+
+        // the nullable reference positions: G1, the reflection members that are null on some target framework
+        // (EnumerableMethod.TakeLast and QueryableMethod.TakeLast are assigned under #if NET6_0_OR_GREATER,
+        // EnumerableMethod.ReverseWithArray and QueryableMethod.LeftJoin are SingleOrDefault/FirstOrDefault lookups of methods
+        // only newer target frameworks have), their fields and GetReverseWithArrayMethodInfo; G4, the bool-plus-out helpers
+        // ([NotNullWhen(true)] out T?; the outs are null on the false path): EnumerableMethod.IsContainsMethod/IsToArrayMethod,
+        // ConvertHelper.IsNullableNumericOrCharConversion, DocumentSerializerHelper.AreMembersRepresentedAsFields,
+        // IBsonSerializerExtensions.IsKeyValuePairSerializer and SymbolTable.TryGetSymbol; G9, MemberSerializationInfo's
+        // one-of fields and ElementPath (null for a named member); G11, SerializationHelper.SerializeValue's value (the
+        // ConstantExpression overload passes a null constant through)
+        private static string[] Task3Nullable() => new[]
+        {
+            "EnumerableMethod.__reverseWithArray", "EnumerableMethod.__takeLast", "EnumerableMethod.ReverseWithArray", "EnumerableMethod.TakeLast",
+            "EnumerableMethod.GetReverseWithArrayMethodInfo()",
+            "EnumerableMethod.IsContainsMethod(sourceExpression)", "EnumerableMethod.IsContainsMethod(valueExpression)",
+            "EnumerableMethod.IsToArrayMethod(sourceExpression)",
+            "QueryableMethod.__leftJoin", "QueryableMethod.__takeLast", "QueryableMethod.LeftJoin", "QueryableMethod.TakeLast",
+            "ConvertHelper.IsNullableNumericOrCharConversion(sourceUnderlyingType)", "ConvertHelper.IsNullableNumericOrCharConversion(targetUnderlyingType)",
+            "DocumentSerializerHelper.AreMembersRepresentedAsFields(documentSerializer)",
+            "IBsonSerializerExtensions.IsKeyValuePairSerializer(keyElementName)", "IBsonSerializerExtensions.IsKeyValuePairSerializer(valueElementName)",
+            "IBsonSerializerExtensions.IsKeyValuePairSerializer(keySerializer)", "IBsonSerializerExtensions.IsKeyValuePairSerializer(valueSerializer)",
+            "MemberSerializationInfo._elementName", "MemberSerializationInfo._elementPath", "MemberSerializationInfo.ElementPath",
+            "SerializationHelper.SerializeValue(value)",
+            "SymbolTable.TryGetSymbol(symbol)"
+        };
+
+        [Fact]
+        public void Task3_reflection_sweep()
+        {
+            var nullable = Task3Nullable();
+            nullable.Should().HaveCount(24).And.OnlyHaveUniqueItems(); // EnumerableMethod 8, QueryableMethod 4, IBsonSerializerExtensions 4, MemberSerializationInfo 3, the rest 5
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task3Types(), nullable, failures);
+
+            failures.Should().BeEmpty();
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+
+            // every reference position per type (independent of the annotations): for the families, the static MethodInfo and
+            // IReadOnlyMethodInfoSet fields and properties plus the helpers' parameters and results
+            var perType = visited.GroupBy(key => key.Substring(0, key.IndexOf('.'))).ToDictionary(g => g.Key, g => g.Count());
+            perType.Should().Equal(new Dictionary<string, int>
+            {
+                ["EnumerableMethod"] = 364, // 176 fields + 176 properties, IsContainsMethod 1 + 3, IsToArrayMethod 2, MakeSelect 3, MakeWhere 2, GetReverseWithArrayMethodInfo 1
+                ["EnumerableOrQueryableMethod"] = 191, // 98 set fields + 93 properties
+                ["EnumerableProperty"] = 1, // IsCountProperty(expression) (the local function is compiler-generated)
+                ["LinqExtensionsMethod"] = 2, // 1 + 1
+                ["MongoDBMathMethod"] = 4, // 2 + 2
+                ["MongoEnumerableMethod"] = 180, // 90 + 90
+                ["MongoQueryableMethod"] = 354, // 177 + 177
+                ["MqlMethod"] = 56, // 28 + 28
+                ["NullableDateTimeMethod"] = 2, // 1 + 1
+                ["QueryableMethod"] = 265, // 130 + 130, MakeSelect 3, MakeWhere 2
+                ["WindowMethod"] = 308, // 154 + 154
+                ["ArraySerializerHelper"] = 7, // CreateSerializer 2, GetItemSerializer 2 + 3
+                ["ClientSideProjectionHelper"] = 9, // the three ThrowIfClientSideProjection overloads 3 + 4 + 2
+                ["ConvertHelper"] = 20, // __wideningConverts, CreateWiderSerializer 3, IsNullableNumericOrCharConversion 4, IsNumericOrCharConversion 2, IsWideningConvert 2, the three RemoveConvertTo* 6, RemoveWideningConvert 2
+                ["DocumentSerializerHelper"] = 6, // AreMembersRepresentedAsFields 2, GetMemberSerializationInfo 4
+                ["IBsonSerializerExtensions"] = 22, // CanBeAssignedTo 2, GetItemSerializer 2 + 2 + 4, GetMatchingMemberSerializationInfosForConstructorParameters 4, HasNumericRepresentation 1, IsKeyValuePairSerializer 5, GetValueSerializerIfWrapped 2
+                ["MemberSerializationInfo"] = 10, // 3 fields, 3 properties, 2 constructors x 2
+                ["NestedAsQueryableHelper"] = 4, // 2 + 2
+                ["ProjectionHelper"] = 11, // 8 methods' TranslatedExpression/AstGetFieldExpression parameters, CreateGetFieldChainWithSafeFieldNamesProjection's serializer, QuoteIfNecessary 2 (the value-tuple results are value types)
+                ["SerializationHelper"] = 44, // 18 methods
+                ["Symbol"] = 15, // 4 reference fields, 5 reference properties, the constructor 4, AsNotCurrent 1, ToString 1
+                ["SymbolTable"] = 11 // _symbols, 2 constructors, Symbols, ToString, TryGetSymbol 2, WithSymbol 2, WithSymbols 2
+            });
+            visited.Should().HaveCount(1886);
+        }
+
+        [Fact]
+        public void Task3_pins()
+        {
+            // G19: the only flow attributes of the 22 types are [NotNullWhen(true)] on the 11 G4 outs
+            AllFlowAttributes(Task3Types()).Should().BeEquivalentTo(
+                "EnumerableMethod.IsContainsMethod(sourceExpression): NotNullWhenAttribute(True)",
+                "EnumerableMethod.IsContainsMethod(valueExpression): NotNullWhenAttribute(True)",
+                "EnumerableMethod.IsToArrayMethod(sourceExpression): NotNullWhenAttribute(True)",
+                "ConvertHelper.IsNullableNumericOrCharConversion(sourceUnderlyingType): NotNullWhenAttribute(True)",
+                "ConvertHelper.IsNullableNumericOrCharConversion(targetUnderlyingType): NotNullWhenAttribute(True)",
+                "DocumentSerializerHelper.AreMembersRepresentedAsFields(documentSerializer): NotNullWhenAttribute(True)",
+                "IBsonSerializerExtensions.IsKeyValuePairSerializer(keyElementName): NotNullWhenAttribute(True)",
+                "IBsonSerializerExtensions.IsKeyValuePairSerializer(valueElementName): NotNullWhenAttribute(True)",
+                "IBsonSerializerExtensions.IsKeyValuePairSerializer(keySerializer): NotNullWhenAttribute(True)",
+                "IBsonSerializerExtensions.IsKeyValuePairSerializer(valueSerializer): NotNullWhenAttribute(True)",
+                "SymbolTable.TryGetSymbol(symbol): NotNullWhenAttribute(True)");
+
+            // G1: the TFM-conditional members are declared nullable (their values are TFM-specific and not pinned)
+            Property(typeof(EnumerableMethod), "TakeLast").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(EnumerableMethod), "ReverseWithArray").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(QueryableMethod), "TakeLast").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(QueryableMethod), "LeftJoin").ReadState.Should().Be(NullabilityState.Nullable);
+            Property(typeof(EnumerableMethod), "Contains").ReadState.Should().Be(NullabilityState.NotNull);
+
+            // none of the 22 types implements an interface (no parity to pin)
+            Task3Types().SelectMany(t => t.GetInterfaces()).Should().BeEmpty();
+
+            // G11: SerializeValue(serializer, value) accepts a null value; SerializeValues keeps a non-null sequence (row 80:
+            // the foreach throws for null); the ConstantExpression overload is non-null throughout
+            var serializeValue = Methods(typeof(SerializationHelper), "SerializeValue");
+            serializeValue.Should().HaveCount(2);
+            AssertParameters(serializeValue.Single(m => m.GetParameters().Length == 2), "value");
+            AssertParameters(serializeValue.Single(m => m.GetParameters().Length == 3));
+            AssertParameters(Methods(typeof(SerializationHelper), "SerializeValues").Single());
+
+            // G14 (a T3 Ruling): the private local function that matches a constructor parameter receives ParameterInfo.Name,
+            // which is string? on net6.0+ (null only for a compiler-synthesized parameter); its body only compares it
+            var matching = LocalFunction(typeof(IBsonSerializerExtensions), "GetMatchingMemberSerializationInfo");
+            Param(matching, "constructorParameterName").ReadState.Should().Be(NullabilityState.Nullable);
+            Param(matching, "documentSerializer").ReadState.Should().Be(NullabilityState.NotNull);
+            Return(matching).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // G9: ElementName stays non-null (it throws for a path info), ElementPath is nullable, both constructors non-null
+            Property(typeof(MemberSerializationInfo), "ElementName").ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(MemberSerializationInfo), "Serializer").ReadState.Should().Be(NullabilityState.NotNull);
+            foreach (var constructor in typeof(MemberSerializationInfo).GetConstructors())
+            {
+                AssertParameters(constructor);
+            }
+
+            // G14: Symbol and SymbolTable are non-null throughout apart from TryGetSymbol's out
+            foreach (var constructor in typeof(Symbol).GetConstructors().Concat(typeof(SymbolTable).GetConstructors()))
+            {
+                AssertParameters(constructor);
+            }
+
+            AssertParameters(Methods(typeof(SymbolTable), "TryGetSymbol").Single(), "symbol");
+        }
+
+        private sealed class DocumentWithInternalCount
+        {
+            internal int Count { get; set; }
+        }
+
+        [Fact]
+        public void Misc_serialization_helpers_hand_out_null_outs_on_the_false_path()
+        {
+            // G9
+            var path = new MemberSerializationInfo(new[] { "a", "b" }, StringSerializer.Instance);
+            Record.Exception(() => path.ElementName).Should().BeOfType<InvalidOperationException>();
+            path.ElementPath.Should().Equal("a", "b");
+            var named = new MemberSerializationInfo("a", StringSerializer.Instance);
+            named.ElementName.Should().Be("a");
+            named.ElementPath.Should().BeNull();
+            Record.Exception(() => new MemberSerializationInfo((string)null, StringSerializer.Instance)).Should().BeOfType<ArgumentNullException>();
+
+            // G11
+            SerializationHelper.SerializeValue(StringSerializer.Instance, null).Should().BeSameAs(BsonNull.Value);
+            SerializationHelper.SerializeValue(StringSerializer.Instance, Expression.Constant(null, typeof(string)), Expression.Constant(1)).Should().BeSameAs(BsonNull.Value);
+            SerializationHelper.SerializeValues(Int32Serializer.Instance, new[] { 1, 2 }).ToString().Should().Be("[1, 2]");
+            Record.Exception(() => SerializationHelper.SerializeValues(Int32Serializer.Instance, null)).Should().BeOfType<NullReferenceException>();
+
+            // G4/G10: AreMembersRepresentedAsFields and the named member info read through its ElementName! hybrid
+            DocumentSerializerHelper.AreMembersRepresentedAsFields(Int32Serializer.Instance, out var documentSerializer).Should().BeFalse();
+            documentSerializer.Should().BeNull();
+            DocumentSerializerHelper.AreMembersRepresentedAsFields(BsonDocumentSerializer.Instance, out documentSerializer).Should().BeTrue();
+            documentSerializer.Should().BeSameAs(BsonDocumentSerializer.Instance);
+            var memberInfo = DocumentSerializerHelper.GetMemberSerializationInfo(Expression.Constant(1), BsonDocumentSerializer.Instance, "a");
+            memberInfo.ElementName.Should().Be("a");
+            memberInfo.ElementPath.Should().BeNull();
+            Record.Exception(() => DocumentSerializerHelper.GetMemberSerializationInfo(Expression.Constant(1), Int32Serializer.Instance, "a")).Should().BeOfType<ExpressionNotSupportedException>();
+
+            // G4/G10: IsKeyValuePairSerializer (the KeyValuePairSerializer member infos are named "k" and "v")
+            IBsonSerializer keyValuePairSerializer = new KeyValuePairSerializer<string, int>(BsonType.Document);
+            keyValuePairSerializer.IsKeyValuePairSerializer(out var keyElementName, out var valueElementName, out var keySerializer, out var valueSerializer).Should().BeTrue();
+            keyElementName.Should().Be("k");
+            valueElementName.Should().Be("v");
+            keySerializer.ValueType.Should().Be(typeof(string));
+            valueSerializer.ValueType.Should().Be(typeof(int));
+            ((IBsonSerializer)Int32Serializer.Instance).IsKeyValuePairSerializer(out keyElementName, out valueElementName, out keySerializer, out valueSerializer).Should().BeFalse();
+            keyElementName.Should().BeNull();
+            valueElementName.Should().BeNull();
+            keySerializer.Should().BeNull();
+            valueSerializer.Should().BeNull();
+
+            // G4: ConvertHelper.IsNullableNumericOrCharConversion
+            ConvertHelper.IsNullableNumericOrCharConversion(typeof(int?), typeof(long?), out var sourceUnderlyingType, out var targetUnderlyingType).Should().BeTrue();
+            sourceUnderlyingType.Should().Be(typeof(int));
+            targetUnderlyingType.Should().Be(typeof(long));
+            ConvertHelper.IsNullableNumericOrCharConversion(typeof(int), typeof(long), out sourceUnderlyingType, out targetUnderlyingType).Should().BeFalse();
+            sourceUnderlyingType.Should().BeNull();
+            targetUnderlyingType.Should().BeNull();
+
+            // G4/G14: SymbolTable.TryGetSymbol
+            var parameter = Expression.Parameter(typeof(int), "x");
+            new SymbolTable().TryGetSymbol(parameter, out var symbol).Should().BeFalse();
+            symbol.Should().BeNull();
+            var xSymbol = new Symbol(parameter, "x", MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions.AstExpression.Var("x"), Int32Serializer.Instance, isCurrent: false);
+            new SymbolTable(xSymbol).TryGetSymbol(parameter, out symbol).Should().BeTrue();
+            symbol.Should().BeSameAs(xSymbol);
+
+            // G2a: ArraySerializerHelper.CreateSerializer builds a closed ArraySerializer<T>
+            var arraySerializer = ArraySerializerHelper.CreateSerializer(Int32Serializer.Instance);
+            arraySerializer.Should().BeOfType<ArraySerializer<int>>();
+            ArraySerializerHelper.GetItemSerializer(arraySerializer).Should().BeSameAs(Int32Serializer.Instance);
+        }
+
+        [Fact]
+        public void LINQ_method_families_keep_their_dispatch_constants()
+        {
+            // G4/G2f: IsContainsMethod and IsToArrayMethod hand out null outs on the false path and the instance-call Object on
+            // the true path
+            var list = Expression.Parameter(typeof(List<int>), "list");
+            var trim = Expression.Call(Expression.Parameter(typeof(string), "s"), typeof(string).GetMethod(nameof(string.Trim), Type.EmptyTypes));
+            EnumerableMethod.IsContainsMethod(trim, out var sourceExpression, out var valueExpression).Should().BeFalse();
+            sourceExpression.Should().BeNull();
+            valueExpression.Should().BeNull();
+            var one = Expression.Constant(1);
+            var instanceContains = Expression.Call(list, typeof(List<int>).GetMethod(nameof(List<int>.Contains)), one);
+            EnumerableMethod.IsContainsMethod(instanceContains, out sourceExpression, out valueExpression).Should().BeTrue();
+            sourceExpression.Should().BeSameAs(list);
+            valueExpression.Should().BeSameAs(one);
+            var staticContains = Expression.Call(EnumerableMethod.Contains.MakeGenericMethod(typeof(int)), list, one);
+            EnumerableMethod.IsContainsMethod(staticContains, out sourceExpression, out valueExpression).Should().BeTrue();
+            sourceExpression.Should().BeSameAs(list);
+
+            EnumerableMethod.IsToArrayMethod(trim, out sourceExpression).Should().BeFalse();
+            sourceExpression.Should().BeNull();
+            var toArray = Expression.Call(list, typeof(List<int>).GetMethod(nameof(List<int>.ToArray)));
+            EnumerableMethod.IsToArrayMethod(toArray, out sourceExpression).Should().BeTrue();
+            sourceExpression.Should().BeSameAs(list);
+
+            // G2: EnumerableProperty.IsCountProperty reads the getter of a Count property; the hybrid exception, unchanged:
+            // an int Count property with a non-public getter throws NullReferenceException
+            EnumerableProperty.IsCountProperty(Expression.Property(list, nameof(List<int>.Count))).Should().BeTrue();
+            EnumerableProperty.IsCountProperty(Expression.Property(Expression.Parameter(typeof(string), "s"), nameof(string.Length))).Should().BeFalse();
+            var internalCount = Expression.Property(Expression.Parameter(typeof(DocumentWithInternalCount), "d"), "Count");
+            Record.Exception(() => EnumerableProperty.IsCountProperty(internalCount)).Should().BeOfType<NullReferenceException>();
+
+            // G1: the overload sets filter the TFM-conditional members out (their declared states are pinned in Task3_pins)
+            EnumerableOrQueryableMethod.TakeLastOverloads.Should().NotContainNulls();
+            EnumerableOrQueryableMethod.ReverseOverloads.Should().NotContainNulls();
+
+            // G15: the lambdas whose parameter types follow the 1n Densify/LeftJoin shapes still name the same methods
+            MongoQueryableMethod.DensifyWithArrayPartitionByFields.Should().BeSameAs(
+                typeof(MongoQueryable).GetMethods().Single(m => m.Name == nameof(MongoQueryable.Densify) && m.GetParameters()[3].ParameterType.IsArray));
+            MongoQueryableMethod.LeftJoin.Should().BeSameAs(typeof(MongoQueryable).GetMethods().Single(m => m.Name == nameof(MongoQueryable.LeftJoin)));
+            MongoQueryableMethod.LeftJoin.IsGenericMethodDefinition.Should().BeTrue();
         }
     }
 }

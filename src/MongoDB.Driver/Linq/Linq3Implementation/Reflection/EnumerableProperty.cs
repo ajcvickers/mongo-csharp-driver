@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
                 expression.Member is PropertyInfo propertyInfo &&
                 propertyInfo.Name == "Count" &&
                 propertyInfo.PropertyType == typeof(int) &&
-                propertyInfo.GetGetMethod().GetParameters().Length == 0 &&
+                propertyInfo.GetGetMethod()!.GetParameters().Length == 0 && // invariant: a Count property read in an expression tree has a getter, which is public for every collection type; exception: an int Count property with a non-public getter (an internal Count of a user type) throws NullReferenceException here as before
                 ImplementsCollectionInterface(expression.Expression.Type);
 
             static bool ImplementsCollectionInterface(Type type)

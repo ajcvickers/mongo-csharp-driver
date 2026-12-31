@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -74,7 +76,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         private static readonly MethodInfo __groupJoin;
         private static readonly MethodInfo __intersect;
         private static readonly MethodInfo __join;
-        private static readonly MethodInfo __leftJoin;
+        private static readonly MethodInfo? __leftJoin;
         private static readonly MethodInfo __last;
         private static readonly MethodInfo __lastOrDefault;
         private static readonly MethodInfo __lastOrDefaultWithPredicate;
@@ -125,7 +127,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         private static readonly MethodInfo __sumSingle;
         private static readonly MethodInfo __sumSingleWithSelector;
         private static readonly MethodInfo __take;
-        private static readonly MethodInfo __takeLast = null; // null when target framework does not have this method
+        private static readonly MethodInfo? __takeLast = null; // null when target framework does not have this method
         private static readonly MethodInfo __takeWhile;
         private static readonly MethodInfo __takeWhileWithPredicateTakingIndex;
         private static readonly MethodInfo __thenBy;
@@ -500,7 +502,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         public static MethodInfo GroupJoin => __groupJoin;
         public static MethodInfo Intersect => __intersect;
         public static MethodInfo Join => __join;
-        public static MethodInfo LeftJoin => __leftJoin;
+        public static MethodInfo? LeftJoin => __leftJoin;
         public static MethodInfo Last => __last;
         public static MethodInfo LastOrDefault => __lastOrDefault;
         public static MethodInfo LastOrDefaultWithPredicate => __lastOrDefaultWithPredicate;
@@ -551,7 +553,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         public static MethodInfo SumSingle => __sumSingle;
         public static MethodInfo SumSingleWithSelector => __sumSingleWithSelector;
         public static MethodInfo Take => __take;
-        public static MethodInfo TakeLast => __takeLast;
+        public static MethodInfo? TakeLast => __takeLast;
         public static MethodInfo TakeWhile => __takeWhile;
         public static MethodInfo TakeWhileWithPredicateTakingIndex => __takeWhileWithPredicateTakingIndex;
         public static MethodInfo ThenBy => __thenBy;

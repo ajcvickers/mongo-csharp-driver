@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson.Serialization;
@@ -22,8 +24,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
 {
     internal class MemberSerializationInfo
     {
-        private readonly string _elementName;
-        private readonly IReadOnlyList<string> _elementPath;
+        private readonly string? _elementName;
+        private readonly IReadOnlyList<string>? _elementPath;
         private readonly IBsonSerializer _serializer;
 
         public MemberSerializationInfo(string elementName, IBsonSerializer serializer)
@@ -46,11 +48,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
                 {
                     throw new InvalidOperationException("When ElementPath is not null you must use it instead.");
                 }
-                return _elementName;
+                return _elementName!; // invariant: the name constructor set it; the path constructor makes the getter throw above
             }
         }
 
-        public IReadOnlyList<string> ElementPath => _elementPath;
+        public IReadOnlyList<string>? ElementPath => _elementPath;
 
         public IBsonSerializer Serializer => _serializer;
     }

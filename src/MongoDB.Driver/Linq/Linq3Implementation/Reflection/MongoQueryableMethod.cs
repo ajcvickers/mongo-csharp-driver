@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -233,14 +235,14 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
             __averageSingleWithSelectorAsync = ReflectionInfo.Method((IQueryable<object> source, Expression<Func<object, float>> selector, CancellationToken cancellationToken) => source.AverageAsync(selector, cancellationToken));
             __countAsync = ReflectionInfo.Method((IQueryable<object> source, CancellationToken cancellationToken) => source.CountAsync(cancellationToken));
             __countWithPredicateAsync = ReflectionInfo.Method((IQueryable<object> source, Expression<Func<object, bool>> predicate, CancellationToken cancellationToken) => source.CountAsync(predicate, cancellationToken));
-            __densifyWithArrayPartitionByFields = ReflectionInfo.Method((IQueryable<object> source, Expression<Func<object, object>> field, DensifyRange range, Expression<Func<object, object>>[] partitionByFields) => source.Densify(field, range, partitionByFields));
+            __densifyWithArrayPartitionByFields = ReflectionInfo.Method((IQueryable<object> source, Expression<Func<object, object?>> field, DensifyRange range, Expression<Func<object, object?>>[] partitionByFields) => source.Densify(field, range, partitionByFields));
             __documents = ReflectionInfo.Method((IQueryable<NoPipelineInput> source, object[] documents) => source.Documents(documents));
             __documentsWithSerializer = ReflectionInfo.Method((IQueryable<NoPipelineInput> source, IEnumerable<object> documents, IBsonSerializer<object> serializer) => source.Documents(documents, serializer));
             __firstAsync = ReflectionInfo.Method((IQueryable<object> source, CancellationToken cancellationToken) => source.FirstAsync(cancellationToken));
             __firstOrDefaultAsync = ReflectionInfo.Method((IQueryable<object> source, CancellationToken cancellationToken) => source.FirstOrDefaultAsync(cancellationToken));
             __firstOrDefaultWithPredicateAsync = ReflectionInfo.Method((IQueryable<object> source, Expression<Func<object, bool>> predicate, CancellationToken cancellationToken) => source.FirstOrDefaultAsync(predicate, cancellationToken));
             __firstWithPredicateAsync = ReflectionInfo.Method((IQueryable<object> source, Expression<Func<object, bool>> predicate, CancellationToken cancellationToken) => source.FirstAsync(predicate, cancellationToken));
-            __leftJoin = ReflectionInfo.Method((IQueryable<object> outer, IQueryable<object> inner, Expression<Func<object, object>> outerKeySelector, Expression<Func<object, object>> innerKeySelector, Expression<Func<object, object, object>> resultSelector) => MongoQueryable.LeftJoin(outer, inner, outerKeySelector, innerKeySelector, resultSelector));
+            __leftJoin = ReflectionInfo.Method((IQueryable<object> outer, IQueryable<object> inner, Expression<Func<object, object>> outerKeySelector, Expression<Func<object, object>> innerKeySelector, Expression<Func<object, object?, object>> resultSelector) => MongoQueryable.LeftJoin(outer, inner, outerKeySelector, innerKeySelector, resultSelector));
             __longCountAsync = ReflectionInfo.Method((IQueryable<object> source, CancellationToken cancellationToken) => source.LongCountAsync(cancellationToken));
             __longCountWithPredicateAsync = ReflectionInfo.Method((IQueryable<object> source, Expression<Func<object, bool>> predicate, CancellationToken cancellationToken) => source.LongCountAsync(predicate, cancellationToken));
             __lookupWithDocumentsAndLocalFieldAndForeignField = ReflectionInfo.Method((IQueryable<object> source, Expression<Func<object, IEnumerable<object>>> documents, Expression<Func<object, object>> localField, Expression<Func<object, object>> foreignField) => source.Lookup(documents, localField, foreignField));

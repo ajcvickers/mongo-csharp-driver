@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -144,7 +147,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         private static readonly MethodInfo __range;
         private static readonly MethodInfo __repeat;
         private static readonly MethodInfo __reverse;
-        private static readonly MethodInfo __reverseWithArray; // will be null on target frameworks that don't have this method
+        private static readonly MethodInfo? __reverseWithArray; // will be null on target frameworks that don't have this method
         private static readonly MethodInfo __select;
         private static readonly MethodInfo __selectManyWithSelector;
         private static readonly MethodInfo __selectManyWithCollectionSelectorAndResultSelector;
@@ -181,7 +184,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         private static readonly MethodInfo __sumSingle;
         private static readonly MethodInfo __sumSingleWithSelector;
         private static readonly MethodInfo __take;
-        private static readonly MethodInfo __takeLast = null; // null when target framework does not have this method
+        private static readonly MethodInfo? __takeLast = null; // null when target framework does not have this method
         private static readonly MethodInfo __takeWhile;
         private static readonly MethodInfo __takeWhileWithPredicateTakingIndex;
         private static readonly MethodInfo __thenBy;
@@ -568,7 +571,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         public static MethodInfo Range => __range;
         public static MethodInfo Repeat => __repeat;
         public static MethodInfo Reverse => __reverse;
-        public static MethodInfo ReverseWithArray => __reverseWithArray;
+        public static MethodInfo? ReverseWithArray => __reverseWithArray;
         public static MethodInfo Select => __select;
         public static MethodInfo SelectManyWithSelector => __selectManyWithSelector;
         public static MethodInfo SelectManyWithCollectionSelectorAndResultSelector => __selectManyWithCollectionSelectorAndResultSelector;
@@ -605,7 +608,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         public static MethodInfo SumSingle => __sumSingle;
         public static MethodInfo SumSingleWithSelector => __sumSingleWithSelector;
         public static MethodInfo Take => __take;
-        public static MethodInfo TakeLast => __takeLast;
+        public static MethodInfo? TakeLast => __takeLast;
         public static MethodInfo TakeWhile => __takeWhile;
         public static MethodInfo TakeWhileWithPredicateTakingIndex => __takeWhileWithPredicateTakingIndex;
         public static MethodInfo ThenBy => __thenBy;
@@ -637,19 +640,19 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
                     return parameters.Length == 2 && parameters[0].ParameterType.ImplementsIEnumerableOf(parameters[1].ParameterType);
                 }
 
-                return parameters.Length == 1 && method.DeclaringType.ImplementsIEnumerableOf(parameters[0].ParameterType);
+                return parameters.Length == 1 && method.DeclaringType!.ImplementsIEnumerableOf(parameters[0].ParameterType); // invariant: an instance method (IsStatic checked above) always has a declaring type (only module-level functions, which are static, have none)
             }
 
             return false;
         }
 
-        public static bool IsContainsMethod(MethodCallExpression methodCallExpression, out Expression sourceExpression, out Expression valueExpression)
+        public static bool IsContainsMethod(MethodCallExpression methodCallExpression, [NotNullWhen(true)] out Expression? sourceExpression, [NotNullWhen(true)] out Expression? valueExpression)
         {
             var method = methodCallExpression.Method;
             if (IsContainsMethod(method))
             {
                 var arguments = methodCallExpression.Arguments;
-                sourceExpression = method.IsStatic ? arguments[0] : methodCallExpression.Object;
+                sourceExpression = method.IsStatic ? arguments[0] : methodCallExpression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 valueExpression = method.IsStatic ? arguments[1] : arguments[0];
                 return true;
             }
@@ -659,7 +662,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
             return false;
         }
 
-        public static bool IsToArrayMethod(MethodCallExpression methodCallExpression, out Expression sourceExpression)
+        public static bool IsToArrayMethod(MethodCallExpression methodCallExpression, [NotNullWhen(true)] out Expression? sourceExpression)
         {
             var method = methodCallExpression.Method;
             var parameters = method.GetParameters();
@@ -704,7 +707,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
             return __where.MakeGenericMethod(tsource);
         }
 
-        private static MethodInfo GetReverseWithArrayMethodInfo()
+        private static MethodInfo? GetReverseWithArrayMethodInfo()
         {
             // returns null on target frameworks that don't have this method
             return

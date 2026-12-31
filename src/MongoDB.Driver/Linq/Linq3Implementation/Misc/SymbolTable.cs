@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using MongoDB.Driver.Core.Misc;
@@ -49,7 +52,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return $"{{ Symbols : [{string.Join(", ", _symbols)}] }}";
         }
 
-        public bool TryGetSymbol(ParameterExpression parameter, out Symbol symbol)
+        public bool TryGetSymbol(ParameterExpression parameter, [NotNullWhen(true)] out Symbol? symbol)
         {
             foreach (var s in _symbols)
             {

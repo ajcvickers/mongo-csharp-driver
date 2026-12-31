@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -22,7 +25,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
 {
     internal static class DocumentSerializerHelper
     {
-        public static bool AreMembersRepresentedAsFields(IBsonSerializer serializer, out IBsonDocumentSerializer documentSerializer)
+        public static bool AreMembersRepresentedAsFields(IBsonSerializer serializer, [NotNullWhen(true)] out IBsonDocumentSerializer? documentSerializer)
         {
             if (serializer is IDiscriminatedInterfaceSerializer discriminatedInterfaceSerializer)
             {
@@ -77,14 +80,14 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
                 throw new ExpressionNotSupportedException(expression, because: $"serializer for {serializer.ValueType} does not represent members as fields.");
             }
 
-            if (!(documentSerializer.TryGetMemberSerializationInfo(memberName, out BsonSerializationInfo serializationInfo)))
+            if (!(documentSerializer.TryGetMemberSerializationInfo(memberName, out BsonSerializationInfo? serializationInfo)))
             {
                 throw new ExpressionNotSupportedException(expression, because: $"serializer for {serializer.ValueType} does not have a member named {memberName}.");
             }
 
             if (serializationInfo.ElementPath == null)
             {
-                return new MemberSerializationInfo(serializationInfo.ElementName, serializationInfo.Serializer);
+                return new MemberSerializationInfo(serializationInfo.ElementName!, serializationInfo.Serializer); // invariant: ElementPath is null, so this is a member info, and the in-repo IBsonDocumentSerializers return member infos with an element name (only item infos are built without one); exception: a third-party serializer returning an unnamed member info throws ArgumentNullException from the MemberSerializationInfo constructor as before
             }
             else
             {
