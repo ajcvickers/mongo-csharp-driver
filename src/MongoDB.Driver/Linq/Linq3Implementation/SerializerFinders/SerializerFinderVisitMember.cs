@@ -34,7 +34,7 @@ internal partial class SerializerFinderVisitor
     {
         IBsonSerializer? containingSerializer;
         var member = node.Member;
-        var declaringType = member.DeclaringType!; // invariant: read only after IsKnown(node.Expression) returned true, so the member is an instance field or property, which always has a declaring type
+        var declaringType = member.DeclaringType!; // invariant: dereferenced only after IsKnown(node.Expression) returned true (in that branch and the local functions it calls), so the member is an instance field or property, which always has a declaring type
         var memberName = member.Name;
 
         base.VisitMember(node);

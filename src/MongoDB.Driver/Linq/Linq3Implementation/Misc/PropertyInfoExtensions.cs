@@ -28,7 +28,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
                 return true;
             }
 
-            var declaringType = property.DeclaringType!; // invariant: a member reached through a C# expression tree always has a declaring type (only module-level functions have none)
+            var declaringType = property.DeclaringType!; // invariant: a property always has a declaring type
             if (declaringType.IsConstructedGenericType)
             {
                 var typeDefinition = declaringType.GetGenericTypeDefinition();

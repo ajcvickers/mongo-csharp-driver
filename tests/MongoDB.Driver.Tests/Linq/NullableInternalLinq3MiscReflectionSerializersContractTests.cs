@@ -683,9 +683,9 @@ namespace MongoDB.Driver.Tests.Linq
             // G19: [NotNullWhen(true)] on every G4 out (24 TypeExtensions, 6 MethodInfoExtensions, ExpressionExtensions.IsConvert
             // and ClrCompatExpressionRewriter's TryUnwrapSpanImplicitCast local function), on NameGenerator's IsValidVarName
             // local function (a Ruling: GetVarName returns the name it accepted); [MaybeNullWhen(false)] on
-            // TryGetConstantValue (G7: a null constant is handed out on the true path); [NotNullIfNotNull] on the four Visit
-            // returns (G3); none on ReferenceEqualityComparer<T>.GetHashCode (a Ruling: the plan's [DisallowNull], the net6.0+ BCL
-            // IEqualityComparer<T> shape, warns CS8767 on net472 against the oblivious interface; a plain T is accepted by both)
+            // TryGetConstantValue (G7: the attribute claims non-null on the true path, but a null constant is handed out there
+            // with true, through the deliberate pass-through `!`); [NotNullIfNotNull] on the four Visit returns (G3); none on
+            // ReferenceEqualityComparer<T>.GetHashCode (a Ruling: the plan's [DisallowNull], the net6.0+ BCL IEqualityComparer<T> shape, warns CS8767 on net472 against the oblivious interface; a plain T is accepted by both)
             var flowAttributes = AllFlowAttributes(Task1Types());
             flowAttributes.Count(a => a.EndsWith(": NotNullWhenAttribute(True)")).Should().Be(33);
             flowAttributes.Where(a => a.StartsWith("TypeExtensions.")).Should().HaveCount(24).And.OnlyContain(a => a.EndsWith(": NotNullWhenAttribute(True)"));
@@ -2180,6 +2180,26 @@ namespace MongoDB.Driver.Tests.Linq
             // Tuple.Create call whose result serializer is known before its arguments' throws ArgumentOutOfRangeException
             var tupleCreate = TestHelpers.MakeLambda((T5Document x) => Tuple.Create(x.A, 2) == x.T);
             Record.Exception(() => FindSerializers(tupleCreate, documentSerializer)).Should().BeOfType<ArgumentOutOfRangeException>();
+        }
+
+        [Fact]
+        public void SerializerFinder_null_AppendStage_constant_throws_as_before()
+        {
+            // the stageConstantExpression.Value! hybrid's exception half, as before: an AppendStage call nested in a lambda
+            // (for example a Lookup pipeline) whose captured stage is null reaches DeduceAppendStageMethodSerializers as a null
+            // constant, which throws NullReferenceException at stageDefinition.Render (no result serializer is given)
+            var q = Expression.Parameter(typeof(IQueryable<T5Document>), "q");
+            var appendStage = MongoQueryableMethod.AppendStage.MakeGenericMethod(typeof(T5Document), typeof(BsonDocument));
+            var call = Expression.Call(
+                appendStage,
+                q,
+                Expression.Constant(null, typeof(PipelineStageDefinition<T5Document, BsonDocument>)),
+                Expression.Constant(null, typeof(MongoDB.Bson.Serialization.IBsonSerializer<BsonDocument>)));
+            var lambda = Expression.Lambda(call, q);
+
+            var exception = Record.Exception(() => FindSerializers(lambda, new L3S.IQueryableSerializer<T5Document>(T5DocumentSerializer())));
+            exception.Should().BeOfType<NullReferenceException>();
+            exception.StackTrace.Should().Contain("DeduceAppendStageMethodSerializers");
         }
 
         [Fact]

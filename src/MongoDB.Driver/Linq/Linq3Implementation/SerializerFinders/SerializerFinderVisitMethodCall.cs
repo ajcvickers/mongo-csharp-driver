@@ -470,7 +470,7 @@ internal partial class SerializerFinderVisitor
                 {
                     throw new ExpressionNotSupportedException(expression, because: "stage argument must be a constant");
                 }
-                var stageDefinition = (IPipelineStageDefinition)stageConstantExpression.Value!; // invariant: MongoQueryable.AppendStage guards stage with Ensure.IsNotNull before building the constant
+                var stageDefinition = (IPipelineStageDefinition)stageConstantExpression.Value!; // invariant: a top-level MongoQueryable.AppendStage call guards stage with Ensure.IsNotNull before building the constant; exception: an AppendStage call nested in a lambda (for example a Lookup pipeline) whose captured stage is null reaches here with a null constant and throws NullReferenceException at stageDefinition.Render below as before
 
                 if (resultSerializerExpression is not ConstantExpression resultSerializerConstantExpression)
                 {
@@ -1715,7 +1715,7 @@ internal partial class SerializerFinderVisitor
 
             static bool IsSubsetOfMethod(MethodInfo method)
             {
-                var declaringType = method.DeclaringType!; // invariant: read only after IsStatic == false, and an instance method always has a declaring type (only module-level methods, which are static, have none)
+                var declaringType = method.DeclaringType!; // invariant: dereferenced only after IsStatic == false in the && chain below, and an instance method always has a declaring type (only module-level methods, which are static, have none)
                 var parameters = method.GetParameters();
                 return
                     method.IsPublic &&
