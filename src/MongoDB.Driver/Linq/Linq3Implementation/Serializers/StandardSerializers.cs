@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -72,7 +75,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
         public static IBsonSerializer GetSerializer(Type type)
             => TryGetSerializer(type, out var serializer) ? serializer : throw new ArgumentException($"{type} is not a standard type,", nameof(type));
 
-        public static bool TryGetSerializer(Type type, out IBsonSerializer serializer)
+        public static bool TryGetSerializer(Type type, [NotNullWhen(true)] out IBsonSerializer? serializer)
             => __standardSerializers.TryGetValue(type, out serializer);
     }
 }

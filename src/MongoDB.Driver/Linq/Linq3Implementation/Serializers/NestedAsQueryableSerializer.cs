@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using MongoDB.Bson.Serialization;
@@ -37,7 +39,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
         {
             var itemType = itemSerializer.ValueType;
             var serializerType = typeof(NestedAsQueryableSerializer<>).MakeGenericType(itemType);
-            return (IBsonSerializer)Activator.CreateInstance(serializerType, itemSerializer);
+            return (IBsonSerializer)Activator.CreateInstance(serializerType, itemSerializer)!; // invariant: NestedAsQueryableSerializer<TITem> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
         }
 
         public static IBsonSerializer CreateIEnumerableOrNestedAsQueryableSerializer(Type resultType, IBsonSerializer itemSerializer)

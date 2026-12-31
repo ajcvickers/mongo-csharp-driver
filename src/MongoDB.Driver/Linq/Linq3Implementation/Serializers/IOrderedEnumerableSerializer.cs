@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -21,7 +23,7 @@ using MongoDB.Bson.Serialization;
 
 namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
 {
-    internal class IOrderedEnumerableSerializer<TItem> : IEnumerableSerializerBase<IOrderedEnumerable<TItem>, TItem>
+    internal class IOrderedEnumerableSerializer<TItem> : IEnumerableSerializerBase<IOrderedEnumerable<TItem>?, TItem>
     {
         public IOrderedEnumerableSerializer(IBsonSerializer<TItem> itemSerializer)
             : base(itemSerializer)
@@ -34,7 +36,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
         {
             private readonly IEnumerable<TItem> _items;
             public IOrderedEnumerableWrapper(IEnumerable<TItem> items) => _items = items;
-            public IOrderedEnumerable<TItem> CreateOrderedEnumerable<TKey>(Func<TItem, TKey> keySelector, IComparer<TKey> comparer, bool descending) => throw new InvalidOperationException("ThenBy or ThenByDescending cannot be executed client-side and should be moved to the LINQ query.");
+            public IOrderedEnumerable<TItem> CreateOrderedEnumerable<TKey>(Func<TItem, TKey> keySelector, IComparer<TKey>? comparer, bool descending) => throw new InvalidOperationException("ThenBy or ThenByDescending cannot be executed client-side and should be moved to the LINQ query.");
             public IEnumerator<TItem> GetEnumerator() => _items.GetEnumerator();
             IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
@@ -46,7 +48,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
         {
             var itemType = itemSerializer.ValueType;
             var serializerType = typeof(IOrderedEnumerableSerializer<>).MakeGenericType(itemType);
-            return (IBsonSerializer)Activator.CreateInstance(serializerType, itemSerializer);
+            return (IBsonSerializer)Activator.CreateInstance(serializerType, itemSerializer)!; // invariant: IOrderedEnumerableSerializer<TItem> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
         }
     }
 }

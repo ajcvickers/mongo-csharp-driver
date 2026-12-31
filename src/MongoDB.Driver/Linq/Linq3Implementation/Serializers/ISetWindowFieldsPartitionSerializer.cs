@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver.Core.Misc;
 
@@ -43,7 +46,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -61,17 +64,17 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
             throw new InvalidOperationException("This serializer is not intended to be used.");
         }
 
-        public void Serialize(BsonSerializationContext context, BsonSerializationArgs args, object value)
+        public void Serialize(BsonSerializationContext context, BsonSerializationArgs args, object? value)
         {
             throw new InvalidOperationException("This serializer is not intended to be used.");
         }
 
-        object IBsonSerializer.Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
+        object? IBsonSerializer.Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
             throw new InvalidOperationException("This serializer is not intended to be used.");
         }
 
-        public bool TryGetItemSerializationInfo(out BsonSerializationInfo itemSerializationInfo)
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? itemSerializationInfo)
         {
             itemSerializationInfo = new BsonSerializationInfo(null, _inputSerializer, _inputSerializer.ValueType);
             return true;

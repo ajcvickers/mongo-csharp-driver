@@ -34,10 +34,13 @@ using MongoDB.Driver.Linq.Linq3Implementation.ExtensionMethods;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Reflection;
 using Xunit;
+using BsonArray = MongoDB.Bson.BsonArray;
 using BsonDocument = MongoDB.Bson.BsonDocument;
 using BsonNull = MongoDB.Bson.BsonNull;
 using BsonType = MongoDB.Bson.BsonType;
+using BsonValue = MongoDB.Bson.BsonValue;
 using IBsonSerializer = MongoDB.Bson.Serialization.IBsonSerializer;
+using L3S = MongoDB.Driver.Linq.Linq3Implementation.Serializers;
 using MethodInfoExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.MethodInfoExtensions;
 using PropertyInfoExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.PropertyInfoExtensions;
 using TypeExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.TypeExtensions;
@@ -491,6 +494,42 @@ namespace MongoDB.Driver.Tests.Linq
                 ? (byte)attribute.ConstructorArguments[0].Value
                 : NullableFlag(Array.Empty<CustomAttributeData>(), typeDefinition, 0);
             return flag == 1;
+        }
+
+        // The nullable flag of the single where-clause constraint type of a generic type definition's type parameter, stored as
+        // a NullableAttribute on the GenericParamConstraint metadata row (System.Reflection does not expose it); 1 = not
+        // annotated, 2 = annotated. Adapted from NullableRootFacadesContractTests.ConstraintNullableFlag (method type parameters).
+        private static byte TypeConstraintNullableFlag(Type typeDefinition, string typeParameterName)
+        {
+            using var peReader = new System.Reflection.PortableExecutable.PEReader(File.OpenRead(typeDefinition.Assembly.Location));
+            var reader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
+            var definition = reader.GetTypeDefinition(System.Reflection.Metadata.Ecma335.MetadataTokens.TypeDefinitionHandle(typeDefinition.MetadataToken));
+            var typeParameter = definition.GetGenericParameters().Select(reader.GetGenericParameter).Single(p => reader.GetString(p.Name) == typeParameterName);
+            var constraint = reader.GetGenericParameterConstraint(typeParameter.GetConstraints().Single());
+            foreach (var attribute in constraint.GetCustomAttributes().Select(reader.GetCustomAttribute))
+            {
+                var attributeTypeName = attribute.Constructor.Kind == System.Reflection.Metadata.HandleKind.MethodDefinition
+                    ? reader.GetString(reader.GetTypeDefinition(reader.GetMethodDefinition((System.Reflection.Metadata.MethodDefinitionHandle)attribute.Constructor).GetDeclaringType()).Name)
+                    : reader.GetMemberReference((System.Reflection.Metadata.MemberReferenceHandle)attribute.Constructor).Parent is var parent && parent.Kind == System.Reflection.Metadata.HandleKind.TypeReference
+                        ? reader.GetString(reader.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)parent).Name)
+                        : null;
+                if (attributeTypeName != "NullableAttribute")
+                {
+                    continue;
+                }
+
+                var blob = reader.GetBlobReader(attribute.Value);
+                blob.ReadUInt16(); // prolog
+                if (blob.Length == 5)
+                {
+                    return blob.ReadByte(); // NullableAttribute(byte)
+                }
+
+                blob.ReadInt32(); // NullableAttribute(byte[]): the length, then the top-level flag first
+                return blob.ReadByte();
+            }
+
+            return NullableFlag(Array.Empty<CustomAttributeData>(), typeDefinition, 0);
         }
 
         // The single compiler-generated method for a local function of the type (its name contains the local function's name).
@@ -1419,6 +1458,432 @@ namespace MongoDB.Driver.Tests.Linq
                 typeof(MongoQueryable).GetMethods().Single(m => m.Name == nameof(MongoQueryable.Densify) && m.GetParameters()[3].ParameterType.IsArray));
             MongoQueryableMethod.LeftJoin.Should().BeSameAs(typeof(MongoQueryable).GetMethods().Single(m => m.Name == nameof(MongoQueryable.LeftJoin)));
             MongoQueryableMethod.LeftJoin.IsGenericMethodDefinition.Should().BeTrue();
+        }
+
+        // ---- Task 4: the Serializers ----
+
+        // every type declared in the 30 Task 4 files (generic types as their definitions; the private IOrderedEnumerableWrapper
+        // nested in IOrderedEnumerableSerializer<TItem> included)
+        private static Type[] Task4Types() => new[]
+        {
+            typeof(L3S.IConvertEnumToIntegralTypeSerializer), typeof(L3S.ConvertEnumToIntegralTypeSerializer<,,>), typeof(L3S.ConvertEnumToIntegralTypeSerializer),
+            typeof(L3S.IConvertIntegralTypeToEnumSerializer), typeof(L3S.ConvertIntegralTypeToEnumSerializer<,,>), typeof(L3S.ConvertIntegralTypeToEnumSerializer),
+            typeof(L3S.DictionaryKeyCollectionSerializer), typeof(L3S.DictionaryKeyCollectionSerializer<,>),
+            typeof(L3S.DictionarySerializer), typeof(L3S.DictionarySerializer<,>),
+            typeof(L3S.DictionaryValueCollectionSerializer), typeof(L3S.DictionaryValueCollectionSerializer<,>),
+            typeof(L3S.HashSetSerializer), typeof(L3S.HashSetSerializer<>),
+            typeof(L3S.ICollectionSerializer), typeof(L3S.ICollectionSerializer<>),
+            typeof(L3S.IEnumerableOrIQueryableSerializer),
+            typeof(L3S.IEnumerableSerializer<>), typeof(L3S.IEnumerableSerializer),
+            typeof(L3S.IEnumerableSerializerBase<,>),
+            typeof(L3S.IGroupingSerializer<,>), typeof(L3S.IGroupingSerializer),
+            typeof(L3S.IOrderedEnumerableOrIOrderedQueryableSerializer),
+            typeof(L3S.IOrderedEnumerableSerializer<>), Nested(typeof(L3S.IOrderedEnumerableSerializer<>), "IOrderedEnumerableWrapper"), typeof(L3S.IOrderedEnumerableSerializer),
+            typeof(L3S.IOrderedQueryableSerializer<>), typeof(L3S.IOrderedQueryableSerializer),
+            typeof(L3S.IQueryableSerializer<>), typeof(L3S.IQueryableSerializer),
+            typeof(L3S.ISetWindowFieldsPartitionSerializer), typeof(L3S.ISetWindowFieldsPartitionSerializer<>),
+            typeof(L3S.IWrappedEnumerableSerializer),
+            typeof(L3S.IgnoreNodeSerializer), typeof(L3S.IgnoreNodeSerializer<>),
+            typeof(L3S.IgnoreSubtreeSerializer), typeof(L3S.IIgnoreSubtreeSerializer), typeof(L3S.IgnoreSubtreeSerializer<>),
+            typeof(L3S.KeyValuePairWrappedValueSerializer), typeof(L3S.KeyValuePairWrappedValueSerializer<,>),
+            typeof(L3S.ListSerializer), typeof(L3S.ListSerializer<>),
+            typeof(L3S.INestedAsOrderedQueryableSerializer), typeof(L3S.NestedAsOrderedQueryableSerializer<>), typeof(L3S.NestedAsOrderedQueryableSerializer),
+            typeof(L3S.INestedAsQueryableSerializer), typeof(L3S.NestedAsQueryableSerializer<>), typeof(L3S.NestedAsQueryableSerializer),
+            typeof(L3S.NumericConversionSerializer), typeof(L3S.NumericConversionSerializer<,>),
+            typeof(L3S.IPolymorphicArraySerializer), typeof(L3S.PolymorphicArraySerializer), typeof(L3S.PolymorphicArraySerializer<>),
+            typeof(L3S.StandardSerializers),
+            typeof(L3S.TupleOrValueTupleSerializer),
+            typeof(L3S.UnknowableSerializer), typeof(L3S.IUnknowableSerializer), typeof(L3S.UnknowableSerializer<>),
+            typeof(L3S.UpcastingSerializer), typeof(L3S.UpcastingSerializer<,>),
+            typeof(L3S.IWrappedValueSerializer), typeof(L3S.WrappedValueSerializer<>), typeof(L3S.WrappedValueSerializer)
+        };
+
+        private static readonly string[] __task4SignatureKeyed = { "ISetWindowFieldsPartitionSerializer`1.Serialize" };
+
+        // the nullable reference positions: Equals(object? obj) on the 7 overrides (the annotated IBsonSerializer shape); the
+        // [NotNullWhen(true)] out BsonSerializationInfo? copied from IBsonArraySerializer/IBsonDocumentSerializer by the 9
+        // TryGet*SerializationInfo implementations (null on IGroupingSerializer's false path, forwarded by UpcastingSerializer)
+        // and StandardSerializers.TryGetSerializer's out (G4); AddItem(object accumulator, object? item) (BSON null items reach
+        // it); the BCL IOrderedEnumerable<T>.CreateOrderedEnumerable comparer; ISetWindowFieldsPartitionSerializer's untyped
+        // IBsonSerializer.Serialize(object? value) and explicit object? IBsonSerializer.Deserialize
+        private static string[] Task4Nullable() => new[]
+        {
+            "ConvertEnumToIntegralTypeSerializer`3.Equals(obj)", "ConvertIntegralTypeToEnumSerializer`3.Equals(obj)", "IEnumerableSerializerBase`2.Equals(obj)",
+            "IGroupingSerializer`2.Equals(obj)", "ISetWindowFieldsPartitionSerializer`1.Equals(obj)", "UpcastingSerializer`2.Equals(obj)", "WrappedValueSerializer`1.Equals(obj)",
+            "DictionaryValueCollectionSerializer`2.TryGetItemSerializationInfo(serializationInfo)",
+            "IEnumerableSerializerBase`2.TryGetItemSerializationInfo(serializationInfo)",
+            "IGroupingSerializer`2.TryGetItemSerializationInfo(serializationInfo)", "IGroupingSerializer`2.TryGetMemberSerializationInfo(serializationInfo)",
+            "ISetWindowFieldsPartitionSerializer`1.TryGetItemSerializationInfo(itemSerializationInfo)",
+            "UpcastingSerializer`2.TryGetItemSerializationInfo(serializationInfo)", "UpcastingSerializer`2.TryGetMemberSerializationInfo(serializationInfo)",
+            "WrappedValueSerializer`1.TryGetItemSerializationInfo(serializationInfo)", "WrappedValueSerializer`1.TryGetMemberSerializationInfo(serializationInfo)",
+            "StandardSerializers.TryGetSerializer(serializer)",
+            "DictionaryKeyCollectionSerializer`2.AddItem(item)", "ICollectionSerializer`1.AddItem(item)",
+            "IOrderedEnumerableWrapper.CreateOrderedEnumerable(comparer)",
+            "ISetWindowFieldsPartitionSerializer`1.Serialize[BsonSerializationContext,BsonSerializationArgs,Object](value)",
+            "ISetWindowFieldsPartitionSerializer`1.MongoDB.Bson.Serialization.IBsonSerializer.Deserialize()"
+        };
+
+        [Fact]
+        public void Task4_reflection_sweep()
+        {
+            var nullable = Task4Nullable();
+            nullable.Should().HaveCount(22).And.OnlyHaveUniqueItems(); // Equals 7, TryGet* outs 10, AddItem 2, the rest 3
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task4Types(), nullable, failures, signatureKeyed: __task4SignatureKeyed);
+
+            // the only nested nullable position of the 63 types: DictionaryValueCollectionSerializer holds its DictionarySerializer
+            // as the IBsonSerializer<Dictionary<TKey, TValue>?> it is (a BSON null dictionary deserializes to null, R2)
+            failures.Should().BeEquivalentTo("DictionaryValueCollectionSerializer`2._dictionarySerializer nested Dictionary`2 is Nullable");
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+
+            // every reference position per type (independent of the annotations): fields, properties, the parameters and results
+            // of the methods and constructors (bare type parameters and value types are skipped; an explicit interface property is
+            // visited as a property and through its accessor)
+            var perType = visited.GroupBy(key => key.Substring(0, key.IndexOf('.'))).ToDictionary(g => g.Key, g => g.Count());
+            perType.Should().Equal(new Dictionary<string, int>
+            {
+                ["IConvertEnumToIntegralTypeSerializer"] = 1, // IntegralTypeSerializer
+                ["ConvertEnumToIntegralTypeSerializer`3"] = 8, // 2 properties, the field, the explicit accessor, Deserialize(context), Equals(obj), Serialize(context), the constructor
+                ["ConvertEnumToIntegralTypeSerializer"] = 3, // Create (result, enumType, integralTypeSerializer)
+                ["IConvertIntegralTypeToEnumSerializer"] = 1,
+                ["ConvertIntegralTypeToEnumSerializer`3"] = 8,
+                ["ConvertIntegralTypeToEnumSerializer"] = 3,
+                ["DictionaryKeyCollectionSerializer"] = 3, // Create (result, keySerializer, valueSerializer)
+                ["DictionaryKeyCollectionSerializer`2"] = 8, // AddItem 2, CreateAccumulator, EnumerateItemsInSerializationOrder 2, FinalizeResult 2, the constructor
+                ["DictionarySerializer"] = 3, // Create (result, keySerializer, valueSerializer; the representation is an enum)
+                ["DictionarySerializer`2"] = 5, // the constructor's 2 serializers, CreateAccumulator, FinalizeAccumulator 2
+                ["DictionaryValueCollectionSerializer"] = 3,
+                ["DictionaryValueCollectionSerializer`2"] = 7, // 2 fields, Deserialize 2, TryGetItemSerializationInfo, the constructor 2
+                ["HashSetSerializer"] = 2, // Create (result, itemSerializer)
+                ["HashSetSerializer`1"] = 4, // CreateAccumulator, FinalizeResult 2, the constructor
+                ["ICollectionSerializer"] = 2,
+                ["ICollectionSerializer`1"] = 8,
+                ["IEnumerableOrIQueryableSerializer"] = 3, // Create (result, enumerableOrQueryableType, itemSerializer)
+                ["IEnumerableSerializer`1"] = 3, // CreateDeserializedValue 2, the constructor
+                ["IEnumerableSerializer"] = 2,
+                ["IEnumerableSerializerBase`2"] = 7, // the field, Deserialize(context), Equals(obj), Serialize(context), TryGetItemSerializationInfo, CreateDeserializedValue(items), the constructor
+                ["IGroupingSerializer`2"] = 14, // 2 properties, 2 fields, Deserialize 2, Equals, Serialize 2, TryGetItemSerializationInfo, TryGetMemberSerializationInfo 2, the constructor 2
+                ["IGroupingSerializer"] = 6, // the two Create overloads (result, 2 serializers)
+                ["IOrderedEnumerableOrIOrderedQueryableSerializer"] = 3,
+                ["IOrderedEnumerableSerializer`1"] = 3,
+                ["IOrderedEnumerableWrapper"] = 7, // _items, CreateOrderedEnumerable 3, the 2 GetEnumerator results, the constructor
+                ["IOrderedEnumerableSerializer"] = 2,
+                ["IOrderedQueryableSerializer`1"] = 3,
+                ["IOrderedQueryableSerializer"] = 2,
+                ["IQueryableSerializer`1"] = 3,
+                ["IQueryableSerializer"] = 2,
+                ["ISetWindowFieldsPartitionSerializer"] = 1, // InputSerializer
+                ["ISetWindowFieldsPartitionSerializer`1"] = 16, // 3 properties, the field, the explicit accessor, Deserialize 2, Equals, the 2 Serialize overloads 2 each, the explicit Deserialize 2, TryGetItemSerializationInfo, the constructor
+                ["IWrappedEnumerableSerializer"] = 2, // 2 properties
+                ["IgnoreNodeSerializer"] = 2, // Create (result, valueType)
+                ["IgnoreSubtreeSerializer"] = 2,
+                ["KeyValuePairWrappedValueSerializer"] = 3,
+                ["KeyValuePairWrappedValueSerializer`2"] = 7, // 2 properties, 2 fields, Deserialize(context), the constructor 2
+                ["ListSerializer"] = 2,
+                ["ListSerializer`1"] = 4,
+                ["NestedAsOrderedQueryableSerializer`1"] = 1, // the constructor
+                ["NestedAsOrderedQueryableSerializer"] = 5, // Create 2, CreateIOrderedEnumerableOrNestedAsOrderedQueryableSerializer 3
+                ["NestedAsQueryableSerializer`1"] = 1,
+                ["NestedAsQueryableSerializer"] = 5,
+                ["NumericConversionSerializer"] = 4, // Create (result, sourceType, targetType, sourceSerializer)
+                ["NumericConversionSerializer`2"] = 4, // the field, Deserialize(context), Serialize(context), the constructor
+                ["IPolymorphicArraySerializer"] = 1, // GetItemSerializer()
+                ["PolymorphicArraySerializer"] = 3,
+                ["PolymorphicArraySerializer`1"] = 7, // the field, Deserialize 2, the explicit GetItemSerializer, Serialize 2, the constructor
+                ["StandardSerializers"] = 7, // BooleanSerializer, 2 fields, GetSerializer 2, TryGetSerializer 2
+                ["TupleOrValueTupleSerializer"] = 3,
+                ["UnknowableSerializer"] = 2,
+                ["UpcastingSerializer"] = 4, // Create (result, baseType, derivedType, baseTypeSerializer)
+                ["UpcastingSerializer`2"] = 11, // 3 properties, the field, Deserialize(context), Equals, Serialize(context), TryGetItemSerializationInfo, TryGetMemberSerializationInfo 2, the constructor
+                ["IWrappedValueSerializer"] = 2,
+                ["WrappedValueSerializer`1"] = 14, // 3 properties, 2 fields, the explicit accessor, Deserialize(context), Equals, Serialize(context), TryGetItemSerializationInfo, TryGetMemberSerializationInfo 2, the constructor 2
+                ["WrappedValueSerializer"] = 3
+            });
+            visited.Should().HaveCount(245);
+        }
+
+        [Fact]
+        public void Task4_pins()
+        {
+            // G19: the only flow attributes of the 63 types are [NotNullWhen(true)] on the 10 G4 outs (the copied Bson
+            // TryGet*SerializationInfo shapes and StandardSerializers.TryGetSerializer)
+            AllFlowAttributes(Task4Types()).Should().BeEquivalentTo(
+                "DictionaryValueCollectionSerializer`2.TryGetItemSerializationInfo(serializationInfo): NotNullWhenAttribute(True)",
+                "IEnumerableSerializerBase`2.TryGetItemSerializationInfo(serializationInfo): NotNullWhenAttribute(True)",
+                "IGroupingSerializer`2.TryGetItemSerializationInfo(serializationInfo): NotNullWhenAttribute(True)",
+                "IGroupingSerializer`2.TryGetMemberSerializationInfo(serializationInfo): NotNullWhenAttribute(True)",
+                "ISetWindowFieldsPartitionSerializer`1.TryGetItemSerializationInfo(itemSerializationInfo): NotNullWhenAttribute(True)",
+                "StandardSerializers.TryGetSerializer(serializer): NotNullWhenAttribute(True)",
+                "UpcastingSerializer`2.TryGetItemSerializationInfo(serializationInfo): NotNullWhenAttribute(True)",
+                "UpcastingSerializer`2.TryGetMemberSerializationInfo(serializationInfo): NotNullWhenAttribute(True)",
+                "WrappedValueSerializer`1.TryGetItemSerializationInfo(serializationInfo): NotNullWhenAttribute(True)",
+                "WrappedValueSerializer`1.TryGetMemberSerializationInfo(serializationInfo): NotNullWhenAttribute(True)");
+
+            // G5: the 9 fixed-type serializers whose Deserialize maps BSON null to null declare the nullable value type in their
+            // base type argument (flags: the base type, then its type arguments depth first; 2 = annotated)
+            BaseTypeNullableFlags(typeof(L3S.IEnumerableSerializer<>)).Should().Equal(0, 2, 1, 1); // IEnumerableSerializerBase<IEnumerable<TItem>?, TItem>
+            BaseTypeNullableFlags(typeof(L3S.IQueryableSerializer<>)).Should().Equal(0, 2, 1, 1);
+            BaseTypeNullableFlags(typeof(L3S.IOrderedQueryableSerializer<>)).Should().Equal(0, 2, 1, 1);
+            BaseTypeNullableFlags(typeof(L3S.IOrderedEnumerableSerializer<>)).Should().Equal(0, 2, 1, 1);
+            BaseTypeNullableFlags(typeof(L3S.ListSerializer<>)).Should().Equal(0, 2, 1, 1); // EnumerableInterfaceImplementerSerializerBase<List<T>?, T>
+            BaseTypeNullableFlags(typeof(L3S.HashSetSerializer<>)).Should().Equal(0, 2, 1, 1);
+            BaseTypeNullableFlags(typeof(L3S.ICollectionSerializer<>)).Should().Equal(0, 2, 1); // EnumerableSerializerBase<ICollection<TItem>?>
+            BaseTypeNullableFlags(typeof(L3S.DictionarySerializer<,>)).Should().Equal(0, 2, 1, 1, 1, 1); // DictionarySerializerBase<Dictionary<TKey, TValue>?, TKey, TValue>
+            BaseTypeNullableFlags(typeof(L3S.DictionaryKeyCollectionSerializer<,>)).Should().Equal(0, 2, 1, 1); // EnumerableSerializerBase<Dictionary<TKey, TValue>.KeyCollection?>
+
+            // G5: caller-chosen generics stay bare, and the fixed types that do not map BSON null stay non-null
+            BaseTypeNullableFlags(typeof(L3S.IEnumerableSerializerBase<,>)).Should().Equal(0, 1); // SerializerBase<TEnumerable>
+            BaseTypeNullableFlags(typeof(L3S.WrappedValueSerializer<>)).Should().Equal(0, 1);
+            BaseTypeNullableFlags(typeof(L3S.KeyValuePairWrappedValueSerializer<,>)).Should().Equal(0, 1);
+            BaseTypeNullableFlags(typeof(L3S.UnknowableSerializer<>)).Should().Equal(0, 1);
+            BaseTypeNullableFlags(typeof(L3S.IgnoreNodeSerializer<>)).Should().Equal(0, 1);
+            BaseTypeNullableFlags(typeof(L3S.IgnoreSubtreeSerializer<>)).Should().Equal(0, 1);
+            BaseTypeNullableFlags(typeof(L3S.UpcastingSerializer<,>)).Should().Equal(0, 1);
+            BaseTypeNullableFlags(typeof(L3S.IGroupingSerializer<,>)).Should().Equal(0, 1, 1, 1); // SerializerBase<IGrouping<TKey, TElement>>
+            BaseTypeNullableFlags(typeof(L3S.PolymorphicArraySerializer<>)).Should().Equal(0, 1, 1); // SerializerBase<TItem[]>
+            BaseTypeNullableFlags(typeof(L3S.DictionaryValueCollectionSerializer<,>)).Should().Equal(0, 1, 1, 1); // SerializerBase<Dictionary<TKey, TValue>.ValueCollection>
+            InterfaceImplNullableFlag(typeof(L3S.ISetWindowFieldsPartitionSerializer<>), typeof(MongoDB.Bson.Serialization.IBsonSerializer<>), 1).Should().Be(1);
+            InterfaceImplNullableFlag(typeof(L3S.ISetWindowFieldsPartitionSerializer<>), typeof(MongoDB.Bson.Serialization.IBsonSerializer<>), 2).Should().Be(1);
+
+            // G5: IEnumerableSerializerBase's constraint is loosened to IEnumerable<TItem>? so that its subclasses can pass <X?>
+            TypeConstraintNullableFlag(typeof(L3S.IEnumerableSerializerBase<,>), "TEnumerable").Should().Be(2);
+
+            // G6: where TKey : notnull on the three dictionary serializers (the BCL Dictionary<TKey, TValue> carries it)
+            foreach (var type in new[] { typeof(L3S.DictionarySerializer<,>), typeof(L3S.DictionaryKeyCollectionSerializer<,>), typeof(L3S.DictionaryValueCollectionSerializer<,>) })
+            {
+                GenericParameterNotNull(type, "TKey").Should().BeTrue(type.Name);
+                GenericParameterNotNull(type, "TValue").Should().BeFalse(type.Name);
+            }
+
+            // G2a: every Create factory returns the untyped IBsonSerializer (or IWrappedValueSerializer) non-null
+            foreach (var type in Task4Types().Where(t => t.IsAbstract && t.IsSealed && t != typeof(L3S.StandardSerializers)))
+            {
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                {
+                    Return(method).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{method.Name}");
+                }
+            }
+
+            // the typed IGroupingSerializer.Create<TKey, TElement> keeps a non-null IGrouping<TKey, TElement> (the annotated
+            // GroupingWithOutputExpressionStageDefinitions and GroupByMethodToPipelineTranslator hold it in a typed slot)
+            var typedCreate = Methods(typeof(L3S.IGroupingSerializer), "Create").Single(m => m.IsGenericMethodDefinition);
+            NullableFlag(typedCreate.ReturnParameter, 1).Should().Be(1);
+        }
+
+        [Fact]
+        public void Task4_interface_parity()
+        {
+            // the Bson IBsonArraySerializer/IBsonDocumentSerializer/IBsonSerializer shapes, on every serializer that declares one
+            AssertInterfaceParity(typeof(L3S.IEnumerableSerializer<int>), typeof(MongoDB.Bson.Serialization.IBsonArraySerializer));
+            AssertInterfaceParity(typeof(L3S.IGroupingSerializer<int, int>), typeof(MongoDB.Bson.Serialization.IBsonArraySerializer));
+            AssertInterfaceParity(typeof(L3S.IGroupingSerializer<int, int>), typeof(MongoDB.Bson.Serialization.IBsonDocumentSerializer));
+            AssertInterfaceParity(typeof(L3S.ISetWindowFieldsPartitionSerializer<int>), typeof(MongoDB.Bson.Serialization.IBsonArraySerializer));
+            AssertInterfaceParity(typeof(L3S.ISetWindowFieldsPartitionSerializer<int>), typeof(IBsonSerializer));
+            AssertInterfaceParity(typeof(L3S.DictionaryValueCollectionSerializer<string, int>), typeof(MongoDB.Bson.Serialization.IBsonArraySerializer));
+            AssertInterfaceParity(typeof(L3S.UpcastingSerializer<object, string>), typeof(MongoDB.Bson.Serialization.IBsonArraySerializer));
+            AssertInterfaceParity(typeof(L3S.UpcastingSerializer<object, string>), typeof(MongoDB.Bson.Serialization.IBsonDocumentSerializer));
+            AssertInterfaceParity(typeof(L3S.WrappedValueSerializer<int>), typeof(MongoDB.Bson.Serialization.IBsonArraySerializer));
+            AssertInterfaceParity(typeof(L3S.WrappedValueSerializer<int>), typeof(MongoDB.Bson.Serialization.IBsonDocumentSerializer));
+
+            // the 2g marker interfaces that declare members
+            AssertInterfaceParity(typeof(L3S.WrappedValueSerializer<int>), typeof(L3S.IWrappedValueSerializer));
+            AssertInterfaceParity(typeof(L3S.KeyValuePairWrappedValueSerializer<string, int>), typeof(L3S.IWrappedValueSerializer));
+            AssertInterfaceParity(typeof(L3S.IGroupingSerializer<int, int>), typeof(L3S.IWrappedEnumerableSerializer));
+            AssertInterfaceParity(typeof(L3S.ISetWindowFieldsPartitionSerializer<int>), typeof(L3S.ISetWindowFieldsPartitionSerializer));
+            AssertInterfaceParity(typeof(L3S.ConvertEnumToIntegralTypeSerializer<BsonType, int, long>), typeof(L3S.IConvertEnumToIntegralTypeSerializer));
+            AssertInterfaceParity(typeof(L3S.ConvertIntegralTypeToEnumSerializer<long, int, BsonType>), typeof(L3S.IConvertIntegralTypeToEnumSerializer));
+            AssertInterfaceParity(typeof(L3S.PolymorphicArraySerializer<object>), typeof(L3S.IPolymorphicArraySerializer));
+
+            // the BCL IOrderedEnumerable<TItem> (non-null type argument; the comparer position is pinned by the sweep, the
+            // net6.0+ BCL shape)
+            var wrapper = Nested(typeof(L3S.IOrderedEnumerableSerializer<>), "IOrderedEnumerableWrapper");
+            InterfaceImplNullableFlag(wrapper, typeof(IOrderedEnumerable<>), 1).Should().Be(1);
+            Param(wrapper.GetMethod("CreateOrderedEnumerable"), "comparer").GenericTypeArguments.Should().ContainSingle();
+        }
+
+        private static object DeserializeValue(IBsonSerializer serializer, BsonValue value)
+        {
+            using var reader = new MongoDB.Bson.IO.BsonDocumentReader(new BsonDocument("v", value));
+            reader.ReadStartDocument();
+            MongoDB.Bson.IO.IBsonReaderExtensions.ReadName(reader, "v");
+            return MongoDB.Bson.Serialization.IBsonSerializerExtensions.Deserialize(serializer, MongoDB.Bson.Serialization.BsonDeserializationContext.CreateRoot(reader));
+        }
+
+        private static object DeserializeDocument(IBsonSerializer serializer, BsonDocument document)
+        {
+            using var reader = new MongoDB.Bson.IO.BsonDocumentReader(document);
+            return MongoDB.Bson.Serialization.IBsonSerializerExtensions.Deserialize(serializer, MongoDB.Bson.Serialization.BsonDeserializationContext.CreateRoot(reader));
+        }
+
+        private static BsonValue SerializeValue(IBsonSerializer serializer, object value)
+        {
+            var document = new BsonDocument();
+            using (var writer = new MongoDB.Bson.IO.BsonDocumentWriter(document))
+            {
+                writer.WriteStartDocument();
+                writer.WriteName("v");
+                MongoDB.Bson.Serialization.IBsonSerializerExtensions.Serialize(serializer, MongoDB.Bson.Serialization.BsonSerializationContext.CreateRoot(writer), value);
+                writer.WriteEndDocument();
+            }
+
+            return document["v"];
+        }
+
+        [Fact]
+        public void Serializer_factories_build_the_same_closed_types()
+        {
+            // G2a: each Create factory closes its generic class with MakeGenericType and Activator.CreateInstance (non-null
+            // for a class); the closed types are unchanged
+            var int32 = Int32Serializer.Instance;
+            var str = StringSerializer.Instance;
+            L3S.ConvertEnumToIntegralTypeSerializer.Create(typeof(BsonType), Int64Serializer.Instance).Should().BeOfType<L3S.ConvertEnumToIntegralTypeSerializer<BsonType, int, long>>();
+            L3S.ConvertIntegralTypeToEnumSerializer.Create(typeof(long), new EnumSerializer<BsonType>()).Should().BeOfType<L3S.ConvertIntegralTypeToEnumSerializer<long, int, BsonType>>();
+            L3S.DictionaryKeyCollectionSerializer.Create(str, int32).Should().BeOfType<L3S.DictionaryKeyCollectionSerializer<string, int>>();
+            L3S.DictionarySerializer.Create(MongoDB.Bson.Serialization.Options.DictionaryRepresentation.Document, str, int32).Should().BeOfType<L3S.DictionarySerializer<string, int>>();
+            L3S.DictionaryValueCollectionSerializer.Create(str, int32).Should().BeOfType<L3S.DictionaryValueCollectionSerializer<string, int>>();
+            L3S.HashSetSerializer.Create(int32).Should().BeOfType<L3S.HashSetSerializer<int>>();
+            L3S.ICollectionSerializer.Create(int32).Should().BeOfType<L3S.ICollectionSerializer<int>>();
+            L3S.IEnumerableSerializer.Create(int32).Should().BeOfType<L3S.IEnumerableSerializer<int>>();
+            L3S.IEnumerableOrIQueryableSerializer.Create(typeof(IQueryable<int>), int32).Should().BeOfType<L3S.IQueryableSerializer<int>>();
+            L3S.IgnoreNodeSerializer.Create(typeof(int)).Should().BeOfType<L3S.IgnoreNodeSerializer<int>>();
+            L3S.IgnoreSubtreeSerializer.Create(typeof(int)).Should().BeOfType<L3S.IgnoreSubtreeSerializer<int>>();
+            L3S.IGroupingSerializer.Create(int32, str).Should().BeOfType<L3S.IGroupingSerializer<int, string>>();
+            L3S.IOrderedEnumerableSerializer.Create(int32).Should().BeOfType<L3S.IOrderedEnumerableSerializer<int>>();
+            L3S.IOrderedEnumerableOrIOrderedQueryableSerializer.Create(typeof(IOrderedQueryable<int>), int32).Should().BeOfType<L3S.IOrderedQueryableSerializer<int>>();
+            L3S.IOrderedQueryableSerializer.Create(int32).Should().BeOfType<L3S.IOrderedQueryableSerializer<int>>();
+            L3S.IQueryableSerializer.Create(int32).Should().BeOfType<L3S.IQueryableSerializer<int>>();
+            L3S.KeyValuePairWrappedValueSerializer.Create(str, int32).Should().BeOfType<L3S.KeyValuePairWrappedValueSerializer<string, int>>();
+            L3S.ListSerializer.Create(int32).Should().BeOfType<L3S.ListSerializer<int>>();
+            L3S.NestedAsOrderedQueryableSerializer.Create(int32).Should().BeOfType<L3S.NestedAsOrderedQueryableSerializer<int>>();
+            L3S.NestedAsQueryableSerializer.Create(int32).Should().BeOfType<L3S.NestedAsQueryableSerializer<int>>();
+            L3S.NumericConversionSerializer.Create(typeof(int), typeof(long), int32).Should().BeOfType<L3S.NumericConversionSerializer<int, long>>();
+            L3S.PolymorphicArraySerializer.Create(typeof(object), new IBsonSerializer[] { int32, str }).Should().BeOfType<L3S.PolymorphicArraySerializer<object>>();
+            L3S.UnknowableSerializer.Create(typeof(int)).Should().BeOfType<L3S.UnknowableSerializer<int>>();
+            L3S.UpcastingSerializer.Create(typeof(object), typeof(string), ObjectSerializer.Instance).Should().BeOfType<L3S.UpcastingSerializer<object, string>>();
+            L3S.WrappedValueSerializer.Create("_v", int32).Should().BeOfType<L3S.WrappedValueSerializer<int>>();
+            L3S.TupleOrValueTupleSerializer.Create(typeof(Tuple<int>), new IBsonSerializer[] { int32 }).ValueType.Should().Be(typeof(Tuple<int>));
+        }
+
+        [Fact]
+        public void Serializers_map_BSON_null_as_before()
+        {
+            // G5: the <X?> serializers deserialize BSON null to null (IEnumerableSerializerBase's pass-through default! and the
+            // Bson bases) and read arrays as before
+            var enumerableSerializer = L3S.IEnumerableSerializer.Create(Int32Serializer.Instance);
+            DeserializeValue(enumerableSerializer, BsonNull.Value).Should().BeNull();
+            ((IEnumerable<int>)DeserializeValue(enumerableSerializer, new BsonArray { 1, 2 })).Should().Equal(1, 2);
+            SerializeValue(enumerableSerializer, null).Should().Be(BsonNull.Value);
+            DeserializeValue(L3S.IQueryableSerializer.Create(Int32Serializer.Instance), BsonNull.Value).Should().BeNull();
+            DeserializeValue(L3S.ListSerializer.Create(StringSerializer.Instance), BsonNull.Value).Should().BeNull();
+            ((List<string>)DeserializeValue(L3S.ListSerializer.Create(StringSerializer.Instance), new BsonArray { "a", BsonNull.Value })).Should().Equal("a", null);
+            DeserializeValue(L3S.HashSetSerializer.Create(Int32Serializer.Instance), BsonNull.Value).Should().BeNull();
+            DeserializeValue(L3S.DictionarySerializer.Create(MongoDB.Bson.Serialization.Options.DictionaryRepresentation.Document, StringSerializer.Instance, Int32Serializer.Instance), BsonNull.Value).Should().BeNull();
+
+            // G5 pass-through: ICollectionSerializer.AddItem adds a null item as null
+            var collectionSerializer = L3S.ICollectionSerializer.Create(StringSerializer.Instance);
+            DeserializeValue(collectionSerializer, BsonNull.Value).Should().BeNull();
+            ((ICollection<string>)DeserializeValue(collectionSerializer, new BsonArray { "a", BsonNull.Value })).Should().Equal("a", null);
+
+            // G6: DictionaryKeyCollectionSerializer round-trips the keys; its hybrid exception: a null key throws
+            // ArgumentNullException from Dictionary.Add, as before
+            var keysSerializer = L3S.DictionaryKeyCollectionSerializer.Create(StringSerializer.Instance, Int32Serializer.Instance);
+            var keys = (Dictionary<string, int>.KeyCollection)DeserializeValue(keysSerializer, new BsonArray { "a", "b" });
+            keys.Should().Equal("a", "b");
+            SerializeValue(keysSerializer, keys).Should().Be(new BsonArray { "a", "b" });
+            DeserializeValue(keysSerializer, BsonNull.Value).Should().BeNull();
+            Record.Exception(() => DeserializeValue(keysSerializer, new BsonArray { "a", BsonNull.Value })).Should().BeOfType<ArgumentNullException>();
+
+            // R2: DictionaryValueCollectionSerializer reads the values of a dictionary in array-of-documents form; its hybrid
+            // exception: a BSON null dictionary throws NullReferenceException, as before
+            var valuesSerializer = L3S.DictionaryValueCollectionSerializer.Create(StringSerializer.Instance, Int32Serializer.Instance);
+            ((Dictionary<string, int>.ValueCollection)DeserializeValue(valuesSerializer, new BsonArray { new BsonDocument { { "k", "a" }, { "v", 1 } } })).Should().Equal(1);
+            Record.Exception(() => DeserializeValue(valuesSerializer, BsonNull.Value)).Should().BeOfType<NullReferenceException>();
+            ((MongoDB.Bson.Serialization.IBsonArraySerializer)valuesSerializer).TryGetItemSerializationInfo(out var valuesItemInfo).Should().BeTrue();
+            valuesItemInfo.NominalType.Should().Be(typeof(int));
+
+            // G5 pass-through: PolymorphicArraySerializer stores a null item as null
+            var polymorphicSerializer = L3S.PolymorphicArraySerializer.Create(typeof(object), new IBsonSerializer[] { Int32Serializer.Instance, StringSerializer.Instance });
+            ((object[])DeserializeValue(polymorphicSerializer, new BsonArray { 1, BsonNull.Value })).Should().Equal(1, null);
+
+            // G5 pass-through: UpcastingSerializer returns the base serializer's null; it forwards TryGet*SerializationInfo
+            var upcastingSerializer = L3S.UpcastingSerializer.Create(typeof(object), typeof(string), ObjectSerializer.Instance);
+            DeserializeValue(upcastingSerializer, BsonNull.Value).Should().BeNull();
+            DeserializeValue(upcastingSerializer, "a").Should().Be("a");
+            Record.Exception(() => ((MongoDB.Bson.Serialization.IBsonDocumentSerializer)upcastingSerializer).TryGetMemberSerializationInfo("x", out _)).Should().BeOfType<NotSupportedException>();
+            var upcastingDocuments = (MongoDB.Bson.Serialization.IBsonDocumentSerializer)L3S.UpcastingSerializer.Create(typeof(BsonDocument), typeof(BsonDocument), BsonDocumentSerializer.Instance);
+            upcastingDocuments.TryGetMemberSerializationInfo("x", out var upcastedMemberInfo).Should().BeTrue();
+            upcastedMemberInfo.ElementName.Should().Be("x");
+            var upcastingArrays = (MongoDB.Bson.Serialization.IBsonArraySerializer)L3S.UpcastingSerializer.Create(typeof(MongoDB.Bson.BsonArray), typeof(MongoDB.Bson.BsonArray), BsonArraySerializer.Instance);
+            upcastingArrays.TryGetItemSerializationInfo(out var upcastedItemInfo).Should().BeTrue();
+            upcastedItemInfo.Serializer.Should().NotBeNull();
+        }
+
+        [Fact]
+        public void WrappedValueSerializer_reads_an_empty_document_as_default_and_builds_path_infos()
+        {
+            // G5 pass-through: { } deserializes to default (null for a reference type), which MaxAsync/MinAsync return as null
+            var wrappedString = new L3S.WrappedValueSerializer<string>("_v", new StringSerializer());
+            DeserializeDocument(wrappedString, new BsonDocument()).Should().BeNull();
+            DeserializeDocument(wrappedString, new BsonDocument("_v", "a")).Should().Be("a");
+            DeserializeDocument(new L3S.WrappedValueSerializer<int>("_v", Int32Serializer.Instance), new BsonDocument()).Should().Be(0);
+            wrappedString.Equals(null).Should().BeFalse();
+
+            // G4/G10: TryGetMemberSerializationInfo builds a path info from the inner member info's ElementName; false when the
+            // inner serializer has no such member; TryGetItemSerializationInfo throws, as before
+            var wrappedGrouping = new L3S.WrappedValueSerializer<IGrouping<int, int>>("_v", new L3S.IGroupingSerializer<int, int>(Int32Serializer.Instance, Int32Serializer.Instance));
+            wrappedGrouping.TryGetMemberSerializationInfo("Key", out var keyInfo).Should().BeTrue();
+            keyInfo.ElementPath.Should().Equal("_v", "_id");
+            wrappedGrouping.TryGetMemberSerializationInfo("Nope", out _).Should().BeFalse();
+            Record.Exception(() => wrappedGrouping.TryGetItemSerializationInfo(out _)).Should().BeOfType<InvalidOperationException>();
+            Record.Exception(() => wrappedString.TryGetMemberSerializationInfo("x", out _)).Should().BeOfType<InvalidOperationException>();
+
+            // G10 hybrid: a nested WrappedValueSerializer returns a path info, whose ElementName getter throws, as before
+            var nested = new L3S.WrappedValueSerializer<IGrouping<int, int>>("_w", wrappedGrouping);
+            Record.Exception(() => nested.TryGetMemberSerializationInfo("Key", out _)).Should().BeOfType<InvalidOperationException>();
+
+            // the KeyValuePair-wrapped value reads the v of a { k, v } document
+            DeserializeDocument(L3S.KeyValuePairWrappedValueSerializer.Create(StringSerializer.Instance, Int32Serializer.Instance), new BsonDocument { { "k", "a" }, { "v", 1 } }).Should().Be(1);
+        }
+
+        [Fact]
+        public void Grouping_partition_and_standard_serializers_behave_as_before()
+        {
+            // G4: StandardSerializers.TryGetSerializer hands out null on the false path
+            L3S.StandardSerializers.TryGetSerializer(typeof(object), out var standard).Should().BeFalse();
+            standard.Should().BeNull();
+            L3S.StandardSerializers.TryGetSerializer(typeof(int), out standard).Should().BeTrue();
+            standard.ValueType.Should().Be(typeof(int));
+            Record.Exception(() => L3S.StandardSerializers.GetSerializer(typeof(object))).Should().BeOfType<ArgumentException>();
+
+            // IGroupingSerializer: Equals(null) is false; the Key member info and the false path's null; the item info
+            var groupingSerializer = new L3S.IGroupingSerializer<int, int>(Int32Serializer.Instance, Int32Serializer.Instance);
+            groupingSerializer.Equals(null).Should().BeFalse();
+            groupingSerializer.Equals(new L3S.IGroupingSerializer<int, int>(Int32Serializer.Instance, Int32Serializer.Instance)).Should().BeTrue();
+            groupingSerializer.TryGetMemberSerializationInfo("Key", out var keyInfo).Should().BeTrue();
+            keyInfo.ElementName.Should().Be("_id");
+            groupingSerializer.TryGetMemberSerializationInfo("Other", out var otherInfo).Should().BeFalse();
+            otherInfo.Should().BeNull();
+            groupingSerializer.TryGetItemSerializationInfo(out var elementInfo).Should().BeTrue();
+            elementInfo.ElementName.Should().BeNull();
+            var grouping = (IGrouping<int, int>)DeserializeDocument(groupingSerializer, new BsonDocument { { "_id", 1 }, { "_elements", new BsonArray { 2, 3 } } });
+            grouping.Key.Should().Be(1);
+            grouping.Should().Equal(2, 3);
+            Record.Exception(() => DeserializeValue(groupingSerializer, BsonNull.Value)).Should().BeOfType<InvalidOperationException>(); // no BSON null mapping
+
+            // ISetWindowFieldsPartitionSerializer: not intended to be used, except for its item info
+            var partitionSerializer = new L3S.ISetWindowFieldsPartitionSerializer<int>(Int32Serializer.Instance);
+            Record.Exception(() => SerializeValue(partitionSerializer, null)).Should().BeOfType<InvalidOperationException>();
+            Record.Exception(() => ((IBsonSerializer)partitionSerializer).Deserialize(default, default)).Should().BeOfType<InvalidOperationException>();
+            partitionSerializer.TryGetItemSerializationInfo(out var inputInfo).Should().BeTrue();
+            inputInfo.Serializer.Should().BeSameAs(Int32Serializer.Instance);
+            partitionSerializer.Equals(null).Should().BeFalse();
+
+            // IOrderedEnumerableWrapper: ThenBy calls CreateOrderedEnumerable with a null comparer, which throws as before
+            var ordered = (IOrderedEnumerable<int>)DeserializeValue(L3S.IOrderedEnumerableSerializer.Create(Int32Serializer.Instance), new BsonArray { 2, 1 });
+            ordered.Should().Equal(2, 1);
+            Record.Exception(() => ordered.ThenBy(x => x)).Should().BeOfType<InvalidOperationException>();
+            DeserializeValue(L3S.IOrderedEnumerableSerializer.Create(Int32Serializer.Instance), BsonNull.Value).Should().BeNull();
         }
     }
 }

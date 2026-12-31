@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -22,7 +25,7 @@ using MongoDB.Driver.Core.Misc;
 namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
 {
     internal abstract class IEnumerableSerializerBase<TEnumerable, TItem> : SerializerBase<TEnumerable>, IBsonArraySerializer
-        where TEnumerable : IEnumerable<TItem>
+        where TEnumerable : IEnumerable<TItem>?
     {
         private readonly IBsonSerializer<TItem> _itemSerializer;
 
@@ -37,7 +40,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
             if (reader.GetCurrentBsonType() == BsonType.Null)
             {
                 reader.ReadNull();
-                return default;
+                return default!; // invariant: none (deliberate, unchanged): BSON null deserializes to null even when TEnumerable is a non-nullable type argument; the fixed-type subclasses declare <X?> so that callers see this null
             }
             reader.ReadStartArray();
             var items = new List<TItem>();
@@ -51,7 +54,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -80,7 +83,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
             writer.WriteEndArray();
         }
 
-        public bool TryGetItemSerializationInfo(out BsonSerializationInfo serializationInfo)
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             serializationInfo = new BsonSerializationInfo(null, _itemSerializer, typeof(TItem));
             return true;

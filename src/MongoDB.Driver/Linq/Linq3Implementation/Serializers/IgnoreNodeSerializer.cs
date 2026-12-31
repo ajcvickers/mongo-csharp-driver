@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -24,7 +26,7 @@ internal static class IgnoreNodeSerializer
     public static IBsonSerializer Create(Type valueType)
     {
         var serializerType = typeof(IgnoreNodeSerializer<>).MakeGenericType(valueType);
-        return (IBsonSerializer)Activator.CreateInstance(serializerType);
+        return (IBsonSerializer)Activator.CreateInstance(serializerType)!; // invariant: IgnoreNodeSerializer<TValue> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
     }
 }
 

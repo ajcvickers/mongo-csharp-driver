@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson.Serialization;
@@ -25,11 +27,11 @@ internal static class HashSetSerializer
     public static IBsonSerializer Create(IBsonSerializer itemSerializer)
     {
         var serializerType = typeof(HashSetSerializer<>).MakeGenericType(itemSerializer.ValueType);
-        return (IBsonSerializer)Activator.CreateInstance(serializerType, itemSerializer);
+        return (IBsonSerializer)Activator.CreateInstance(serializerType, itemSerializer)!; // invariant: HashSetSerializer<T> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
     }
 }
 
-internal class HashSetSerializer<T> : EnumerableInterfaceImplementerSerializerBase<HashSet<T>, T>
+internal class HashSetSerializer<T> : EnumerableInterfaceImplementerSerializerBase<HashSet<T>?, T>
 {
     public HashSetSerializer(IBsonSerializer<T> itemSerializer)
         : base(itemSerializer)

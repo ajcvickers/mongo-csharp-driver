@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson;
@@ -28,7 +30,7 @@ internal static class KeyValuePairWrappedValueSerializer
         var keyType = keySerializer.ValueType;
         var valueType = valueSerializer.ValueType;
         var serializerType = typeof(KeyValuePairWrappedValueSerializer<,>).MakeGenericType(keyType, valueType);
-        return (IBsonSerializer)Activator.CreateInstance(serializerType, [keySerializer, valueSerializer]);
+        return (IBsonSerializer)Activator.CreateInstance(serializerType, [keySerializer, valueSerializer])!; // invariant: KeyValuePairWrappedValueSerializer<TKey, TValue> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
     }
 }
 

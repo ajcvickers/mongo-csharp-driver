@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 
@@ -27,7 +30,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
             IBsonSerializer baseTypeSerializer)
         {
             var upcastingSerializerType = typeof(UpcastingSerializer<,>).MakeGenericType(baseType, derivedType);
-            return (IBsonSerializer)Activator.CreateInstance(upcastingSerializerType, baseTypeSerializer);
+            return (IBsonSerializer)Activator.CreateInstance(upcastingSerializerType, baseTypeSerializer)!; // invariant: UpcastingSerializer<TBase, TDerived> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
         }
     }
 
@@ -49,10 +52,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
 
         public override TDerived Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
         {
-            return (TDerived)_baseTypeSerializer.Deserialize(context);
+            return (TDerived)_baseTypeSerializer.Deserialize(context)!; // invariant: none (deliberate, unchanged): the base serializer's value is returned as TDerived, null included
         }
 
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -69,7 +72,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
             _baseTypeSerializer.Serialize(context, value);
         }
 
-        public bool TryGetItemSerializationInfo(out BsonSerializationInfo serializationInfo)
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             if (_baseTypeSerializer is not IBsonArraySerializer arraySerializer)
             {
@@ -79,7 +82,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
             return arraySerializer.TryGetItemSerializationInfo(out serializationInfo);
         }
 
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             if (_baseTypeSerializer is not IBsonDocumentSerializer documentSerializer)
             {

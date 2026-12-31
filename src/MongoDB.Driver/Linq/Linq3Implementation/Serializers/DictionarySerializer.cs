@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson.Serialization;
@@ -31,11 +33,12 @@ internal static class DictionarySerializer
         var keyType = keySerializer.ValueType;
         var valueType = valueSerializer.ValueType;
         var serializerType = typeof(DictionarySerializer<,>).MakeGenericType(keyType, valueType);
-        return (IBsonSerializer)Activator.CreateInstance(serializerType, [dictionaryRepresentation, keySerializer, valueSerializer]);
+        return (IBsonSerializer)Activator.CreateInstance(serializerType, [dictionaryRepresentation, keySerializer, valueSerializer])!; // invariant: DictionarySerializer<TKey, TValue> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
     }
 }
 
-internal class DictionarySerializer<TKey, TValue> : DictionarySerializerBase<Dictionary<TKey, TValue>, TKey, TValue>
+internal class DictionarySerializer<TKey, TValue> : DictionarySerializerBase<Dictionary<TKey, TValue>?, TKey, TValue>
+    where TKey : notnull
 {
     public DictionarySerializer(
         DictionaryRepresentation dictionaryRepresentation,

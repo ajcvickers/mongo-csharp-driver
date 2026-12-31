@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -58,7 +60,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -86,7 +88,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
             var enumUnderlyingType = Enum.GetUnderlyingType(enumType);
             var integralType = integralTypeSerializer.ValueType;
             var convertEnumToIntegralTypeSerializerType = typeof(ConvertEnumToIntegralTypeSerializer<,,>).MakeGenericType(enumType, enumUnderlyingType, integralType);
-            return (IBsonSerializer)Activator.CreateInstance(convertEnumToIntegralTypeSerializerType, integralTypeSerializer);
+            return (IBsonSerializer)Activator.CreateInstance(convertEnumToIntegralTypeSerializerType, integralTypeSerializer)!; // invariant: ConvertEnumToIntegralTypeSerializer<TEnum, TEnumUnderlyingType, TIntegralType> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
         }
     }
 }

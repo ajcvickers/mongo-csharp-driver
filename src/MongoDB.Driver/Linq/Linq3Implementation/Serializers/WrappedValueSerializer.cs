@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -52,7 +55,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
             reader.ReadStartDocument();
             if (reader.ReadBsonType() == BsonType.EndOfDocument)
             {
-                value = default;
+                value = default!; // invariant: none (deliberate, unchanged): an empty { } document deserializes to default(TValue), which MaxAsync/MinAsync return as null
             }
             else
             {
@@ -64,7 +67,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -87,19 +90,19 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
             writer.WriteEndDocument();
         }
 
-        public bool TryGetItemSerializationInfo(out BsonSerializationInfo serializationInfo)
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             throw new InvalidOperationException();
         }
 
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             if (_valueSerializer is IBsonDocumentSerializer documentSerializer)
             {
                 if (documentSerializer.TryGetMemberSerializationInfo(memberName, out serializationInfo))
                 {
                     serializationInfo = BsonSerializationInfo.CreateWithPath(
-                        [_fieldName, serializationInfo.ElementName],
+                        [_fieldName, serializationInfo.ElementName!], // invariant: TryGetMemberSerializationInfo returned true, and the in-repo IBsonDocumentSerializers return either member infos with an element name (only item infos are built without one) or path infos (a nested WrappedValueSerializer), whose ElementName getter throws InvalidOperationException before this line completes; exception: a third-party serializer returning an unnamed member info puts a null element into the path, as before
                         serializationInfo.Serializer,
                         serializationInfo.NominalType);
                     return true;
@@ -118,7 +121,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
         {
             var valueType = valueSerializer.ValueType;
             var wrappedValueSerializerType = typeof(WrappedValueSerializer<>).MakeGenericType(valueType);
-            return (IWrappedValueSerializer)Activator.CreateInstance(wrappedValueSerializerType, fieldName, valueSerializer);
+            return (IWrappedValueSerializer)Activator.CreateInstance(wrappedValueSerializerType, fieldName, valueSerializer)!; // invariant: WrappedValueSerializer<TValue> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
         }
     }
 }

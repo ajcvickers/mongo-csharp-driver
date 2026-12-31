@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -26,7 +28,7 @@ internal static class NumericConversionSerializer
     public static IBsonSerializer Create(Type sourceType, Type targetType, IBsonSerializer sourceSerializer)
     {
         var serializerType = typeof(NumericConversionSerializer<,>).MakeGenericType(sourceType, targetType);
-        return (IBsonSerializer)Activator.CreateInstance(serializerType, sourceSerializer);
+        return (IBsonSerializer)Activator.CreateInstance(serializerType, sourceSerializer)!; // invariant: NumericConversionSerializer<TSource, TTarget> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
     }
 }
 

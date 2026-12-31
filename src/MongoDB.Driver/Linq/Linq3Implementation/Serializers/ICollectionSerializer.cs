@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -27,18 +29,18 @@ internal static class ICollectionSerializer
     {
         var itemType = itemSerializer.ValueType;
         var serializerType = typeof(ICollectionSerializer<>).MakeGenericType(itemType);
-        return (IBsonSerializer)Activator.CreateInstance(serializerType, [itemSerializer]);
+        return (IBsonSerializer)Activator.CreateInstance(serializerType, [itemSerializer])!; // invariant: ICollectionSerializer<TItem> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
     }
 }
 
-internal class ICollectionSerializer<TItem> : EnumerableSerializerBase<ICollection<TItem>>
+internal class ICollectionSerializer<TItem> : EnumerableSerializerBase<ICollection<TItem>?>
 {
     public ICollectionSerializer(IBsonSerializer<TItem> itemSerializer)
         : base(itemSerializer)
     {
     }
 
-    protected override void AddItem(object accumulator, object item) => ((List<TItem>)accumulator).Add((TItem)item);
+    protected override void AddItem(object accumulator, object? item) => ((List<TItem>)accumulator).Add((TItem)item!); // invariant: none (deliberate, unchanged): an item that the item serializer maps to null (BSON null for a reference-type or Nullable<T> item) is added as null, as before
 
     protected override object CreateAccumulator() => new List<TItem>();
 

@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Options;
 using MongoDB.Bson.Serialization.Serializers;
@@ -28,28 +31,29 @@ internal static class DictionaryValueCollectionSerializer
         var keyType = keySerializer.ValueType;
         var valueType = valueSerializer.ValueType;
         var serializerType = typeof(DictionaryValueCollectionSerializer<,>).MakeGenericType(keyType, valueType);
-        return (IBsonSerializer)Activator.CreateInstance(serializerType, [keySerializer, valueSerializer]);
+        return (IBsonSerializer)Activator.CreateInstance(serializerType, [keySerializer, valueSerializer])!; // invariant: DictionaryValueCollectionSerializer<TKey, TValue> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
     }
 }
 
 internal class DictionaryValueCollectionSerializer<TKey, TValue> : SerializerBase<Dictionary<TKey, TValue>.ValueCollection>, IBsonArraySerializer
+    where TKey : notnull
 {
-    private readonly IBsonSerializer<Dictionary<TKey, TValue>> _dictionarySerializer;
+    private readonly IBsonSerializer<Dictionary<TKey, TValue>?> _dictionarySerializer;
     private readonly IBsonSerializer<TValue> _wrappedValueSerializer;
 
     public DictionaryValueCollectionSerializer(IBsonSerializer<TKey> keySerializer, IBsonSerializer<TValue> valueSerializer)
     {
-        _dictionarySerializer = (IBsonSerializer<Dictionary<TKey, TValue>>)DictionarySerializer.Create(DictionaryRepresentation.ArrayOfDocuments, keySerializer, valueSerializer);
+        _dictionarySerializer = (IBsonSerializer<Dictionary<TKey, TValue>?>)DictionarySerializer.Create(DictionaryRepresentation.ArrayOfDocuments, keySerializer, valueSerializer);
         _wrappedValueSerializer = (IBsonSerializer<TValue>)KeyValuePairWrappedValueSerializer.Create(keySerializer, valueSerializer);
     }
 
     public override Dictionary<TKey, TValue>.ValueCollection Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
     {
         var dictionary = _dictionarySerializer.Deserialize(context, args);
-        return dictionary.Values;
+        return dictionary!.Values; // invariant: Values is translated from a dictionary rendered as an array of { k, v } documents; exception: a null dictionary (BSON null) deserializes to null and throws NullReferenceException here as before
     }
 
-    public bool TryGetItemSerializationInfo(out BsonSerializationInfo serializationInfo)
+    public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
     {
         serializationInfo = new BsonSerializationInfo(null, _wrappedValueSerializer, typeof(TValue));
         return true;

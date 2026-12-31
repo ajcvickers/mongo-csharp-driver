@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -60,7 +63,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
         }
 
         /// <inheritdoc/>
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (object.ReferenceEquals(obj, null)) { return false; }
             if (object.ReferenceEquals(this, obj)) { return true; }
@@ -90,13 +93,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
             writer.WriteEndDocument();
         }
 
-        public bool TryGetItemSerializationInfo(out BsonSerializationInfo serializationInfo)
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             serializationInfo = new BsonSerializationInfo(elementName: null, serializer: _elementSerializer, nominalType: typeof(TElement));
             return true;
         }
 
-        public bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
+        public bool TryGetMemberSerializationInfo(string memberName, [NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
         {
             if (memberName == "Key")
             {
@@ -116,7 +119,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
             var keyType = keySerializer.ValueType;
             var elementType = elementSerializer.ValueType;
             var serializerType = typeof(IGroupingSerializer<,>).MakeGenericType(keyType, elementType);
-            return (IBsonSerializer)Activator.CreateInstance(serializerType, keySerializer, elementSerializer);
+            return (IBsonSerializer)Activator.CreateInstance(serializerType, keySerializer, elementSerializer)!; // invariant: IGroupingSerializer<TKey, TElement> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
         }
 
         public static IBsonSerializer<IGrouping<TKey, TElement>> Create<TKey, TElement>(IBsonSerializer<TKey> keySerializer, IBsonSerializer<TElement> elementSerializer)

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -28,18 +30,19 @@ internal static class DictionaryKeyCollectionSerializer
         var keyType = keySerializer.ValueType;
         var valueType = valueSerializer.ValueType;
         var serializerType = typeof(DictionaryKeyCollectionSerializer<,>).MakeGenericType(keyType, valueType);
-        return (IBsonSerializer)Activator.CreateInstance(serializerType, [keySerializer]);
+        return (IBsonSerializer)Activator.CreateInstance(serializerType, [keySerializer])!; // invariant: DictionaryKeyCollectionSerializer<TKey, TValue> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
     }
 }
 
-internal class DictionaryKeyCollectionSerializer<TKey, TValue> : EnumerableSerializerBase<Dictionary<TKey, TValue>.KeyCollection>
+internal class DictionaryKeyCollectionSerializer<TKey, TValue> : EnumerableSerializerBase<Dictionary<TKey, TValue>.KeyCollection?>
+    where TKey : notnull
 {
     public DictionaryKeyCollectionSerializer(IBsonSerializer<TKey> keySerializer)
         : base(itemSerializer: keySerializer)
     {
     }
 
-    protected override void AddItem(object accumulator, object item) => ((Dictionary<TKey, TValue>)accumulator).Add((TKey)item, default(TValue));
+    protected override void AddItem(object accumulator, object? item) => ((Dictionary<TKey, TValue>)accumulator).Add((TKey)item!, default(TValue)!); // invariant: item! is a deserialized dictionary key, and dictionary keys are non-null; exception: a BSON null key that the key serializer maps to null (a reference-type or Nullable<T> key) throws ArgumentNullException from Dictionary.Add as before; default(TValue)! is none (deliberate, unchanged): the accumulator stores default(TValue), null for a reference type, as a placeholder value that is never read (FinalizeResult returns only Keys)
 
     protected override object CreateAccumulator() => new Dictionary<TKey, TValue>();
 

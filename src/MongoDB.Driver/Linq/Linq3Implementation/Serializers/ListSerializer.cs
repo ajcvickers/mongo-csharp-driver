@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Bson.Serialization;
@@ -25,11 +27,11 @@ internal static class ListSerializer
     public static IBsonSerializer Create(IBsonSerializer itemSerializer)
     {
         var serializerType = typeof(ListSerializer<>).MakeGenericType(itemSerializer.ValueType);
-        return (IBsonSerializer)Activator.CreateInstance(serializerType, itemSerializer);
+        return (IBsonSerializer)Activator.CreateInstance(serializerType, itemSerializer)!; // invariant: ListSerializer<T> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
     }
 }
 
-internal class ListSerializer<T> : EnumerableInterfaceImplementerSerializerBase<List<T>, T>
+internal class ListSerializer<T> : EnumerableInterfaceImplementerSerializerBase<List<T>?, T>
 {
     public ListSerializer(IBsonSerializer<T> itemSerializer)
         : base(itemSerializer)

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -32,7 +34,7 @@ internal static class PolymorphicArraySerializer
     public static IBsonSerializer Create(Type itemType, IEnumerable<IBsonSerializer> itemSerializers)
     {
         var serializerType = typeof(PolymorphicArraySerializer<>).MakeGenericType(itemType);
-        return (IBsonSerializer)Activator.CreateInstance(serializerType, itemSerializers);
+        return (IBsonSerializer)Activator.CreateInstance(serializerType, itemSerializers)!; // invariant: PolymorphicArraySerializer<TItem> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
     }
 }
 
@@ -65,7 +67,7 @@ internal sealed class PolymorphicArraySerializer<TItem> : SerializerBase<TItem[]
         {
             if (i < array.Length)
             {
-                array[i] = (TItem)_itemSerializers[i].Deserialize(context);
+                array[i] = (TItem)_itemSerializers[i].Deserialize(context)!; // invariant: none (deliberate, unchanged): an item that its serializer maps to null (BSON null for a reference-type or Nullable<T> item) is stored as null, as before
                 i++;
             }
         }

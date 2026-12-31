@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,7 +22,7 @@ using MongoDB.Bson.Serialization;
 
 namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
 {
-    internal class IOrderedQueryableSerializer<TItem> : IEnumerableSerializerBase<IOrderedQueryable<TItem>, TItem>
+    internal class IOrderedQueryableSerializer<TItem> : IEnumerableSerializerBase<IOrderedQueryable<TItem>?, TItem>
     {
         public IOrderedQueryableSerializer(IBsonSerializer<TItem> itemSerializer)
             : base(itemSerializer)
@@ -36,7 +38,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Serializers
         {
             var itemType = itemSerializer.ValueType;
             var serializerType = typeof(IOrderedQueryableSerializer<>).MakeGenericType(itemType);
-            return (IBsonSerializer)Activator.CreateInstance(serializerType, itemSerializer);
+            return (IBsonSerializer)Activator.CreateInstance(serializerType, itemSerializer)!; // invariant: IOrderedQueryableSerializer<TItem> is a closed generic class, and Activator.CreateInstance returns null only for Nullable<T>
         }
     }
 }
