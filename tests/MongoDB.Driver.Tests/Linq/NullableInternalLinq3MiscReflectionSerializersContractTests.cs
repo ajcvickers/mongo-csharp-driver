@@ -23,6 +23,7 @@ using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -31,7 +32,9 @@ using MongoDB.Driver.Linq;
 using MongoDB.Driver.Linq.Linq3Implementation;
 using MongoDB.Driver.Linq.Linq3Implementation.ExtensionMethods;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
+using MongoDB.Driver.Linq.Linq3Implementation.Reflection;
 using Xunit;
+using BsonDocument = MongoDB.Bson.BsonDocument;
 using MethodInfoExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.MethodInfoExtensions;
 using PropertyInfoExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.PropertyInfoExtensions;
 using TypeExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.TypeExtensions;
@@ -872,6 +875,296 @@ namespace MongoDB.Driver.Tests.Linq
             ReflectionHelper.GetCollectionElementType(typeof(int[])).Should().Be(typeof(int));
             ReflectionHelper.GetCollectionElementType(typeof(List<string>)).Should().Be(typeof(string));
             Record.Exception(() => ReflectionHelper.GetCollectionElementType(typeof(int))).Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("enumerableType");
+        }
+
+        // ---- Task 2: the reflection infrastructure and the framework method families ----
+
+        // every type declared in the 30 Task 2 files (MethodInfoSet.cs declares the interface and the class)
+        private static Type[] Task2Types() => new[]
+        {
+            typeof(ArrayMethod), typeof(BsonDocumentConstructor), typeof(BsonDocumentMethod), typeof(BsonValueMethod),
+            typeof(DateTimeConstructor), typeof(DateTimeMethod), typeof(DictionaryConstructor), typeof(DictionaryMethod),
+            typeof(EnumMethod), typeof(HashSetConstructor), typeof(IComparableMethod), typeof(IListMethod), typeof(ISetMethod),
+            typeof(KeyValuePairConstructor), typeof(KeyValuePairMethod), typeof(ListConstructor), typeof(ListMethod),
+            typeof(MathMethod), typeof(MemoryExtensionsMethod), typeof(IReadOnlyMethodInfoSet), typeof(MethodInfoSet),
+            typeof(NullableProperty), typeof(ObjectMethod), typeof(ReflectionInfo), typeof(RegexMethod), typeof(StringMethod),
+            typeof(StringProperty), typeof(TupleMethod), typeof(TupleOrValueTupleConstructor), typeof(TupleOrValueTupleMethod),
+            typeof(ValueTupleMethod)
+        };
+
+        // the nullable reference positions: G1, the reflection members that are null on some target framework (StringMethod's
+        // 9 #if NET6_0_OR_GREATER fields and the 5 properties that expose them, MathMethod's 3 `= null` fields assigned under
+        // #if NET6_0_OR_GREATER and their properties, MemoryExtensionsMethod's 7 FirstOrDefault lookups, their fields and
+        // properties); G22, ReflectionInfo.IndexerSet (GetSetMethod() is null for a get-only indexer; no caller); G4,
+        // RegexMethod.IsIsMatchMethod's outs (null on the false path); P3, the constructor predicates whose bodies test
+        // constructor != null (a Ruling: the plan expected them non-null)
+        private static string[] Task2Nullable() => new[]
+        {
+            "StringMethod.__containsWithChar", "StringMethod.__containsWithCharAndComparisonType",
+            "StringMethod.__containsWithStringAndComparisonType", "StringMethod.__endsWithWithChar", "StringMethod.__startsWithWithChar",
+            "StringMethod.__splitWithCharAndOptions", "StringMethod.__splitWithCharAndCountAndOptions",
+            "StringMethod.__splitWithStringAndOptions", "StringMethod.__splitWithStringAndCountAndOptions",
+            "StringMethod.ContainsWithChar", "StringMethod.ContainsWithCharAndComparisonType", "StringMethod.ContainsWithStringAndComparisonType",
+            "StringMethod.EndsWithWithChar", "StringMethod.StartsWithWithChar",
+            "MathMethod.__acosh", "MathMethod.__asinh", "MathMethod.__atanh", "MathMethod.Acosh", "MathMethod.Asinh", "MathMethod.Atanh",
+            "MemoryExtensionsMethod.__containsWithReadOnlySpanAndValue", "MemoryExtensionsMethod.__containsWithReadOnlySpanAndValueAndComparer",
+            "MemoryExtensionsMethod.__containsWithSpanAndValue", "MemoryExtensionsMethod.__sequenceEqualWithReadOnlySpanAndReadOnlySpan",
+            "MemoryExtensionsMethod.__sequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer", "MemoryExtensionsMethod.__sequenceEqualWithSpanAndReadOnlySpan",
+            "MemoryExtensionsMethod.__sequenceEqualWithSpanAndReadOnlySpanAndComparer",
+            "MemoryExtensionsMethod.ContainsWithReadOnlySpanAndValue", "MemoryExtensionsMethod.ContainsWithReadOnlySpanAndValueAndComparer",
+            "MemoryExtensionsMethod.ContainsWithSpanAndValue", "MemoryExtensionsMethod.SequenceEqualWithReadOnlySpanAndReadOnlySpan",
+            "MemoryExtensionsMethod.SequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer", "MemoryExtensionsMethod.SequenceEqualWithSpanAndReadOnlySpan",
+            "MemoryExtensionsMethod.SequenceEqualWithSpanAndReadOnlySpanAndComparer",
+            "MemoryExtensionsMethod.GetContainsWithReadOnlySpanAndValueMethod()", "MemoryExtensionsMethod.GetContainsWithReadOnlySpanAndValueAndComparerMethod()",
+            "MemoryExtensionsMethod.GetContainsWithSpanAndValueMethod()", "MemoryExtensionsMethod.GetSequenceEqualWithReadOnlySpanAndReadOnlySpan()",
+            "MemoryExtensionsMethod.GetSequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer()", "MemoryExtensionsMethod.GetSequenceEqualWithSpanAndReadOnlySpan()",
+            "MemoryExtensionsMethod.GetSequenceEqualWithSpanAndReadOnlySpanAndComparer()",
+            "ReflectionInfo.IndexerSet()", "ReflectionInfo.ExtractIndexerSetMethodInfoFromLambda()",
+            "RegexMethod.IsIsMatchMethod(inputExpression)", "RegexMethod.IsIsMatchMethod(regex)",
+            "HashSetConstructor.IsWithCollectionConstructor(constructor)", "KeyValuePairConstructor.IsWithKeyAndValueConstructor(constructor)",
+            "ListConstructor.IsWithCollectionConstructor(constructor)", "TupleOrValueTupleConstructor.IsTupleOrValueTupleConstructor(constructor)"
+        };
+
+        [Fact]
+        public void Task2_reflection_sweep()
+        {
+            var nullable = Task2Nullable();
+            nullable.Should().HaveCount(49).And.OnlyHaveUniqueItems(); // StringMethod 14, MathMethod 6, MemoryExtensionsMethod 21, the rest 8
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task2Types(), nullable, failures);
+
+            // G1: the two MethodInfoSet.Create overloads accept sequences with null entries (they filter them out); the only
+            // nested nullable positions of the 31 types
+            failures.Should().BeEquivalentTo(
+                "MethodInfoSet.Create(methods) nested MethodInfo is Nullable",
+                "MethodInfoSet.Create(methodSets) nested MethodInfo is Nullable");
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+
+            // every reference position per type (independent of the annotations): for the families, the static MethodInfo,
+            // ConstructorInfo, PropertyInfo and IReadOnlyMethodInfoSet fields and properties plus the predicates' parameters
+            var perType = visited.GroupBy(key => key.Substring(0, key.IndexOf('.'))).ToDictionary(g => g.Key, g => g.Count());
+            perType.Should().Equal(new Dictionary<string, int>
+            {
+                ["ArrayMethod"] = 2, // 1 field + 1 property
+                ["BsonDocumentConstructor"] = 4, // 2 + 2
+                ["BsonDocumentMethod"] = 6, // 3 + 3
+                ["BsonValueMethod"] = 6, // 2 + 2, 2 predicate parameters
+                ["DateTimeConstructor"] = 6, // 3 + 3
+                ["DateTimeMethod"] = 98, // 49 + 49
+                ["DictionaryConstructor"] = 1, // 1 predicate parameter
+                ["DictionaryMethod"] = 2, // 2 predicate parameters
+                ["EnumMethod"] = 2, // 1 + 1
+                ["HashSetConstructor"] = 1,
+                ["IComparableMethod"] = 1,
+                ["IListMethod"] = 1,
+                ["ISetMethod"] = 1,
+                ["KeyValuePairConstructor"] = 1,
+                ["KeyValuePairMethod"] = 2, // 1 + 1 (the whole file is #if NET6_0_OR_GREATER)
+                ["ListConstructor"] = 1,
+                ["ListMethod"] = 1,
+                ["MathMethod"] = 82, // 36 MethodInfo + 5 set fields, 41 properties
+                ["MemoryExtensionsMethod"] = 21, // 7 fields + 7 properties + 7 lookup results
+                ["IReadOnlyMethodInfoSet"] = 1, // Contains(method)
+                ["MethodInfoSet"] = 11, // 3 Create (parameter, result), _methods, the constructor, Contains, 2 GetEnumerator
+                ["NullableProperty"] = 4, // 2 + 2
+                ["ObjectMethod"] = 6, // 3 + 3
+                ["ReflectionInfo"] = 48, // 8 Constructor, 9 Method, Property, IndexerGet, IndexerSet and 4 extractors, each (lambda, result)
+                ["RegexMethod"] = 27, // 9 MethodInfo + 3 set fields, 12 properties, IsIsMatchMethod (expression, 2 outs)
+                ["StringMethod"] = 218, // 111 fields, 107 properties
+                ["StringProperty"] = 2, // 1 + 1
+                ["TupleMethod"] = 18, // 9 + 9
+                ["TupleOrValueTupleConstructor"] = 1,
+                ["TupleOrValueTupleMethod"] = 2, // 1 + 1
+                ["ValueTupleMethod"] = 18 // 9 + 9
+            });
+            visited.Should().HaveCount(595);
+        }
+
+        [Fact]
+        public void Task2_pins()
+        {
+            // G19: the only flow attributes of the 31 types are [NotNullWhen(true)] on RegexMethod.IsIsMatchMethod's outs (G4)
+            AllFlowAttributes(Task2Types()).Should().BeEquivalentTo(
+                "RegexMethod.IsIsMatchMethod(inputExpression): NotNullWhenAttribute(True)",
+                "RegexMethod.IsIsMatchMethod(regex): NotNullWhenAttribute(True)");
+            AssertParameters(Methods(typeof(RegexMethod), "IsIsMatchMethod").Single(), "inputExpression", "regex");
+
+            // G1: MethodInfoSet.Create takes sequences of MethodInfo? (the TFM-conditional members go in as null and are
+            // filtered out); the set itself, the private Create(HashSet<MethodInfo>), Contains and the enumerator stay non-null
+            var creates = Methods(typeof(MethodInfoSet), "Create");
+            creates.Should().HaveCount(3);
+            var createWithMethods = creates.Single(m => m.GetParameters()[0].Name == "methods");
+            Param(createWithMethods, "methods").ReadState.Should().Be(NullabilityState.NotNull);
+            GenericArgumentStates(Param(createWithMethods, "methods")).Should().Equal(NullabilityState.Nullable);
+            var createWithMethodSets = creates.Single(m => m.GetParameters()[0].Name == "methodSets");
+            GenericArgumentStates(Param(createWithMethodSets, "methodSets")).Should().Equal(NullabilityState.NotNull, NullabilityState.Nullable);
+            var createWithHashSet = creates.Single(m => m.GetParameters()[0].Name == "hashSet");
+            GenericArgumentStates(Param(createWithHashSet, "hashSet")).Should().Equal(NullabilityState.NotNull);
+            foreach (var create in creates)
+            {
+                Return(create).ReadState.Should().Be(NullabilityState.NotNull);
+            }
+
+            GenericArgumentStates(Param(typeof(MethodInfoSet).GetConstructors().Single(), "methods")).Should().Equal(NullabilityState.NotNull);
+            GenericArgumentStates(Return(Methods(typeof(MethodInfoSet), "GetEnumerator").Single(m => m.ReturnType.IsGenericType))).Should().Equal(NullabilityState.NotNull);
+
+            // G2/G22: ReflectionInfo's extractors return non-null members, except IndexerSet (GetSetMethod())
+            foreach (var name in new[] { "Constructor", "Method", "Property", "IndexerGet", "ExtractPropertyInfoFromLambda" })
+            {
+                foreach (var method in Methods(typeof(ReflectionInfo), name))
+                {
+                    Return(method).ReadState.Should().Be(NullabilityState.NotNull, $"ReflectionInfo.{name}");
+                    AssertParameters(method);
+                }
+            }
+
+            Return(Methods(typeof(ReflectionInfo), "IndexerSet").Single()).ReadState.Should().Be(NullabilityState.Nullable);
+
+            // the predicates whose bodies dereference their argument stay non-null (DictionaryConstructor reads
+            // constructor.DeclaringType first; the method predicates read method.IsStatic, method.Name or method.DeclaringType)
+            AssertParameters(Methods(typeof(DictionaryConstructor), "IsWithIEnumerableKeyValuePairConstructor").Single());
+            AssertParameters(Methods(typeof(BsonValueMethod), "IsGetItemWithIntMethod").Single());
+            AssertParameters(Methods(typeof(ListMethod), "IsExistsMethod").Single());
+            AssertParameters(Methods(typeof(ISetMethod), "IsSetEqualsMethod").Single());
+        }
+
+        [Fact]
+        public void Task2_interface_parity()
+        {
+            // MethodInfoSet copies IReadOnlyMethodInfoSet's shapes; both carry IEnumerable<MethodInfo> with a non-null type
+            // argument on their InterfaceImpl rows (position 0 is the interface itself, flag 0 for an InterfaceImpl row)
+            AssertInterfaceParity(typeof(MethodInfoSet), typeof(IReadOnlyMethodInfoSet));
+            InterfaceImplNullableFlag(typeof(IReadOnlyMethodInfoSet), typeof(IEnumerable<>), 0).Should().Be(0);
+            InterfaceImplNullableFlag(typeof(IReadOnlyMethodInfoSet), typeof(IEnumerable<>), 1).Should().Be(1);
+            InterfaceImplNullableFlag(typeof(MethodInfoSet), typeof(IEnumerable<>), 0).Should().Be(0);
+            InterfaceImplNullableFlag(typeof(MethodInfoSet), typeof(IEnumerable<>), 1).Should().Be(1);
+        }
+
+        [Fact]
+        public void MethodInfoSet_filters_null_members_and_matches_generic_method_definitions()
+        {
+            var concat = StringMethod.ConcatWith2Strings;
+            var set = MethodInfoSet.Create(new MethodInfo[] { null, concat, null });
+            set.Should().Equal(concat);
+            set.Contains(concat).Should().BeTrue();
+            set.Contains(StringMethod.ContainsWithString).Should().BeFalse();
+
+            var select = typeof(Enumerable).GetMethods().First(m => m.Name == nameof(Enumerable.Select));
+            var union = MethodInfoSet.Create(new IEnumerable<MethodInfo>[] { set, new MethodInfo[] { null }, new[] { select } });
+            union.Should().BeEquivalentTo(new[] { concat, select });
+            union.Contains(select.MakeGenericMethod(typeof(int), typeof(string))).Should().BeTrue("a constructed generic method matches its definition");
+            MethodInfoSet.Create(new MethodInfo[] { null }).Should().BeEmpty();
+
+            // more than 4 members are held in a HashSet, 4 or fewer in an array: same contents either way
+            var many = MethodInfoSet.Create(new[] { MathMethod.Acos, MathMethod.Asin, MathMethod.Atan, MathMethod.Cos, MathMethod.Sin });
+            many.Should().HaveCount(5);
+            many.Contains(MathMethod.Sin).Should().BeTrue();
+
+            // a non-conditional framework constant is non-null on every target framework (the G1 members are not pinned by value)
+            StringMethod.ContainsWithString.Should().NotBeNull();
+            MathMethod.TrigonometricMethods.Contains(MathMethod.Acos).Should().BeTrue();
+        }
+
+        [Fact]
+        public void ReflectionInfo_extracts_the_named_members()
+        {
+            ReflectionInfo.Constructor(() => new BsonDocument()).Should().BeSameAs(typeof(BsonDocument).GetConstructor(Type.EmptyTypes));
+            BsonDocumentConstructor.WithNoParameters.Should().BeSameAs(typeof(BsonDocument).GetConstructor(Type.EmptyTypes));
+            ReflectionInfo.Constructor((int year, int month, int day) => new DateTime(year, month, day))
+                .Should().BeSameAs(typeof(DateTime).GetConstructor(new[] { typeof(int), typeof(int), typeof(int) }));
+
+            // G15: the n!.Value lambda names Nullable<T>.Value (the generic type definition's property)
+            NullableProperty.Value.Should().BeSameAs(typeof(Nullable<>).GetProperty(nameof(Nullable<int>.Value)));
+            NullableProperty.HasValue.Should().BeSameAs(typeof(Nullable<>).GetProperty(nameof(Nullable<int>.HasValue)));
+            ReflectionInfo.Property((string s) => s.Length).Should().BeSameAs(typeof(string).GetProperty(nameof(string.Length)));
+
+            ReflectionInfo.Method((string s) => s.Trim()).Should().BeSameAs(typeof(string).GetMethod(nameof(string.Trim), Type.EmptyTypes));
+            ReflectionInfo.IndexerGet((List<int> list, int index) => list[index]).Should().BeSameAs(typeof(List<int>).GetMethod("get_Item"));
+
+            // G22: IndexerSet has no caller; it returns the setter, or null for a get-only indexer
+            ReflectionInfo.IndexerSet((List<int> list, int index) => list[index]).Should().BeSameAs(typeof(List<int>).GetMethod("set_Item"));
+            ReflectionInfo.IndexerSet((string s, int index) => s[index]).Should().BeNull();
+        }
+
+        [Fact]
+        public void RegexMethod_IsIsMatchMethod_returns_null_outs_on_the_false_path()
+        {
+            var input = Expression.Parameter(typeof(string), "input");
+            var trim = Expression.Call(input, typeof(string).GetMethod(nameof(string.Trim), Type.EmptyTypes));
+            RegexMethod.IsIsMatchMethod(trim, out var inputExpression, out var regex).Should().BeFalse();
+            inputExpression.Should().BeNull();
+            regex.Should().BeNull();
+
+            var staticIsMatch = Expression.Call(RegexMethod.StaticIsMatch, input, Expression.Constant("^a"));
+            RegexMethod.IsIsMatchMethod(staticIsMatch, out inputExpression, out regex).Should().BeTrue();
+            inputExpression.Should().BeSameAs(input);
+            regex.ToString().Should().Be("^a");
+
+            var withOptions = Expression.Call(RegexMethod.StaticIsMatchWithOptions, input, Expression.Constant("^a"), Expression.Constant(RegexOptions.IgnoreCase));
+            RegexMethod.IsIsMatchMethod(withOptions, out inputExpression, out regex).Should().BeTrue();
+            regex.Options.Should().Be(RegexOptions.IgnoreCase);
+
+            var pattern = Expression.Parameter(typeof(string), "pattern");
+            RegexMethod.IsIsMatchMethod(Expression.Call(RegexMethod.StaticIsMatch, input, pattern), out inputExpression, out regex).Should().BeFalse();
+            inputExpression.Should().BeNull("the false path resets the input assigned before the pattern test");
+            regex.Should().BeNull();
+            var options = Expression.Parameter(typeof(RegexOptions), "options");
+            RegexMethod.IsIsMatchMethod(Expression.Call(RegexMethod.StaticIsMatchWithOptions, input, Expression.Constant("^a"), options), out inputExpression, out regex).Should().BeFalse();
+            regex.Should().BeNull();
+
+            var instanceIsMatch = Expression.Call(Expression.Constant(new Regex("^b")), RegexMethod.IsMatch, input);
+            RegexMethod.IsIsMatchMethod(instanceIsMatch, out inputExpression, out regex).Should().BeTrue();
+            regex.ToString().Should().Be("^b");
+            var regexParameter = Expression.Parameter(typeof(Regex), "r");
+            RegexMethod.IsIsMatchMethod(Expression.Call(regexParameter, RegexMethod.IsMatch, input), out inputExpression, out regex).Should().BeFalse();
+
+            // the two hybrid exceptions, unchanged: a null Regex constant is handed out on the true path (both callers then
+            // throw ArgumentNullException from the BsonRegularExpression constructor), and a null pattern constant throws
+            // ArgumentNullException from the Regex constructor
+            var nullRegex = Expression.Call(Expression.Constant(null, typeof(Regex)), RegexMethod.IsMatch, input);
+            RegexMethod.IsIsMatchMethod(nullRegex, out inputExpression, out regex).Should().BeTrue();
+            regex.Should().BeNull();
+            var nullPattern = Expression.Call(RegexMethod.StaticIsMatch, input, Expression.Constant(null, typeof(string)));
+            Record.Exception(() => RegexMethod.IsIsMatchMethod(nullPattern, out _, out _)).Should().BeOfType<ArgumentNullException>();
+        }
+
+        [Fact]
+        public void Framework_predicates_accept_null_constructors_and_match_their_members()
+        {
+            // P3: the constructor predicates that test constructor != null (the nullable NewExpression.Constructor)
+            HashSetConstructor.IsWithCollectionConstructor(null).Should().BeFalse();
+            ListConstructor.IsWithCollectionConstructor(null).Should().BeFalse();
+            KeyValuePairConstructor.IsWithKeyAndValueConstructor(null).Should().BeFalse();
+            TupleOrValueTupleConstructor.IsTupleOrValueTupleConstructor(null).Should().BeFalse();
+            HashSetConstructor.IsWithCollectionConstructor(typeof(HashSet<int>).GetConstructor(new[] { typeof(IEnumerable<int>) })).Should().BeTrue();
+            ListConstructor.IsWithCollectionConstructor(typeof(List<int>).GetConstructor(new[] { typeof(IEnumerable<int>) })).Should().BeTrue();
+            ListConstructor.IsWithCollectionConstructor(typeof(List<int>).GetConstructor(Type.EmptyTypes)).Should().BeFalse();
+            KeyValuePairConstructor.IsWithKeyAndValueConstructor(typeof(KeyValuePair<int, string>).GetConstructor(new[] { typeof(int), typeof(string) })).Should().BeTrue();
+            TupleOrValueTupleConstructor.IsTupleOrValueTupleConstructor(typeof(Tuple<int, string>).GetConstructor(new[] { typeof(int), typeof(string) })).Should().BeTrue();
+            TupleOrValueTupleConstructor.IsTupleOrValueTupleConstructor(typeof(List<int>).GetConstructor(Type.EmptyTypes)).Should().BeFalse();
+            DictionaryConstructor.IsWithIEnumerableKeyValuePairConstructor(typeof(Dictionary<string, int>).GetConstructor(new[] { typeof(IEnumerable<KeyValuePair<string, int>>) })).Should().BeTrue();
+            DictionaryConstructor.IsWithIEnumerableKeyValuePairConstructor(typeof(Dictionary<string, int>).GetConstructor(Type.EmptyTypes)).Should().BeFalse();
+
+            // G2b: the method predicates read the declaring type of the methods a C# expression tree calls
+            var trim = typeof(string).GetMethod(nameof(string.Trim), Type.EmptyTypes);
+            var isNullOrEmpty = typeof(string).GetMethod(nameof(string.IsNullOrEmpty));
+            BsonValueMethod.IsGetItemWithIntMethod(BsonValueMethod.GetItemWithInt).Should().BeTrue();
+            BsonValueMethod.IsGetItemWithIntMethod(typeof(BsonDocument).GetMethod("get_Item", new[] { typeof(int) })).Should().BeTrue("BsonDocument is a BsonValue subclass");
+            BsonValueMethod.IsGetItemWithStringMethod(BsonValueMethod.GetItemWithString).Should().BeTrue();
+            BsonValueMethod.IsGetItemWithIntMethod(trim).Should().BeFalse();
+            DictionaryMethod.IsContainsKeyMethod(typeof(Dictionary<string, int>).GetMethod("ContainsKey")).Should().BeTrue();
+            DictionaryMethod.IsGetItemWithKeyMethod(typeof(Dictionary<string, int>).GetMethod("get_Item")).Should().BeTrue();
+            DictionaryMethod.IsContainsKeyMethod(isNullOrEmpty).Should().BeFalse();
+            IListMethod.IsGetItemWithIntMethod(typeof(List<int>).GetMethod("get_Item")).Should().BeTrue();
+            IListMethod.IsGetItemWithIntMethod(isNullOrEmpty).Should().BeFalse();
+            ISetMethod.IsSetEqualsMethod(typeof(HashSet<int>).GetMethod("SetEquals")).Should().BeTrue();
+            ISetMethod.IsSetEqualsMethod(trim).Should().BeFalse();
+            ListMethod.IsExistsMethod(typeof(List<int>).GetMethod("Exists")).Should().BeTrue();
+            ListMethod.IsExistsMethod(trim).Should().BeFalse();
+            IComparableMethod.IsCompareToMethod(typeof(int).GetMethod("CompareTo", new[] { typeof(int) })).Should().BeTrue();
+            IComparableMethod.IsCompareToMethod(typeof(IComparable<string>).GetMethod("CompareTo")).Should().BeTrue();
+            IComparableMethod.IsCompareToMethod(trim).Should().BeFalse();
         }
     }
 }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Reflection;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
@@ -21,11 +23,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
 {
     internal static class HashSetConstructor
     {
-        public static bool IsWithCollectionConstructor(ConstructorInfo constructor)
+        public static bool IsWithCollectionConstructor(ConstructorInfo? constructor)
         {
             if (constructor != null)
             {
-                var declaringType = constructor.DeclaringType;
+                var declaringType = constructor.DeclaringType!; // invariant: a NewExpression constructor always has a declaring type (Expression.New requires one)
                 var parameters = constructor.GetParameters();
                 return
                     declaringType.IsConstructedGenericType &&

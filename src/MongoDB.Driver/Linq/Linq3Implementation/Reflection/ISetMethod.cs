@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Reflection;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
@@ -24,7 +26,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         public static bool IsSetEqualsMethod(MethodInfo method)
         {
             // many types implement a SetEquals method but the declaringType should always implement ISet<T>
-            var declaringType = method.DeclaringType;
+            var declaringType = method.DeclaringType!; // invariant: a method of a C#-compiled expression tree always has a declaring type (only module-level methods have none); exception: a hand-built tree calling a module-level method throws NullReferenceException from ImplementsISet as before
             return
                 declaringType.ImplementsISet(out var itemType) &&
                 method.IsPublic &&

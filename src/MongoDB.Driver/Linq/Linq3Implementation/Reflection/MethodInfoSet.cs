@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,20 +29,20 @@ internal interface IReadOnlyMethodInfoSet : IEnumerable<MethodInfo>
 
 internal class MethodInfoSet : IReadOnlyMethodInfoSet
 {
-    public static IReadOnlyMethodInfoSet Create(IEnumerable<MethodInfo> methods)
+    public static IReadOnlyMethodInfoSet Create(IEnumerable<MethodInfo?> methods)
     {
         var hashSet = new HashSet<MethodInfo>();
-        hashSet.UnionWith(methods.Where(m => m != null));
+        hashSet.UnionWith(methods.Where(m => m != null)!); // invariant: the Where removes the null entries
         return Create(hashSet);
     }
 
-    public static IReadOnlyMethodInfoSet Create(IEnumerable<IEnumerable<MethodInfo>> methodSets)
+    public static IReadOnlyMethodInfoSet Create(IEnumerable<IEnumerable<MethodInfo?>> methodSets)
     {
         var hashSet = new HashSet<MethodInfo>();
 
         foreach (var methodSet in methodSets)
         {
-            hashSet.UnionWith(methodSet.Where(m => m != null));
+            hashSet.UnionWith(methodSet.Where(m => m != null)!); // invariant: the Where removes the null entries
         }
 
         return Create(hashSet);

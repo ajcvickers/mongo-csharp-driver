@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -24,7 +26,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         public static bool IsExistsMethod(MethodInfo method)
             =>
                 method.DeclaringType is var declaringType &&
-                declaringType.IsConstructedGenericType &&
+                declaringType!.IsConstructedGenericType && // invariant: a method of a C#-compiled expression tree always has a declaring type (only module-level methods have none); exception: a hand-built tree calling a module-level method throws NullReferenceException here as before
                 declaringType.GetGenericTypeDefinition() == typeof(List<>) &&
                 declaringType.GetGenericArguments() is var genericArguments &&
                 genericArguments.Length == 1 &&

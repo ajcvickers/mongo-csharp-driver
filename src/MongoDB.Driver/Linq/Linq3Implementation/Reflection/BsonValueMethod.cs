@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Reflection;
 using MongoDB.Bson;
 
@@ -35,7 +37,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         public static bool IsGetItemWithIntMethod(MethodInfo method)
         {
             return
-                (method.DeclaringType == typeof(BsonValue) || method.DeclaringType.IsSubclassOf(typeof(BsonValue))) &&
+                (method.DeclaringType == typeof(BsonValue) || method.DeclaringType!.IsSubclassOf(typeof(BsonValue))) && // invariant: a method of a C#-compiled expression tree always has a declaring type (only module-level methods have none); exception: a hand-built tree calling a module-level method throws NullReferenceException here as before
                 !method.IsStatic &&
                 method.Name == "get_Item" &&
                 method.GetParameters() is var parameters &&
@@ -47,7 +49,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         public static bool IsGetItemWithStringMethod(MethodInfo method)
         {
             return
-                (method.DeclaringType == typeof(BsonValue) || method.DeclaringType.IsSubclassOf(typeof(BsonValue))) &&
+                (method.DeclaringType == typeof(BsonValue) || method.DeclaringType!.IsSubclassOf(typeof(BsonValue))) && // invariant: a method of a C#-compiled expression tree always has a declaring type (only module-level methods have none); exception: a hand-built tree calling a module-level method throws NullReferenceException here as before
                 !method.IsStatic &&
                 method.Name == "get_Item" &&
                 method.GetParameters() is var parameters &&

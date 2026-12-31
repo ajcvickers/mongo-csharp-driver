@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Reflection;
 
 namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
@@ -25,7 +27,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         static NullableProperty()
         {
             __hasValue = ReflectionInfo.Property((int? n) => n.HasValue);
-            __value = ReflectionInfo.Property((int? n) => n.Value);
+            __value = ReflectionInfo.Property((int? n) => n!.Value); // invariant: the lambda only names the member; it is never invoked
         }
 
         public static PropertyInfo HasValue => __hasValue;

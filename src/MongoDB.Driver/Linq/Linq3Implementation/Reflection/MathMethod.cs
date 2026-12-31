@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Reflection;
 
@@ -28,12 +30,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         private static readonly MethodInfo __absSByte;
         private static readonly MethodInfo __absSingle;
         private static readonly MethodInfo __acos;
-        private static readonly MethodInfo __acosh = null; // null when target framework does not have this method
+        private static readonly MethodInfo? __acosh = null; // null when target framework does not have this method
         private static readonly MethodInfo __asin;
-        private static readonly MethodInfo __asinh = null; // null when target framework does not have this method
+        private static readonly MethodInfo? __asinh = null; // null when target framework does not have this method
         private static readonly MethodInfo __atan;
         private static readonly MethodInfo __atan2;
-        private static readonly MethodInfo __atanh = null; // null when target framework does not have this method
+        private static readonly MethodInfo? __atanh = null; // null when target framework does not have this method
         private static readonly MethodInfo __ceilingWithDecimal;
         private static readonly MethodInfo __ceilingWithDouble;
         private static readonly MethodInfo __cos;
@@ -165,12 +167,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         public static MethodInfo AbsSByte => __absSByte;
         public static MethodInfo AbsSingle => __absSingle;
         public static MethodInfo Acos => __acos;
-        public static MethodInfo Acosh => __acosh;
+        public static MethodInfo? Acosh => __acosh;
         public static MethodInfo Asin => __asin;
-        public static MethodInfo Asinh => __asinh;
+        public static MethodInfo? Asinh => __asinh;
         public static MethodInfo Atan => __atan;
         public static MethodInfo Atan2 => __atan2;
-        public static MethodInfo Atanh => __atanh;
+        public static MethodInfo? Atanh => __atanh;
         public static MethodInfo CeilingWithDecimal => __ceilingWithDecimal;
         public static MethodInfo CeilingWithDouble => __ceilingWithDouble;
         public static MethodInfo Cos => __cos;

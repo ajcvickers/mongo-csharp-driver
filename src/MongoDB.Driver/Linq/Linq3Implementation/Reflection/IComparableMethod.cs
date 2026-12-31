@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Reflection;
 
@@ -30,7 +32,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
                 method.ReturnType == typeof(int) &&
                 parameters.Length == 1)
             {
-                var declaringType = method.DeclaringType;
+                var declaringType = method.DeclaringType!; // invariant: an instance method (!IsStatic checked above) always has a declaring type (only module-level methods, which are static, have none)
                 var parameterType = parameters[0].ParameterType;
 
                 if (parameterType == typeof(object) || parameterType == declaringType)

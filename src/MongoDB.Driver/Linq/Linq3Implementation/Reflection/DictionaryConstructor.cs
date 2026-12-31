@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Reflection;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
@@ -23,7 +25,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
     {
         public static bool IsWithIEnumerableKeyValuePairConstructor(ConstructorInfo constructor)
         {
-            var declaringType = constructor.DeclaringType;
+            var declaringType = constructor.DeclaringType!; // invariant: a NewExpression constructor always has a declaring type (Expression.New requires one)
             var parameters = constructor.GetParameters();
             return
                 declaringType.IsConstructedGenericType &&

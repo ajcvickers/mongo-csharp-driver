@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -77,19 +79,19 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         public static MethodInfo IndexerGet<TObject, TIndex, TValue>(Expression<Func<TObject, TIndex, TValue>> lambda) =>
             ExtractMethodInfoFromLambda(lambda);
 
-        public static MethodInfo IndexerSet<TObject, TIndex, TValue>(Expression<Func<TObject, TIndex, TValue>> lambda) =>
+        public static MethodInfo? IndexerSet<TObject, TIndex, TValue>(Expression<Func<TObject, TIndex, TValue>> lambda) =>
             ExtractIndexerSetMethodInfoFromLambda(lambda);
 
         private static ConstructorInfo ExtractConstructorInfoFromLambda(LambdaExpression lambda)
         {
             var newExpression = (NewExpression)lambda.Body;
-            return newExpression.Constructor;
+            return newExpression.Constructor!; // invariant: every in-repo ReflectionInfo.Constructor lambda calls a class constructor or a constructor with arguments (Constructor is null only for new S() of a struct)
         }
 
-        private static MethodInfo ExtractIndexerSetMethodInfoFromLambda(LambdaExpression lambda)
+        private static MethodInfo? ExtractIndexerSetMethodInfoFromLambda(LambdaExpression lambda)
         {
             var getMethod = ExtractMethodInfoFromLambda(lambda);
-            var declaringType = getMethod.DeclaringType;
+            var declaringType = getMethod.DeclaringType!; // invariant: an IndexerSet lambda calls an indexer getter, an instance method, which always has a declaring type (only module-level methods, which are static, have none)
             foreach (var propertyInfo in declaringType.GetProperties())
             {
                 if (propertyInfo.GetGetMethod() == getMethod)
@@ -119,11 +121,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
             var propertyExpression = (MemberExpression)lambda.Body;
             var propertyInfo = (PropertyInfo)propertyExpression.Member;
 
-            var declaringType = propertyInfo.DeclaringType;
+            var declaringType = propertyInfo.DeclaringType!; // invariant: every in-repo ReflectionInfo.Property lambda names a property of a C# type (only module-level members have no declaring type)
             if (declaringType.IsConstructedGenericType)
             {
                 var declaringTypeDefinition = declaringType.GetGenericTypeDefinition();
-                propertyInfo = declaringTypeDefinition.GetProperty(propertyInfo.Name);
+                propertyInfo = declaringTypeDefinition.GetProperty(propertyInfo.Name)!; // invariant: the generic type definition declares the same property
             }
 
             return propertyInfo;

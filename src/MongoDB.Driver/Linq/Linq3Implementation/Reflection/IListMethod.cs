@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Reflection;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
 
@@ -28,7 +30,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
                 method.GetParameters() is var parameters &&
                 parameters.Length == 1 &&
                 parameters[0].ParameterType == typeof(int) &&
-                method.DeclaringType.ImplementsIList(out var itemType) &&
+                method.DeclaringType!.ImplementsIList(out var itemType) && // invariant: an instance method (!IsStatic checked above) always has a declaring type (only module-level methods, which are static, have none)
                 method.ReturnType == itemType;
         }
     }

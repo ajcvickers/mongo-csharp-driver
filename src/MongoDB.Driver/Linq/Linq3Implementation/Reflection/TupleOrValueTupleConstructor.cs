@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Reflection;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
 
@@ -20,10 +22,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection;
 
 internal static class TupleOrValueTupleConstructor
 {
-    public static bool IsTupleOrValueTupleConstructor(ConstructorInfo constructor)
+    public static bool IsTupleOrValueTupleConstructor(ConstructorInfo? constructor)
     {
         return
             constructor != null &&
-            constructor.DeclaringType.IsTupleOrValueTuple();
+            constructor.DeclaringType!.IsTupleOrValueTuple(); // invariant: a NewExpression constructor always has a declaring type (Expression.New requires one)
     }
 }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -23,13 +25,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection;
 
 internal static class MemoryExtensionsMethod
 {
-    private static readonly MethodInfo __containsWithReadOnlySpanAndValue;
-    private static readonly MethodInfo __containsWithReadOnlySpanAndValueAndComparer;
-    private static readonly MethodInfo __containsWithSpanAndValue;
-    private static readonly MethodInfo __sequenceEqualWithReadOnlySpanAndReadOnlySpan;
-    private static readonly MethodInfo __sequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer;
-    private static readonly MethodInfo __sequenceEqualWithSpanAndReadOnlySpan;
-    private static readonly MethodInfo __sequenceEqualWithSpanAndReadOnlySpanAndComparer;
+    private static readonly MethodInfo? __containsWithReadOnlySpanAndValue;
+    private static readonly MethodInfo? __containsWithReadOnlySpanAndValueAndComparer;
+    private static readonly MethodInfo? __containsWithSpanAndValue;
+    private static readonly MethodInfo? __sequenceEqualWithReadOnlySpanAndReadOnlySpan;
+    private static readonly MethodInfo? __sequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer;
+    private static readonly MethodInfo? __sequenceEqualWithSpanAndReadOnlySpan;
+    private static readonly MethodInfo? __sequenceEqualWithSpanAndReadOnlySpanAndComparer;
 
     static MemoryExtensionsMethod()
     {
@@ -42,15 +44,15 @@ internal static class MemoryExtensionsMethod
         __sequenceEqualWithSpanAndReadOnlySpanAndComparer = GetSequenceEqualWithSpanAndReadOnlySpanAndComparer();
     }
 
-    public static MethodInfo ContainsWithReadOnlySpanAndValue => __containsWithReadOnlySpanAndValue;
-    public static MethodInfo ContainsWithReadOnlySpanAndValueAndComparer => __containsWithReadOnlySpanAndValueAndComparer;
-    public static MethodInfo ContainsWithSpanAndValue => __containsWithSpanAndValue;
-    public static MethodInfo SequenceEqualWithReadOnlySpanAndReadOnlySpan => __sequenceEqualWithReadOnlySpanAndReadOnlySpan;
-    public static MethodInfo SequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer => __sequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer;
-    public static MethodInfo SequenceEqualWithSpanAndReadOnlySpan => __sequenceEqualWithSpanAndReadOnlySpan;
-    public static MethodInfo SequenceEqualWithSpanAndReadOnlySpanAndComparer => __sequenceEqualWithSpanAndReadOnlySpanAndComparer;
+    public static MethodInfo? ContainsWithReadOnlySpanAndValue => __containsWithReadOnlySpanAndValue;
+    public static MethodInfo? ContainsWithReadOnlySpanAndValueAndComparer => __containsWithReadOnlySpanAndValueAndComparer;
+    public static MethodInfo? ContainsWithSpanAndValue => __containsWithSpanAndValue;
+    public static MethodInfo? SequenceEqualWithReadOnlySpanAndReadOnlySpan => __sequenceEqualWithReadOnlySpanAndReadOnlySpan;
+    public static MethodInfo? SequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer => __sequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer;
+    public static MethodInfo? SequenceEqualWithSpanAndReadOnlySpan => __sequenceEqualWithSpanAndReadOnlySpan;
+    public static MethodInfo? SequenceEqualWithSpanAndReadOnlySpanAndComparer => __sequenceEqualWithSpanAndReadOnlySpanAndComparer;
 
-    private static MethodInfo GetContainsWithReadOnlySpanAndValueMethod()
+    private static MethodInfo? GetContainsWithReadOnlySpanAndValueMethod()
     {
         return
             typeof(MemoryExtensions)
@@ -63,7 +65,7 @@ internal static class MemoryExtensionsMethod
                     valueParameter.ParameterType == itemType);
     }
 
-    private static MethodInfo GetContainsWithReadOnlySpanAndValueAndComparerMethod()
+    private static MethodInfo? GetContainsWithReadOnlySpanAndValueAndComparerMethod()
     {
         return
             typeof(MemoryExtensions)
@@ -77,7 +79,7 @@ internal static class MemoryExtensionsMethod
                     comparerParameter.ParameterType == typeof(IEqualityComparer<>).MakeGenericType(itemType));
     }
 
-    private static MethodInfo GetContainsWithSpanAndValueMethod()
+    private static MethodInfo? GetContainsWithSpanAndValueMethod()
     {
         return
             typeof(MemoryExtensions)
@@ -90,7 +92,7 @@ internal static class MemoryExtensionsMethod
                     valueParameter.ParameterType == itemType);
     }
 
-    private static MethodInfo GetSequenceEqualWithReadOnlySpanAndReadOnlySpan()
+    private static MethodInfo? GetSequenceEqualWithReadOnlySpanAndReadOnlySpan()
     {
         return
             typeof(MemoryExtensions)
@@ -103,7 +105,7 @@ internal static class MemoryExtensionsMethod
                     otherParameter.ParameterType.IsReadOnlySpanOf(itemType));
     }
 
-    private static MethodInfo GetSequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer()
+    private static MethodInfo? GetSequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer()
     {
         return
             typeof(MemoryExtensions)
@@ -117,7 +119,7 @@ internal static class MemoryExtensionsMethod
                     comparerParameter.ParameterType == typeof(IEqualityComparer<>).MakeGenericType(itemType));
     }
 
-    private static MethodInfo GetSequenceEqualWithSpanAndReadOnlySpan()
+    private static MethodInfo? GetSequenceEqualWithSpanAndReadOnlySpan()
     {
         return
             typeof(MemoryExtensions)
@@ -130,7 +132,7 @@ internal static class MemoryExtensionsMethod
                     otherParameter.ParameterType.IsReadOnlySpanOf(itemType));
     }
 
-    private static MethodInfo GetSequenceEqualWithSpanAndReadOnlySpanAndComparer()
+    private static MethodInfo? GetSequenceEqualWithSpanAndReadOnlySpanAndComparer()
     {
         return
             typeof(MemoryExtensions)

@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -83,7 +86,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
         public static IReadOnlyMethodInfoSet ReplaceOverloads => __replaceOverloads;
         public static IReadOnlyMethodInfoSet SplitOverloads => __splitOverloads;
 
-        public static bool IsIsMatchMethod(MethodCallExpression expression, out Expression inputExpression, out Regex regex)
+        public static bool IsIsMatchMethod(MethodCallExpression expression, [NotNullWhen(true)] out Expression? inputExpression, [NotNullWhen(true)] out Regex? regex)
         {
             var method = expression.Method;
             var arguments = expression.Arguments;
@@ -93,7 +96,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
                 var objectExpression = expression.Object;
                 if (objectExpression is ConstantExpression objectConstantExpression)
                 {
-                    regex = (Regex)objectConstantExpression.Value;
+                    regex = (Regex)objectConstantExpression.Value!; // invariant: the receiver of a translatable Regex.IsMatch call is a Regex object; exception: a null Regex constant is handed out as before and both callers throw ArgumentNullException from the BsonRegularExpression constructor
                     inputExpression = arguments[0];
                     return true;
                 }
@@ -108,7 +111,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
                 string pattern;
                 if (patternExpression is ConstantExpression patternConstantExpression)
                 {
-                    pattern = (string)patternConstantExpression.Value;
+                    pattern = (string)patternConstantExpression.Value!; // invariant: a pattern constant is a string; exception: a null pattern constant throws ArgumentNullException from the Regex constructor below as before
                 }
                 else
                 {
@@ -120,7 +123,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
                 {
                     if (optionsExpression is ConstantExpression optionsConstantExpression)
                     {
-                        options = (RegexOptions)optionsConstantExpression.Value;
+                        options = (RegexOptions)optionsConstantExpression.Value!; // invariant: a constant of the value-type RegexOptions parameter is never null
                     }
                     else
                     {

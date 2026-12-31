@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Reflection;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
 
@@ -25,7 +27,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
             return
                 !method.IsStatic &&
                 method.Name == "ContainsKey" &&
-                method.DeclaringType.ImplementsDictionaryInterface(out var keyType, out _) &&
+                method.DeclaringType!.ImplementsDictionaryInterface(out var keyType, out _) && // invariant: an instance method (!IsStatic checked above) always has a declaring type (only module-level methods, which are static, have none)
                 method.GetParameters() is var parameters &&
                 parameters.Length == 1 &&
                 parameters[0].ParameterType == keyType &&
@@ -37,7 +39,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
             return
                 !method.IsStatic &&
                 method.Name == "get_Item" &&
-                method.DeclaringType.ImplementsDictionaryInterface(out var keyType, out var valueType) &&
+                method.DeclaringType!.ImplementsDictionaryInterface(out var keyType, out var valueType) && // invariant: an instance method (!IsStatic checked above) always has a declaring type (only module-level methods, which are static, have none)
                 method.GetParameters() is var parameters &&
                 parameters.Length == 1 &&
                 parameters[0].ParameterType == keyType &&

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -37,11 +39,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
         private static readonly MethodInfo __concatWith3Strings;
         private static readonly MethodInfo __concatWith4Strings;
         private static readonly MethodInfo __concatWithStringArray;
-        private static readonly MethodInfo __containsWithChar;
-        private static readonly MethodInfo __containsWithCharAndComparisonType;
+        private static readonly MethodInfo? __containsWithChar;
+        private static readonly MethodInfo? __containsWithCharAndComparisonType;
         private static readonly MethodInfo __containsWithString;
-        private static readonly MethodInfo __containsWithStringAndComparisonType;
-        private static readonly MethodInfo __endsWithWithChar;
+        private static readonly MethodInfo? __containsWithStringAndComparisonType;
+        private static readonly MethodInfo? __endsWithWithChar;
         private static readonly MethodInfo __endsWithWithString;
         private static readonly MethodInfo __endsWithWithStringAndComparisonType;
         private static readonly MethodInfo __endsWithWithStringAndIgnoreCaseAndCulture;
@@ -67,17 +69,17 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
         private static readonly MethodInfo __isNullOrWhiteSpace;
         private static readonly MethodInfo __replaceWithChars;
         private static readonly MethodInfo __replaceWithString;
-        private static readonly MethodInfo __splitWithCharAndOptions;
-        private static readonly MethodInfo __splitWithCharAndCountAndOptions;
+        private static readonly MethodInfo? __splitWithCharAndOptions;
+        private static readonly MethodInfo? __splitWithCharAndCountAndOptions;
         private static readonly MethodInfo __splitWithChars;
         private static readonly MethodInfo __splitWithCharsAndCount;
         private static readonly MethodInfo __splitWithCharsAndCountAndOptions;
         private static readonly MethodInfo __splitWithCharsAndOptions;
-        private static readonly MethodInfo __splitWithStringAndOptions;
-        private static readonly MethodInfo __splitWithStringAndCountAndOptions;
+        private static readonly MethodInfo? __splitWithStringAndOptions;
+        private static readonly MethodInfo? __splitWithStringAndCountAndOptions;
         private static readonly MethodInfo __splitWithStringsAndCountAndOptions;
         private static readonly MethodInfo __splitWithStringsAndOptions;
-        private static readonly MethodInfo __startsWithWithChar;
+        private static readonly MethodInfo? __startsWithWithChar;
         private static readonly MethodInfo __startsWithWithString;
         private static readonly MethodInfo __startsWithWithStringAndComparisonType;
         private static readonly MethodInfo __startsWithWithStringAndIgnoreCaseAndCulture;
@@ -514,11 +516,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
         public static MethodInfo ConcatWith3Strings => __concatWith3Strings;
         public static MethodInfo ConcatWith4Strings => __concatWith4Strings;
         public static MethodInfo ConcatWithStringArray => __concatWithStringArray;
-        public static MethodInfo ContainsWithChar => __containsWithChar;
-        public static MethodInfo ContainsWithCharAndComparisonType => __containsWithCharAndComparisonType;
+        public static MethodInfo? ContainsWithChar => __containsWithChar;
+        public static MethodInfo? ContainsWithCharAndComparisonType => __containsWithCharAndComparisonType;
         public static MethodInfo ContainsWithString => __containsWithString;
-        public static MethodInfo ContainsWithStringAndComparisonType => __containsWithStringAndComparisonType;
-        public static MethodInfo EndsWithWithChar => __endsWithWithChar;
+        public static MethodInfo? ContainsWithStringAndComparisonType => __containsWithStringAndComparisonType;
+        public static MethodInfo? EndsWithWithChar => __endsWithWithChar;
         public static MethodInfo EndsWithWithString => __endsWithWithString;
         public static MethodInfo EndsWithWithStringAndComparisonType => __endsWithWithStringAndComparisonType;
         public static MethodInfo EndsWithWithStringAndIgnoreCaseAndCulture => __endsWithWithStringAndIgnoreCaseAndCulture;
@@ -550,7 +552,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
         public static MethodInfo SplitWithCharsAndOptions => __splitWithCharsAndOptions;
         public static MethodInfo SplitWithStringsAndCountAndOptions => __splitWithStringsAndCountAndOptions;
         public static MethodInfo SplitWithStringsAndOptions => __splitWithStringsAndOptions;
-        public static MethodInfo StartsWithWithChar => __startsWithWithChar;
+        public static MethodInfo? StartsWithWithChar => __startsWithWithChar;
         public static MethodInfo StartsWithWithString => __startsWithWithString;
         public static MethodInfo StartsWithWithStringAndComparisonType => __startsWithWithStringAndComparisonType;
         public static MethodInfo StartsWithWithStringAndIgnoreCaseAndCulture => __startsWithWithStringAndIgnoreCaseAndCulture;
