@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -60,7 +63,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
                 _candidates = candidates;
             }
 
-            public override Expression Visit(Expression expression)
+            [return: NotNullIfNotNull(nameof(expression))]
+            public override Expression? Visit(Expression? expression)
             {
                 if (expression == null)
                 {
@@ -188,15 +192,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
                 return node.Update(operand);
             }
 
-            private bool BothAreConstant<T>(Expression expression1, Expression expression2, out T constantValue1, out T constantValue2)
+            private bool BothAreConstant<T>(Expression expression1, Expression expression2, out T? constantValue1, out T? constantValue2)
             {
                 if (expression1 is ConstantExpression constantExpression1 &&
                     expression2 is ConstantExpression constantExpression2 &&
                     constantExpression1.Type == typeof(T) &&
                     constantExpression2.Type == typeof(T))
                 {
-                    constantValue1 = (T)constantExpression1.Value;
-                    constantValue2 = (T)constantExpression2.Value;
+                    constantValue1 = (T?)constantExpression1.Value;
+                    constantValue2 = (T?)constantExpression2.Value;
                     return true;
                 }
 
@@ -216,12 +220,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
                 return Expression.Constant(fn.DynamicInvoke(null), expression.Type);
             }
 
-            private bool IsConstant<T>(Expression expression, out T constantValue)
+            private bool IsConstant<T>(Expression expression, out T? constantValue)
             {
                 if (expression is ConstantExpression constantExpression1 &&
                     constantExpression1.Type == typeof(T))
                 {
-                    constantValue = (T)constantExpression1.Value;
+                    constantValue = (T?)constantExpression1.Value;
                     return true;
                 }
 
@@ -252,7 +256,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
 
             public HashSet<Expression> Candidates => _candidates;
 
-            public override Expression Visit(Expression expression)
+            [return: NotNullIfNotNull(nameof(expression))]
+            public override Expression? Visit(Expression? expression)
             {
                 if (expression != null)
                 {

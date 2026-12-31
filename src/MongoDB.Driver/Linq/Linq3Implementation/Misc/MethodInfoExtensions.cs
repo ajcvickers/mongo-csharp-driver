@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using MongoDB.Driver.Linq.Linq3Implementation.Reflection;
@@ -22,7 +25,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
 {
     internal static class MethodInfoExtensions
     {
-        public static bool Has1GenericArgument(this MethodInfo method, out Type genericArgument)
+        public static bool Has1GenericArgument(this MethodInfo method, [NotNullWhen(true)] out Type? genericArgument)
         {
             if (method.IsGenericMethod &&
                 method.GetGenericArguments() is var genericArguments &&
@@ -36,7 +39,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return false;
         }
 
-        public static bool Has2Parameters(this MethodInfo method, out ParameterInfo parameter1, out ParameterInfo parameter2)
+        public static bool Has2Parameters(this MethodInfo method, [NotNullWhen(true)] out ParameterInfo? parameter1, [NotNullWhen(true)] out ParameterInfo? parameter2)
         {
             if (method.GetParameters() is var parameters &&
                 parameters.Length == 2)
@@ -51,7 +54,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return false;
         }
 
-        public static bool Has3Parameters(this MethodInfo method, out ParameterInfo parameter1, out ParameterInfo parameter2, out ParameterInfo parameter3)
+        public static bool Has3Parameters(this MethodInfo method, [NotNullWhen(true)] out ParameterInfo? parameter1, [NotNullWhen(true)] out ParameterInfo? parameter2, [NotNullWhen(true)] out ParameterInfo? parameter3)
         {
             if (method.GetParameters() is var parameters &&
                 parameters.Length == 3)
@@ -68,7 +71,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return false;
         }
 
-        public static bool Is(this MethodInfo method, MethodInfo comparand)
+        public static bool Is(this MethodInfo method, MethodInfo? comparand)
         {
             if (comparand != null)
             {
@@ -96,7 +99,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
                 method.GetParameters() is var parameters &&
                 parameters.Length == 1)
             {
-                var declaringType = method.DeclaringType;
+                var declaringType = method.DeclaringType!; // invariant: an instance method (!IsStatic checked above) always has a declaring type (only module-level functions, which are static, have none)
                 var comparandType = declaringType switch
                 {
                     _ when declaringType == typeof(IComparable) => typeof(object),
@@ -111,17 +114,17 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return false;
         }
 
-        public static bool IsOneOf(this MethodInfo method, MethodInfo comparand1, MethodInfo comparand2)
+        public static bool IsOneOf(this MethodInfo method, MethodInfo? comparand1, MethodInfo? comparand2)
         {
             return method.Is(comparand1) || method.Is(comparand2);
         }
 
-        public static bool IsOneOf(this MethodInfo method, MethodInfo comparand1, MethodInfo comparand2, MethodInfo comparand3)
+        public static bool IsOneOf(this MethodInfo method, MethodInfo? comparand1, MethodInfo? comparand2, MethodInfo? comparand3)
         {
             return method.Is(comparand1) || method.Is(comparand2) || method.Is(comparand3);
         }
 
-        public static bool IsOneOf(this MethodInfo method, MethodInfo comparand1, MethodInfo comparand2, MethodInfo comparand3, MethodInfo comparand4)
+        public static bool IsOneOf(this MethodInfo method, MethodInfo? comparand1, MethodInfo? comparand2, MethodInfo? comparand3, MethodInfo? comparand4)
         {
             return method.Is(comparand1) || method.Is(comparand2) || method.Is(comparand3) || method.Is(comparand4);
         }

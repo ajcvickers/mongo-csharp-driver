@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 
 namespace MongoDB.Driver.Linq.Linq3Implementation.Misc;

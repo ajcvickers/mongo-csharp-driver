@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -54,10 +57,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             typeof(ValueTuple<,,,,,,,>)
         };
 
-        public static object GetDefaultValue(this Type type)
+        public static object? GetDefaultValue(this Type type)
         {
             var genericMethod = typeof(TypeExtensions)
-                .GetMethod(nameof(GetDefaultValueGeneric), BindingFlags.NonPublic | BindingFlags.Static)
+                .GetMethod(nameof(GetDefaultValueGeneric), BindingFlags.NonPublic | BindingFlags.Static)! // invariant: GetDefaultValueGeneric is a private static method of this class
                 .MakeGenericMethod(type);
             return genericMethod.Invoke(null, null);
         }
@@ -100,7 +103,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return false;
         }
 
-        public static bool ImplementsDictionaryInterface(this Type type, out Type keyType, out Type valueType)
+        public static bool ImplementsDictionaryInterface(this Type type, [NotNullWhen(true)] out Type? keyType, [NotNullWhen(true)] out Type? valueType)
         {
             // note: returns true for IReadOnlyDictionary also
             if (TryGetGenericInterface(type, __dictionaryInterfaceDefinitions, out var dictionaryInterface))
@@ -116,7 +119,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return false;
         }
 
-        public static bool ImplementsIEnumerable(this Type type, out Type itemType)
+        public static bool ImplementsIEnumerable(this Type type, [NotNullWhen(true)] out Type? itemType)
         {
             if (TryGetIEnumerableGenericInterface(type, out var ienumerableType))
             {
@@ -135,7 +138,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
                 actualItemType == itemType;
         }
 
-        public static bool ImplementsIList(this Type type, out Type itemType)
+        public static bool ImplementsIList(this Type type, [NotNullWhen(true)] out Type? itemType)
         {
             if (TryGetIListGenericInterface(type, out var ilistType))
             {
@@ -147,7 +150,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return false;
         }
 
-        public static bool ImplementsIOrderedEnumerable(this Type type, out Type itemType)
+        public static bool ImplementsIOrderedEnumerable(this Type type, [NotNullWhen(true)] out Type? itemType)
         {
             if (TryGetIOrderedEnumerableGenericInterface(type, out var iOrderedEnumerableType))
             {
@@ -159,7 +162,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return false;
         }
 
-        public static bool ImplementsIOrderedQueryable(this Type type, out Type itemType)
+        public static bool ImplementsIOrderedQueryable(this Type type, [NotNullWhen(true)] out Type? itemType)
         {
             if (TryGetIOrderedQueryableGenericInterface(type, out var iorderedQueryableType))
             {
@@ -171,7 +174,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return false;
         }
 
-        public static bool ImplementsIQueryable(this Type type, out Type itemType)
+        public static bool ImplementsIQueryable(this Type type, [NotNullWhen(true)] out Type? itemType)
         {
             if (TryGetIQueryableGenericInterface(type, out var iqueryableType))
             {
@@ -190,7 +193,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
                 actualItemType == itemType;
         }
 
-        public static bool ImplementsISet(this Type type, out Type itemType)
+        public static bool ImplementsISet(this Type type, [NotNullWhen(true)] out Type? itemType)
         {
             if (TryGetISetGenericInterface(type, out var isetType))
             {
@@ -229,11 +232,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
                 type.Name.Contains("Anon"); // don't check for more than "Anon" so it works in mono also
         }
 
-        public static bool IsArray(this Type type, out Type itemType)
+        public static bool IsArray(this Type type, [NotNullWhen(true)] out Type? itemType)
         {
             if (type.IsArray)
             {
-                itemType = type.GetElementType();
+                itemType = type.GetElementType()!; // invariant: the type is an array (IsArray checked above)
                 return true;
             }
 
@@ -266,7 +269,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
                 type == typeof(string);
         }
 
-        public static bool IsEnum(this Type type, out Type underlyingType)
+        public static bool IsEnum(this Type type, [NotNullWhen(true)] out Type? underlyingType)
         {
             if (type.IsEnum)
             {
@@ -278,7 +281,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return false;
         }
 
-        public static bool IsEnumOrNullableEnum(this Type type, out Type enumType, out Type underlyingType)
+        public static bool IsEnumOrNullableEnum(this Type type, [NotNullWhen(true)] out Type? enumType, [NotNullWhen(true)] out Type? underlyingType)
         {
             if (type.IsEnum(out underlyingType))
             {
@@ -307,7 +310,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return type.IsIntegral() || (type.IsNullable(out var valueType) && valueType.IsIntegral());
         }
 
-        public static bool IsNullable(this Type type, out Type valueType)
+        public static bool IsNullable(this Type type, [NotNullWhen(true)] out Type? valueType)
         {
             if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Nullable<>))
             {
@@ -319,7 +322,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return false;
         }
 
-        public static bool IsNullableEnum(this Type type, out Type enumType)
+        public static bool IsNullableEnum(this Type type, [NotNullWhen(true)] out Type? enumType)
         {
             if (type.IsNullable(out var valueType) && valueType.IsEnum)
             {
@@ -331,7 +334,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return false;
         }
 
-        public static bool IsNullableEnum(this Type type, out Type enumType, out Type underlyingType)
+        public static bool IsNullableEnum(this Type type, [NotNullWhen(true)] out Type? enumType, [NotNullWhen(true)] out Type? underlyingType)
         {
             if (type.IsNullable(out var valueType) && valueType.IsEnum(out underlyingType))
             {
@@ -428,7 +431,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
                 __valueTupleTypeDefinitions.Contains(typeDefinition);
         }
 
-        public static bool TryGetGenericInterface(this Type type, Type genericInterfaceDefintion, out Type genericInterface)
+        public static bool TryGetGenericInterface(this Type type, Type genericInterfaceDefintion, [NotNullWhen(true)] out Type? genericInterface)
         {
             genericInterface =
                 type.IsConstructedGenericType && type.GetGenericTypeDefinition() == genericInterfaceDefintion ?
@@ -437,7 +440,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return genericInterface != null;
         }
 
-        public static bool TryGetGenericInterface(this Type type, Type[] genericInterfaceDefinitions, out Type genericInterface)
+        public static bool TryGetGenericInterface(this Type type, Type[] genericInterfaceDefinitions, [NotNullWhen(true)] out Type? genericInterface)
         {
             genericInterface =
                 type.IsConstructedGenericType && genericInterfaceDefinitions.Contains(type.GetGenericTypeDefinition()) ?
@@ -446,25 +449,25 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return genericInterface != null;
         }
 
-        public static bool TryGetIEnumerableGenericInterface(this Type type, out Type ienumerableGenericInterface)
+        public static bool TryGetIEnumerableGenericInterface(this Type type, [NotNullWhen(true)] out Type? ienumerableGenericInterface)
             => TryGetGenericInterface(type, typeof(IEnumerable<>), out ienumerableGenericInterface);
 
-        public static bool TryGetIListGenericInterface(this Type type, out Type ilistGenericInterface)
+        public static bool TryGetIListGenericInterface(this Type type, [NotNullWhen(true)] out Type? ilistGenericInterface)
             => TryGetGenericInterface(type, typeof(IList<>), out ilistGenericInterface);
 
-        public static bool TryGetIOrderedEnumerableGenericInterface(this Type type, out Type iorderedEnumerableGenericInterface)
+        public static bool TryGetIOrderedEnumerableGenericInterface(this Type type, [NotNullWhen(true)] out Type? iorderedEnumerableGenericInterface)
             => TryGetGenericInterface(type, typeof(IOrderedEnumerable<>), out iorderedEnumerableGenericInterface);
 
-        public static bool TryGetIOrderedQueryableGenericInterface(this Type type, out Type iorderedQueryableGenericInterface)
+        public static bool TryGetIOrderedQueryableGenericInterface(this Type type, [NotNullWhen(true)] out Type? iorderedQueryableGenericInterface)
             => TryGetGenericInterface(type, typeof(IOrderedQueryable<>), out iorderedQueryableGenericInterface);
 
-        public static bool TryGetIQueryableGenericInterface(this Type type, out Type iqueryableGenericInterface)
+        public static bool TryGetIQueryableGenericInterface(this Type type, [NotNullWhen(true)] out Type? iqueryableGenericInterface)
             => TryGetGenericInterface(type, typeof(IQueryable<>), out iqueryableGenericInterface);
 
-        public static bool TryGetISetGenericInterface(this Type type, out Type isetGenericInterface)
+        public static bool TryGetISetGenericInterface(this Type type, [NotNullWhen(true)] out Type? isetGenericInterface)
             => TryGetGenericInterface(type, typeof(ISet<>), out isetGenericInterface);
 
-        private static TValue GetDefaultValueGeneric<TValue>()
+        private static TValue? GetDefaultValueGeneric<TValue>()
         {
             return default(TValue);
         }

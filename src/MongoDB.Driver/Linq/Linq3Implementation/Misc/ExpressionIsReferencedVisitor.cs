@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using ExpressionVisitor = System.Linq.Expressions.ExpressionVisitor;
 
@@ -39,7 +42,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
 
         public bool ExpressionIsReferenced => _expressionIsReferenced;
 
-        public override Expression Visit(Expression node)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
         {
             // once we know the expression is referenced we can short circuit any further visiting
             if (_expressionIsReferenced)

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Reflection;
 
 namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
@@ -26,7 +28,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
                 return true;
             }
 
-            var declaringType = property.DeclaringType;
+            var declaringType = property.DeclaringType!; // invariant: a member reached through a C# expression tree always has a declaring type (only module-level functions have none)
             if (declaringType.IsConstructedGenericType)
             {
                 var typeDefinition = declaringType.GetGenericTypeDefinition();

@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
@@ -22,7 +25,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.ExtensionMethods
 {
     internal static class ExpressionExtensions
     {
-        public static object Evaluate(this Expression expression)
+        public static object? Evaluate(this Expression expression)
         {
             if (expression is ConstantExpression constantExpression)
             {
@@ -73,11 +76,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.ExtensionMethods
             throw new ExpressionNotSupportedException(queryableExpression, containerExpression, because: message);
         }
 
-        public static bool TryGetConstantValue<TValue>(this Expression expression, Expression containingExpression, out TValue value)
+        public static bool TryGetConstantValue<TValue>(this Expression expression, Expression containingExpression, [MaybeNullWhen(false)] out TValue value)
         {
             if (expression is ConstantExpression constantExpression)
             {
-                value = (TValue)constantExpression.Value;
+                value = (TValue)constantExpression.Value!; // invariant: none (deliberate, unchanged): a null constant is handed out as default(TValue); callers that accept a null constant use <X?>
                 return true;
             }
 
@@ -96,7 +99,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.ExtensionMethods
             throw new ExpressionNotSupportedException(message);
         }
 
-        public static bool IsConvert(this Expression expression, out Expression operand)
+        public static bool IsConvert(this Expression expression, [NotNullWhen(true)] out Expression? operand)
         {
             if (expression is UnaryExpression { NodeType: ExpressionType.Convert } unaryExpression)
             {

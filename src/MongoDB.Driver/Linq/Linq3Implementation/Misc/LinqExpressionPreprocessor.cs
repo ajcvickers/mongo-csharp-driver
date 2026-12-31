@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 
 namespace MongoDB.Driver.Linq.Linq3Implementation.Misc;

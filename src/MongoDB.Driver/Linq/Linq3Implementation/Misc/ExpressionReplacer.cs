@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MongoDB.Driver.Core.Misc;
 
@@ -35,7 +38,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             _replacement = Ensure.IsNotNull(replacement, nameof(replacement));
         }
 
-        public override Expression Visit(Expression node)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
         {
             if (node == _original)
             {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Runtime.CompilerServices;
 
@@ -20,7 +22,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
 {
     internal static class CustomLinqExtensionMethodHelper
     {
-        public static Exception CreateNotSupportedException([CallerMemberName] string methodName = null)
+        public static Exception CreateNotSupportedException([CallerMemberName] string? methodName = null)
         {
             return new NotSupportedException($"{methodName} can only be used in MongoDB LINQ queries executed server-side.");
         }

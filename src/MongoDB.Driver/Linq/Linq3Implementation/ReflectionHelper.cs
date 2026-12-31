@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
@@ -25,7 +27,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation
         {
             if (enumerableType.IsArray)
             {
-                return enumerableType.GetElementType();
+                return enumerableType.GetElementType()!; // invariant: the type is an array (IsArray checked above)
             }
 
             foreach (var @interface in enumerableType.GetInterfaces())

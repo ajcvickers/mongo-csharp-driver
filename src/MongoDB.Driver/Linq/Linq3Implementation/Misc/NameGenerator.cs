@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 
@@ -38,7 +41,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
             return $"v__{_varCounter++}";
         }
 
-        public string GetVarName(string symbolName)
+        public string GetVarName(string? symbolName)
         {
             if (IsValidVarName(symbolName))
             {
@@ -47,7 +50,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
 
             return GenerateVarName();
 
-            static bool IsValidVarName(string name)
+            static bool IsValidVarName([NotNullWhen(true)] string? name)
             {
                 return
                     name != null &&

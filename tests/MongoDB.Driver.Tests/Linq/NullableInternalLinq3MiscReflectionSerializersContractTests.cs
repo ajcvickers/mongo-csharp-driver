@@ -1,0 +1,878 @@
+/* Copyright 2010-present MongoDB Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// NullabilityInfoContext does not exist on net472, so these contract tests are compiled out there;
+// net472 relies on the four-TFM library build (zero warnings) for annotation coverage.
+#if NET6_0_OR_GREATER
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using FluentAssertions;
+using MongoDB.Bson.Serialization.Serializers;
+using MongoDB.Driver.Linq;
+using MongoDB.Driver.Linq.Linq3Implementation;
+using MongoDB.Driver.Linq.Linq3Implementation.ExtensionMethods;
+using MongoDB.Driver.Linq.Linq3Implementation.Misc;
+using Xunit;
+using MethodInfoExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.MethodInfoExtensions;
+using PropertyInfoExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.PropertyInfoExtensions;
+using TypeExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.TypeExtensions;
+
+namespace MongoDB.Driver.Tests.Linq
+{
+    // Contract tests for the nullable rollout of the Driver's internal Linq3 Misc, Reflection, Serializers and
+    // SerializerFinders types and the Linq3 root files (Pass 2g): annotations that encode a deliberate decision must be
+    // visible through reflection. Every type here is internal (reached through the test project's InternalsVisibleTo, or
+    // through BindingFlags.NonPublic for private members). These tests never connect to a server, never execute a
+    // queryable, register nothing globally (no BsonSerializer.RegisterSerializer, no BsonClassMap.RegisterClassMap) and
+    // pin declared nullability states, never TFM-specific values of TFM-conditional reflection members.
+    public class NullableInternalLinq3MiscReflectionSerializersContractTests
+    {
+        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+
+        private static NullabilityInfo Param(MethodBase method, string name) =>
+            __context.Create(method.GetParameters().Single(p => p.Name == name));
+
+        private static NullabilityInfo Return(MethodInfo method) =>
+            __context.Create(method.ReturnParameter);
+
+        private static NullabilityInfo Property(Type type, string name)
+        {
+            var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
+            property.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return __context.Create(property);
+        }
+
+        private static NullabilityInfo Field(Type type, string name)
+        {
+            var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
+            field.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return __context.Create(field);
+        }
+
+        private static MethodInfo[] Methods(Type type, string name)
+        {
+            var methods = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(m => m.Name == name)
+                .ToArray();
+            methods.Should().NotBeEmpty($"{type.Name}.{name} should exist");
+            return methods;
+        }
+
+        // Every reference-typed parameter of the method is NotNull except the named ones, which are Nullable. Value types
+        // and bare generic type parameters are skipped.
+        private static void AssertParameters(MethodBase method, params string[] nullable)
+        {
+            foreach (var parameter in method.GetParameters())
+            {
+                var type = parameter.ParameterType.IsByRef ? parameter.ParameterType.GetElementType() : parameter.ParameterType;
+                if (type.IsValueType || type.IsGenericParameter)
+                {
+                    continue;
+                }
+
+                var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
+                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+            }
+
+            foreach (var name in nullable)
+            {
+                method.GetParameters().Should().Contain(p => p.Name == name, $"{method.DeclaringType.Name}.{method.Name} should have a parameter {name}");
+            }
+        }
+
+        // The nullable flow attributes (System.Diagnostics.CodeAnalysis) on a parameter or return parameter, as "Name(args)".
+        private static string[] FlowAttributes(ParameterInfo parameter) =>
+            parameter.CustomAttributes
+                .Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis")
+                .Select(a => a.AttributeType.Name + "(" + string.Join(",", a.ConstructorArguments.Select(c => c.Value)) + ")")
+                .OrderBy(s => s)
+                .ToArray();
+
+        // The read states of the nested type arguments, depth first (value types read NotNull, Nullable<T> reads Nullable).
+        private static NullabilityState[] GenericArgumentStates(NullabilityInfo info) =>
+            info.GenericTypeArguments.SelectMany(a => new[] { a.ReadState }.Concat(GenericArgumentStates(a))).ToArray();
+
+        // The compiler's nullable flag for one position of a member's type (0 oblivious, 1 not annotated, 2 annotated
+        // with '?'), falling back to NullableContextAttribute on the member and its declaring types when the per-position
+        // NullableAttribute was compressed away. Needed for unconstrained generic positions, where NullabilityInfoContext
+        // reports Unknown or Nullable whether or not '?' was written (copied from NullableInternalAuthenticationContractTests.cs).
+        private static byte NullableFlag(IEnumerable<CustomAttributeData> attributes, MemberInfo member, int position)
+        {
+            var attribute = attributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableAttribute");
+            if (attribute != null)
+            {
+                var argument = attribute.ConstructorArguments[0];
+                return argument.Value is byte b
+                    ? b
+                    : (byte)((IReadOnlyCollection<CustomAttributeTypedArgument>)argument.Value).ElementAt(position).Value;
+            }
+
+            for (var current = member; current != null; current = current.DeclaringType)
+            {
+                var context = current.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableContextAttribute");
+                if (context != null)
+                {
+                    return (byte)context.ConstructorArguments[0].Value;
+                }
+            }
+
+            return 0;
+        }
+
+        private static byte NullableFlag(ParameterInfo parameter, int position) =>
+            NullableFlag(parameter.CustomAttributes, parameter.Member, position);
+
+        private static byte NullableFlag(FieldInfo field, int position) =>
+            NullableFlag(field.CustomAttributes, field, position);
+
+        private static byte NullableFlag(PropertyInfo property, int position) =>
+            NullableFlag(property.CustomAttributes, property, position);
+
+        // nested positions (array elements, type arguments) that are not NotNull; bare type parameters are skipped (Unknown, TFM-variable)
+        private static IEnumerable<string> NestedNotNotNull(NullabilityInfo info, string key)
+        {
+            var nested = (info.ElementType != null ? new[] { info.ElementType } : Array.Empty<NullabilityInfo>()).Concat(info.GenericTypeArguments);
+            foreach (var position in nested)
+            {
+                if (position.Type.IsGenericParameter)
+                {
+                    continue;
+                }
+
+                if (position.ReadState != NullabilityState.NotNull && Nullable.GetUnderlyingType(position.Type) == null)
+                {
+                    yield return $"{key} nested {position.Type.Name} is {position.ReadState}";
+                }
+
+                foreach (var failure in NestedNotNotNull(position, key))
+                {
+                    yield return failure;
+                }
+            }
+        }
+
+        private static void CheckPosition(NullabilityInfo info, string key, ICollection<string> visited, ICollection<string> failures, string[] nullable, bool checkWriteState = false)
+        {
+            if (info.Type.IsValueType || info.Type.IsGenericParameter)
+            {
+                return;
+            }
+
+            visited.Add(key);
+            var expected = nullable.Contains(key) ? NullabilityState.Nullable : NullabilityState.NotNull;
+            if (info.ReadState != expected)
+            {
+                failures.Add($"{key} is {info.ReadState}, expected {expected}");
+            }
+
+            if (checkWriteState && info.WriteState != expected)
+            {
+                failures.Add($"{key} write state is {info.WriteState}, expected {expected}");
+            }
+
+            foreach (var failure in NestedNotNotNull(info, key))
+            {
+                failures.Add(failure);
+            }
+        }
+
+        // every reference-typed position of ALL the members declared by the types, public or not (properties, fields, method
+        // and constructor parameters and results; compiler-generated members are skipped; by-ref parameters of a value type or
+        // of a bare type parameter are skipped too, the latter pinned through the raw NullableAttribute flags), keyed "Type.Property",
+        // "Type.Method(parameter)", "Type.Method()" (return); the methods named "Type.Method" in arityKeyed (overloads whose
+        // positions differ) are keyed "Type.Method/N(parameter)" and "Type.Method/N()", N being the parameter count, and those
+        // in signatureKeyed (overloads of the same arity) "Type.Method[T1,T2](parameter)", T1, T2 being the parameter type names
+        private static List<string> SweepAll(IEnumerable<Type> types, string[] nullable, ICollection<string> failures, string[] arityKeyed = null, string[] signatureKeyed = null)
+        {
+            var visited = new List<string>();
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            static bool IsGenerated(MemberInfo m) => m.Name.StartsWith("<") || m.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false);
+            static bool IsValueByRef(ParameterInfo p) => p.ParameterType.IsByRef && (p.ParameterType.GetElementType().IsValueType || p.ParameterType.GetElementType().IsGenericParameter);
+            foreach (var type in types)
+            {
+                foreach (var property in type.GetProperties(flags).Where(p => !IsGenerated(p)))
+                {
+                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
+                }
+
+                foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && !IsGenerated(f)))
+                {
+                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                }
+
+                var methods = type.GetMethods(flags).Where(m => !IsGenerated(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
+                foreach (var method in methods.Concat(type.GetConstructors(flags).Where(c => !IsGenerated(c))))
+                {
+                    var name = signatureKeyed != null && signatureKeyed.Contains($"{type.Name}.{method.Name}")
+                        ? $"{method.Name}[{string.Join(",", method.GetParameters().Select(p => p.ParameterType.Name))}]"
+                        : arityKeyed != null && arityKeyed.Contains($"{type.Name}.{method.Name}") ? $"{method.Name}/{method.GetParameters().Length}" : method.Name;
+                    if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
+                    {
+                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{name}()", visited, failures, nullable);
+                    }
+
+                    foreach (var parameter in method.GetParameters().Where(p => !IsValueByRef(p)))
+                    {
+                        CheckPosition(__context.Create(parameter), $"{type.Name}.{name}({parameter.Name})", visited, failures, nullable);
+                    }
+                }
+            }
+
+            return visited;
+        }
+
+        // The implementer's members carry the interface's nullability, nested type arguments included (tuple elements of a
+        // value-tuple result too) and the flow attributes (CS8764-CS8767/CS8633 otherwise). The widened parameters, keyed
+        // "Method(parameter)", are the deliberate exceptions: Nullable on the implementer and NotNull on the interface (the
+        // compiler accepts the wider parameter).
+        private static void AssertInterfaceParity(Type implementer, Type @interface, params string[] widenedParameters) =>
+            AssertInterfaceParity(implementer, @interface, Array.Empty<string>(), widenedParameters);
+
+        // As above, and the narrowed results, keyed by the interface method name ("get_WriteConcern"), are the deliberate
+        // exceptions in the other direction: NotNull on the implementer and Nullable on the interface (the compiler accepts
+        // the narrower result). For both: a result the generic interface declares with its own type parameter (TResult,
+        // Task<TResult>) is not compared, because NullabilityInfoContext reads such a position of a closed interface
+        // TFM-variably; those positions are pinned through the raw InterfaceImpl and NullableAttribute flags instead.
+        private static void AssertInterfaceParityWithNarrowedResults(Type implementer, Type @interface, params string[] narrowedResults) =>
+            AssertInterfaceParity(implementer, @interface, narrowedResults, Array.Empty<string>());
+
+        private static void AssertInterfaceParity(Type implementer, Type @interface, string[] narrowedResults, string[] widenedParameters)
+        {
+            var map = implementer.GetInterfaceMap(@interface);
+            var narrowedSeen = new List<string>();
+            map.InterfaceMethods.Should().NotBeEmpty();
+            var widenedSeen = new List<string>();
+            for (var i = 0; i < map.InterfaceMethods.Length; i++)
+            {
+                var interfaceMethod = map.InterfaceMethods[i];
+                var targetMethod = map.TargetMethods[i];
+                if (interfaceMethod.ReturnType != typeof(void))
+                {
+                    var expected = Return(interfaceMethod);
+                    var actual = Return(targetMethod);
+                    var declaredWithTypeParameter = @interface.IsGenericType
+                        && @interface.GetGenericTypeDefinition().GetMethods().Single(m => m.MetadataToken == interfaceMethod.MetadataToken).ReturnType.ContainsGenericParameters;
+                    if (narrowedResults.Contains(interfaceMethod.Name))
+                    {
+                        narrowedSeen.Add(interfaceMethod.Name);
+                        actual.ReadState.Should().Be(NullabilityState.NotNull, $"{implementer.Name}.{targetMethod.Name} return (narrowed)");
+                        expected.ReadState.Should().Be(NullabilityState.Nullable, $"{@interface.Name}.{interfaceMethod.Name} return (narrowed)");
+                    }
+                    else if (!declaredWithTypeParameter)
+                    {
+                        if (!interfaceMethod.ReturnType.IsValueType)
+                        {
+                            actual.ReadState.Should().Be(expected.ReadState, $"{implementer.Name}.{targetMethod.Name} return vs {@interface.Name}");
+                        }
+
+                        GenericArgumentStates(actual).Should().Equal(GenericArgumentStates(expected), $"{implementer.Name}.{targetMethod.Name} return type arguments vs {@interface.Name}");
+                    }
+
+                    FlowAttributes(targetMethod.ReturnParameter).Should().Equal(FlowAttributes(interfaceMethod.ReturnParameter), $"{implementer.Name}.{targetMethod.Name} return flow attributes vs {@interface.Name}");
+                }
+
+                var interfaceParameters = interfaceMethod.GetParameters();
+                var targetParameters = targetMethod.GetParameters();
+                for (var j = 0; j < interfaceParameters.Length; j++)
+                {
+                    FlowAttributes(targetParameters[j]).Should().Equal(FlowAttributes(interfaceParameters[j]), $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} flow attributes vs {@interface.Name}");
+                    if (interfaceParameters[j].ParameterType.IsValueType)
+                    {
+                        continue;
+                    }
+
+                    if (widenedParameters.Contains($"{interfaceMethod.Name}({interfaceParameters[j].Name})"))
+                    {
+                        widenedSeen.Add($"{interfaceMethod.Name}({interfaceParameters[j].Name})");
+                        __context.Create(targetParameters[j]).ReadState.Should().Be(NullabilityState.Nullable, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} (widened)");
+                        __context.Create(interfaceParameters[j]).ReadState.Should().Be(NullabilityState.NotNull, $"{@interface.Name}.{interfaceMethod.Name} parameter {interfaceParameters[j].Name} (widened)");
+                        continue;
+                    }
+
+                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                }
+            }
+
+            widenedSeen.Should().BeEquivalentTo(widenedParameters, $"every widened parameter of {implementer.Name} vs {@interface.Name} should exist");
+            narrowedSeen.Should().BeEquivalentTo(narrowedResults, $"every narrowed result of {implementer.Name} vs {@interface.Name} should exist");
+        }
+
+        // G20: every method Foo declared by the type that has a FooAsync twin (the same parameter types, either all of them or
+        // all but a trailing CancellationToken of the twin; compared by name, so the twins of generic methods match although
+        // each declares its own type parameters) is annotated identically: the parameters carry the same nullability, and the
+        // Task<T> or ValueTask<T> element of FooAsync carries Foo's return nullability, including the element states of a
+        // value-tuple result such as the SASL steps' (byte[]? BytesToSendToServer, ISaslStep? NextStep) (the raw flag for a
+        // bare type parameter, whose NullabilityInfo state is TFM-variable). Returns the number of twin pairs compared.
+        private static int AssertAsyncTwinParity(Type type)
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            var methods = type.GetMethods(flags);
+            var pairs = 0;
+            foreach (var asyncMethod in methods.Where(m => m.Name.EndsWith("Async")))
+            {
+                var allAsyncParameters = asyncMethod.GetParameters();
+                var syncName = asyncMethod.Name.Substring(0, asyncMethod.Name.Length - "Async".Length);
+                static bool SameTypes(IEnumerable<ParameterInfo> x, IEnumerable<ParameterInfo> y) =>
+                    x.Select(p => p.ParameterType.ToString()).SequenceEqual(y.Select(p => p.ParameterType.ToString()));
+                var withoutToken = allAsyncParameters.Length > 0 && allAsyncParameters[allAsyncParameters.Length - 1].ParameterType == typeof(CancellationToken)
+                    ? allAsyncParameters.Take(allAsyncParameters.Length - 1).ToArray()
+                    : allAsyncParameters;
+                var syncMethod = methods.SingleOrDefault(m => m.Name == syncName && SameTypes(m.GetParameters(), withoutToken))
+                    ?? methods.SingleOrDefault(m => m.Name == syncName && SameTypes(m.GetParameters(), allAsyncParameters));
+                if (syncMethod == null)
+                {
+                    continue;
+                }
+
+                pairs++;
+                var syncParameters = syncMethod.GetParameters();
+                for (var i = 0; i < syncParameters.Length; i++)
+                {
+                    var because = $"{type.Name}.{asyncMethod.Name} parameter {allAsyncParameters[i].Name} vs {syncName}";
+                    if (syncParameters[i].ParameterType.IsGenericParameter)
+                    {
+                        NullableFlag(allAsyncParameters[i], 0).Should().Be(NullableFlag(syncParameters[i], 0), because);
+                    }
+                    else if (!syncParameters[i].ParameterType.IsValueType)
+                    {
+                        var syncInfo = __context.Create(syncParameters[i]);
+                        var asyncInfo = __context.Create(allAsyncParameters[i]);
+                        asyncInfo.ReadState.Should().Be(syncInfo.ReadState, because);
+                        GenericArgumentStates(asyncInfo).Should().Equal(GenericArgumentStates(syncInfo), because);
+                    }
+                }
+
+                if (syncMethod.ReturnType == typeof(void))
+                {
+                    continue;
+                }
+
+                var resultBecause = $"{type.Name}.{asyncMethod.Name} Task element vs the {syncName} return";
+                asyncMethod.ReturnType.IsGenericType.Should().BeTrue(resultBecause);
+                new[] { typeof(Task<>), typeof(ValueTask<>) }.Should().Contain(asyncMethod.ReturnType.GetGenericTypeDefinition(), resultBecause);
+                if (syncMethod.ReturnType.IsGenericParameter)
+                {
+                    NullableFlag(asyncMethod.ReturnParameter, 1).Should().Be(NullableFlag(syncMethod.ReturnParameter, 0), resultBecause);
+                }
+                else
+                {
+                    var syncResult = Return(syncMethod);
+                    var asyncElement = Return(asyncMethod).GenericTypeArguments[0];
+                    if (!syncMethod.ReturnType.IsValueType)
+                    {
+                        asyncElement.ReadState.Should().Be(syncResult.ReadState, resultBecause);
+                    }
+
+                    GenericArgumentStates(asyncElement).Should().Equal(GenericArgumentStates(syncResult), resultBecause);
+                }
+            }
+
+            return pairs;
+        }
+
+        private static Type Nested(Type type, string name)
+        {
+            var nested = type.GetNestedType(name, BindingFlags.NonPublic);
+            nested.Should().NotBeNull($"{type.Name}.{name} should exist");
+            return nested;
+        }
+
+        // The nullable flags stored on the InterfaceImpl metadata row of `type` for its implementation of the generic interface
+        // `interfaceDefinition` (System.Reflection does not expose them; position 0 is the interface itself, position 1 its first
+        // type argument, ...), falling back to the type's NullableContextAttribute (0 = oblivious) when the row has no
+        // NullableAttribute (copied from NullableInternalAuthenticationContractTests.cs).
+        private static byte InterfaceImplNullableFlag(Type type, Type interfaceDefinition, int position)
+        {
+            using var peReader = new System.Reflection.PortableExecutable.PEReader(File.OpenRead(type.Assembly.Location));
+            var reader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
+            var definition = reader.GetTypeDefinition(System.Reflection.Metadata.Ecma335.MetadataTokens.TypeDefinitionHandle(type.MetadataToken));
+            string Name(System.Reflection.Metadata.EntityHandle handle) => handle.Kind == System.Reflection.Metadata.HandleKind.TypeDefinition
+                ? reader.GetString(reader.GetTypeDefinition((System.Reflection.Metadata.TypeDefinitionHandle)handle).Name)
+                : reader.GetString(reader.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)handle).Name);
+            foreach (var implementation in definition.GetInterfaceImplementations().Select(reader.GetInterfaceImplementation))
+            {
+                if (implementation.Interface.Kind != System.Reflection.Metadata.HandleKind.TypeSpecification)
+                {
+                    continue;
+                }
+
+                var signature = reader.GetBlobReader(reader.GetTypeSpecification((System.Reflection.Metadata.TypeSpecificationHandle)implementation.Interface).Signature);
+                signature.ReadSignatureTypeCode().Should().Be(System.Reflection.Metadata.SignatureTypeCode.GenericTypeInstance);
+                signature.ReadSignatureTypeCode();
+                if (Name(signature.ReadTypeHandle()) != interfaceDefinition.Name)
+                {
+                    continue;
+                }
+
+                foreach (var attribute in implementation.GetCustomAttributes().Select(reader.GetCustomAttribute))
+                {
+                    var constructor = attribute.Constructor;
+                    var attributeType = constructor.Kind == System.Reflection.Metadata.HandleKind.MethodDefinition
+                        ? reader.GetTypeDefinition(reader.GetMethodDefinition((System.Reflection.Metadata.MethodDefinitionHandle)constructor).GetDeclaringType()).Name
+                        : reader.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)reader.GetMemberReference((System.Reflection.Metadata.MemberReferenceHandle)constructor).Parent).Name;
+                    if (reader.GetString(attributeType) != "NullableAttribute")
+                    {
+                        continue;
+                    }
+
+                    var blob = reader.GetBlobReader(attribute.Value);
+                    blob.ReadUInt16(); // prolog
+                    if (blob.Length == 5)
+                    {
+                        return blob.ReadByte(); // NullableAttribute(byte): one flag for every position
+                    }
+
+                    var count = blob.ReadInt32(); // NullableAttribute(byte[])
+                    var flags = Enumerable.Range(0, count).Select(_ => blob.ReadByte()).ToArray();
+                    return flags[position];
+                }
+
+                return NullableFlag(Array.Empty<CustomAttributeData>(), type, position);
+            }
+
+            throw new InvalidOperationException($"{type.Name} does not implement {interfaceDefinition.Name}");
+        }
+
+        // The compiler's nullable flags for the base type of a class (position 0 is the base type itself, position 1 its
+        // first type argument, depth first), read from the NullableAttribute on the TypeDef metadata row (it describes only
+        // the extends clause; interfaces carry their own on the InterfaceImpl rows, see InterfaceImplNullableFlag). A
+        // compressed NullableAttribute(byte) is returned as a one-element array (one flag for every position); without a
+        // NullableAttribute the nearest NullableContextAttribute applies (0 = oblivious), also as a one-element array.
+        // NullabilityInfoContext does not cover base types.
+        private static byte[] BaseTypeNullableFlags(Type type)
+        {
+            var attribute = type.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableAttribute");
+            if (attribute != null)
+            {
+                var argument = attribute.ConstructorArguments[0];
+                return argument.Value is byte b
+                    ? new[] { b }
+                    : ((IReadOnlyCollection<CustomAttributeTypedArgument>)argument.Value).Select(a => (byte)a.Value).ToArray();
+            }
+
+            return new[] { NullableFlag(Array.Empty<CustomAttributeData>(), type, 0) };
+        }
+
+        // Whether the generic type parameter of a generic type definition carries the notnull constraint: the compiler
+        // stores it as a NullableAttribute(1) on the GenericParam metadata row (2 for an unconstrained type parameter in an
+        // annotated context, 0 oblivious), omitted when it equals the declaring type's NullableContextAttribute.
+        // NullabilityInfoContext does not cover type parameters.
+        private static bool GenericParameterNotNull(Type typeDefinition, string typeParameterName)
+        {
+            var typeParameter = typeDefinition.GetGenericArguments().Single(p => p.Name == typeParameterName);
+            typeParameter.IsGenericParameter.Should().BeTrue($"{typeDefinition.Name}.{typeParameterName} should be a type parameter of a generic type definition");
+            var attribute = typeParameter.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableAttribute");
+            var flag = attribute != null
+                ? (byte)attribute.ConstructorArguments[0].Value
+                : NullableFlag(Array.Empty<CustomAttributeData>(), typeDefinition, 0);
+            return flag == 1;
+        }
+
+        // The single compiler-generated method for a local function of the type (its name contains the local function's name).
+        private static MethodInfo LocalFunction(Type type, string name)
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            return type.GetMethods(flags).Single(m => m.Name.StartsWith("<") && m.Name.Contains("g__" + name + "|"));
+        }
+
+        // The flow attributes of every parameter and return parameter of every method and constructor declared by the types
+        // (compiler-generated local-function methods included), as "Type.Method(parameter): Attribute(args)".
+        private static List<string> AllFlowAttributes(IEnumerable<Type> types)
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            var result = new List<string>();
+            foreach (var type in types)
+            {
+                foreach (var method in type.GetMethods(flags).Cast<MethodBase>().Concat(type.GetConstructors(flags)))
+                {
+                    var parameters = method.GetParameters().Concat(method is MethodInfo m ? new[] { m.ReturnParameter } : Array.Empty<ParameterInfo>());
+                    foreach (var parameter in parameters)
+                    {
+                        foreach (var attribute in FlowAttributes(parameter))
+                        {
+                            result.Add($"{type.Name}.{method.Name}({(string.IsNullOrEmpty(parameter.Name) ? "return" : parameter.Name)}): {attribute}");
+                        }
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        [Fact]
+        public void Helpers_self_check()
+        {
+            // FieldValueSerializerHelper.IEnumerableSerializer<TItem> : SerializerBase<IEnumerable<TItem>?> (1k row 100)
+            var enumerableSerializer = typeof(FieldValueSerializerHelper).GetNestedType("IEnumerableSerializer`1", BindingFlags.NonPublic);
+            enumerableSerializer.Should().NotBeNull();
+            BaseTypeNullableFlags(enumerableSerializer).Should().Equal(0, 2, 1);
+            // the Bson ImmutableDictionarySerializer<TKey, TValue> declares where TKey : notnull and leaves TValue unconstrained
+            GenericParameterNotNull(typeof(ImmutableDictionarySerializer<,>), "TKey").Should().BeTrue();
+            GenericParameterNotNull(typeof(ImmutableDictionarySerializer<,>), "TValue").Should().BeFalse();
+            LocalFunction(typeof(NameGenerator), "IsValidVarName").ReturnType.Should().Be(typeof(bool));
+        }
+
+        // ---- Task 1: the Misc type, method and expression helpers, ExpressionExtensions and ReflectionHelper ----
+
+        private sealed class OtherDocument
+        {
+            public int Value { get; set; }
+        }
+
+        private static Exception SomeLinqOnlyStub() => CustomLinqExtensionMethodHelper.CreateNotSupportedException();
+
+        // every type declared in the 20 Task 1 files, the two private nested visitors of PartialEvaluator included
+        // (compiler-generated closures and local-function methods are skipped by the sweep)
+        private static Type[] Task1Types() => new[]
+        {
+            typeof(TypeExtensions), typeof(MethodInfoExtensions), typeof(PropertyInfoExtensions), typeof(ConstructorInfoExtensions),
+            typeof(MethodCallExpressionExtensions), typeof(LambdaExpressionExtensions), typeof(ExpressionHelper), typeof(BsonTypeExtensions),
+            typeof(AsReadOnlyListExtensions), typeof(ReferenceEqualityComparer<>), typeof(Grouping<,>), typeof(NameGenerator),
+            typeof(CustomLinqExtensionMethodHelper), typeof(ExpressionReplacer), typeof(ExpressionIsReferencedVisitor),
+            typeof(ClrCompatExpressionRewriter), typeof(PartialEvaluator), Nested(typeof(PartialEvaluator), "SubtreeEvaluator"),
+            Nested(typeof(PartialEvaluator), "Nominator"), typeof(LinqExpressionPreprocessor), typeof(ExpressionExtensions),
+            typeof(ReflectionHelper)
+        };
+
+        private static readonly string[] __task1ArityKeyed = { "TypeExtensions.IsNullableEnum", "ConstructorInfoExtensions.IsOneOf" };
+        private static readonly string[] __task1SignatureKeyed = { "TypeExtensions.TryGetGenericInterface", "MethodInfoExtensions.IsOneOf" };
+
+        // the nullable reference positions: G4, the 24 TypeExtensions and 6 MethodInfoExtensions bool-plus-out helpers and
+        // ExpressionExtensions.IsConvert ([NotNullWhen(true)] out T?; the out is null on the false path); G18,
+        // TypeExtensions.GetDefaultValue (the boxed default, null for a reference type); G1, the MethodInfoExtensions Is/IsOneOf
+        // comparands (TFM-conditional reflection members are null on some target frameworks; Is tests comparand != null);
+        // G14, the ConstructorInfoExtensions receivers and comparands (the bodies only compare with ==; 2i passes the nullable
+        // NewExpression.Constructor), NameGenerator.GetVarName (IsValidVarName tests name != null) and
+        // CustomLinqExtensionMethodHelper.CreateNotSupportedException (the BCL [CallerMemberName] string? = null shape); G3, the
+        // four ExpressionVisitor.Visit overrides ([return: NotNullIfNotNull], the net6.0+ BCL shape); G7,
+        // ExpressionExtensions.Evaluate (ConstantExpression.Value and DynamicInvoke results)
+        private static string[] Task1Nullable() => new[]
+        {
+            "TypeExtensions.GetDefaultValue()",
+            "TypeExtensions.ImplementsDictionaryInterface(keyType)", "TypeExtensions.ImplementsDictionaryInterface(valueType)",
+            "TypeExtensions.ImplementsIEnumerable(itemType)", "TypeExtensions.ImplementsIList(itemType)",
+            "TypeExtensions.ImplementsIOrderedEnumerable(itemType)", "TypeExtensions.ImplementsIOrderedQueryable(itemType)",
+            "TypeExtensions.ImplementsIQueryable(itemType)", "TypeExtensions.ImplementsISet(itemType)",
+            "TypeExtensions.IsArray(itemType)", "TypeExtensions.IsEnum(underlyingType)",
+            "TypeExtensions.IsEnumOrNullableEnum(enumType)", "TypeExtensions.IsEnumOrNullableEnum(underlyingType)",
+            "TypeExtensions.IsNullable(valueType)", "TypeExtensions.IsNullableEnum/2(enumType)",
+            "TypeExtensions.IsNullableEnum/3(enumType)", "TypeExtensions.IsNullableEnum/3(underlyingType)",
+            "TypeExtensions.TryGetGenericInterface[Type,Type,Type&](genericInterface)",
+            "TypeExtensions.TryGetGenericInterface[Type,Type[],Type&](genericInterface)",
+            "TypeExtensions.TryGetIEnumerableGenericInterface(ienumerableGenericInterface)",
+            "TypeExtensions.TryGetIListGenericInterface(ilistGenericInterface)",
+            "TypeExtensions.TryGetIOrderedEnumerableGenericInterface(iorderedEnumerableGenericInterface)",
+            "TypeExtensions.TryGetIOrderedQueryableGenericInterface(iorderedQueryableGenericInterface)",
+            "TypeExtensions.TryGetIQueryableGenericInterface(iqueryableGenericInterface)",
+            "TypeExtensions.TryGetISetGenericInterface(isetGenericInterface)",
+            "MethodInfoExtensions.Has1GenericArgument(genericArgument)",
+            "MethodInfoExtensions.Has2Parameters(parameter1)", "MethodInfoExtensions.Has2Parameters(parameter2)",
+            "MethodInfoExtensions.Has3Parameters(parameter1)", "MethodInfoExtensions.Has3Parameters(parameter2)", "MethodInfoExtensions.Has3Parameters(parameter3)",
+            "MethodInfoExtensions.Is(comparand)",
+            "MethodInfoExtensions.IsOneOf[MethodInfo,MethodInfo,MethodInfo](comparand1)", "MethodInfoExtensions.IsOneOf[MethodInfo,MethodInfo,MethodInfo](comparand2)",
+            "MethodInfoExtensions.IsOneOf[MethodInfo,MethodInfo,MethodInfo,MethodInfo](comparand1)", "MethodInfoExtensions.IsOneOf[MethodInfo,MethodInfo,MethodInfo,MethodInfo](comparand2)",
+            "MethodInfoExtensions.IsOneOf[MethodInfo,MethodInfo,MethodInfo,MethodInfo](comparand3)",
+            "MethodInfoExtensions.IsOneOf[MethodInfo,MethodInfo,MethodInfo,MethodInfo,MethodInfo](comparand1)", "MethodInfoExtensions.IsOneOf[MethodInfo,MethodInfo,MethodInfo,MethodInfo,MethodInfo](comparand2)",
+            "MethodInfoExtensions.IsOneOf[MethodInfo,MethodInfo,MethodInfo,MethodInfo,MethodInfo](comparand3)", "MethodInfoExtensions.IsOneOf[MethodInfo,MethodInfo,MethodInfo,MethodInfo,MethodInfo](comparand4)",
+            "ConstructorInfoExtensions.Is(constructor)", "ConstructorInfoExtensions.Is(comparand)",
+            "ConstructorInfoExtensions.IsOneOf/2(constructor)",
+            "ConstructorInfoExtensions.IsOneOf/3(constructor)", "ConstructorInfoExtensions.IsOneOf/3(comparand1)", "ConstructorInfoExtensions.IsOneOf/3(comparand2)",
+            "ConstructorInfoExtensions.IsOneOf/4(constructor)", "ConstructorInfoExtensions.IsOneOf/4(comparand1)", "ConstructorInfoExtensions.IsOneOf/4(comparand2)",
+            "ConstructorInfoExtensions.IsOneOf/4(comparand3)",
+            "ConstructorInfoExtensions.IsOneOf/5(constructor)", "ConstructorInfoExtensions.IsOneOf/5(comparand1)", "ConstructorInfoExtensions.IsOneOf/5(comparand2)",
+            "ConstructorInfoExtensions.IsOneOf/5(comparand3)", "ConstructorInfoExtensions.IsOneOf/5(comparand4)",
+            "NameGenerator.GetVarName(symbolName)",
+            "CustomLinqExtensionMethodHelper.CreateNotSupportedException(methodName)",
+            "ExpressionReplacer.Visit()", "ExpressionReplacer.Visit(node)",
+            "ExpressionIsReferencedVisitor.Visit()", "ExpressionIsReferencedVisitor.Visit(node)",
+            "SubtreeEvaluator.Visit()", "SubtreeEvaluator.Visit(expression)",
+            "Nominator.Visit()", "Nominator.Visit(expression)",
+            "ExpressionExtensions.Evaluate()", "ExpressionExtensions.IsConvert(operand)"
+        };
+
+        [Fact]
+        public void Task1_reflection_sweep()
+        {
+            var nullable = Task1Nullable();
+            nullable.Should().HaveCount(68).And.OnlyHaveUniqueItems(); // TypeExtensions 25, MethodInfoExtensions 16, ConstructorInfoExtensions 15, the rest 12
+
+            var failures = new List<string>();
+            var visited = SweepAll(Task1Types(), nullable, failures, __task1ArityKeyed, __task1SignatureKeyed);
+
+            failures.Should().BeEmpty();
+            nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Should().HaveCount(244); // every reference position of the 22 types (independent of the annotations; bare type parameters are skipped):
+            // TypeExtensions 84 (3 fields), MethodInfoExtensions 30, PropertyInfoExtensions 16, ConstructorInfoExtensions 16,
+            // MethodCallExpressionExtensions 2, LambdaExpressionExtensions 6, ExpressionHelper 5, BsonTypeExtensions 0,
+            // AsReadOnlyListExtensions 4, ReferenceEqualityComparer 1, Grouping 4, NameGenerator 5, CustomLinqExtensionMethodHelper 2,
+            // ExpressionReplacer 10, ExpressionIsReferencedVisitor 6, ClrCompatExpressionRewriter 5, PartialEvaluator 3,
+            // SubtreeEvaluator 17, Nominator 12, LinqExpressionPreprocessor 2, ExpressionExtensions 12, ReflectionHelper 2
+        }
+
+        [Fact]
+        public void Task1_pins()
+        {
+            // G19: [NotNullWhen(true)] on every G4 out (24 TypeExtensions, 6 MethodInfoExtensions, ExpressionExtensions.IsConvert
+            // and ClrCompatExpressionRewriter's TryUnwrapSpanImplicitCast local function), on NameGenerator's IsValidVarName
+            // local function (a Ruling: GetVarName returns the name it accepted); [MaybeNullWhen(false)] on
+            // TryGetConstantValue (G7: a null constant is handed out on the true path); [NotNullIfNotNull] on the four Visit
+            // returns (G3); none on ReferenceEqualityComparer<T>.GetHashCode (a Ruling: the plan's [DisallowNull], the net6.0+ BCL
+            // IEqualityComparer<T> shape, warns CS8767 on net472 against the oblivious interface; a plain T is accepted by both)
+            var flowAttributes = AllFlowAttributes(Task1Types());
+            flowAttributes.Count(a => a.EndsWith(": NotNullWhenAttribute(True)")).Should().Be(33);
+            flowAttributes.Where(a => a.StartsWith("TypeExtensions.")).Should().HaveCount(24).And.OnlyContain(a => a.EndsWith(": NotNullWhenAttribute(True)"));
+            flowAttributes.Where(a => a.StartsWith("MethodInfoExtensions.")).Should().HaveCount(6).And.OnlyContain(a => a.EndsWith(": NotNullWhenAttribute(True)"));
+            flowAttributes.Should().Contain("ExpressionExtensions.IsConvert(operand): NotNullWhenAttribute(True)");
+            flowAttributes.Should().Contain("ExpressionExtensions.TryGetConstantValue(value): MaybeNullWhenAttribute(False)");
+            flowAttributes.Should().Contain(a => a.StartsWith("ClrCompatExpressionRewriter.<VisitMethodCall>g__TryUnwrapSpanImplicitCast") && a.EndsWith("(result): NotNullWhenAttribute(True)"));
+            flowAttributes.Should().Contain(a => a.StartsWith("NameGenerator.<GetVarName>g__IsValidVarName") && a.EndsWith("(name): NotNullWhenAttribute(True)"));
+            flowAttributes.Should().Contain("ExpressionReplacer.Visit(return): NotNullIfNotNullAttribute(node)");
+            flowAttributes.Should().Contain("ExpressionIsReferencedVisitor.Visit(return): NotNullIfNotNullAttribute(node)");
+            flowAttributes.Should().Contain("SubtreeEvaluator.Visit(return): NotNullIfNotNullAttribute(expression)");
+            flowAttributes.Should().Contain("Nominator.Visit(return): NotNullIfNotNullAttribute(expression)");
+            flowAttributes.Should().NotContain(a => a.StartsWith("ReferenceEqualityComparer`1."));
+            flowAttributes.Should().HaveCount(38); // 33 NotNullWhen + 1 MaybeNullWhen + 4 NotNullIfNotNull
+
+            // the local functions' nullable inputs and outs (they are skipped by the sweep)
+            var tryUnwrap = LocalFunction(typeof(ClrCompatExpressionRewriter), "TryUnwrapSpanImplicitCast");
+            AssertParameters(tryUnwrap, "result");
+            AssertParameters(LocalFunction(typeof(NameGenerator), "IsValidVarName"), "name");
+
+            // raw flags for the generic positions (NullabilityInfoContext reads a bare type parameter as Unknown, TFM-variably):
+            // G7, GetConstantValue<TValue> and the TryGetConstantValue out stay bare TValue (caller-chosen, flag 1); G8,
+            // PartialEvaluator's IsConstant<T>/BothAreConstant<T> out T? (flag 2; every caller uses <bool>); G18,
+            // GetDefaultValueGeneric<TValue> returns TValue? (flag 2); ReferenceEqualityComparer<T>.Equals(T? x, T? y) (flag 2)
+            // (the net6.0+ BCL IEqualityComparer<T> shape) and GetHashCode(T obj) (flag 1)
+            NullableFlag(Methods(typeof(ExpressionExtensions), "GetConstantValue").Single().ReturnParameter, 0).Should().Be(1);
+            var tryGetConstantValue = Methods(typeof(ExpressionExtensions), "TryGetConstantValue").Single();
+            NullableFlag(tryGetConstantValue.GetParameters().Single(p => p.Name == "value"), 0).Should().Be(1);
+            AssertParameters(tryGetConstantValue);
+            AssertParameters(Methods(typeof(ExpressionExtensions), "GetConstantValue").Single());
+            var subtreeEvaluator = Nested(typeof(PartialEvaluator), "SubtreeEvaluator");
+            NullableFlag(Methods(subtreeEvaluator, "IsConstant").Single().GetParameters().Single(p => p.Name == "constantValue"), 0).Should().Be(2);
+            var bothAreConstant = Methods(subtreeEvaluator, "BothAreConstant").Single();
+            NullableFlag(bothAreConstant.GetParameters().Single(p => p.Name == "constantValue1"), 0).Should().Be(2);
+            NullableFlag(bothAreConstant.GetParameters().Single(p => p.Name == "constantValue2"), 0).Should().Be(2);
+            NullableFlag(Methods(typeof(TypeExtensions), "GetDefaultValueGeneric").Single().ReturnParameter, 0).Should().Be(2);
+            var comparerEquals = Methods(typeof(ReferenceEqualityComparer<>), "Equals").Single(m => m.GetParameters().Length == 2);
+            NullableFlag(comparerEquals.GetParameters()[0], 0).Should().Be(2);
+            NullableFlag(comparerEquals.GetParameters()[1], 0).Should().Be(2);
+            NullableFlag(Methods(typeof(ReferenceEqualityComparer<>), "GetHashCode").Single().GetParameters()[0], 0).Should().Be(1);
+
+            // G3: the visitors' entry points and the partial evaluator keep non-null results (through [NotNullIfNotNull])
+            AssertParameters(Methods(typeof(ExpressionReplacer), "Replace").Single());
+            Return(Methods(typeof(ExpressionReplacer), "Replace").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(PartialEvaluator), "EvaluatePartially").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(LinqExpressionPreprocessor), "Preprocess").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(ClrCompatExpressionRewriter), "Rewrite").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+
+            // G7: GetCollectionInfoFromQueryable stays non-null in and out (its tuple elements too)
+            var getCollectionInfo = Methods(typeof(ExpressionExtensions), "GetCollectionInfoFromQueryable").Single();
+            AssertParameters(getCollectionInfo);
+            GenericArgumentStates(Return(getCollectionInfo)).Should().Equal(NullabilityState.NotNull, NullabilityState.NotNull);
+
+            // the type and method helpers that stay non-null in and out (row 80 or a guard)
+            Return(Methods(typeof(TypeExtensions), "GetIEnumerableGenericInterface").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(Methods(typeof(TypeExtensions), "Is").Single());
+            AssertParameters(Methods(typeof(PropertyInfoExtensions), "Is").Single());
+            AssertParameters(Methods(typeof(MethodInfoExtensions), "IsOneOf").Single(m => m.GetParameters().Length == 2 && m.GetParameters()[1].ParameterType != typeof(MethodInfo)));
+            Return(Methods(typeof(ReflectionHelper), "GetCollectionElementType").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(NameGenerator), "GetVarName").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Return(Methods(typeof(NameGenerator), "GetParameterName").Single()).ReadState.Should().Be(NullabilityState.NotNull);
+            Property(typeof(ReferenceEqualityComparer<>), "Instance").ReadState.Should().Be(NullabilityState.NotNull);
+        }
+
+        [Fact]
+        public void Task1_interface_parity()
+        {
+            // the BCL IEqualityComparer<T> and IGrouping<TKey, TElement> positions read TFM-variably through
+            // NullabilityInfoContext (2e T3 R3), so the implementations are pinned through the sweep, the raw flags above and
+            // the InterfaceImpl rows: the type argument is the class's own type parameter, not annotated (flag 1)
+            InterfaceImplNullableFlag(typeof(ReferenceEqualityComparer<>), typeof(IEqualityComparer<>), 1).Should().Be(1);
+            InterfaceImplNullableFlag(typeof(Grouping<,>), typeof(IGrouping<,>), 1).Should().Be(1);
+            InterfaceImplNullableFlag(typeof(Grouping<,>), typeof(IGrouping<,>), 2).Should().Be(1);
+            var grouping = typeof(Grouping<,>);
+            Return(Methods(grouping, "GetEnumerator").Single(m => m.ReturnType.IsGenericType)).ReadState.Should().Be(NullabilityState.NotNull);
+            AssertParameters(grouping.GetConstructors().Single());
+        }
+
+        [Fact]
+        public void TypeExtensions_out_helpers_return_null_outs_on_the_false_path()
+        {
+            typeof(int).IsNullable(out var valueType).Should().BeFalse();
+            valueType.Should().BeNull();
+            typeof(int?).IsNullable(out valueType).Should().BeTrue();
+            valueType.Should().Be(typeof(int));
+
+            typeof(List<int>).TryGetIEnumerableGenericInterface(out var ienumerable).Should().BeTrue();
+            ienumerable.Should().Be(typeof(IEnumerable<int>));
+            typeof(int).TryGetIEnumerableGenericInterface(out ienumerable).Should().BeFalse();
+            ienumerable.Should().BeNull();
+            typeof(int[]).GetIEnumerableGenericInterface().Should().Be(typeof(IEnumerable<int>));
+
+            typeof(int).IsArray(out var itemType).Should().BeFalse();
+            itemType.Should().BeNull();
+            typeof(int[]).IsArray(out itemType).Should().BeTrue();
+            itemType.Should().Be(typeof(int));
+
+            typeof(DayOfWeek?).IsEnumOrNullableEnum(out var enumType, out var underlyingType).Should().BeTrue();
+            enumType.Should().Be(typeof(DayOfWeek));
+            underlyingType.Should().Be(typeof(int));
+            typeof(string).IsEnumOrNullableEnum(out enumType, out underlyingType).Should().BeFalse();
+            enumType.Should().BeNull();
+            underlyingType.Should().BeNull();
+
+            typeof(Dictionary<string, int>).ImplementsDictionaryInterface(out var keyType, out var dictionaryValueType).Should().BeTrue();
+            keyType.Should().Be(typeof(string));
+            dictionaryValueType.Should().Be(typeof(int));
+            typeof(List<int>).ImplementsDictionaryInterface(out keyType, out dictionaryValueType).Should().BeFalse();
+            keyType.Should().BeNull();
+            dictionaryValueType.Should().BeNull();
+
+            // G18: the boxed default
+            typeof(int).GetDefaultValue().Should().Be(0);
+            typeof(string).GetDefaultValue().Should().BeNull();
+        }
+
+        [Fact]
+        public void MethodInfoExtensions_and_ConstructorInfoExtensions_accept_null_comparands()
+        {
+            var trim = typeof(string).GetMethod(nameof(string.Trim), Type.EmptyTypes);
+            trim.Is(null).Should().BeFalse();
+            trim.IsOneOf(null, trim).Should().BeTrue();
+            trim.IsOneOf(null, null, null).Should().BeFalse();
+            var select = typeof(Enumerable).GetMethods().First(m => m.Name == nameof(Enumerable.Select));
+            select.MakeGenericMethod(typeof(int), typeof(int)).Is(select).Should().BeTrue("a constructed generic method matches its definition");
+
+            trim.Has1GenericArgument(out var genericArgument).Should().BeFalse();
+            genericArgument.Should().BeNull();
+            trim.Has2Parameters(out var parameter1, out var parameter2).Should().BeFalse();
+            parameter1.Should().BeNull();
+            parameter2.Should().BeNull();
+
+            var constructor = typeof(OtherDocument).GetConstructor(Type.EmptyTypes);
+            ((ConstructorInfo)null).Is(constructor).Should().BeFalse("the nullable NewExpression.Constructor of new S() matches no constant");
+            constructor.Is(null).Should().BeFalse();
+            ((ConstructorInfo)null).IsOneOf(constructor, constructor).Should().BeFalse();
+            constructor.IsOneOf(null, constructor).Should().BeTrue();
+            ((ConstructorInfo)null).IsOneOf(new[] { constructor }).Should().BeFalse();
+        }
+
+        [Fact]
+        public void ExpressionExtensions_hand_out_a_null_constant_and_report_non_constants()
+        {
+            var containing = Expression.Constant(0);
+            var nullConstant = Expression.Constant(null, typeof(string));
+
+            // G7: the bare-generic hole, pinned as behavior: a null constant is handed out as default(TValue)
+            nullConstant.GetConstantValue<string>(containing).Should().BeNull();
+            nullConstant.TryGetConstantValue<string>(containing, out var value).Should().BeTrue();
+            value.Should().BeNull();
+            Expression.Parameter(typeof(int)).TryGetConstantValue<int>(containing, out var intValue).Should().BeFalse();
+            intValue.Should().Be(0);
+            Record.Exception(() => Expression.Parameter(typeof(int), "x").GetConstantValue<int>(containing)).Should().BeOfType<ExpressionNotSupportedException>();
+
+            nullConstant.Evaluate().Should().BeNull();
+            Expression.Add(Expression.Constant(1), Expression.Constant(2)).Evaluate().Should().Be(3);
+
+            var parameter = Expression.Parameter(typeof(int), "p");
+            Expression.Convert(parameter, typeof(long)).IsConvert(out var operand).Should().BeTrue();
+            operand.Should().BeSameAs(parameter);
+            parameter.IsConvert(out operand).Should().BeFalse();
+            operand.Should().BeNull();
+        }
+
+        [Fact]
+        public void Visitors_replace_and_return_null_for_a_null_node()
+        {
+            var original = Expression.Parameter(typeof(int), "a");
+            var replacement = Expression.Parameter(typeof(int), "b");
+            var node = Expression.Add(original, Expression.Constant(1));
+
+            var replaced = (BinaryExpression)ExpressionReplacer.Replace(node, original, replacement);
+            replaced.Left.Should().BeSameAs(replacement);
+
+            var replacer = (ExpressionReplacer)Activator.CreateInstance(typeof(ExpressionReplacer), BindingFlags.NonPublic | BindingFlags.Instance, null, new object[] { original, replacement }, null);
+            replacer.Visit((Expression)null).Should().BeNull();
+
+            ExpressionIsReferencedVisitor.IsReferenced(node, original).Should().BeTrue();
+            ExpressionIsReferencedVisitor.IsReferenced(node, replacement).Should().BeFalse();
+            new ExpressionIsReferencedVisitor(original).Visit((Expression)null).Should().BeNull();
+
+            // G3/G8: the partial evaluator folds constants and keeps parameters; its visitors return null for null
+            var predicate = Expression.AndAlso(Expression.Constant(true), Expression.Equal(original, Expression.Constant(1)));
+            var evaluated = PartialEvaluator.EvaluatePartially(predicate);
+            evaluated.NodeType.Should().Be(ExpressionType.Equal);
+            var captured = 42;
+            Expression<Func<int, bool>> lambda = x => x == captured;
+            var folded = (LambdaExpression)LinqExpressionPreprocessor.Preprocess(lambda);
+            ((BinaryExpression)folded.Body).Right.Should().BeOfType<ConstantExpression>().Which.Value.Should().Be(42);
+
+            var subtreeEvaluator = (ExpressionVisitor)Activator.CreateInstance(Nested(typeof(PartialEvaluator), "SubtreeEvaluator"), BindingFlags.NonPublic | BindingFlags.Instance, null, new object[] { new HashSet<Expression>() }, null);
+            subtreeEvaluator.Visit((Expression)null).Should().BeNull();
+            var nominator = (ExpressionVisitor)Activator.CreateInstance(Nested(typeof(PartialEvaluator), "Nominator"), nonPublic: true);
+            nominator.Visit((Expression)null).Should().BeNull();
+
+            ClrCompatExpressionRewriter.Rewrite(node).Should().BeSameAs(node);
+            var tryUnwrap = LocalFunction(typeof(ClrCompatExpressionRewriter), "TryUnwrapSpanImplicitCast");
+            var arguments = new object[] { node, null };
+            ((bool)tryUnwrap.Invoke(null, arguments)).Should().BeFalse();
+            arguments[1].Should().BeNull();
+        }
+
+        [Fact]
+        public void NameGenerator_and_CustomLinqExtensionMethodHelper_handle_absent_names()
+        {
+            var nameGenerator = new NameGenerator();
+            nameGenerator.GetVarName(null).Should().Be("v__0");
+            nameGenerator.GetVarName("x").Should().Be("x");
+            nameGenerator.GetVarName("X").Should().Be("v__1");
+            nameGenerator.GetParameterName(Expression.Parameter(typeof(int))).Should().Be("_p0");
+            nameGenerator.GetParameterName(Expression.Parameter(typeof(int), "x")).Should().Be("x");
+
+            SomeLinqOnlyStub().Should().BeOfType<NotSupportedException>()
+                .Which.Message.Should().Be("SomeLinqOnlyStub can only be used in MongoDB LINQ queries executed server-side.");
+        }
+
+        [Fact]
+        public void ReferenceEqualityComparer_Grouping_and_ReflectionHelper_behave_as_before()
+        {
+            var comparer = ReferenceEqualityComparer<object>.Instance;
+            var item = new object();
+            comparer.Equals(item, item).Should().BeTrue();
+            comparer.Equals(null, null).Should().BeTrue();
+            comparer.Equals(item, null).Should().BeFalse();
+            Record.Exception(() => comparer.GetHashCode(item)).Should().BeOfType<InvalidOperationException>();
+
+            var grouping = new Grouping<string, int>(null, new List<int> { 1, 2 });
+            grouping.Key.Should().BeNull();
+            grouping.Should().Equal(1, 2);
+            Record.Exception(() => new Grouping<string, int>("k", null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("elements");
+
+            // G22: no caller; annotated, not deleted
+            ReflectionHelper.GetCollectionElementType(typeof(int[])).Should().Be(typeof(int));
+            ReflectionHelper.GetCollectionElementType(typeof(List<string>)).Should().Be(typeof(string));
+            Record.Exception(() => ReflectionHelper.GetCollectionElementType(typeof(int))).Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("enumerableType");
+        }
+    }
+}
+#endif

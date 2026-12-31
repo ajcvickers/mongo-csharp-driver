@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -101,7 +104,7 @@ internal class ClrCompatExpressionRewriter : ExpressionVisitor
         }
 
         // Erase implicit casts to ReadOnlySpan<T> and Span<T>
-        static bool TryUnwrapSpanImplicitCast(Expression expression, out Expression result)
+        static bool TryUnwrapSpanImplicitCast(Expression expression, [NotNullWhen(true)] out Expression? result)
         {
             if (expression is MethodCallExpression
                 {
