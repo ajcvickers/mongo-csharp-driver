@@ -98,6 +98,10 @@ dotnet test tests/MongoDB.Driver.Tests/MongoDB.Driver.Tests.csproj -f net10.0 \
 
 Pattern (new tests): extend `LinqIntegrationTest<TFixture>` with a `MongoCollectionFixture`, build a queryable, call `Translate(...)`, then `AssertStages(stages, "{ $match: { ... } }", "{ $project: { ... } }")`. `Linq3IntegrationTest` is the older base class still used by the existing test corpus — read it to understand the legacy pattern, but use the fixture-based `LinqIntegrationTest<TFixture>` for anything new. Hundreds of tests under `Linq/Linq3Implementation/Jira/` follow this pattern — read 2-3 before writing a new one.
 
+## Nullable annotations
+
+`Linq3Implementation` `Misc`, `Reflection`, `SerializerFinders`, `Serializers`, `ExtensionMethods` and the root files are annotated (`#nullable enable`, Pass 2g; decisions in "Nullable annotations" of `src/MongoDB.Driver/AGENTS.md`). `Ast` and `Translators` are still oblivious (Passes 2h and 2i): do not drop a directive, and expect new warnings there when annotating.
+
 ## Boundaries
 
 - **vs Aggregation fluent (`src/MongoDB.Driver/Aggregate*.cs`).** Both produce pipelines; LINQ generates them from expression trees, fluent generates them from explicit stage calls. Both bottom out at `AggregateOperation` indirectly — LINQ routes through `MongoQueryProvider` → `IMongoCollection.Aggregate`, which constructs the operation. Translators may borrow `PipelineDefinition` / `PipelineStageDefinition` types but never bypass them.
