@@ -30,20 +30,20 @@ namespace MongoDB.Bson.Tests
     // Contract tests for the nullable rollout: annotations that encode a deliberate decision must be visible to consumers through reflection (NullabilityInfoContext is not available on net472).
     public class NullableContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         [Fact]
         public void BsonNull_Equals_object_parameter_should_be_nullable()
         {
             var method = typeof(BsonNull).GetMethod("Equals", new[] { typeof(object) });
 
-            var info = __context.Create(method.GetParameters()[0]);
+            var info = s_context.Create(method.GetParameters()[0]);
 
             info.WriteState.Should().Be(NullabilityState.Nullable);
         }
@@ -55,7 +55,7 @@ namespace MongoDB.Bson.Tests
 
             foreach (var parameter in method.GetParameters())
             {
-                __context.Create(parameter).WriteState.Should().Be(NullabilityState.Nullable);
+                s_context.Create(parameter).WriteState.Should().Be(NullabilityState.Nullable);
             }
         }
 
@@ -65,7 +65,7 @@ namespace MongoDB.Bson.Tests
             var method = typeof(ObjectId).GetMethod("TryParse", new[] { typeof(string), typeof(ObjectId).MakeByRefType() });
             var parameter = method.GetParameters()[0];
 
-            __context.Create(parameter).WriteState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(parameter).WriteState.Should().Be(NullabilityState.Nullable);
             parameter.GetCustomAttribute<NotNullWhenAttribute>().ReturnValue.Should().BeTrue();
         }
 
@@ -322,7 +322,7 @@ namespace MongoDB.Bson.Tests
             var method = typeof(Decimal128).GetMethod("TryParse", new[] { typeof(string), typeof(Decimal128).MakeByRefType() });
             var parameter = method.GetParameters()[0];
 
-            __context.Create(parameter).WriteState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(parameter).WriteState.Should().Be(NullabilityState.Nullable);
             parameter.GetCustomAttribute<NotNullWhenAttribute>().ReturnValue.Should().BeTrue();
             Decimal128.TryParse(null, out _).Should().BeFalse();
         }
@@ -363,7 +363,7 @@ namespace MongoDB.Bson.Tests
             var parameter = method.GetParameters()[1];
 
             parameter.GetCustomAttribute<NotNullWhenAttribute>().Should().NotBeNull();
-            __context.Create(parameter).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(parameter).ReadState.Should().Be(NullabilityState.Nullable);
         }
         [Fact]
         public void BsonDocument_Add_name_and_value_should_require_non_null()
@@ -400,7 +400,7 @@ namespace MongoDB.Bson.Tests
         {
             var parameter = typeof(BsonDocument).GetMethod("TryGetValue").GetParameters()[1];
             parameter.GetCustomAttribute<NotNullWhenAttribute>().Should().NotBeNull();
-            __context.Create(parameter).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(parameter).ReadState.Should().Be(NullabilityState.Nullable);
             new BsonDocument().TryGetValue("a", out var value).Should().BeFalse();
             value.Should().BeNull();
         }
@@ -500,7 +500,7 @@ namespace MongoDB.Bson.Tests
             var ctor = typeof(BsonDocumentWrapper).GetConstructor(new[] { typeof(object), typeof(MongoDB.Bson.Serialization.IBsonSerializer) });
             Param(ctor, 0).WriteState.Should().Be(NullabilityState.Nullable);
             Param(ctor, 1).WriteState.Should().Be(NullabilityState.NotNull);
-            __context.Create(typeof(BsonDocumentWrapper).GetProperty("Wrapped")).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(typeof(BsonDocumentWrapper).GetProperty("Wrapped")).ReadState.Should().Be(NullabilityState.Nullable);
             Action act = () => new BsonDocumentWrapper(new object(), null);
             Assert.Throws<ArgumentNullException>(act);
             new BsonDocumentWrapper(null).Wrapped.Should().BeNull();
@@ -547,10 +547,10 @@ namespace MongoDB.Bson.Tests
         [Fact]
         public void Slice_should_be_nullable_only_where_it_can_be_null_after_dispose_or_materialization()
         {
-            __context.Create(typeof(RawBsonDocument).GetProperty("Slice")).ReadState.Should().Be(NullabilityState.NotNull);
-            __context.Create(typeof(RawBsonArray).GetProperty("Slice")).ReadState.Should().Be(NullabilityState.Nullable);
-            __context.Create(typeof(LazyBsonDocument).GetProperty("Slice")).ReadState.Should().Be(NullabilityState.Nullable);
-            __context.Create(typeof(LazyBsonArray).GetProperty("Slice")).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(typeof(RawBsonDocument).GetProperty("Slice")).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(typeof(RawBsonArray).GetProperty("Slice")).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(typeof(LazyBsonDocument).GetProperty("Slice")).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(typeof(LazyBsonArray).GetProperty("Slice")).ReadState.Should().Be(NullabilityState.Nullable);
 
             var bytes = new BsonDocument("a", 1).ToBson();
             var raw = new RawBsonArray(new MongoDB.Bson.IO.ByteArrayBuffer(new byte[] { 12, 0, 0, 0, 16, 48, 0, 1, 0, 0, 0, 0 }, isReadOnly: true));
@@ -592,7 +592,7 @@ namespace MongoDB.Bson.Tests
             var method = typeof(BsonTypeMapper).GetMethod("TryMapToBsonValue");
             Param(method, 0).WriteState.Should().Be(NullabilityState.Nullable);
             var parameter = method.GetParameters()[1];
-            __context.Create(parameter).WriteState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(parameter).WriteState.Should().Be(NullabilityState.Nullable);
             parameter.GetCustomAttribute<NotNullWhenAttribute>().ReturnValue.Should().BeTrue();
 
             BsonTypeMapper.TryMapToBsonValue(null, out var nullMapped).Should().BeTrue();
@@ -607,7 +607,7 @@ namespace MongoDB.Bson.Tests
             var method = typeof(BsonUtils).GetMethod("TryParseHexString", new[] { typeof(string), typeof(byte[]).MakeByRefType() });
             Param(method, 0).WriteState.Should().Be(NullabilityState.Nullable);
             var parameter = method.GetParameters()[1];
-            __context.Create(parameter).WriteState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(parameter).WriteState.Should().Be(NullabilityState.Nullable);
             parameter.GetCustomAttribute<NotNullWhenAttribute>().ReturnValue.Should().BeTrue();
 
             BsonUtils.TryParseHexString(null, out var bytes).Should().BeFalse();
@@ -654,8 +654,8 @@ namespace MongoDB.Bson.Tests
         {
             foreach (var name in new[] { "DynamicArraySerializer", "DynamicDocumentSerializer" })
             {
-                __context.Create(typeof(BsonDefaults).GetProperty(name)).ReadState.Should().Be(NullabilityState.Nullable);
-                __context.Create(typeof(BsonDefaults).GetProperty(name)).WriteState.Should().Be(NullabilityState.Nullable);
+                s_context.Create(typeof(BsonDefaults).GetProperty(name)).ReadState.Should().Be(NullabilityState.Nullable);
+                s_context.Create(typeof(BsonDefaults).GetProperty(name)).WriteState.Should().Be(NullabilityState.Nullable);
             }
 
             var registry = new BsonDefaultsRegistry(MongoDB.Bson.Serialization.BsonSerializationDomain.Default);

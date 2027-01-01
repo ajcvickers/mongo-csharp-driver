@@ -48,26 +48,26 @@ namespace MongoDB.Driver.Tests.Core
     // nothing globally.
     public class NullableInternalBindingsWireProtocolContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, string name) =>
-            __context.Create(method.GetParameters().Single(p => p.Name == name));
+            s_context.Create(method.GetParameters().Single(p => p.Name == name));
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static NullabilityInfo Field(Type type, string name)
         {
             var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             field.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(field);
+            return s_context.Create(field);
         }
 
         private static MethodInfo[] Methods(Type type, string name)
@@ -92,7 +92,7 @@ namespace MongoDB.Driver.Tests.Core
                 }
 
                 var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+                s_context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
             }
 
             foreach (var name in nullable)
@@ -211,12 +211,12 @@ namespace MongoDB.Driver.Tests.Core
             {
                 foreach (var property in type.GetProperties(flags).Where(p => !IsGenerated(p)))
                 {
-                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
+                    CheckPosition(s_context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
                 }
 
                 foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && !IsGenerated(f)))
                 {
-                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                    CheckPosition(s_context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
                 }
 
                 var methods = type.GetMethods(flags).Where(m => !IsGenerated(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
@@ -225,12 +225,12 @@ namespace MongoDB.Driver.Tests.Core
                     var name = arityKeyed != null && arityKeyed.Contains($"{type.Name}.{method.Name}") ? $"{method.Name}/{method.GetParameters().Length}" : method.Name;
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{name}()", visited, failures, nullable);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{name}()", visited, failures, nullable);
                     }
 
                     foreach (var parameter in method.GetParameters().Where(p => !IsValueByRef(p)))
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{name}({parameter.Name})", visited, failures, nullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{name}({parameter.Name})", visited, failures, nullable);
                     }
                 }
             }
@@ -277,12 +277,12 @@ namespace MongoDB.Driver.Tests.Core
                     if (widenedParameters.Contains($"{interfaceMethod.Name}({interfaceParameters[j].Name})"))
                     {
                         widenedSeen.Add($"{interfaceMethod.Name}({interfaceParameters[j].Name})");
-                        __context.Create(targetParameters[j]).ReadState.Should().Be(NullabilityState.Nullable, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} (widened)");
-                        __context.Create(interfaceParameters[j]).ReadState.Should().Be(NullabilityState.NotNull, $"{@interface.Name}.{interfaceMethod.Name} parameter {interfaceParameters[j].Name} (widened)");
+                        s_context.Create(targetParameters[j]).ReadState.Should().Be(NullabilityState.Nullable, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} (widened)");
+                        s_context.Create(interfaceParameters[j]).ReadState.Should().Be(NullabilityState.NotNull, $"{@interface.Name}.{interfaceMethod.Name} parameter {interfaceParameters[j].Name} (widened)");
                         continue;
                     }
 
-                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                    s_context.Create(targetParameters[j]).ReadState.Should().Be(s_context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
                 }
             }
 
@@ -315,7 +315,7 @@ namespace MongoDB.Driver.Tests.Core
         // requests (replies and the decrypted reply have neither); most request creators set no post-write action; the read
         // side of a compressed message has no original message stream; a cursor batch has a post-batch resume token only
         // for change streams; default(CommandMessageDisposer) has no message
-        private static readonly string[] __task1Nullable =
+        private static readonly string[] s_task1Nullable =
         {
             "CursorBatch`1._postBatchResumeToken", "CursorBatch`1.PostBatchResumeToken", "CursorBatch`1..ctor(postBatchResumeToken)",
             "Type0CommandMessageSection.DatabaseNamespace", "Type0CommandMessageSection.SessionId",
@@ -328,7 +328,7 @@ namespace MongoDB.Driver.Tests.Core
 
         // nested nullable positions: the client bulk write ids map stores SetDocumentIdIfMissing's object? result (D6), and
         // the message encoder settings values are object? (D7)
-        private static readonly string[] __task1NullableNested =
+        private static readonly string[] s_task1NullableNested =
         {
             "ClientBulkWriteOpsCommandMessageSection.IdsMap nested Object is Nullable",
             "ClientBulkWriteOpsCommandMessageSection..ctor(idsMap) nested Object is Nullable",
@@ -340,11 +340,11 @@ namespace MongoDB.Driver.Tests.Core
         public void Task1_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(Task1Types(), __task1Nullable, failures);
+            var visited = SweepAll(Task1Types(), s_task1Nullable, failures);
 
-            failures.Should().BeEquivalentTo(__task1NullableNested);
-            __task1Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task1Nullable.Contains(key)).Should().HaveCount(__task1Nullable.Length);
+            failures.Should().BeEquivalentTo(s_task1NullableNested);
+            s_task1Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task1Nullable.Contains(key)).Should().HaveCount(s_task1Nullable.Length);
             visited.Should().HaveCount(91); // every reference position of the 25 types (independent of the annotations), counted by hand:
             // CursorBatch 7, MongoDBMessage 2, CommandMessage 6, Type0CommandMessageSection 8, Type0CommandMessageSection`1 4,
             // BatchableCommandMessageSection 2, Type1CommandMessageSection 8, Type1CommandMessageSection`1 7,
@@ -511,7 +511,7 @@ namespace MongoDB.Driver.Tests.Core
         // heartbeat and getLastError protocols pass none) and the factory's compressor source (null on the send path and in
         // the CSFLE encryptor); D9, the formatter state that Dispose nulls (_nsInfoMemoryStream, _nsInfoWriter) or that
         // FormatSection assigns (_serializerRegistry, _idsMap), and the optional model parts that the Write* helpers test
-        private static readonly string[] __task2Nullable =
+        private static readonly string[] s_task2Nullable =
         {
             "MessageBinaryEncoderBase._encoderSettings", "MessageBinaryEncoderBase..ctor(encoderSettings)",
             "CommandMessageBinaryEncoder..ctor(encoderSettings)",
@@ -525,7 +525,7 @@ namespace MongoDB.Driver.Tests.Core
         };
 
         // nested nullable position: the formatter's ids map stores SetDocumentIdIfMissing's object? result (D6)
-        private static readonly string[] __task2NullableNested =
+        private static readonly string[] s_task2NullableNested =
         {
             "ClientBulkWriteOpsSectionFormatter._idsMap nested Object is Nullable"
         };
@@ -534,11 +534,11 @@ namespace MongoDB.Driver.Tests.Core
         public void Task2_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(Task2Types(), __task2Nullable, failures);
+            var visited = SweepAll(Task2Types(), s_task2Nullable, failures);
 
-            failures.Should().BeEquivalentTo(__task2NullableNested);
-            __task2Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task2Nullable.Contains(key)).Should().HaveCount(__task2Nullable.Length);
+            failures.Should().BeEquivalentTo(s_task2NullableNested);
+            s_task2Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task2Nullable.Contains(key)).Should().HaveCount(s_task2Nullable.Length);
             visited.Should().HaveCount(137); // every reference position of the 10 types (independent of the annotations), counted by hand:
             // MessageBinaryEncoderBase 7, Type0SectionFormatter 2, Type1SectionFormatter 2, ClientBulkWriteOpsSectionFormatter 43
             // (the two WriteUpdate overloads share their keys), CommandMessageBinaryEncoder 23, PostProcessor 4,
@@ -708,7 +708,7 @@ namespace MongoDB.Driver.Tests.Core
         // post-write action from the short constructors) and the streamable state's connection id (null before the first
         // execution); D2, the connection description (null during the handshake inside Open) carried by the private helpers;
         // the request message of the send helpers (null on the moreToCome path)
-        private static readonly string[] __task3Nullable =
+        private static readonly string[] s_task3Nullable =
         {
             "IChannel.Command(readPreference)", "IChannel.Command(commandPayloads)", "IChannel.Command(postWriteAction)",
             "IChannel.Command(messageEncoderSettings)",
@@ -731,11 +731,11 @@ namespace MongoDB.Driver.Tests.Core
         public void Task3_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(Task3Types(), __task3Nullable, failures, arityKeyed: new[] { "CommandWireProtocol`1..ctor" });
+            var visited = SweepAll(Task3Types(), s_task3Nullable, failures, arityKeyed: new[] { "CommandWireProtocol`1..ctor" });
 
             failures.Should().BeEmpty();
-            __task3Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task3Nullable.Contains(key)).Should().HaveCount(__task3Nullable.Length);
+            s_task3Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task3Nullable.Contains(key)).Should().HaveCount(s_task3Nullable.Length);
             visited.Should().HaveCount(106); // every reference position of the 5 types (independent of the annotations), counted by hand:
             // IWireProtocol 5, IWireProtocol`1 5 (the bare TResult result is skipped), IChannel 19 (2 properties, 8 + 9 method
             // positions), IChannelHandle 1, CommandWireProtocol`1 76 (13 fields, 20 constructor positions, 43 method positions;

@@ -47,20 +47,20 @@ namespace MongoDB.Driver.Tests
     // anything in the global serializer registry.
     public class NullableRootFacadesContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
                 ?? type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
@@ -99,7 +99,7 @@ namespace MongoDB.Driver.Tests
                 }
 
                 var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+                s_context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
             }
 
             foreach (var name in nullable)
@@ -131,7 +131,7 @@ namespace MongoDB.Driver.Tests
                         continue;
                     }
 
-                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                    s_context.Create(targetParameters[j]).ReadState.Should().Be(s_context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
                 }
             }
         }
@@ -242,7 +242,7 @@ namespace MongoDB.Driver.Tests
             MongoClientSettings.FromConnectionString("mongodb://localhost/?compressors=zlib&zlibCompressionLevel=6").Compressors[0].Properties["Level"].Should().Be(6);
         }
 
-        private static readonly string[] __clusterKeyNullable =
+        private static readonly string[] s_clusterKeyNullable =
         [
             "ApplicationName", "ClusterConfigurator", "Credential", "CryptClientSettings", "LibraryInfo", "LoggingSettings",
             "ReplicaSetName", "ServerApi", "Socks5ProxySettings", "SrvAllowedHostsSuffix", "SslSettings", "TracingOptions"
@@ -255,25 +255,25 @@ namespace MongoDB.Driver.Tests
             var referenceProperties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Where(p => !p.PropertyType.IsValueType)
                 .ToList();
-            referenceProperties.Select(p => p.Name).Should().Contain(__clusterKeyNullable);
+            referenceProperties.Select(p => p.Name).Should().Contain(s_clusterKeyNullable);
             referenceProperties.Should().HaveCount(15, "12 nullable members plus Compressors, Servers and SrvServiceName");
 
             foreach (var property in referenceProperties)
             {
-                var expected = __clusterKeyNullable.Contains(property.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(property).ReadState.Should().Be(expected, $"ClusterKey.{property.Name}");
+                var expected = s_clusterKeyNullable.Contains(property.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
+                s_context.Create(property).ReadState.Should().Be(expected, $"ClusterKey.{property.Name}");
 
                 // ToClusterKey fills each member from the same-named MongoClientSettings member (CryptClientSettings comes
                 // from the nullable AutoEncryptionOptions)
                 var settingsProperty = typeof(MongoClientSettings).GetProperty(property.Name, BindingFlags.Public | BindingFlags.Instance);
                 if (settingsProperty != null)
                 {
-                    __context.Create(settingsProperty).ReadState.Should().Be(expected, $"MongoClientSettings.{property.Name} feeds ClusterKey.{property.Name}");
+                    s_context.Create(settingsProperty).ReadState.Should().Be(expected, $"MongoClientSettings.{property.Name} feeds ClusterKey.{property.Name}");
                 }
             }
 
             var constructor = type.GetConstructors().Single();
-            AssertParameters(constructor, __clusterKeyNullable.Select(n => char.ToLowerInvariant(n[0]) + n.Substring(1)).ToArray());
+            AssertParameters(constructor, s_clusterKeyNullable.Select(n => char.ToLowerInvariant(n[0]) + n.Substring(1)).ToArray());
 
             Param(Method(type, nameof(object.Equals), typeof(object)), 0).ReadState.Should().Be(NullabilityState.Nullable);
         }
@@ -475,7 +475,7 @@ namespace MongoDB.Driver.Tests
         {
             var field = type.GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
             field.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(field);
+            return s_context.Create(field);
         }
 
         [Fact]
@@ -789,18 +789,18 @@ namespace MongoDB.Driver.Tests
                 var signature = Signature(method);
                 if (method.ReturnType != typeof(void))
                 {
-                    positions.AddRange(NonNotNullPositions(__context.Create(method.ReturnParameter), signature + " return"));
+                    positions.AddRange(NonNotNullPositions(s_context.Create(method.ReturnParameter), signature + " return"));
                 }
 
                 foreach (var parameter in method.GetParameters())
                 {
-                    positions.AddRange(NonNotNullPositions(__context.Create(parameter), $"{signature} {parameter.Name}"));
+                    positions.AddRange(NonNotNullPositions(s_context.Create(parameter), $"{signature} {parameter.Name}"));
                 }
             }
 
             foreach (var property in type.GetProperties(flags))
             {
-                positions.AddRange(NonNotNullPositions(__context.Create(property), property.Name));
+                positions.AddRange(NonNotNullPositions(s_context.Create(property), property.Name));
             }
 
             return positions.OrderBy(p => p, StringComparer.Ordinal).ToArray();
@@ -832,8 +832,8 @@ namespace MongoDB.Driver.Tests
                     }
 
                     var bare = interfaceParameter.ParameterType.IsGenericParameter;
-                    var expected = Shape(__context.Create(interfaceParameter)) + (bare ? " flag " + NullableFlag(interfaceParameter, 0) : "");
-                    var actual = Shape(__context.Create(targetParameter)) + (bare ? " flag " + NullableFlag(targetParameter, 0) : "");
+                    var expected = Shape(s_context.Create(interfaceParameter)) + (bare ? " flag " + NullableFlag(interfaceParameter, 0) : "");
+                    var actual = Shape(s_context.Create(targetParameter)) + (bare ? " flag " + NullableFlag(targetParameter, 0) : "");
                     if (expected != actual)
                     {
                         mismatches.Add($"{implementer.Name}.{Signature(targetMethod)} {name}: {actual} vs {@interface.Name} {expected}");
@@ -844,7 +844,7 @@ namespace MongoDB.Driver.Tests
             return mismatches;
         }
 
-        private static readonly string[] __findFluentNullablePositions =
+        private static readonly string[] s_findFluentNullablePositions =
         {
             "As(IBsonSerializer`1) resultSerializer",
             "Project(ProjectionDefinition`2) projection",
@@ -855,10 +855,10 @@ namespace MongoDB.Driver.Tests
         [Fact]
         public void IFindFluent_and_FindFluentBase_annotations()
         {
-            SweepNonNotNullPositions(typeof(IFindFluent<,>)).Should().Equal(__findFluentNullablePositions);
+            SweepNonNotNullPositions(typeof(IFindFluent<,>)).Should().Equal(s_findFluentNullablePositions);
             SweepNonNotNullPositions(typeof(IOrderedFindFluent<,>)).Should().BeEmpty();
             typeof(IOrderedFindFluent<,>).GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Should().BeEmpty();
-            SweepNonNotNullPositions(typeof(FindFluentBase<,>)).Should().Equal(__findFluentNullablePositions);
+            SweepNonNotNullPositions(typeof(FindFluentBase<,>)).Should().Equal(s_findFluentNullablePositions);
 
             Property(typeof(IFindFluent<,>), "Filter").WriteState.Should().Be(NullabilityState.NotNull);
             Property(typeof(FindFluentBase<,>), "Filter").WriteState.Should().Be(NullabilityState.NotNull);
@@ -923,7 +923,7 @@ namespace MongoDB.Driver.Tests
                 .Where(p => p.ParameterType.GetGenericArguments()[0].GetGenericArguments().Last() == typeof(object))
                 .ToList();
             objectSelectors.Should().HaveCount(4);
-            objectSelectors.Should().OnlyContain(p => __context.Create(p).GenericTypeArguments[0].GenericTypeArguments[1].ReadState == NullabilityState.Nullable);
+            objectSelectors.Should().OnlyContain(p => s_context.Create(p).GenericTypeArguments[0].GenericTypeArguments[1].ReadState == NullabilityState.Nullable);
 
             // *OrDefault results are TProjection? (1e; no document is a null result); First/Single keep a bare TProjection
             foreach (var name in new[] { "FirstOrDefault", "SingleOrDefault" })
@@ -1154,7 +1154,7 @@ namespace MongoDB.Driver.Tests
         // null-tolerant stage parameters mirrored from PipelineStageDefinitionBuilder (row 130), the optional serializers of
         // As/OfType, the Merge options (coalesced by the implementation) and the Out time series options. Everything else
         // (stage definitions, filters, sorts, projections, target collections, collection names, properties, results) is NotNull.
-        private static readonly string[] __aggregateFluentNullablePositions =
+        private static readonly string[] s_aggregateFluentNullablePositions =
         {
             "As(IBsonSerializer`1) newResultSerializer",
             "Bucket(AggregateExpressionDefinition`2,IEnumerable`1,AggregateBucketOptions`1) options",
@@ -1191,7 +1191,7 @@ namespace MongoDB.Driver.Tests
         [Fact]
         public void IAggregateFluent_and_AggregateFluentBase_annotations()
         {
-            var expected = __aggregateFluentNullablePositions.OrderBy(p => p, StringComparer.Ordinal).ToArray();
+            var expected = s_aggregateFluentNullablePositions.OrderBy(p => p, StringComparer.Ordinal).ToArray();
             expected.Should().HaveCount(30);
             SweepNonNotNullPositions(typeof(IAggregateFluent<>)).Should().Equal(expected);
             SweepNonNotNullPositions(typeof(AggregateFluentBase<>)).Should().Equal(expected);
@@ -1286,7 +1286,7 @@ namespace MongoDB.Driver.Tests
             Field(typeof(DatabaseAggregateFluent<>), "_database").ReadState.Should().Be(NullabilityState.NotNull);
         }
 
-        private static readonly string[] __aggregateFluentExtensionsNullablePositions =
+        private static readonly string[] s_aggregateFluentExtensionsNullablePositions =
         {
             "Bucket(IAggregateFluent`1,Expression`1,IEnumerable`1,AggregateBucketOptions`1) options",
             "Bucket(IAggregateFluent`1,Expression`1,IEnumerable`1,Expression`1,AggregateBucketOptions`1) options",
@@ -1349,7 +1349,7 @@ namespace MongoDB.Driver.Tests
             // every receiver, stage input, selector shell, collection, pipeline and the guarded FieldDefinition returnScope
             // of Search/SearchMeta are NotNull; the listed positions are the mirrored stage options (row 130) and the
             // selector results (U1/U2)
-            SweepNonNotNullPositions(type).Should().Equal(__aggregateFluentExtensionsNullablePositions.OrderBy(p => p, StringComparer.Ordinal));
+            SweepNonNotNullPositions(type).Should().Equal(s_aggregateFluentExtensionsNullablePositions.OrderBy(p => p, StringComparer.Ordinal));
 
             // U1: 15 object? selectors (Densify field x2 and the 2 partitionByFields element selectors, Lookup x3, SearchMeta
             // returnScope, SortBy/SortByDescending/ThenBy/ThenByDescending, Unwind x2, VectorSearch); U2: the Search returnScope
@@ -1358,7 +1358,7 @@ namespace MongoDB.Driver.Tests
             var parameters = type.GetMethods().SelectMany(m => m.GetParameters()).ToList();
             var objectSelectors = parameters.Where(p => IsSelector(p.ParameterType) && SelectorResult(p.ParameterType) == typeof(object)).ToList();
             objectSelectors.Should().HaveCount(13);
-            objectSelectors.Should().OnlyContain(p => __context.Create(p).GenericTypeArguments[0].GenericTypeArguments[1].ReadState == NullabilityState.Nullable);
+            objectSelectors.Should().OnlyContain(p => s_context.Create(p).GenericTypeArguments[0].GenericTypeArguments[1].ReadState == NullabilityState.Nullable);
             var elementSelectors = parameters
                 .Where(p => p.Name == "partitionByFields")
                 .Select(p => (Parameter: p, Element: p.ParameterType.IsArray ? p.ParameterType.GetElementType() : p.ParameterType.GetGenericArguments()[0]))
@@ -1367,13 +1367,13 @@ namespace MongoDB.Driver.Tests
             elementSelectors.Should().HaveCount(2);
             foreach (var (parameter, _) in elementSelectors)
             {
-                var info = __context.Create(parameter);
+                var info = s_context.Create(parameter);
                 (info.ElementType ?? info.GenericTypeArguments[0]).GenericTypeArguments[0].GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable);
             }
 
             var enumerableSelectors = parameters.Where(p => IsSelector(p.ParameterType) && SelectorResult(p.ParameterType).IsGenericType && SelectorResult(p.ParameterType).GetGenericTypeDefinition() == typeof(IEnumerable<>)).ToList();
             enumerableSelectors.Select(p => $"{p.Member.Name}.{p.Name}").Should().Equal("Search.returnScope");
-            __context.Create(enumerableSelectors.Single()).GenericTypeArguments[0].GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(enumerableSelectors.Single()).GenericTypeArguments[0].GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable);
 
             // *OrDefault results are TResult? (1e; no document is a null result); First/Single keep a bare TResult
             foreach (var name in new[] { "FirstOrDefault", "SingleOrDefault" })
@@ -1407,7 +1407,7 @@ namespace MongoDB.Driver.Tests
             type.Name;
 
         // The fluent parameters whose name differs from the stage parameter they feed.
-        private static readonly Dictionary<string, string> __fluentToStageParameterNames = new()
+        private static readonly Dictionary<string, string> s_fluentToStageParameterNames = new()
         {
             ["collectionName"] = "outputCollection", // Out(string): the collection is resolved through Database.GetCollection
             ["foreignCollectionName"] = "foreignCollection", // Lookup(string): likewise
@@ -1437,7 +1437,7 @@ namespace MongoDB.Driver.Tests
             {
                 var parameters = allParameters.Where(p => p.ParameterType != typeof(CancellationToken)).ToArray();
                 var stageName = method.Name.EndsWith("Async") ? method.Name.Substring(0, method.Name.Length - 5) : method.Name;
-                var names = parameters.Select(p => __fluentToStageParameterNames.TryGetValue(p.Name, out var n) ? n : p.Name).ToArray();
+                var names = parameters.Select(p => s_fluentToStageParameterNames.TryGetValue(p.Name, out var n) ? n : p.Name).ToArray();
                 var twin = stageMethods
                     .Where(s => s.Name == stageName && names.All(n => s.GetParameters().Any(sp => sp.Name == n)))
                     .OrderBy(s => s.GetParameters().Length - names.Length)
@@ -1454,8 +1454,8 @@ namespace MongoDB.Driver.Tests
                 {
                     var stageParameter = twin.GetParameters().Single(sp => sp.Name == names[i]);
                     var sameShape = MaskedShape(parameters[i].ParameterType) == MaskedShape(stageParameter.ParameterType);
-                    var fluentState = sameShape ? MaskedStates(__context.Create(parameters[i])) : __context.Create(parameters[i]).ReadState.ToString();
-                    var stageState = sameShape ? MaskedStates(__context.Create(stageParameter)) : __context.Create(stageParameter).ReadState.ToString();
+                    var fluentState = sameShape ? MaskedStates(s_context.Create(parameters[i])) : s_context.Create(parameters[i]).ReadState.ToString();
+                    var stageState = sameShape ? MaskedStates(s_context.Create(stageParameter)) : s_context.Create(stageParameter).ReadState.ToString();
                     if (parameters[i].ParameterType.IsGenericParameter || parameters[i].ParameterType.IsValueType && !parameters[i].ParameterType.IsGenericType)
                     {
                         continue;
@@ -1693,7 +1693,7 @@ namespace MongoDB.Driver.Tests
                 // sessions are NotNull (P5): every implementation guards and a session-less overload exists
                 var sessions = methods.SelectMany(m => m.GetParameters()).Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
                 sessions.Should().HaveCount(38, type.Name);
-                sessions.Should().OnlyContain(p => p.Name == "session" && __context.Create(p).ReadState == NullabilityState.NotNull);
+                sessions.Should().OnlyContain(p => p.Name == "session" && s_context.Create(p).ReadState == NullabilityState.NotNull);
 
                 // the 4 options parameters without a default are nullable too
                 var nonDefaulted = methods.SelectMany(m => m.GetParameters()).Where(p => p.Name == "options" && !p.HasDefaultValue).ToList();
@@ -1747,8 +1747,8 @@ namespace MongoDB.Driver.Tests
                     }
 
                     var bare = baseParameter.ParameterType.IsGenericParameter;
-                    var expected = MaskedStates(__context.Create(baseParameter)) + (bare ? " flag " + NullableFlag(baseParameter, 0) : "");
-                    var actual = MaskedStates(__context.Create(overrideParameter)) + (bare ? " flag " + NullableFlag(overrideParameter, 0) : "");
+                    var expected = MaskedStates(s_context.Create(baseParameter)) + (bare ? " flag " + NullableFlag(baseParameter, 0) : "");
+                    var actual = MaskedStates(s_context.Create(overrideParameter)) + (bare ? " flag " + NullableFlag(overrideParameter, 0) : "");
                     if (expected != actual)
                     {
                         mismatches.Add($"{type.Name}.{Signature(method)} {name}: {actual} vs {baseDefinition.DeclaringType.Name} {expected}");
@@ -1784,8 +1784,8 @@ namespace MongoDB.Driver.Tests
                                 }
 
                                 var bare = interfaceParameters[j].ParameterType.IsGenericParameter;
-                                var expected = MaskedStates(__context.Create(interfaceParameters[j])) + (bare ? " flag " + NullableFlag(interfaceParameters[j], 0) : "");
-                                var actual = MaskedStates(__context.Create(targetParameters[j])) + (bare ? " flag " + NullableFlag(targetParameters[j], 0) : "");
+                                var expected = MaskedStates(s_context.Create(interfaceParameters[j])) + (bare ? " flag " + NullableFlag(interfaceParameters[j], 0) : "");
+                                var actual = MaskedStates(s_context.Create(targetParameters[j])) + (bare ? " flag " + NullableFlag(targetParameters[j], 0) : "");
                                 if (expected != actual)
                                 {
                                     mismatches.Add($"{implementer.Name}.{Signature(map.TargetMethods[i])} {j}: {actual} vs {@interface.Name} {expected}");
@@ -1867,7 +1867,7 @@ namespace MongoDB.Driver.Tests
             {
                 AssertParameters(helper, "options");
                 var bulkWrite = helper.GetParameters().Last();
-                var bulkWriteOptions = __context.Create(bulkWrite).GenericTypeArguments[1].ReadState;
+                var bulkWriteOptions = s_context.Create(bulkWrite).GenericTypeArguments[1].ReadState;
                 bulkWriteOptions.Should().Be(helper.Name.StartsWith("Insert") ? NullabilityState.Nullable : NullabilityState.NotNull, $"{helper.Name} {bulkWrite.Name}");
             }
         }
@@ -2046,12 +2046,12 @@ namespace MongoDB.Driver.Tests
                 var signature = Signature(method);
                 if (method.ReturnType != typeof(void))
                 {
-                    positions.AddRange(NonNotNullPositions(__context.Create(method.ReturnParameter), signature + " return"));
+                    positions.AddRange(NonNotNullPositions(s_context.Create(method.ReturnParameter), signature + " return"));
                 }
 
                 foreach (var parameter in method.GetParameters())
                 {
-                    positions.AddRange(NonNotNullPositions(__context.Create(parameter), $"{signature} {parameter.Name}"));
+                    positions.AddRange(NonNotNullPositions(s_context.Create(parameter), $"{signature} {parameter.Name}"));
                 }
             }
 
@@ -2093,9 +2093,9 @@ namespace MongoDB.Driver.Tests
             findOneAnd.Should().HaveCount(12);
             findOneAnd.Should().OnlyContain(m => FindOneAndResultFlag(m) == 2);
             overrides.SelectMany(m => m.GetParameters()).Where(p => p.ParameterType == typeof(IClientSessionHandle))
-                .Should().HaveCount(24).And.OnlyContain(p => __context.Create(p).ReadState == NullabilityState.NotNull);
+                .Should().HaveCount(24).And.OnlyContain(p => s_context.Create(p).ReadState == NullabilityState.NotNull);
             overrides.SelectMany(m => m.GetParameters()).Where(p => p.Name == "options")
-                .Should().HaveCount(50).And.OnlyContain(p => __context.Create(p).ReadState == NullabilityState.Nullable);
+                .Should().HaveCount(50).And.OnlyContain(p => s_context.Create(p).ReadState == NullabilityState.Nullable);
 
             // the non-generic IMongoCollection.DocumentSerializer (explicit) and the properties are NotNull
             foreach (var name in new[] { "CollectionNamespace", "Database", "DocumentSerializer", "Indexes", "SearchIndexes", "Settings" })
@@ -2164,7 +2164,7 @@ namespace MongoDB.Driver.Tests
             OverrideShapeMismatches(IndexManagerType).Should().BeEmpty();
             var options = IndexManagerType.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .SelectMany(m => m.GetParameters()).Where(p => p.Name == "options").ToList();
-            options.Should().HaveCount(16).And.OnlyContain(p => __context.Create(p).ReadState == NullabilityState.Nullable);
+            options.Should().HaveCount(16).And.OnlyContain(p => s_context.Create(p).ReadState == NullabilityState.Nullable);
             SweepDeclaredNonNotNullPositions(IndexManagerType, BindingFlags.Public).Should().Equal(options.Select(p => $"{Signature((MethodInfo)p.Member)} options").OrderBy(p => p, StringComparer.Ordinal));
 
             // MongoSearchIndexManager implements the still-oblivious IMongoSearchIndexManager (1m): a null name is the
@@ -2384,7 +2384,7 @@ namespace MongoDB.Driver.Tests
                 .Concat(distinctManySelectors.Select(p => $"{Signature((MethodInfo)p.Member)} field<0><1>"))
                 .OrderBy(p => p, StringComparer.Ordinal);
             SweepNonNotNullPositions(type).Should().Equal(expected);
-            distinctManySelectors.Should().OnlyContain(p => __context.Create(p).GenericTypeArguments[0].GenericTypeArguments[1].ReadState == NullabilityState.Nullable);
+            distinctManySelectors.Should().OnlyContain(p => s_context.Create(p).GenericTypeArguments[0].GenericTypeArguments[1].ReadState == NullabilityState.Nullable);
 
             // every other selector is a filter (Func<TDocument, bool>) or the bare-generic Distinct field (Func<TDocument, TField>)
             var otherSelectors = parameters.Where(p => IsExpression(p.ParameterType)).Except(distinctManySelectors).ToList();
@@ -2392,13 +2392,13 @@ namespace MongoDB.Driver.Tests
                 || (p.Name == "field" && p.Member.Name.StartsWith("Distinct") && p.ParameterType.GetGenericArguments()[0].GetGenericArguments()[1].IsGenericParameter));
 
             // receivers and sessions are NotNull (P5: the 52 public sessions are guarded; session-less overloads exist)
-            methods.Should().OnlyContain(m => m.GetParameters()[0].Name == "collection" && __context.Create(m.GetParameters()[0]).ReadState == NullabilityState.NotNull);
+            methods.Should().OnlyContain(m => m.GetParameters()[0].Name == "collection" && s_context.Create(m.GetParameters()[0]).ReadState == NullabilityState.NotNull);
             var sessions = parameters.Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
             sessions.Should().HaveCount(52);
-            sessions.Should().OnlyContain(p => p.Name == "session" && __context.Create(p).ReadState == NullabilityState.NotNull);
+            sessions.Should().OnlyContain(p => p.Name == "session" && s_context.Create(p).ReadState == NullabilityState.NotNull);
             var filters = parameters.Where(p => p.Name == "filter").ToList();
             filters.Should().HaveCount(100);
-            filters.Should().OnlyContain(p => __context.Create(p).ReadState == NullabilityState.NotNull);
+            filters.Should().OnlyContain(p => s_context.Create(p).ReadState == NullabilityState.NotNull);
 
             // P1: the 36 FindOneAndDelete/Replace/Update(Async) results are TProjection?/TDocument? and Task<…?> (no document matched)
             var findOneAnd = methods.Where(m => m.Name.StartsWith("FindOneAnd")).ToList();
@@ -2605,7 +2605,7 @@ namespace MongoDB.Driver.Tests
                 // sessions are NotNull (P5: guarded; a session-less overload exists for each)
                 var sessions = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).SelectMany(m => m.GetParameters()).Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
                 sessions.Should().HaveCount(22, type.Name);
-                sessions.Should().OnlyContain(p => p.Name == "session" && __context.Create(p).ReadState == NullabilityState.NotNull);
+                sessions.Should().OnlyContain(p => p.Name == "session" && s_context.Create(p).ReadState == NullabilityState.NotNull);
 
                 foreach (var name in new[] { "Client", "DatabaseNamespace", "Settings" })
                 {
@@ -2672,7 +2672,7 @@ namespace MongoDB.Driver.Tests
             {
                 var method = type.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Instance);
                 method.Should().NotBeNull(name);
-                __context.Create(method.GetParameters().Single(p => p.Name == "options")).ReadState.Should().Be(NullabilityState.Nullable, name);
+                s_context.Create(method.GetParameters().Single(p => p.Name == "options")).ReadState.Should().Be(NullabilityState.Nullable, name);
             }
 
             // P4: the [DisallowNull] X? settings are read in place (one commented '!' where a non-null value is required),
@@ -2687,13 +2687,13 @@ namespace MongoDB.Driver.Tests
             var type = typeof(IMongoDatabaseExtensions);
             var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
             methods.Should().HaveCount(8);
-            methods.Should().OnlyContain(m => m.GetParameters()[0].Name == "database" && __context.Create(m.GetParameters()[0]).ReadState == NullabilityState.NotNull);
+            methods.Should().OnlyContain(m => m.GetParameters()[0].Name == "database" && s_context.Create(m.GetParameters()[0]).ReadState == NullabilityState.NotNull);
 
             var options = NamedParameters(type, "options", "aggregateOptions");
             options.Should().HaveCount(8).And.OnlyContain(p => p.HasDefaultValue);
             SweepNonNotNullPositions(type).Should().Equal(Positions(options));
             var sessions = methods.SelectMany(m => m.GetParameters()).Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
-            sessions.Should().HaveCount(4).And.OnlyContain(p => p.Name == "session" && __context.Create(p).ReadState == NullabilityState.NotNull);
+            sessions.Should().HaveCount(4).And.OnlyContain(p => p.Name == "session" && s_context.Create(p).ReadState == NullabilityState.NotNull);
 
             // the private helper takes the null session of the session-less AsQueryable (P5 internal plumbing)
             var helper = Methods(type, "AsQueryableHelper").Single();
@@ -2719,7 +2719,7 @@ namespace MongoDB.Driver.Tests
 
                 var sessions = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).SelectMany(m => m.GetParameters()).Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
                 sessions.Should().HaveCount(14, type.Name); // BulkWrite, DropDatabase, Watch 2 each; ListDatabaseNames, ListDatabases 4 each
-                sessions.Should().OnlyContain(p => p.Name == "session" && __context.Create(p).ReadState == NullabilityState.NotNull);
+                sessions.Should().OnlyContain(p => p.Name == "session" && s_context.Create(p).ReadState == NullabilityState.NotNull);
                 Property(type, "Cluster").ReadState.Should().Be(NullabilityState.NotNull, type.Name);
                 Property(type, "Settings").ReadState.Should().Be(NullabilityState.NotNull, type.Name);
                 foreach (var method in Methods(type, "StartSession").Concat(Methods(type, "StartSessionAsync")).Where(m => m.IsPublic))
@@ -2768,7 +2768,7 @@ namespace MongoDB.Driver.Tests
             var type = typeof(IMongoClientExtensions);
             var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
             methods.Should().HaveCount(5);
-            methods.Should().OnlyContain(m => m.GetParameters()[0].Name == "client" && __context.Create(m.GetParameters()[0]).ReadState == NullabilityState.NotNull);
+            methods.Should().OnlyContain(m => m.GetParameters()[0].Name == "client" && s_context.Create(m.GetParameters()[0]).ReadState == NullabilityState.NotNull);
             var options = NamedParameters(type, "options");
             options.Should().HaveCount(4).And.OnlyContain(p => p.HasDefaultValue);
             SweepNonNotNullPositions(type).Should().Equal(Positions(options));

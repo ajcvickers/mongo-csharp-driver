@@ -27,7 +27,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
 {
     internal static class ConvertHelper
     {
-        private static readonly (Type SourceType, Type TargetType)[] __wideningConverts = new[]
+        private static readonly (Type SourceType, Type TargetType)[] s_wideningConverts = new[]
         {
             (typeof(byte), typeof(short)),
             (typeof(byte), typeof(ushort)),
@@ -120,7 +120,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Misc
 
         public static bool IsWideningConvert(Type sourceType, Type targetType)
         {
-            return __wideningConverts.Contains((sourceType, targetType));
+            return s_wideningConverts.Contains((sourceType, targetType));
         }
 
         public static Expression RemoveConvertToEnumUnderlyingType(Expression expression)

@@ -46,26 +46,26 @@ namespace MongoDB.Driver.Tests
     // reflection. These tests never connect to a server and do not change global state.
     public class NullableRootSettingsContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static NullabilityInfo Field(Type type, string name)
         {
             var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
             field.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(field);
+            return s_context.Create(field);
         }
 
         private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
@@ -434,7 +434,7 @@ namespace MongoDB.Driver.Tests
         {
             var type = typeof(MongoTelemetry);
             MongoTelemetry.ActivitySourceName.Should().Be("MongoDB.Driver");
-            Field(type, nameof(MongoTelemetry.ActivitySource)).ReadState.Should().Be(NullabilityState.NotNull);
+            Field(type, nameof(MongoTelemetry.s_activitySource)).ReadState.Should().Be(NullabilityState.NotNull);
 
             var startCommand = Method(type, nameof(MongoTelemetry.StartCommandActivity),
                 typeof(string), typeof(BsonDocument), typeof(DatabaseNamespace), typeof(ConnectionId), typeof(BsonDocument), typeof(long?), typeof(int));
@@ -873,7 +873,7 @@ namespace MongoDB.Driver.Tests
         // ---- MongoUrl ----
         // (MongoUrl.Create and MongoUrlBuilder.ToMongoUrl populate the static URL cache, so their behavior is not exercised here.)
 
-        private static readonly string[] __mongoUrlOptionalReferenceMembers =
+        private static readonly string[] s_mongoUrlOptionalReferenceMembers =
         {
             nameof(MongoUrl.ApplicationName), nameof(MongoUrl.AuthenticationMechanism), nameof(MongoUrl.AuthenticationSource),
             nameof(MongoUrl.DatabaseName), nameof(MongoUrl.Password), nameof(MongoUrl.ProxyHost), nameof(MongoUrl.ProxyUsername),
@@ -885,7 +885,7 @@ namespace MongoDB.Driver.Tests
         public void MongoUrl_members_should_have_the_expected_nullability()
         {
             var type = typeof(MongoUrl);
-            foreach (var name in __mongoUrlOptionalReferenceMembers)
+            foreach (var name in s_mongoUrlOptionalReferenceMembers)
             {
                 Property(type, name).ReadState.Should().Be(NullabilityState.Nullable, $"MongoUrl.{name} is null when absent from the URL");
             }
@@ -917,7 +917,7 @@ namespace MongoDB.Driver.Tests
         public void MongoUrl_should_report_absent_pieces_as_null()
         {
             var url = new MongoUrl("mongodb://localhost");
-            foreach (var name in __mongoUrlOptionalReferenceMembers)
+            foreach (var name in s_mongoUrlOptionalReferenceMembers)
             {
                 typeof(MongoUrl).GetProperty(name).GetValue(url).Should().BeNull($"MongoUrl.{name} is absent");
             }
@@ -1006,7 +1006,7 @@ namespace MongoDB.Driver.Tests
 
         // ---- MongoUrlBuilder ----
 
-        private static readonly string[] __mongoUrlBuilderOptionalReferenceMembers =
+        private static readonly string[] s_mongoUrlBuilderOptionalReferenceMembers =
         {
             nameof(MongoUrlBuilder.ApplicationName), nameof(MongoUrlBuilder.AuthenticationMechanism), nameof(MongoUrlBuilder.AuthenticationSource),
             nameof(MongoUrlBuilder.Compressors), nameof(MongoUrlBuilder.DatabaseName), nameof(MongoUrlBuilder.Password),
@@ -1018,7 +1018,7 @@ namespace MongoDB.Driver.Tests
         public void MongoUrlBuilder_members_should_have_the_expected_nullability()
         {
             var type = typeof(MongoUrlBuilder);
-            foreach (var name in __mongoUrlBuilderOptionalReferenceMembers)
+            foreach (var name in s_mongoUrlBuilderOptionalReferenceMembers)
             {
                 var property = Property(type, name);
                 property.ReadState.Should().Be(NullabilityState.Nullable, $"MongoUrlBuilder.{name} getter");
@@ -1051,7 +1051,7 @@ namespace MongoDB.Driver.Tests
         public void MongoUrlBuilder_should_default_accept_null_and_guard_as_before()
         {
             var builder = new MongoUrlBuilder();
-            foreach (var name in __mongoUrlBuilderOptionalReferenceMembers.Where(n => n != nameof(MongoUrlBuilder.AuthenticationMechanism) && n != nameof(MongoUrlBuilder.Compressors) && n != nameof(MongoUrlBuilder.Server) && n != nameof(MongoUrlBuilder.Servers)))
+            foreach (var name in s_mongoUrlBuilderOptionalReferenceMembers.Where(n => n != nameof(MongoUrlBuilder.AuthenticationMechanism) && n != nameof(MongoUrlBuilder.Compressors) && n != nameof(MongoUrlBuilder.Server) && n != nameof(MongoUrlBuilder.Servers)))
             {
                 typeof(MongoUrlBuilder).GetProperty(name).GetValue(builder).Should().BeNull($"MongoUrlBuilder.{name} defaults to null");
             }
@@ -1145,7 +1145,7 @@ namespace MongoDB.Driver.Tests
         // ---- MongoClientSettings ----
         // (FromUrl is exercised only with mongodb:// URLs, which need no DNS; no MongoClient or cluster is created.)
 
-        private static readonly string[] __mongoClientSettingsOptionalReferenceMembers =
+        private static readonly string[] s_mongoClientSettingsOptionalReferenceMembers =
         {
             nameof(MongoClientSettings.ApplicationName), nameof(MongoClientSettings.AutoEncryptionOptions), nameof(MongoClientSettings.ClusterConfigurator),
             nameof(MongoClientSettings.Credential), nameof(MongoClientSettings.LibraryInfo), nameof(MongoClientSettings.LoggingSettings),
@@ -1154,7 +1154,7 @@ namespace MongoDB.Driver.Tests
             nameof(MongoClientSettings.TracingOptions), nameof(MongoClientSettings.TranslationOptions), nameof(MongoClientSettings.WriteEncoding)
         };
 
-        private static readonly string[] __mongoClientSettingsRequiredReferenceMembers =
+        private static readonly string[] s_mongoClientSettingsRequiredReferenceMembers =
         {
             nameof(MongoClientSettings.Compressors), nameof(MongoClientSettings.ReadConcern), nameof(MongoClientSettings.ReadPreference),
             nameof(MongoClientSettings.Server), nameof(MongoClientSettings.Servers), nameof(MongoClientSettings.SrvServiceName),
@@ -1165,13 +1165,13 @@ namespace MongoDB.Driver.Tests
         public void MongoClientSettings_members_should_have_the_expected_nullability()
         {
             var type = typeof(MongoClientSettings);
-            foreach (var name in __mongoClientSettingsOptionalReferenceMembers)
+            foreach (var name in s_mongoClientSettingsOptionalReferenceMembers)
             {
                 var property = Property(type, name);
                 property.ReadState.Should().Be(NullabilityState.Nullable, $"MongoClientSettings.{name} getter");
                 property.WriteState.Should().Be(NullabilityState.Nullable, $"MongoClientSettings.{name} setter");
             }
-            foreach (var name in __mongoClientSettingsRequiredReferenceMembers)
+            foreach (var name in s_mongoClientSettingsRequiredReferenceMembers)
             {
                 var property = Property(type, name);
                 property.ReadState.Should().Be(NullabilityState.NotNull, $"MongoClientSettings.{name} getter");
@@ -1200,7 +1200,7 @@ namespace MongoDB.Driver.Tests
         public void MongoClientSettings_should_default_accept_null_and_guard_as_before()
         {
             var settings = new MongoClientSettings();
-            foreach (var name in __mongoClientSettingsOptionalReferenceMembers)
+            foreach (var name in s_mongoClientSettingsOptionalReferenceMembers)
             {
                 typeof(MongoClientSettings).GetProperty(name).GetValue(settings).Should().BeNull($"MongoClientSettings.{name} defaults to null");
             }

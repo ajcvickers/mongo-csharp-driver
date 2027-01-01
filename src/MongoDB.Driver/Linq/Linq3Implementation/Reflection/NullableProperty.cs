@@ -19,16 +19,16 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection
 {
     internal static class NullableProperty
     {
-        private static readonly PropertyInfo __hasValue;
-        private static readonly PropertyInfo __value;
+        private static readonly PropertyInfo s_hasValue;
+        private static readonly PropertyInfo s_value;
 
         static NullableProperty()
         {
-            __hasValue = ReflectionInfo.Property((int? n) => n.HasValue);
-            __value = ReflectionInfo.Property((int? n) => n!.Value); // invariant: the lambda only names the member; it is never invoked
+            s_hasValue = ReflectionInfo.Property((int? n) => n.HasValue);
+            s_value = ReflectionInfo.Property((int? n) => n!.Value); // invariant: the lambda only names the member; it is never invoked
         }
 
-        public static PropertyInfo HasValue => __hasValue;
-        public static PropertyInfo Value => __value;
+        public static PropertyInfo HasValue => s_hasValue;
+        public static PropertyInfo Value => s_value;
     }
 }

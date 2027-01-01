@@ -40,19 +40,19 @@ namespace MongoDB.Bson.Tests.Serialization
     [Collection(RegisterObjectSerializerFixture.CollectionName)]
     public class NullableClassMapContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         // true when the compiler emitted NullableAttribute(2) for the parameter's top-level type (i.e. it was written 'T?')
@@ -521,7 +521,7 @@ namespace MongoDB.Bson.Tests.Serialization
         {
             var property = type.GetProperty(name, NonPublicInstance);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static MethodInfo NonPublicMethod(Type type, string name, params Type[] parameterTypes)
@@ -981,7 +981,7 @@ namespace MongoDB.Bson.Tests.Serialization
 
         private const BindingFlags NonPublicStatic = BindingFlags.NonPublic | BindingFlags.Static;
 
-        private static readonly Type[] __providerTypes =
+        private static readonly Type[] s_providerTypes =
         {
             typeof(BsonSerializationProviderBase),
             typeof(AttributedSerializationProvider),
@@ -1037,7 +1037,7 @@ namespace MongoDB.Bson.Tests.Serialization
         [Fact]
         public void Serialization_providers_GetSerializer_should_return_nullable()
         {
-            foreach (var type in __providerTypes)
+            foreach (var type in s_providerTypes)
             {
                 var getSerializer = Method(type, "GetSerializer", typeof(Type), typeof(IBsonSerializerRegistry));
                 Return(getSerializer).ReadState.Should().Be(NullabilityState.Nullable, type.Name);
@@ -1171,7 +1171,7 @@ namespace MongoDB.Bson.Tests.Serialization
             var type = typeof(BsonSerializationDomain);
             var defaultProperty = type.GetProperty("Default", BindingFlags.Public | BindingFlags.Static);
             defaultProperty.Should().NotBeNull();
-            __context.Create(defaultProperty).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(defaultProperty).ReadState.Should().Be(NullabilityState.NotNull);
             foreach (var factoryName in new[] { "Create", "CreateWithDefaultConfiguration" })
             {
                 var factory = type.GetMethod(factoryName, NonPublicStatic, null, new[] { typeof(string) }, null);
@@ -1246,12 +1246,12 @@ namespace MongoDB.Bson.Tests.Serialization
         public void BsonSerializer_facade_properties_and_lookups_should_have_the_expected_nullability()
         {
             var type = typeof(BsonSerializer);
-            __context.Create(type.GetProperty("SerializerRegistry")).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(type.GetProperty("SerializerRegistry")).ReadState.Should().Be(NullabilityState.NotNull);
             foreach (var name in new[] { "DefaultSerializationDomain", "ConfigLock" })
             {
                 var property = type.GetProperty(name, NonPublicStatic);
                 property.Should().NotBeNull(name);
-                __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, name);
+                s_context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, name);
             }
 
             var lookupSerializer = Method(type, "LookupSerializer", typeof(Type));
@@ -1491,7 +1491,7 @@ namespace MongoDB.Bson.Tests.Serialization
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.Static);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         [Fact]
@@ -1826,7 +1826,7 @@ namespace MongoDB.Bson.Tests.Serialization
             public int X { get; }
         }
 
-        private static readonly (Type Type, string MethodName, Type MapType)[] __task6Conventions =
+        private static readonly (Type Type, string MethodName, Type MapType)[] s_task6Conventions =
         {
             (typeof(CamelCaseElementNameConvention), "Apply", typeof(BsonMemberMap)),
             (typeof(EnumRepresentationConvention), "Apply", typeof(BsonMemberMap)),
@@ -1852,7 +1852,7 @@ namespace MongoDB.Bson.Tests.Serialization
         [Fact]
         public void Remaining_conventions_should_take_non_null_maps()
         {
-            foreach (var (type, methodName, mapType) in __task6Conventions)
+            foreach (var (type, methodName, mapType) in s_task6Conventions)
             {
                 Param(Method(type, methodName, mapType), 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
             }

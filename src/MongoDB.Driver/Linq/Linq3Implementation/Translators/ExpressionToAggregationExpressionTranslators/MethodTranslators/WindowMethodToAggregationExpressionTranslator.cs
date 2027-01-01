@@ -31,7 +31,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 {
     internal static class WindowMethodToAggregationExpressionTranslator
     {
-        private static readonly IReadOnlyMethodInfoSet __nullaryOverloads = MethodInfoSet.Create(
+        private static readonly IReadOnlyMethodInfoSet s_nullaryOverloads = MethodInfoSet.Create(
         [
             WindowMethod.Count,
             WindowMethod.DenseRank,
@@ -39,7 +39,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             WindowMethod.Rank
         ]);
 
-        private static readonly IReadOnlyMethodInfoSet __unaryOverloads = MethodInfoSet.Create(
+        private static readonly IReadOnlyMethodInfoSet s_unaryOverloads = MethodInfoSet.Create(
         [
             WindowMethod.AddToSet,
             WindowMethod.AverageWithDecimal,
@@ -92,7 +92,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             WindowMethod.SumWithSingle
         ]);
 
-        private static readonly IReadOnlyMethodInfoSet __binaryOverloads = MethodInfoSet.Create(
+        private static readonly IReadOnlyMethodInfoSet s_binaryOverloads = MethodInfoSet.Create(
         [
             WindowMethod.CovariancePopulationWithDecimals,
             WindowMethod.CovariancePopulationWithDoubles,
@@ -116,7 +116,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             WindowMethod.CovarianceSampleWithSingles
         ]);
 
-        private static readonly IReadOnlyMethodInfoSet __derivativeOrIntegralOverloads = MethodInfoSet.Create(
+        private static readonly IReadOnlyMethodInfoSet s_derivativeOrIntegralOverloads = MethodInfoSet.Create(
         [
             WindowMethod.DerivativeWithDecimal,
             WindowMethod.DerivativeWithDecimalAndUnit,
@@ -140,7 +140,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             WindowMethod.IntegralWithSingleAndUnit
         ]);
 
-        private static readonly IReadOnlyMethodInfoSet __exponentialMovingAverageOverloads = MethodInfoSet.Create(
+        private static readonly IReadOnlyMethodInfoSet s_exponentialMovingAverageOverloads = MethodInfoSet.Create(
         [
             WindowMethod.ExponentialMovingAverageWithDecimal,
             WindowMethod.ExponentialMovingAverageWithDouble,
@@ -149,13 +149,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             WindowMethod.ExponentialMovingAverageWithSingle
         ]);
 
-        private static readonly IReadOnlyMethodInfoSet __shiftOverloads = MethodInfoSet.Create(
+        private static readonly IReadOnlyMethodInfoSet s_shiftOverloads = MethodInfoSet.Create(
         [
             WindowMethod.Shift,
             WindowMethod.ShiftWithDefaultValue
         ]);
 
-        private static readonly IReadOnlyMethodInfoSet __quantileOverloads = MethodInfoSet.Create(
+        private static readonly IReadOnlyMethodInfoSet s_quantileOverloads = MethodInfoSet.Create(
         [
             WindowMethod.MedianWithDecimal,
             WindowMethod.MedianWithDouble,
@@ -203,7 +203,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     window = TranslateWindow(context, expression, windowExpression, inputSerializer);
                 }
 
-                if (method.IsOneOf(__nullaryOverloads))
+                if (method.IsOneOf(s_nullaryOverloads))
                 {
                     var @operator = GetNullaryWindowOperator(method);
                     var ast = AstExpression.NullaryWindowExpression(@operator, window);
@@ -217,7 +217,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     selectorTranslation = TranslateSelector(context, selectorLambda, inputSerializer);
                 }
 
-                if (method.IsOneOf(__unaryOverloads))
+                if (method.IsOneOf(s_unaryOverloads))
                 {
                     ThrowIfSelectorTranslationIsNull(selectorTranslation);
                     var @operator = GetUnaryWindowOperator(method);
@@ -226,7 +226,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     return new TranslatedExpression(expression, ast, serializer);
                 }
 
-                if (method.IsOneOf(__binaryOverloads))
+                if (method.IsOneOf(s_binaryOverloads))
                 {
                     var selector1Lambda = GetArgument<LambdaExpression>(parameters, "selector1", arguments);
                     var selector2Lambda = GetArgument<LambdaExpression>(parameters, "selector2", arguments);
@@ -239,7 +239,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     return new TranslatedExpression(expression, ast, serializer);
                 }
 
-                if (method.IsOneOf(__derivativeOrIntegralOverloads))
+                if (method.IsOneOf(s_derivativeOrIntegralOverloads))
                 {
                     ThrowIfSelectorTranslationIsNull(selectorTranslation);
                     WindowTimeUnit? unit = default;
@@ -254,7 +254,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     return new TranslatedExpression(expression, ast, serializer);
                 }
 
-                if (method.IsOneOf(__exponentialMovingAverageOverloads))
+                if (method.IsOneOf(s_exponentialMovingAverageOverloads))
                 {
                     ThrowIfSelectorTranslationIsNull(selectorTranslation);
                     var weightingExpression = arguments[2];
@@ -265,7 +265,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     return new TranslatedExpression(expression, ast, serializer);
                 }
 
-                if (method.IsOneOf(__quantileOverloads))
+                if (method.IsOneOf(s_quantileOverloads))
                 {
                     ThrowIfSelectorTranslationIsNull(selectorTranslation);
                     AstExpression ast;
@@ -324,7 +324,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     return new TranslatedExpression(expression, ast, serializer);
                 }
 
-                if (method.IsOneOf(__shiftOverloads))
+                if (method.IsOneOf(s_shiftOverloads))
                 {
                     ThrowIfSelectorTranslationIsNull(selectorTranslation);
                     var byExpression = arguments[2];

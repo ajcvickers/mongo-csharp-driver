@@ -55,19 +55,19 @@ namespace MongoDB.Driver.Core.Tests
     // must be visible to consumers through reflection. These tests never connect to a server.
     public class NullableTopologyContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
@@ -84,10 +84,10 @@ namespace MongoDB.Driver.Core.Tests
             return ctor;
         }
 
-        private static readonly ClusterId __clusterId = new ClusterId(1);
-        private static readonly DnsEndPoint __endPoint1 = new DnsEndPoint("localhost", 27017);
-        private static readonly DnsEndPoint __endPoint2 = new DnsEndPoint("localhost", 27018);
-        private static readonly DnsEndPoint __endPoint3 = new DnsEndPoint("localhost", 27019);
+        private static readonly ClusterId s_clusterId = new ClusterId(1);
+        private static readonly DnsEndPoint s_endPoint1 = new DnsEndPoint("localhost", 27017);
+        private static readonly DnsEndPoint s_endPoint2 = new DnsEndPoint("localhost", 27018);
+        private static readonly DnsEndPoint s_endPoint3 = new DnsEndPoint("localhost", 27019);
 
         private static ServerDescription CreateServerDescription(
             EndPoint endPoint,
@@ -96,7 +96,7 @@ namespace MongoDB.Driver.Core.Tests
             TimeSpan? averageRoundTripTime = null)
         {
             return new ServerDescription(
-                new ServerId(__clusterId, endPoint),
+                new ServerId(s_clusterId, endPoint),
                 endPoint,
                 averageRoundTripTime: averageRoundTripTime ?? TimeSpan.FromMilliseconds(1),
                 state: ServerState.Connected,
@@ -106,7 +106,7 @@ namespace MongoDB.Driver.Core.Tests
         }
 
         private static ClusterDescription CreateClusterDescription(ClusterType type, params ServerDescription[] servers) =>
-            new ClusterDescription(__clusterId, directConnection: false, dnsMonitorException: null, type, servers);
+            new ClusterDescription(s_clusterId, directConnection: false, dnsMonitorException: null, type, servers);
 
         private static void AssertEqualsMembersAcceptNull(Type type)
         {
@@ -169,14 +169,14 @@ namespace MongoDB.Driver.Core.Tests
             Property(typeof(ServerId), nameof(ServerId.EndPoint)).ReadState.Should().Be(NullabilityState.NotNull);
             AssertEqualsMembersAcceptNull(typeof(ServerId));
 
-            var exception = Record.Exception(() => new ServerId(null, __endPoint1));
+            var exception = Record.Exception(() => new ServerId(null, s_endPoint1));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("clusterId");
-            exception = Record.Exception(() => new ServerId(__clusterId, null));
+            exception = Record.Exception(() => new ServerId(s_clusterId, null));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("endPoint");
 
-            var serverId = new ServerId(__clusterId, __endPoint1);
-            serverId.ClusterId.Should().BeSameAs(__clusterId);
-            serverId.EndPoint.Should().BeSameAs(__endPoint1);
+            var serverId = new ServerId(s_clusterId, s_endPoint1);
+            serverId.ClusterId.Should().BeSameAs(s_clusterId);
+            serverId.EndPoint.Should().BeSameAs(s_endPoint1);
             serverId.Equals((object)null).Should().BeFalse();
             serverId.Equals((ServerId)null).Should().BeFalse();
             serverId.Equals(new ServerId(new ClusterId(1), new DnsEndPoint("localhost", 27017))).Should().BeTrue();
@@ -258,20 +258,20 @@ namespace MongoDB.Driver.Core.Tests
             empty.Equals((ReplicaSetConfig)null).Should().BeFalse();
             empty.Equals(new ReplicaSetConfig(Enumerable.Empty<EndPoint>(), null, null, null)).Should().BeTrue();
 
-            var config = new ReplicaSetConfig(new[] { __endPoint1 }, "rs", __endPoint1, 3);
+            var config = new ReplicaSetConfig(new[] { s_endPoint1 }, "rs", s_endPoint1, 3);
             config.Name.Should().Be("rs");
-            config.Primary.Should().BeSameAs(__endPoint1);
-            config.Members.Should().Equal(__endPoint1);
+            config.Primary.Should().BeSameAs(s_endPoint1);
+            config.Members.Should().Equal(s_endPoint1);
         }
 
         // ---- ServerDescription ----
 
-        private static readonly string[] __serverDescriptionNullableOptionals =
+        private static readonly string[] s_serverDescriptionNullableOptionals =
         {
             "canonicalEndPoint", "electionId", "heartbeatException", "replicaSetConfig", "tags", "topologyVersion", "wireVersionRange"
         };
 
-        private static readonly string[] __serverDescriptionNullableProperties =
+        private static readonly string[] s_serverDescriptionNullableProperties =
         {
             "CanonicalEndPoint", "ElectionId", "HeartbeatException", "ReplicaSetConfig", "Tags", "TopologyVersion", "WireVersionRange"
         };
@@ -301,7 +301,7 @@ namespace MongoDB.Driver.Core.Tests
                 {
                     // the identity arguments of the constructor
                     parameter.Name.Should().BeOneOf("serverId", "endPoint");
-                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, parameter.Name);
+                    s_context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, parameter.Name);
                     continue;
                 }
 
@@ -311,8 +311,8 @@ namespace MongoDB.Driver.Core.Tests
                     continue;
                 }
 
-                var expected = __serverDescriptionNullableOptionals.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(parameter).GenericTypeArguments[0].WriteState.Should().Be(expected, $"{name}({parameter.Name})");
+                var expected = s_serverDescriptionNullableOptionals.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
+                s_context.Create(parameter).GenericTypeArguments[0].WriteState.Should().Be(expected, $"{name}({parameter.Name})");
                 referenceOptionals++;
             }
 
@@ -325,8 +325,8 @@ namespace MongoDB.Driver.Core.Tests
             var referenceProperties = 0;
             foreach (var property in typeof(ServerDescription).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => !p.PropertyType.IsValueType))
             {
-                var expected = __serverDescriptionNullableProperties.Contains(property.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(property).ReadState.Should().Be(expected, property.Name);
+                var expected = s_serverDescriptionNullableProperties.Contains(property.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
+                s_context.Create(property).ReadState.Should().Be(expected, property.Name);
                 referenceProperties++;
             }
 
@@ -347,16 +347,16 @@ namespace MongoDB.Driver.Core.Tests
         [Fact]
         public void ServerDescription_should_guard_its_identity_and_leave_the_optional_pieces_null_by_default()
         {
-            var serverId = new ServerId(__clusterId, __endPoint1);
+            var serverId = new ServerId(s_clusterId, s_endPoint1);
 
-            var exception = Record.Exception(() => new ServerDescription(null, __endPoint1));
+            var exception = Record.Exception(() => new ServerDescription(null, s_endPoint1));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("serverId");
             exception = Record.Exception(() => new ServerDescription(serverId, null));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("endPoint");
 
-            var description = new ServerDescription(serverId, __endPoint1);
+            var description = new ServerDescription(serverId, s_endPoint1);
             description.ServerId.Should().BeSameAs(serverId);
-            description.EndPoint.Should().BeSameAs(__endPoint1);
+            description.EndPoint.Should().BeSameAs(s_endPoint1);
             description.ReasonChanged.Should().Be("NotSpecified");
             description.CanonicalEndPoint.Should().BeNull();
             description.ElectionId.Should().BeNull();
@@ -377,16 +377,16 @@ namespace MongoDB.Driver.Core.Tests
         [Fact]
         public void ServerDescription_With_should_set_and_clear_the_optional_pieces()
         {
-            var serverId = new ServerId(__clusterId, __endPoint1);
+            var serverId = new ServerId(s_clusterId, s_endPoint1);
             var electionId = new ElectionId(ObjectId.GenerateNewId());
             var heartbeatException = new InvalidOperationException("heartbeat");
-            var replicaSetConfig = new ReplicaSetConfig(new[] { __endPoint1 }, "rs", __endPoint1, 1);
+            var replicaSetConfig = new ReplicaSetConfig(new[] { s_endPoint1 }, "rs", s_endPoint1, 1);
             var tags = new TagSet(new[] { new Tag("dc", "east") });
             var topologyVersion = new TopologyVersion(ObjectId.GenerateNewId(), 1);
             var wireVersionRange = new Range<int>(0, 25);
 
-            var description = new ServerDescription(serverId, __endPoint1).With(
-                canonicalEndPoint: __endPoint1,
+            var description = new ServerDescription(serverId, s_endPoint1).With(
+                canonicalEndPoint: s_endPoint1,
                 electionId: electionId,
                 heartbeatException: heartbeatException,
                 replicaSetConfig: replicaSetConfig,
@@ -394,7 +394,7 @@ namespace MongoDB.Driver.Core.Tests
                 topologyVersion: topologyVersion,
                 wireVersionRange: wireVersionRange);
 
-            description.CanonicalEndPoint.Should().BeSameAs(__endPoint1);
+            description.CanonicalEndPoint.Should().BeSameAs(s_endPoint1);
             description.ElectionId.Should().BeSameAs(electionId);
             description.HeartbeatException.Should().BeSameAs(heartbeatException);
             description.ReplicaSetConfig.Should().BeSameAs(replicaSetConfig);
@@ -431,9 +431,9 @@ namespace MongoDB.Driver.Core.Tests
 
             // unguarded (unchanged): a null reasonChanged is stored and Equals then throws NullReferenceException
             var timestamp = DateTime.UtcNow;
-            var nullReason = new ServerDescription(serverId, __endPoint1, reasonChanged: new Optional<string>(null), lastUpdateTimestamp: timestamp);
+            var nullReason = new ServerDescription(serverId, s_endPoint1, reasonChanged: new Optional<string>(null), lastUpdateTimestamp: timestamp);
             nullReason.ReasonChanged.Should().BeNull();
-            Record.Exception(() => nullReason.Equals(new ServerDescription(serverId, __endPoint1, lastUpdateTimestamp: timestamp))).Should().BeOfType<NullReferenceException>();
+            Record.Exception(() => nullReason.Equals(new ServerDescription(serverId, s_endPoint1, lastUpdateTimestamp: timestamp))).Should().BeOfType<NullReferenceException>();
         }
 
         // ---- ClusterDescription ----
@@ -473,7 +473,7 @@ namespace MongoDB.Driver.Core.Tests
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("clusterId");
 
             // a null servers sequence means no servers
-            var empty = new ClusterDescription(__clusterId, false, null, ClusterType.Unknown, null);
+            var empty = new ClusterDescription(s_clusterId, false, null, ClusterType.Unknown, null);
             empty.Servers.Should().BeEmpty();
             empty.DnsMonitorException.Should().BeNull();
             empty.LogicalSessionTimeout.Should().NotHaveValue();
@@ -492,12 +492,12 @@ namespace MongoDB.Driver.Core.Tests
             exception = Record.Exception(() => empty.WithServerDescription(null));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
 
-            var server = CreateServerDescription(__endPoint1, ServerType.Standalone);
+            var server = CreateServerDescription(s_endPoint1, ServerType.Standalone);
             var withServer = empty.WithType(ClusterType.Standalone).WithServerDescription(server);
             withServer.Servers.Should().Equal(server);
             withServer.State.Should().Be(ClusterState.Connected);
-            withServer.WithoutServerDescription(__endPoint2).Should().BeSameAs(withServer);
-            withServer.WithoutServerDescription(__endPoint1).Servers.Should().BeEmpty();
+            withServer.WithoutServerDescription(s_endPoint2).Should().BeSameAs(withServer);
+            withServer.WithoutServerDescription(s_endPoint1).Servers.Should().BeEmpty();
             // unguarded (unchanged): a null end point matches no server
             withServer.WithoutServerDescription(null).Should().BeSameAs(withServer);
         }
@@ -514,7 +514,7 @@ namespace MongoDB.Driver.Core.Tests
                 Param(ctor, 1).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
                 foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
                 {
-                    __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
+                    s_context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
                 }
             }
 
@@ -526,7 +526,7 @@ namespace MongoDB.Driver.Core.Tests
             Record.Exception(() => new ClusterDescriptionChangedEventArgs(null, newCluster)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("oldClusterDescription");
             Record.Exception(() => new ClusterDescriptionChangedEventArgs(oldCluster, null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("newClusterDescription");
 
-            var oldServer = new ServerDescription(new ServerId(__clusterId, __endPoint1), __endPoint1);
+            var oldServer = new ServerDescription(new ServerId(s_clusterId, s_endPoint1), s_endPoint1);
             var newServer = oldServer.With(state: ServerState.Connected);
             var serverArgs = new ServerDescriptionChangedEventArgs(oldServer, newServer);
             serverArgs.OldServerDescription.Should().BeSameAs(oldServer);
@@ -603,7 +603,7 @@ namespace MongoDB.Driver.Core.Tests
             {
                 foreach (var parameter in ctor.GetParameters().Where(p => !p.ParameterType.IsValueType))
                 {
-                    var info = __context.Create(parameter);
+                    var info = s_context.Create(parameter);
                     info.WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}({parameter.Name})");
                     foreach (var typeArgument in info.GenericTypeArguments)
                     {
@@ -614,7 +614,7 @@ namespace MongoDB.Driver.Core.Tests
 
             foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static).Where(p => !p.PropertyType.IsValueType))
             {
-                __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
+                s_context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
             }
         }
 
@@ -631,15 +631,15 @@ namespace MongoDB.Driver.Core.Tests
         [Fact]
         public void Server_selectors_should_return_non_null_sequences()
         {
-            var primary = CreateServerDescription(__endPoint1, ServerType.ReplicaSetPrimary, averageRoundTripTime: TimeSpan.FromMilliseconds(1));
-            var untaggedSecondary = CreateServerDescription(__endPoint2, ServerType.ReplicaSetSecondary, averageRoundTripTime: TimeSpan.FromMilliseconds(100));
-            var taggedSecondary = CreateServerDescription(__endPoint3, ServerType.ReplicaSetSecondary, tags: new TagSet(new[] { new Tag("dc", "east") }), averageRoundTripTime: TimeSpan.FromMilliseconds(2));
+            var primary = CreateServerDescription(s_endPoint1, ServerType.ReplicaSetPrimary, averageRoundTripTime: TimeSpan.FromMilliseconds(1));
+            var untaggedSecondary = CreateServerDescription(s_endPoint2, ServerType.ReplicaSetSecondary, averageRoundTripTime: TimeSpan.FromMilliseconds(100));
+            var taggedSecondary = CreateServerDescription(s_endPoint3, ServerType.ReplicaSetSecondary, tags: new TagSet(new[] { new Tag("dc", "east") }), averageRoundTripTime: TimeSpan.FromMilliseconds(2));
             var servers = new[] { primary, untaggedSecondary, taggedSecondary };
             var cluster = CreateClusterDescription(ClusterType.ReplicaSet, servers);
             var noServers = Enumerable.Empty<ServerDescription>();
 
-            new EndPointServerSelector(__endPoint2).EndPoint.Should().BeSameAs(__endPoint2);
-            new EndPointServerSelector(__endPoint2).SelectServers(cluster, servers).Should().Equal(untaggedSecondary);
+            new EndPointServerSelector(s_endPoint2).EndPoint.Should().BeSameAs(s_endPoint2);
+            new EndPointServerSelector(s_endPoint2).SelectServers(cluster, servers).Should().Equal(untaggedSecondary);
             new EndPointServerSelector(new DnsEndPoint("other", 1)).SelectServers(cluster, servers).Should().BeEmpty();
 
             ReadPreferenceServerSelector.Primary.Should().NotBeNull();
@@ -659,12 +659,12 @@ namespace MongoDB.Driver.Core.Tests
 
             new DelegateServerSelector((c, s) => s.Take(1)).SelectServers(cluster, servers).Should().Equal(primary);
 
-            var composite = new CompositeServerSelector(new IServerSelector[] { new EndPointServerSelector(__endPoint3), new RandomServerSelector() });
+            var composite = new CompositeServerSelector(new IServerSelector[] { new EndPointServerSelector(s_endPoint3), new RandomServerSelector() });
             composite.SelectServers(cluster, servers).Should().Equal(taggedSecondary);
             new CompositeServerSelector(Enumerable.Empty<IServerSelector>()).SelectServers(cluster, servers).Should().BeSameAs(servers);
             composite.ToString().Should().Contain("EndPointServerSelector");
 
-            foreach (var selector in new IServerSelector[] { composite, new DelegateServerSelector((c, s) => s), new EndPointServerSelector(__endPoint1), new LatencyLimitingServerSelector(), new RandomServerSelector(), ReadPreferenceServerSelector.Primary })
+            foreach (var selector in new IServerSelector[] { composite, new DelegateServerSelector((c, s) => s), new EndPointServerSelector(s_endPoint1), new LatencyLimitingServerSelector(), new RandomServerSelector(), ReadPreferenceServerSelector.Primary })
             {
                 selector.ToString().Should().NotBeNullOrEmpty();
             }
@@ -673,8 +673,8 @@ namespace MongoDB.Driver.Core.Tests
         [Fact]
         public void Internal_server_selectors_should_return_non_null_sequences()
         {
-            var primary = CreateServerDescription(__endPoint1, ServerType.ReplicaSetPrimary);
-            var secondary = CreateServerDescription(__endPoint2, ServerType.ReplicaSetSecondary);
+            var primary = CreateServerDescription(s_endPoint1, ServerType.ReplicaSetPrimary);
+            var secondary = CreateServerDescription(s_endPoint2, ServerType.ReplicaSetSecondary);
             var servers = new[] { primary, secondary };
             var cluster = CreateClusterDescription(ClusterType.ReplicaSet, servers);
 
@@ -688,7 +688,7 @@ namespace MongoDB.Driver.Core.Tests
 
         // ---- ConnectionId ----
 
-        private static readonly ServerId __serverId = new ServerId(__clusterId, __endPoint1);
+        private static readonly ServerId s_serverId = new ServerId(s_clusterId, s_endPoint1);
 
         [Fact]
         public void ConnectionId_should_guard_its_server_id_and_accept_null_in_equality_members()
@@ -703,7 +703,7 @@ namespace MongoDB.Driver.Core.Tests
             Record.Exception(() => new ConnectionId(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("serverId");
             Record.Exception(() => new ConnectionId(null, 1)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("serverId");
 
-            var connectionId = new ConnectionId(__serverId, 10);
+            var connectionId = new ConnectionId(s_serverId, 10);
             var withServerValue = connectionId.WithServerValue(42);
             connectionId.Equals((object)null).Should().BeFalse();
             connectionId.Equals((ConnectionId)null).Should().BeFalse();
@@ -712,7 +712,7 @@ namespace MongoDB.Driver.Core.Tests
             connectionId.StructurallyEquals(withServerValue).Should().BeFalse();
             connectionId.LongServerValue.Should().NotHaveValue();
             withServerValue.LongServerValue.Should().Be(42);
-            withServerValue.ServerId.Should().BeSameAs(__serverId);
+            withServerValue.ServerId.Should().BeSameAs(s_serverId);
             connectionId.ToString().Should().Contain("LocalValue : 10").And.NotContain("ServerValue");
             withServerValue.ToString().Should().Contain("ServerValue : \"42\"");
         }
@@ -734,7 +734,7 @@ namespace MongoDB.Driver.Core.Tests
             Param(withConnectionId, 0).WriteState.Should().Be(NullabilityState.NotNull);
             Return(withConnectionId).ReadState.Should().Be(NullabilityState.NotNull);
 
-            var connectionId = new ConnectionId(__serverId, 1);
+            var connectionId = new ConnectionId(s_serverId, 1);
             var helloResult = new HelloResult(BsonDocument.Parse("{ ok : 1, maxWireVersion : 25, maxBsonObjectSize : 1000, compression : ['zlib'], serviceId : ObjectId('0123456789abcdef01234567') }"));
             Record.Exception(() => new ConnectionDescription(null, helloResult)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("connectionId");
             Record.Exception(() => new ConnectionDescription(connectionId, null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("helloResult");
@@ -946,7 +946,7 @@ namespace MongoDB.Driver.Core.Tests
 
             // no sockets: the wrapped factory's exception propagates unchanged
             var factory = new SslStreamFactory(new SslStreamSettings(), wrapped);
-            Record.Exception(() => factory.CreateStream(__endPoint1, CancellationToken.None)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("no sockets");
+            Record.Exception(() => factory.CreateStream(s_endPoint1, CancellationToken.None)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("no sockets");
         }
 
         private sealed class ThrowingStreamFactory : IStreamFactory
@@ -998,7 +998,7 @@ namespace MongoDB.Driver.Core.Tests
             {
                 foreach (var parameter in ctor.GetParameters().Where(p => !p.ParameterType.IsValueType))
                 {
-                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"Socks5ProxySettings({parameter.Name})");
+                    s_context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"Socks5ProxySettings({parameter.Name})");
                 }
             }
             Param(Method(type, nameof(object.Equals), typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
@@ -1035,7 +1035,7 @@ namespace MongoDB.Driver.Core.Tests
 
         // ---- ICoreSession family (Core/Bindings) ----
 
-        private static readonly Type[] __coreSessionTypes =
+        private static readonly Type[] s_coreSessionTypes =
             { typeof(ICoreSession), typeof(ICoreSessionHandle), typeof(CoreSession), typeof(WrappingCoreSession), typeof(CoreSessionHandle), typeof(NoCoreSession) };
 
         private static NullabilityInfo SessionProperty(Type type, string name)
@@ -1059,7 +1059,7 @@ namespace MongoDB.Driver.Core.Tests
         [InlineData(nameof(ICoreSession.SnapshotTime))]
         public void ICoreSession_optional_properties_should_be_nullable_on_the_interface_and_every_public_implementer(string name)
         {
-            foreach (var type in __coreSessionTypes)
+            foreach (var type in s_coreSessionTypes)
             {
                 SessionProperty(type, name).ReadState.Should().Be(NullabilityState.Nullable, $"{type.Name}.{name}");
             }
@@ -1068,7 +1068,7 @@ namespace MongoDB.Driver.Core.Tests
         [Fact]
         public void ICoreSession_ServerSession_should_be_non_null_and_Options_nullable_except_on_CoreSession()
         {
-            foreach (var type in __coreSessionTypes)
+            foreach (var type in s_coreSessionTypes)
             {
                 SessionProperty(type, nameof(ICoreSession.ServerSession)).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.ServerSession");
                 var expectedOptions = type == typeof(CoreSession) ? NullabilityState.NotNull : NullabilityState.Nullable;
@@ -1079,7 +1079,7 @@ namespace MongoDB.Driver.Core.Tests
         [Fact]
         public void ICoreSession_method_parameters_should_have_the_expected_nullability()
         {
-            foreach (var type in __coreSessionTypes)
+            foreach (var type in s_coreSessionTypes)
             {
                 Param(SessionMethod(type, nameof(ICoreSession.AdvanceClusterTime), typeof(BsonDocument)), 0).WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}.AdvanceClusterTime");
                 Param(SessionMethod(type, nameof(ICoreSession.AdvanceOperationTime), typeof(BsonTimestamp)), 0).WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}.AdvanceOperationTime");
@@ -1374,12 +1374,12 @@ namespace MongoDB.Driver.Core.Tests
 
         // ---- Task 4: operation, wire protocol and authentication public types ----
 
-        private static readonly Type __bulkUnmixedBaseType = typeof(BulkUnmixedWriteOperationBase<InsertRequest>);
+        private static readonly Type s_bulkUnmixedBaseType = typeof(BulkUnmixedWriteOperationBase<InsertRequest>);
 
         [Fact]
         public void BulkUnmixedWriteOperationBase_members_should_have_the_expected_nullability()
         {
-            var type = __bulkUnmixedBaseType;
+            var type = s_bulkUnmixedBaseType;
             Property(type, nameof(BulkInsertOperation.Comment)).ReadState.Should().Be(NullabilityState.Nullable);
             foreach (var name in new[] { nameof(BulkInsertOperation.CollectionNamespace), nameof(BulkInsertOperation.MessageEncoderSettings), nameof(BulkInsertOperation.OperationName), nameof(BulkInsertOperation.Requests), nameof(BulkInsertOperation.WriteConcern) })
             {
@@ -1400,8 +1400,8 @@ namespace MongoDB.Driver.Core.Tests
             Param(createBatchOperation, 0).WriteState.Should().Be(NullabilityState.NotNull);
 
             var batchType = typeof(BulkUnmixedWriteOperationBase<>).GetNestedType("Batch", BindingFlags.NonPublic);
-            __context.Create(batchType.GetField("Requests")).ReadState.Should().Be(NullabilityState.NotNull);
-            __context.Create(batchType.GetField("Result")).ReadState.Should().Be(NullabilityState.Nullable, "the result is set after the batch has been yielded");
+            s_context.Create(batchType.GetField("Requests")).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(batchType.GetField("Result")).ReadState.Should().Be(NullabilityState.Nullable, "the result is set after the batch has been yielded");
         }
 
         [Fact]
@@ -1494,7 +1494,7 @@ namespace MongoDB.Driver.Core.Tests
             }
             else
             {
-                __context.Create(type.GetField("_chosenValidator", BindingFlags.NonPublic | BindingFlags.Instance)).ReadState.Should().Be(NullabilityState.Nullable, "chosen by the first element name");
+                s_context.Create(type.GetField("_chosenValidator", BindingFlags.NonPublic | BindingFlags.Instance)).ReadState.Should().Be(NullabilityState.Nullable, "chosen by the first element name");
             }
 
             var subject = (IElementNameValidator)Activator.CreateInstance(type);
@@ -1792,7 +1792,7 @@ namespace MongoDB.Driver.Core.Tests
             empty.MechanismProperties.Should().BeNull();
 
             var identity = new MongoExternalIdentity("user");
-            var context = new SaslContext { Mechanism = "FAKE", Identity = identity, ClusterEndPoints = new[] { __endPoint1 } };
+            var context = new SaslContext { Mechanism = "FAKE", Identity = identity, ClusterEndPoints = new[] { s_endPoint1 } };
             context.Mechanism.Should().Be("FAKE");
             context.Identity.Should().BeSameAs(identity);
             context.EndPoint.Should().BeNull();
@@ -1822,11 +1822,11 @@ namespace MongoDB.Driver.Core.Tests
             Property(typeof(SaslConversation), nameof(SaslConversation.EndPoint)).ReadState.Should().Be(NullabilityState.NotNull);
             Param(Method(typeof(SaslConversation), nameof(SaslConversation.RegisterItemForDisposal), typeof(IDisposable)), 0).WriteState.Should().Be(NullabilityState.NotNull);
 
-            var connectionId = new ConnectionId(new ServerId(__clusterId, __endPoint1));
+            var connectionId = new ConnectionId(new ServerId(s_clusterId, s_endPoint1));
             var log = new List<string>();
-            var subject = new SaslConversation(connectionId, __endPoint1);
+            var subject = new SaslConversation(connectionId, s_endPoint1);
             subject.ConnectionId.Should().BeSameAs(connectionId);
-            subject.EndPoint.Should().BeSameAs(__endPoint1);
+            subject.EndPoint.Should().BeSameAs(s_endPoint1);
             Record.Exception(() => subject.RegisterItemForDisposal(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("item");
             subject.RegisterItemForDisposal(new RecordingDisposable(log, "a"));
             subject.RegisterItemForDisposal(new RecordingDisposable(log, "b"));

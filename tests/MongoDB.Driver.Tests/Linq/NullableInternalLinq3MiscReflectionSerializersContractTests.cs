@@ -56,26 +56,26 @@ namespace MongoDB.Driver.Tests.Linq
     // pin declared nullability states, never TFM-specific values of TFM-conditional reflection members.
     public class NullableInternalLinq3MiscReflectionSerializersContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, string name) =>
-            __context.Create(method.GetParameters().Single(p => p.Name == name));
+            s_context.Create(method.GetParameters().Single(p => p.Name == name));
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static NullabilityInfo Field(Type type, string name)
         {
             var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             field.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(field);
+            return s_context.Create(field);
         }
 
         private static MethodInfo[] Methods(Type type, string name)
@@ -100,7 +100,7 @@ namespace MongoDB.Driver.Tests.Linq
                 }
 
                 var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+                s_context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
             }
 
             foreach (var name in nullable)
@@ -221,12 +221,12 @@ namespace MongoDB.Driver.Tests.Linq
             {
                 foreach (var property in type.GetProperties(flags).Where(p => !IsGenerated(p)))
                 {
-                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
+                    CheckPosition(s_context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
                 }
 
                 foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && !IsGenerated(f)))
                 {
-                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                    CheckPosition(s_context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
                 }
 
                 var methods = type.GetMethods(flags).Where(m => !IsGenerated(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
@@ -237,12 +237,12 @@ namespace MongoDB.Driver.Tests.Linq
                         : arityKeyed != null && arityKeyed.Contains($"{type.Name}.{method.Name}") ? $"{method.Name}/{method.GetParameters().Length}" : method.Name;
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{name}()", visited, failures, nullable);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{name}()", visited, failures, nullable);
                     }
 
                     foreach (var parameter in method.GetParameters().Where(p => !IsValueByRef(p)))
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{name}({parameter.Name})", visited, failures, nullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{name}({parameter.Name})", visited, failures, nullable);
                     }
                 }
             }
@@ -313,12 +313,12 @@ namespace MongoDB.Driver.Tests.Linq
                     if (widenedParameters.Contains($"{interfaceMethod.Name}({interfaceParameters[j].Name})"))
                     {
                         widenedSeen.Add($"{interfaceMethod.Name}({interfaceParameters[j].Name})");
-                        __context.Create(targetParameters[j]).ReadState.Should().Be(NullabilityState.Nullable, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} (widened)");
-                        __context.Create(interfaceParameters[j]).ReadState.Should().Be(NullabilityState.NotNull, $"{@interface.Name}.{interfaceMethod.Name} parameter {interfaceParameters[j].Name} (widened)");
+                        s_context.Create(targetParameters[j]).ReadState.Should().Be(NullabilityState.Nullable, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} (widened)");
+                        s_context.Create(interfaceParameters[j]).ReadState.Should().Be(NullabilityState.NotNull, $"{@interface.Name}.{interfaceMethod.Name} parameter {interfaceParameters[j].Name} (widened)");
                         continue;
                     }
 
-                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                    s_context.Create(targetParameters[j]).ReadState.Should().Be(s_context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
                 }
             }
 
@@ -367,8 +367,8 @@ namespace MongoDB.Driver.Tests.Linq
                     }
                     else if (!syncParameters[i].ParameterType.IsValueType)
                     {
-                        var syncInfo = __context.Create(syncParameters[i]);
-                        var asyncInfo = __context.Create(allAsyncParameters[i]);
+                        var syncInfo = s_context.Create(syncParameters[i]);
+                        var asyncInfo = s_context.Create(allAsyncParameters[i]);
                         asyncInfo.ReadState.Should().Be(syncInfo.ReadState, because);
                         GenericArgumentStates(asyncInfo).Should().Equal(GenericArgumentStates(syncInfo), because);
                     }
@@ -602,8 +602,8 @@ namespace MongoDB.Driver.Tests.Linq
             typeof(ReflectionHelper)
         };
 
-        private static readonly string[] __task1ArityKeyed = { "TypeExtensions.IsNullableEnum", "ConstructorInfoExtensions.IsOneOf" };
-        private static readonly string[] __task1SignatureKeyed = { "TypeExtensions.TryGetGenericInterface", "MethodInfoExtensions.IsOneOf" };
+        private static readonly string[] s_task1ArityKeyed = { "TypeExtensions.IsNullableEnum", "ConstructorInfoExtensions.IsOneOf" };
+        private static readonly string[] s_task1SignatureKeyed = { "TypeExtensions.TryGetGenericInterface", "MethodInfoExtensions.IsOneOf" };
 
         // the nullable reference positions: G4, the 24 TypeExtensions and 6 MethodInfoExtensions bool-plus-out helpers and
         // ExpressionExtensions.IsConvert ([NotNullWhen(true)] out T?; the out is null on the false path); G18,
@@ -665,7 +665,7 @@ namespace MongoDB.Driver.Tests.Linq
             nullable.Should().HaveCount(68).And.OnlyHaveUniqueItems(); // TypeExtensions 25, MethodInfoExtensions 16, ConstructorInfoExtensions 15, the rest 12
 
             var failures = new List<string>();
-            var visited = SweepAll(Task1Types(), nullable, failures, __task1ArityKeyed, __task1SignatureKeyed);
+            var visited = SweepAll(Task1Types(), nullable, failures, s_task1ArityKeyed, s_task1SignatureKeyed);
 
             failures.Should().BeEmpty();
             nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -946,17 +946,17 @@ namespace MongoDB.Driver.Tests.Linq
         // constructor != null (a Ruling: the plan expected them non-null)
         private static string[] Task2Nullable() => new[]
         {
-            "StringMethod.__containsWithChar", "StringMethod.__containsWithCharAndComparisonType",
-            "StringMethod.__containsWithStringAndComparisonType", "StringMethod.__endsWithWithChar", "StringMethod.__startsWithWithChar",
-            "StringMethod.__splitWithCharAndOptions", "StringMethod.__splitWithCharAndCountAndOptions",
-            "StringMethod.__splitWithStringAndOptions", "StringMethod.__splitWithStringAndCountAndOptions",
+            "StringMethod.s_containsWithChar", "StringMethod.s_containsWithCharAndComparisonType",
+            "StringMethod.s_containsWithStringAndComparisonType", "StringMethod.s_endsWithWithChar", "StringMethod.s_startsWithWithChar",
+            "StringMethod.s_splitWithCharAndOptions", "StringMethod.s_splitWithCharAndCountAndOptions",
+            "StringMethod.s_splitWithStringAndOptions", "StringMethod.s_splitWithStringAndCountAndOptions",
             "StringMethod.ContainsWithChar", "StringMethod.ContainsWithCharAndComparisonType", "StringMethod.ContainsWithStringAndComparisonType",
             "StringMethod.EndsWithWithChar", "StringMethod.StartsWithWithChar",
-            "MathMethod.__acosh", "MathMethod.__asinh", "MathMethod.__atanh", "MathMethod.Acosh", "MathMethod.Asinh", "MathMethod.Atanh",
-            "MemoryExtensionsMethod.__containsWithReadOnlySpanAndValue", "MemoryExtensionsMethod.__containsWithReadOnlySpanAndValueAndComparer",
-            "MemoryExtensionsMethod.__containsWithSpanAndValue", "MemoryExtensionsMethod.__sequenceEqualWithReadOnlySpanAndReadOnlySpan",
-            "MemoryExtensionsMethod.__sequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer", "MemoryExtensionsMethod.__sequenceEqualWithSpanAndReadOnlySpan",
-            "MemoryExtensionsMethod.__sequenceEqualWithSpanAndReadOnlySpanAndComparer",
+            "MathMethod.s_acosh", "MathMethod.s_asinh", "MathMethod.s_atanh", "MathMethod.Acosh", "MathMethod.Asinh", "MathMethod.Atanh",
+            "MemoryExtensionsMethod.s_containsWithReadOnlySpanAndValue", "MemoryExtensionsMethod.s_containsWithReadOnlySpanAndValueAndComparer",
+            "MemoryExtensionsMethod.s_containsWithSpanAndValue", "MemoryExtensionsMethod.s_sequenceEqualWithReadOnlySpanAndReadOnlySpan",
+            "MemoryExtensionsMethod.s_sequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer", "MemoryExtensionsMethod.s_sequenceEqualWithSpanAndReadOnlySpan",
+            "MemoryExtensionsMethod.s_sequenceEqualWithSpanAndReadOnlySpanAndComparer",
             "MemoryExtensionsMethod.ContainsWithReadOnlySpanAndValue", "MemoryExtensionsMethod.ContainsWithReadOnlySpanAndValueAndComparer",
             "MemoryExtensionsMethod.ContainsWithSpanAndValue", "MemoryExtensionsMethod.SequenceEqualWithReadOnlySpanAndReadOnlySpan",
             "MemoryExtensionsMethod.SequenceEqualWithReadOnlySpanAndReadOnlySpanAndComparer", "MemoryExtensionsMethod.SequenceEqualWithSpanAndReadOnlySpan",
@@ -1237,11 +1237,11 @@ namespace MongoDB.Driver.Tests.Linq
         // ConstantExpression overload passes a null constant through)
         private static string[] Task3Nullable() => new[]
         {
-            "EnumerableMethod.__reverseWithArray", "EnumerableMethod.__takeLast", "EnumerableMethod.ReverseWithArray", "EnumerableMethod.TakeLast",
+            "EnumerableMethod.s_reverseWithArray", "EnumerableMethod.s_takeLast", "EnumerableMethod.ReverseWithArray", "EnumerableMethod.TakeLast",
             "EnumerableMethod.GetReverseWithArrayMethodInfo()",
             "EnumerableMethod.IsContainsMethod(sourceExpression)", "EnumerableMethod.IsContainsMethod(valueExpression)",
             "EnumerableMethod.IsToArrayMethod(sourceExpression)",
-            "QueryableMethod.__leftJoin", "QueryableMethod.__takeLast", "QueryableMethod.LeftJoin", "QueryableMethod.TakeLast",
+            "QueryableMethod.s_leftJoin", "QueryableMethod.s_takeLast", "QueryableMethod.LeftJoin", "QueryableMethod.TakeLast",
             "ConvertHelper.IsNullableNumericOrCharConversion(sourceUnderlyingType)", "ConvertHelper.IsNullableNumericOrCharConversion(targetUnderlyingType)",
             "DocumentSerializerHelper.AreMembersRepresentedAsFields(documentSerializer)",
             "IBsonSerializerExtensions.IsKeyValuePairSerializer(keyElementName)", "IBsonSerializerExtensions.IsKeyValuePairSerializer(valueElementName)",
@@ -1281,7 +1281,7 @@ namespace MongoDB.Driver.Tests.Linq
                 ["WindowMethod"] = 308, // 154 + 154
                 ["ArraySerializerHelper"] = 7, // CreateSerializer 2, GetItemSerializer 2 + 3
                 ["ClientSideProjectionHelper"] = 9, // the three ThrowIfClientSideProjection overloads 3 + 4 + 2
-                ["ConvertHelper"] = 20, // __wideningConverts, CreateWiderSerializer 3, IsNullableNumericOrCharConversion 4, IsNumericOrCharConversion 2, IsWideningConvert 2, the three RemoveConvertTo* 6, RemoveWideningConvert 2
+                ["ConvertHelper"] = 20, // s_wideningConverts, CreateWiderSerializer 3, IsNullableNumericOrCharConversion 4, IsNumericOrCharConversion 2, IsWideningConvert 2, the three RemoveConvertTo* 6, RemoveWideningConvert 2
                 ["DocumentSerializerHelper"] = 6, // AreMembersRepresentedAsFields 2, GetMemberSerializationInfo 4
                 ["IBsonSerializerExtensions"] = 22, // CanBeAssignedTo 2, GetItemSerializer 2 + 2 + 4, GetMatchingMemberSerializationInfosForConstructorParameters 4, HasNumericRepresentation 1, IsKeyValuePairSerializer 5, GetValueSerializerIfWrapped 2
                 ["MemberSerializationInfo"] = 10, // 3 fields, 3 properties, 2 constructors x 2
@@ -1502,7 +1502,7 @@ namespace MongoDB.Driver.Tests.Linq
             typeof(L3S.IWrappedValueSerializer), typeof(L3S.WrappedValueSerializer<>), typeof(L3S.WrappedValueSerializer)
         };
 
-        private static readonly string[] __task4SignatureKeyed = { "ISetWindowFieldsPartitionSerializer`1.Serialize" };
+        private static readonly string[] s_task4SignatureKeyed = { "ISetWindowFieldsPartitionSerializer`1.Serialize" };
 
         // the nullable reference positions: Equals(object? obj) on the 7 overrides (the annotated IBsonSerializer shape); the
         // [NotNullWhen(true)] out BsonSerializationInfo? copied from IBsonArraySerializer/IBsonDocumentSerializer by the 9
@@ -1534,7 +1534,7 @@ namespace MongoDB.Driver.Tests.Linq
             nullable.Should().HaveCount(22).And.OnlyHaveUniqueItems(); // Equals 7, TryGet* outs 10, AddItem 2, the rest 3
 
             var failures = new List<string>();
-            var visited = SweepAll(Task4Types(), nullable, failures, signatureKeyed: __task4SignatureKeyed);
+            var visited = SweepAll(Task4Types(), nullable, failures, signatureKeyed: s_task4SignatureKeyed);
 
             // the only nested nullable position of the 63 types: DictionaryValueCollectionSerializer holds its DictionarySerializer
             // as the IBsonSerializer<Dictionary<TKey, TValue>?> it is (a BSON null dictionary deserializes to null, R2)

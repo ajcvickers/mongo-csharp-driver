@@ -35,30 +35,30 @@ namespace MongoDB.Driver.Tests.Encryption
     // contact a KMS and register nothing globally.
     public class NullableEncryptionProjectContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Param(MethodBase method, string name) =>
-            __context.Create(method.GetParameters().Single(p => p.Name == name));
+            s_context.Create(method.GetParameters().Single(p => p.Name == name));
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
                 ?? type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static NullabilityInfo Field(Type type, string name)
         {
             var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             field.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(field);
+            return s_context.Create(field);
         }
 
         private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
@@ -91,7 +91,7 @@ namespace MongoDB.Driver.Tests.Encryption
                 }
 
                 var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+                s_context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
             }
 
             foreach (var name in nullable)
@@ -212,12 +212,12 @@ namespace MongoDB.Driver.Tests.Encryption
             {
                 foreach (var property in type.GetProperties(flags).Where(p => IsVisible(p.GetMethod)))
                 {
-                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: IsVisible(property.SetMethod));
+                    CheckPosition(s_context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: IsVisible(property.SetMethod));
                 }
 
                 foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && (f.IsPublic || f.IsFamily || f.IsFamilyOrAssembly)))
                 {
-                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                    CheckPosition(s_context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
                 }
 
                 var methods = type.GetMethods(flags).Where(m => IsVisible(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
@@ -225,12 +225,12 @@ namespace MongoDB.Driver.Tests.Encryption
                 {
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
                     }
 
                     foreach (var parameter in method.GetParameters())
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
                     }
                 }
             }
@@ -238,7 +238,7 @@ namespace MongoDB.Driver.Tests.Encryption
             return visited;
         }
 
-        private static readonly CollectionNamespace __keyVaultNamespace = CollectionNamespace.FromFullName("db.coll");
+        private static readonly CollectionNamespace s_keyVaultNamespace = CollectionNamespace.FromFullName("db.coll");
 
         private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> CreateLocalKmsProviders() =>
             new Dictionary<string, IReadOnlyDictionary<string, object>>
@@ -249,7 +249,7 @@ namespace MongoDB.Driver.Tests.Encryption
         // ---- Task 1: public options, results, exceptions and ClientEncryptionOptions ----
 
         // every public type declared in the 12 Task 1 files (EncryptionOptionsExtensions is internal)
-        private static readonly Type[] __task1Types =
+        private static readonly Type[] s_task1Types =
         {
             typeof(EncryptionAlgorithm), typeof(RangeOptions), typeof(PrefixOptions), typeof(SubstringOptions), typeof(SuffixOptions),
             typeof(StringOptions), typeof(EncryptOptions), typeof(DataKeyOptions), typeof(RewrapManyDataKeyOptions),
@@ -260,7 +260,7 @@ namespace MongoDB.Driver.Tests.Encryption
         // the only nullable positions: the unset-able options (O3: Optional<X?> parameters and their nullable getters), the
         // result of a rewrap that matched no key, the encrypted fields of a failed create (null when the options had none) and
         // the exception message (the 1e exception rule)
-        private static readonly string[] __task1Nullable =
+        private static readonly string[] s_task1Nullable =
         {
             "ClientEncryptionOptions..ctor(kmsConnector)", "ClientEncryptionOptions.With(kmsConnector)", "ClientEncryptionOptions.KmsConnector",
             "EncryptOptions..ctor(alternateKeyName)", "EncryptOptions..ctor(queryType)", "EncryptOptions..ctor(rangeOptions)",
@@ -282,11 +282,11 @@ namespace MongoDB.Driver.Tests.Encryption
         public void Task1_public_types_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = Sweep(__task1Types, __task1Nullable, failures);
+            var visited = Sweep(s_task1Types, s_task1Nullable, failures);
 
             failures.Should().BeEmpty();
-            __task1Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Count(key => __task1Nullable.Contains(key)).Should().Be(48); // overloads repeat keys (EncryptOptions: 4 constructors, 2 With)
+            s_task1Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Count(key => s_task1Nullable.Contains(key)).Should().Be(48); // overloads repeat keys (EncryptOptions: 4 constructors, 2 With)
             visited.Should().HaveCount(81); // every reference (or Optional<reference>) position of the 16 public types
         }
 
@@ -296,7 +296,7 @@ namespace MongoDB.Driver.Tests.Encryption
             // O3: the Optional<X?> positions per member (public constructors, the private ClientEncryptionOptions constructor, With)
             static int Count(MethodBase method) =>
                 method.GetParameters().Count(p => IsOptional(p.ParameterType) && !p.ParameterType.GetGenericArguments()[0].IsValueType
-                    && __context.Create(p).GenericTypeArguments[0].ReadState == NullabilityState.Nullable);
+                    && s_context.Create(p).GenericTypeArguments[0].ReadState == NullabilityState.Nullable);
 
             const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
             var counts = new[] { typeof(ClientEncryptionOptions), typeof(EncryptOptions), typeof(RangeOptions), typeof(StringOptions), typeof(DataKeyOptions), typeof(RewrapManyDataKeyOptions) }
@@ -364,7 +364,7 @@ namespace MongoDB.Driver.Tests.Encryption
         public void ClientEncryptionOptions_defaults_and_guards()
         {
             var client = Mock.Of<IMongoClient>();
-            var subject = new ClientEncryptionOptions(client, __keyVaultNamespace, CreateLocalKmsProviders());
+            var subject = new ClientEncryptionOptions(client, s_keyVaultNamespace, CreateLocalKmsProviders());
 
             subject.KmsConnector.Should().BeNull();
             subject.TlsOptions.Should().BeEmpty();
@@ -377,7 +377,7 @@ namespace MongoDB.Driver.Tests.Encryption
             withConnector.With(kmsConnector: Optional.Create<IKmsConnector>(null)).KmsConnector.Should().BeNull();
             subject.With(kmsConnector: Optional.Create<IKmsConnector>(null)).KmsConnector.Should().BeNull();
 
-            var exception = Record.Exception(() => new ClientEncryptionOptions(null, __keyVaultNamespace, CreateLocalKmsProviders()));
+            var exception = Record.Exception(() => new ClientEncryptionOptions(null, s_keyVaultNamespace, CreateLocalKmsProviders()));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("keyVaultClient");
             exception = Record.Exception(() => subject.With(keyVaultClient: Optional.Create<IMongoClient>(null)));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("keyVaultClient");
@@ -386,7 +386,7 @@ namespace MongoDB.Driver.Tests.Encryption
             {
                 { "local", new SslSettings { ServerCertificateValidationCallback = new RemoteCertificateValidationCallback((a, b, c, d) => true) } }
             };
-            exception = Record.Exception(() => new ClientEncryptionOptions(client, __keyVaultNamespace, CreateLocalKmsProviders(), tlsOptions: insecure));
+            exception = Record.Exception(() => new ClientEncryptionOptions(client, s_keyVaultNamespace, CreateLocalKmsProviders(), tlsOptions: insecure));
             exception.Should().BeOfType<ArgumentException>().Which.Message.Should().Be("Insecure TLS options prohibited.");
         }
 
@@ -395,7 +395,7 @@ namespace MongoDB.Driver.Tests.Encryption
         {
             // R1: an explicit null is stored (the TLS check returns early) and the controller's guard rejects it when the
             // ClientEncryption is created (local KMS provider: no network)
-            var subject = new ClientEncryptionOptions(Mock.Of<IMongoClient>(), __keyVaultNamespace, CreateLocalKmsProviders(), tlsOptions: Optional.Create<IReadOnlyDictionary<string, SslSettings>>(null));
+            var subject = new ClientEncryptionOptions(Mock.Of<IMongoClient>(), s_keyVaultNamespace, CreateLocalKmsProviders(), tlsOptions: Optional.Create<IReadOnlyDictionary<string, SslSettings>>(null));
             subject.TlsOptions.Should().BeNull();
 
             var exception = Record.Exception(() => new ClientEncryption(subject));
@@ -481,12 +481,12 @@ namespace MongoDB.Driver.Tests.Encryption
                     var invoke = type.GetMethod("Invoke");
                     if (invoke.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(invoke.ReturnParameter), $"{type.Name}.Invoke()", visited, failures, nullable);
+                        CheckPosition(s_context.Create(invoke.ReturnParameter), $"{type.Name}.Invoke()", visited, failures, nullable);
                     }
 
                     foreach (var parameter in invoke.GetParameters().Where(p => !IsValueByRef(p)))
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.Invoke({parameter.Name})", visited, failures, nullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.Invoke({parameter.Name})", visited, failures, nullable);
                     }
 
                     continue;
@@ -494,12 +494,12 @@ namespace MongoDB.Driver.Tests.Encryption
 
                 foreach (var property in type.GetProperties(flags).Where(p => !IsGenerated(p)))
                 {
-                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
+                    CheckPosition(s_context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
                 }
 
                 foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && !IsGenerated(f)))
                 {
-                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                    CheckPosition(s_context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
                 }
 
                 var methods = type.GetMethods(flags).Where(m => !IsGenerated(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
@@ -507,12 +507,12 @@ namespace MongoDB.Driver.Tests.Encryption
                 {
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
                     }
 
                     foreach (var parameter in method.GetParameters().Where(p => !IsValueByRef(p)))
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
                     }
                 }
             }
@@ -546,9 +546,9 @@ namespace MongoDB.Driver.Tests.Encryption
         // the only nullable positions of the native layer: the LIBMONGOCRYPT_PATH override (unset by default), dlerror (null
         // when there is no pending error), the exception message (the 1e exception rule) and Binary.ToString (null for a
         // binary without data, O6 (a))
-        private static readonly string[] __task2Nullable =
+        private static readonly string[] s_task2Nullable =
         {
-            "LibraryLoader.__libmongocryptLibPath", "Libdl1.dlerror()", "FunctionNotFoundException..ctor(message)", "Binary.ToString()"
+            "LibraryLoader.s_libmongocryptLibPath", "Libdl1.dlerror()", "FunctionNotFoundException..ctor(message)", "Binary.ToString()"
         };
 
         [Fact]
@@ -558,11 +558,11 @@ namespace MongoDB.Driver.Tests.Encryption
             types.Should().HaveCount(107); // Library, Delegates, StatusType, LibraryLoader + 78 delegate types + 7 LibraryLoader nested types + 18 types of the other 16 files
 
             var failures = new List<string>();
-            var visited = SweepAll(types, __task2Nullable, failures);
+            var visited = SweepAll(types, s_task2Nullable, failures);
 
             visited.Should().HaveCount(309); // every reference position of the 107 types (independent of the annotations)
             failures.Should().BeEmpty();
-            __task2Nullable.Should().OnlyContain(key => visited.Contains(key));
+            s_task2Nullable.Should().OnlyContain(key => visited.Contains(key));
         }
 
         [Fact]
@@ -588,7 +588,7 @@ namespace MongoDB.Driver.Tests.Encryption
             Return(Method(EncryptionType("HashCallback"), "CalculateHash", typeof(byte[]))).ReadState.Should().Be(NullabilityState.NotNull);
             Return(Method(EncryptionType("HmacShaCallbacks"), "CalculateHash", typeof(byte[]), typeof(byte[]), typeof(int))).ReadState.Should().Be(NullabilityState.NotNull);
             Return(Method(EncryptionType("LibraryLoader+Libdl1"), "dlerror", Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.Nullable);
-            Field(EncryptionType("LibraryLoader"), "__libmongocryptLibPath").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(EncryptionType("LibraryLoader"), "s_libmongocryptLibPath").ReadState.Should().Be(NullabilityState.Nullable);
         }
 
         [Fact]
@@ -633,7 +633,7 @@ namespace MongoDB.Driver.Tests.Encryption
         // the only nullable positions: the crypt_shared version (null when crypt_shared is not loaded, O6 (a)), the optional
         // explicit-encryption inputs (each is null-checked), the end of the KMS request sequence, the optional CryptOptions
         // inputs (each is null-checked by CryptClientFactory.Create) and the optional KmsKeyId inputs
-        private static readonly string[] __task3Nullable =
+        private static readonly string[] s_task3Nullable =
         {
             "CryptClient.CryptSharedLibraryVersion",
             "CryptClient.StartExplicitEncryptionContext(keyId)", "CryptClient.StartExplicitEncryptionContext(keyAltName)",
@@ -648,7 +648,7 @@ namespace MongoDB.Driver.Tests.Encryption
         };
 
         // the alternate key name elements are nullable: a blank DataKeyOptions alternate key name is wrapped as null
-        private static readonly string[] __task3NullableElements =
+        private static readonly string[] s_task3NullableElements =
         {
             "KmsKeyId._alternateKeyNameBytes nested Byte[] is Nullable", "KmsKeyId.AlternateKeyNameBytes nested Byte[] is Nullable",
             "KmsKeyId..ctor(alternateKeyNameBytes) nested Byte[] is Nullable"
@@ -660,12 +660,12 @@ namespace MongoDB.Driver.Tests.Encryption
             var types = Task3Types();
 
             var failures = new List<string>();
-            var visited = SweepAll(types, __task3Nullable, failures);
+            var visited = SweepAll(types, s_task3Nullable, failures);
 
             visited.Should().HaveCount(99); // every reference position of the 10 types (independent of the annotations)
-            failures.Should().BeEquivalentTo(__task3NullableElements);
-            __task3Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task3Nullable.Contains(key)).Should().HaveCount(23); // CryptOptions..ctor(schema) is visited twice
+            failures.Should().BeEquivalentTo(s_task3NullableElements);
+            s_task3Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task3Nullable.Contains(key)).Should().HaveCount(23); // CryptOptions..ctor(schema) is visited twice
         }
 
         [Fact]
@@ -789,7 +789,7 @@ namespace MongoDB.Driver.Tests.Encryption
         // version, the explicit controller's key lookups (null for a missing key) and optional options (O4) and blank
         // alternate key names, the connector result checked by EnsureConnectResult, and the mongocryptd factory's optional
         // inputs and out values (O1: [NotNullWhen(true)])
-        private static readonly string[] __task4Nullable =
+        private static readonly string[] s_task4Nullable =
         {
             "LibMongoCryptControllerBase..ctor(kmsConnector)",
             "LibMongoCryptControllerBase.ProcessState(databaseName)", "LibMongoCryptControllerBase.ProcessStateAsync(databaseName)",
@@ -817,7 +817,7 @@ namespace MongoDB.Driver.Tests.Encryption
         };
 
         // the async twins of the nullable results: Task<byte[]?> and Task<BsonDocument?>
-        private static readonly string[] __task4NullableElements =
+        private static readonly string[] s_task4NullableElements =
         {
             "LibMongoCryptControllerBase.ProcessStatesAsync() nested Byte[] is Nullable",
             "ExplicitEncryptionLibMongoCryptController.AddAlternateKeyNameAsync() nested BsonDocument is Nullable",
@@ -832,12 +832,12 @@ namespace MongoDB.Driver.Tests.Encryption
             var types = Task4Types();
 
             var failures = new List<string>();
-            var visited = SweepAll(types, __task4Nullable, failures);
+            var visited = SweepAll(types, s_task4Nullable, failures);
 
             visited.Should().HaveCount(178); // every reference position of the 6 types (independent of the annotations)
-            failures.Should().BeEquivalentTo(__task4NullableElements);
-            __task4Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task4Nullable.Contains(key)).Should().HaveCount(__task4Nullable.Length);
+            failures.Should().BeEquivalentTo(s_task4NullableElements);
+            s_task4Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task4Nullable.Contains(key)).Should().HaveCount(s_task4Nullable.Length);
         }
 
         // The implementer's members carry the interface's nullability, nested type arguments included (CS8766/CS8767 otherwise).
@@ -866,7 +866,7 @@ namespace MongoDB.Driver.Tests.Encryption
                         continue;
                     }
 
-                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                    s_context.Create(targetParameters[j]).ReadState.Should().Be(s_context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
                 }
             }
         }
@@ -965,7 +965,7 @@ namespace MongoDB.Driver.Tests.Encryption
         public void ToBsonIfNotNull_returns_null_only_for_null()
         {
             using var cryptClient = CreateLocalCryptClient();
-            var options = new ClientEncryptionOptions(Mock.Of<IMongoClient>(), __keyVaultNamespace, CreateLocalKmsProviders());
+            var options = new ClientEncryptionOptions(Mock.Of<IMongoClient>(), s_keyVaultNamespace, CreateLocalKmsProviders());
             var subject = new ExplicitEncryptionLibMongoCryptController(cryptClient, options); // the constructor does not touch the key vault client
             var toBsonIfNotNull = Methods(EncryptionType("LibMongoCryptControllerBase"), "ToBsonIfNotNull").Single();
 
@@ -995,7 +995,7 @@ namespace MongoDB.Driver.Tests.Encryption
         // ---- Task 5: public facade: ClientEncryption, CsfleSchemaBuilder and the extension registration ----
 
         // every public type declared in the 3 Task 5 files
-        private static readonly Type[] __task5Types =
+        private static readonly Type[] s_task5Types =
         {
             typeof(ClientEncryption), typeof(CsfleSchemaBuilder), typeof(EncryptedCollectionBuilder<>), typeof(ExtensionManagerExtensions)
         };
@@ -1003,7 +1003,7 @@ namespace MongoDB.Driver.Tests.Encryption
         // the only nullable positions: the key lookups (null for a missing key; their async twins are below), the optional
         // data key options, rewrap options and master key (O4) and the optional BSON types of a property (null renders no
         // bsonType)
-        private static readonly string[] __task5Nullable =
+        private static readonly string[] s_task5Nullable =
         {
             "ClientEncryption.AddAlternateKeyName()", "ClientEncryption.GetKey()", "ClientEncryption.GetKeyByAlternateKeyName()",
             "ClientEncryption.RemoveAlternateKeyName()",
@@ -1014,7 +1014,7 @@ namespace MongoDB.Driver.Tests.Encryption
         };
 
         // the async twins of the nullable key lookups: Task<BsonDocument?>
-        private static readonly string[] __task5NullableElements =
+        private static readonly string[] s_task5NullableElements =
         {
             "ClientEncryption.AddAlternateKeyNameAsync() nested BsonDocument is Nullable",
             "ClientEncryption.GetKeyAsync() nested BsonDocument is Nullable",
@@ -1026,11 +1026,11 @@ namespace MongoDB.Driver.Tests.Encryption
         public void Task5_public_facade_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = Sweep(__task5Types, __task5Nullable, failures);
+            var visited = Sweep(s_task5Types, s_task5Nullable, failures);
 
-            failures.Should().BeEquivalentTo(__task5NullableElements);
-            __task5Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Count(key => __task5Nullable.Contains(key)).Should().Be(13); // 4 results, 6 O4 parameters, 3 bsonTypes (2 Property overloads)
+            failures.Should().BeEquivalentTo(s_task5NullableElements);
+            s_task5Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Count(key => s_task5Nullable.Contains(key)).Should().Be(13); // 4 results, 6 O4 parameters, 3 bsonTypes (2 Property overloads)
             visited.Should().HaveCount(91); // every reference position of the 4 public types (independent of the annotations)
         }
 
@@ -1047,7 +1047,7 @@ namespace MongoDB.Driver.Tests.Encryption
             foreach (var (async, sync) in pairs)
             {
                 async.GetParameters().Select(p => p.Name).Should().Equal(sync.GetParameters().Select(p => p.Name), async.Name);
-                async.GetParameters().Select(p => __context.Create(p).ReadState).Should().Equal(sync.GetParameters().Select(p => __context.Create(p).ReadState), async.Name);
+                async.GetParameters().Select(p => s_context.Create(p).ReadState).Should().Equal(sync.GetParameters().Select(p => s_context.Create(p).ReadState), async.Name);
                 Return(async).ReadState.Should().Be(NullabilityState.NotNull, async.Name);
                 Return(async).GenericTypeArguments.Single().ReadState.Should().Be(Return(sync).ReadState, async.Name);
             }
@@ -1119,7 +1119,7 @@ namespace MongoDB.Driver.Tests.Encryption
         [Fact]
         public void ClientEncryption_constructs_and_disposes_offline_and_rejects_a_non_encrypted_result_and_null_encrypted_fields()
         {
-            var options = new ClientEncryptionOptions(Mock.Of<IMongoClient>(), __keyVaultNamespace, CreateLocalKmsProviders());
+            var options = new ClientEncryptionOptions(Mock.Of<IMongoClient>(), s_keyVaultNamespace, CreateLocalKmsProviders());
             var subject = new ClientEncryption(options); // the constructor does not touch the key vault client
 
             var ensureEncryptedData = Methods(typeof(ClientEncryption), "EnsureEncryptedData").Single().MakeGenericMethod(typeof(BsonBinaryData));

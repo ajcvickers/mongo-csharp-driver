@@ -55,26 +55,26 @@ namespace MongoDB.Driver.Tests.Core
     // change environment variables and register nothing globally.
     public class NullableInternalInfrastructureContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, string name) =>
-            __context.Create(method.GetParameters().Single(p => p.Name == name));
+            s_context.Create(method.GetParameters().Single(p => p.Name == name));
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static NullabilityInfo Field(Type type, string name)
         {
             var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             field.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(field);
+            return s_context.Create(field);
         }
 
         private static MethodInfo[] Methods(Type type, string name)
@@ -99,7 +99,7 @@ namespace MongoDB.Driver.Tests.Core
                 }
 
                 var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+                s_context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
             }
 
             foreach (var name in nullable)
@@ -214,12 +214,12 @@ namespace MongoDB.Driver.Tests.Core
             {
                 foreach (var property in type.GetProperties(flags).Where(p => !IsGenerated(p)))
                 {
-                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
+                    CheckPosition(s_context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
                 }
 
                 foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && !IsGenerated(f)))
                 {
-                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                    CheckPosition(s_context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
                 }
 
                 var methods = type.GetMethods(flags).Where(m => !IsGenerated(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
@@ -227,12 +227,12 @@ namespace MongoDB.Driver.Tests.Core
                 {
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
                     }
 
                     foreach (var parameter in method.GetParameters().Where(p => !IsValueByRef(p)))
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
                     }
                 }
             }
@@ -273,7 +273,7 @@ namespace MongoDB.Driver.Tests.Core
                         continue;
                     }
 
-                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                    s_context.Create(targetParameters[j]).ReadState.Should().Be(s_context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
                 }
             }
         }
@@ -282,7 +282,7 @@ namespace MongoDB.Driver.Tests.Core
 
         // every type declared in the 22 Task 1 files (OperatingSystemHelper.cs also declares OperatingSystemPlatform,
         // IdGenerator.cs also declares LongIdGenerator<T>, ReadAheadEnumerable.cs nests ReadAheadEnumerator)
-        private static readonly Type[] __task1Types =
+        private static readonly Type[] s_task1Types =
         {
             typeof(IClock), typeof(SystemClock), typeof(Metronome), typeof(IRandom), typeof(DefaultRandom), typeof(ThreadStaticRandom),
             typeof(FisherYatesShuffle), typeof(IdGenerator<>), typeof(LongIdGenerator<>), typeof(InterlockedInt32),
@@ -295,16 +295,16 @@ namespace MongoDB.Driver.Tests.Core
         // the nullable reference positions the sweep can see (unconstrained T? positions are pinned through NullableFlag):
         // ContainsNul and TryParse handle null; AppendIf forwards to StringBuilder.Append(string?); the thread-static
         // Random and the cached list start null; IEnumerator.Current is object? (the net6.0+ BCL interface shape)
-        private static readonly string[] __task1Nullable =
+        private static readonly string[] s_task1Nullable =
         {
             "StringUtilities.ContainsNul(str)", "TimeSpanParser.TryParse(value)", "StringBuilderExtensionMethods.AppendIf(value)",
-            "ThreadStaticRandom.__threadStaticRandom", "CachedEnumerable`1._cached", "ReadAheadEnumerator.System.Collections.IEnumerator.Current",
+            "ThreadStaticRandom.s_threadStaticRandom", "CachedEnumerable`1._cached", "ReadAheadEnumerator.System.Collections.IEnumerator.Current",
             "ReadAheadEnumerator.System.Collections.IEnumerator.get_Current()" // the explicit getter is not filtered by the "get_" prefix
         };
 
         // AppendFormatIf(..., params object?[] args): the elements are nullable (the StringBuilder.AppendFormat twin;
         // ServerDescription passes its nullable fields)
-        private static readonly string[] __task1NullableNested =
+        private static readonly string[] s_task1NullableNested =
         {
             "StringBuilderExtensionMethods.AppendFormatIf(args) nested Object is Nullable"
         };
@@ -313,11 +313,11 @@ namespace MongoDB.Driver.Tests.Core
         public void Task1_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(__task1Types, __task1Nullable, failures);
+            var visited = SweepAll(s_task1Types, s_task1Nullable, failures);
 
-            failures.Should().BeEquivalentTo(__task1NullableNested);
-            __task1Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task1Nullable.Contains(key)).Should().HaveCount(__task1Nullable.Length);
+            failures.Should().BeEquivalentTo(s_task1NullableNested);
+            s_task1Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task1Nullable.Contains(key)).Should().HaveCount(s_task1Nullable.Length);
             visited.Should().HaveCount(42); // every reference position of the 25 types (independent of the annotations), counted by hand:
             // SystemClock 1, Metronome 2, IRandom 2, DefaultRandom 3, ThreadStaticRandom 1, FisherYatesShuffle 1, OperatingSystemHelper 1,
             // OppressiveLanguageConstants 5, StringUtilities 1, StringBuilderExtensionMethods 7, TimeSpanParser 3, CachedEnumerable 5,
@@ -341,7 +341,7 @@ namespace MongoDB.Driver.Tests.Core
 
             Field(typeof(SystemClock), "Instance").ReadState.Should().Be(NullabilityState.NotNull);
             Property(typeof(DefaultRandom), "Instance").ReadState.Should().Be(NullabilityState.NotNull);
-            Field(typeof(ThreadStaticRandom), "__threadStaticRandom").ReadState.Should().Be(NullabilityState.Nullable);
+            Field(typeof(ThreadStaticRandom), "s_threadStaticRandom").ReadState.Should().Be(NullabilityState.Nullable);
             AssertParameters(typeof(Metronome).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single());
 
             // Q3: ToStringComparer<T>.Compare(T? x, T? y), the net6.0+ IComparer<T> shape (raw flag: unconstrained T)
@@ -456,7 +456,7 @@ namespace MongoDB.Driver.Tests.Core
 
         // every type declared in the 10 Task 2 files (WireVersion.cs nests the private WireVersionInfo, EnvironmentVariableProvider.cs,
         // FileWrapper.cs and FileSystemProvider.cs also declare their interfaces, IDnsResolver.cs also declares SrvRecord and TxtRecord)
-        private static readonly Type[] __task2Types =
+        private static readonly Type[] s_task2Types =
         {
             typeof(ApplicationNameHelper), typeof(IReadOnlyDictionaryExtensions), typeof(ReplacementValidator), typeof(WireVersion),
             typeof(WireVersion).GetNestedType("WireVersionInfo", BindingFlags.NonPublic), typeof(ExceptionMapper),
@@ -470,7 +470,7 @@ namespace MongoDB.Driver.Tests.Core
         // when the name is valid; Q2 IsEquivalentTo/GetValueOrDefault test their dictionaries for null; the replacement validator
         // tolerates null (is BsonValue); an unknown wire version has no server version; the mapper returns null when nothing maps
         // and its command is optional; an unset environment variable is null; File.Exists takes [NotNullWhen(true)] string?
-        private static readonly string[] __task2Nullable =
+        private static readonly string[] s_task2Nullable =
         {
             "ApplicationNameHelper.EnsureApplicationNameIsValid()", "ApplicationNameHelper.EnsureApplicationNameIsValid(applicationName)",
             "ApplicationNameHelper.IsApplicationNameValid(applicationName)", "ApplicationNameHelper.IsApplicationNameValid(message)",
@@ -486,11 +486,11 @@ namespace MongoDB.Driver.Tests.Core
         public void Task2_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(__task2Types, __task2Nullable, failures);
+            var visited = SweepAll(s_task2Types, s_task2Nullable, failures);
 
             failures.Should().BeEmpty();
-            __task2Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task2Nullable.Contains(key)).Should().HaveCount(__task2Nullable.Length + 1); // "ExceptionMapper.Map()" is visited twice (both overloads)
+            s_task2Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task2Nullable.Contains(key)).Should().HaveCount(s_task2Nullable.Length + 1); // "ExceptionMapper.Map()" is visited twice (both overloads)
             visited.Should().HaveCount(76); // every reference position of the 16 types (independent of the annotations), counted by hand:
             // ApplicationNameHelper 5, IReadOnlyDictionaryExtensions 4, ReplacementValidator 2, WireVersion 6, WireVersionInfo 1,
             // ExceptionMapper 12, IEnvironmentVariableProvider 2, EnvironmentVariableProvider 4, IFile 5, FileWrapper 5,
@@ -657,7 +657,7 @@ namespace MongoDB.Driver.Tests.Core
         // every type declared in the 12 Task 3 files (CompressorSource.cs also declares ICompressorSource; the static local
         // functions X509CertificateUtility.CopyIfNotCertificate2 and StreamExtensionMethods.DisposeStreamCallback compile to
         // "<...>g__..." methods, which the sweep skips, so they are pinned separately)
-        private static readonly Type[] __task3Types =
+        private static readonly Type[] s_task3Types =
         {
             typeof(SecureStringHelper), typeof(DecryptedSecureString), typeof(X509CertificateUtility), typeof(StreamExtensionMethods),
             typeof(ICompressor), typeof(NoopCompressor), typeof(SnappyCompressor), typeof(ZlibCompressor), typeof(ZstandardCompressor),
@@ -666,7 +666,7 @@ namespace MongoDB.Driver.Tests.Core
 
         // the nullable reference positions the sweep can see: Q4 ToInsecureString returns "" for a null secure string and the
         // certificate helpers return 0/ReferenceEquals/false for null; the decrypted buffers are null until first use
-        private static readonly string[] __task3Nullable =
+        private static readonly string[] s_task3Nullable =
         {
             "SecureStringHelper.ToInsecureString(secureString)", "DecryptedSecureString._chars", "DecryptedSecureString._utf8Bytes",
             "X509CertificateUtility.GetCertificateHashCode(certificate)", "X509CertificateUtility.AreCertificatesEqual(lhs)",
@@ -677,11 +677,11 @@ namespace MongoDB.Driver.Tests.Core
         public void Task3_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(__task3Types, __task3Nullable, failures);
+            var visited = SweepAll(s_task3Types, s_task3Nullable, failures);
 
             failures.Should().BeEmpty();
-            __task3Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task3Nullable.Contains(key)).Should().HaveCount(__task3Nullable.Length);
+            s_task3Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task3Nullable.Contains(key)).Should().HaveCount(s_task3Nullable.Length);
 #if NET10_0_OR_GREATER
             const int zlibCompressor = 9; // + the ZLibCompressionOptions field (net10.0+; a CompressionLevel enum field before)
 #else
@@ -834,7 +834,7 @@ namespace MongoDB.Driver.Tests.Core
 
         // every type declared in the 5 Task 4 files (ClientSideProjectionSnippetsDeserializer.cs declares the static factory
         // and the generic deserializer)
-        private static readonly Type[] __task4Types =
+        private static readonly Type[] s_task4Types =
         {
             typeof(OperationContext), typeof(OperationContextExtensions), typeof(TargetFramework), typeof(AsyncCursorHelper),
             typeof(ClientSideProjectionSnippetsDeserializer), typeof(ClientSideProjectionSnippetsDeserializer<>)
@@ -844,7 +844,7 @@ namespace MongoDB.Driver.Tests.Core
         // NullableFlag): Q5 the OpenTelemetry metadata is null unless the context was created with it, and the operation and
         // collection names of ForkWithOperationMetadata may be null (Pass 2e E2: IReadOperation/IWriteOperation.OperationName
         // is string?); the two cancellation token sources are created on first use
-        private static readonly string[] __task4Nullable =
+        private static readonly string[] s_task4Nullable =
         {
             "OperationContext.OperationName", "OperationContext.DatabaseName", "OperationContext.CollectionName",
             "OperationContext.ForkWithOperationMetadata(operationName)", "OperationContext.ForkWithOperationMetadata(collectionName)",
@@ -853,7 +853,7 @@ namespace MongoDB.Driver.Tests.Core
 
         // the snippets are IBsonSerializer.Deserialize results (object?), so the array elements and the projector's
         // parameter elements are nullable
-        private static readonly string[] __task4NullableNested =
+        private static readonly string[] s_task4NullableNested =
         {
             "ClientSideProjectionSnippetsDeserializer`1._projector nested Object is Nullable",
             "ClientSideProjectionSnippetsDeserializer`1..ctor(projector) nested Object is Nullable",
@@ -864,11 +864,11 @@ namespace MongoDB.Driver.Tests.Core
         public void Task4_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(__task4Types, __task4Nullable, failures);
+            var visited = SweepAll(s_task4Types, s_task4Nullable, failures);
 
-            failures.Should().BeEquivalentTo(__task4NullableNested);
-            __task4Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task4Nullable.Contains(key)).Should().HaveCount(__task4Nullable.Length);
+            failures.Should().BeEquivalentTo(s_task4NullableNested);
+            s_task4Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task4Nullable.Contains(key)).Should().HaveCount(s_task4Nullable.Length);
             visited.Should().HaveCount(46); // every reference position of the 6 types (independent of the annotations), counted by hand:
             // OperationContext 22 (6 properties, 2 fields, 5 constructor parameters, Fork 1, ForkWithOperationMetadata 4, WaitTask 1,
             // WaitTaskAsync 2, WithTimeout 1), OperationContextExtensions 2, TargetFramework 1, AsyncCursorHelper 10,

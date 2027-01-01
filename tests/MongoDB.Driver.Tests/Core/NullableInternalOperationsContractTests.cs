@@ -50,26 +50,26 @@ namespace MongoDB.Driver.Tests.Core
     // to a server, never execute an operation against a binding that reaches a server, and register nothing globally.
     public class NullableInternalOperationsContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, string name) =>
-            __context.Create(method.GetParameters().Single(p => p.Name == name));
+            s_context.Create(method.GetParameters().Single(p => p.Name == name));
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static NullabilityInfo Field(Type type, string name)
         {
             var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             field.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(field);
+            return s_context.Create(field);
         }
 
         private static MethodInfo[] Methods(Type type, string name)
@@ -94,7 +94,7 @@ namespace MongoDB.Driver.Tests.Core
                 }
 
                 var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+                s_context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
             }
 
             foreach (var name in nullable)
@@ -213,12 +213,12 @@ namespace MongoDB.Driver.Tests.Core
             {
                 foreach (var property in type.GetProperties(flags).Where(p => !IsGenerated(p)))
                 {
-                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
+                    CheckPosition(s_context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
                 }
 
                 foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && !IsGenerated(f)))
                 {
-                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                    CheckPosition(s_context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
                 }
 
                 var methods = type.GetMethods(flags).Where(m => !IsGenerated(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
@@ -227,12 +227,12 @@ namespace MongoDB.Driver.Tests.Core
                     var name = arityKeyed != null && arityKeyed.Contains($"{type.Name}.{method.Name}") ? $"{method.Name}/{method.GetParameters().Length}" : method.Name;
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{name}()", visited, failures, nullable);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{name}()", visited, failures, nullable);
                     }
 
                     foreach (var parameter in method.GetParameters().Where(p => !IsValueByRef(p)))
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{name}({parameter.Name})", visited, failures, nullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{name}({parameter.Name})", visited, failures, nullable);
                     }
                 }
             }
@@ -303,12 +303,12 @@ namespace MongoDB.Driver.Tests.Core
                     if (widenedParameters.Contains($"{interfaceMethod.Name}({interfaceParameters[j].Name})"))
                     {
                         widenedSeen.Add($"{interfaceMethod.Name}({interfaceParameters[j].Name})");
-                        __context.Create(targetParameters[j]).ReadState.Should().Be(NullabilityState.Nullable, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} (widened)");
-                        __context.Create(interfaceParameters[j]).ReadState.Should().Be(NullabilityState.NotNull, $"{@interface.Name}.{interfaceMethod.Name} parameter {interfaceParameters[j].Name} (widened)");
+                        s_context.Create(targetParameters[j]).ReadState.Should().Be(NullabilityState.Nullable, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} (widened)");
+                        s_context.Create(interfaceParameters[j]).ReadState.Should().Be(NullabilityState.NotNull, $"{@interface.Name}.{interfaceMethod.Name} parameter {interfaceParameters[j].Name} (widened)");
                         continue;
                     }
 
-                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                    s_context.Create(targetParameters[j]).ReadState.Should().Be(s_context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
                 }
             }
 
@@ -352,8 +352,8 @@ namespace MongoDB.Driver.Tests.Core
                     }
                     else if (!syncParameters[i].ParameterType.IsValueType)
                     {
-                        var syncInfo = __context.Create(syncParameters[i]);
-                        var asyncInfo = __context.Create(asyncParameters[i]);
+                        var syncInfo = s_context.Create(syncParameters[i]);
+                        var asyncInfo = s_context.Create(asyncParameters[i]);
                         asyncInfo.ReadState.Should().Be(syncInfo.ReadState, because);
                         GenericArgumentStates(asyncInfo).Should().Equal(GenericArgumentStates(syncInfo), because);
                     }
@@ -745,7 +745,7 @@ namespace MongoDB.Driver.Tests.Core
 
         // nested nullable positions: E3, the Task<BsonDocument?> results of the retryable write command (both ExecuteAsync
         // overloads and ExecuteAttemptAsync)
-        private static readonly string[] __task2NullableNested =
+        private static readonly string[] s_task2NullableNested =
         {
             "RetryableWriteCommandOperationBase.ExecuteAsync() nested BsonDocument is Nullable",
             "RetryableWriteCommandOperationBase.ExecuteAsync() nested BsonDocument is Nullable",
@@ -761,7 +761,7 @@ namespace MongoDB.Driver.Tests.Core
             var failures = new List<string>();
             var visited = SweepAll(Task2Types(), nullable, failures);
 
-            failures.Should().BeEquivalentTo(__task2NullableNested);
+            failures.Should().BeEquivalentTo(s_task2NullableNested);
             nullable.Should().OnlyContain(key => visited.Contains(key));
             visited.Should().HaveCount(274); // every reference position of the 12 types (independent of the annotations), counted by hand:
             // RetryableReadContext 21, RetryableWriteContext 24, RetryableReadOperationExecutor 15, RetryableWriteOperationExecutor 36,
@@ -996,7 +996,9 @@ namespace MongoDB.Driver.Tests.Core
         // the nullable reference positions: E8, the cursor's batches (the first batch is consumed by the first MoveNext,
         // the current batch is null before it and after the last one), its channel source and session (released as soon as
         // the server cursor is closed), its comment (ClientBulkWriteOperation passes none), its post-batch resume token (the
-        // short constructor passes none) and its encoder settings (every reader tolerates null), the enumerators' batch and
+        // short constructor passes none) and its encoder settings (every reader tolerates null), the same inputs of the
+        // FromServerResponse factories, the held channel of the close and kill helpers (only a failed first batch has one; the
+        // others check a channel out), the enumerators' batch and
         // cursor enumerators (null before the first MoveNext and after the last), the non-generic IEnumerator.Current (the BCL
         // object? shape), and the batch helper's encoder settings (tested for null)
         private static string[] Task3Nullable() => new[]
@@ -1005,6 +1007,11 @@ namespace MongoDB.Driver.Tests.Core
             "AsyncCursor`1._firstBatch", "AsyncCursor`1._messageEncoderSettings", "AsyncCursor`1._postBatchResumeToken",
             "AsyncCursor`1.PostBatchResumeToken", "AsyncCursor`1..ctor(comment)", "AsyncCursor`1..ctor(postBatchResumeToken)",
             "AsyncCursor`1..ctor(messageEncoderSettings)",
+            "AsyncCursor`1.FromServerResponse(comment)", "AsyncCursor`1.FromServerResponse(messageEncoderSettings)",
+            "AsyncCursor`1.FromServerResponseAsync(comment)", "AsyncCursor`1.FromServerResponseAsync(messageEncoderSettings)",
+            "AsyncCursor`1.CreateWithoutFirstBatch(comment)", "AsyncCursor`1.CreateWithoutFirstBatch(messageEncoderSettings)",
+            "AsyncCursor`1.CloseIfNotAlreadyClosed(heldChannel)", "AsyncCursor`1.CloseIfNotAlreadyClosedAsync(heldChannel)",
+            "AsyncCursor`1.KillCursors(heldChannel)", "AsyncCursor`1.KillCursorsAsync(heldChannel)",
             "AsyncCursorEnumerator`1._batchEnumerator", "AsyncCursorEnumerator`1.System.Collections.IEnumerator.Current",
             "AsyncCursorEnumerator`1.System.Collections.IEnumerator.get_Current()",
             "AsyncCursorSourceEnumerator`1._cursorEnumerator",
@@ -1015,16 +1022,16 @@ namespace MongoDB.Driver.Tests.Core
         public void Task3_reflection_sweep()
         {
             var nullable = Task3Nullable();
-            nullable.Should().HaveCount(16).And.OnlyHaveUniqueItems(); // cursor 11, enumerators 4, batch helper 1
+            nullable.Should().HaveCount(26).And.OnlyHaveUniqueItems(); // cursor 21, enumerators 4, batch helper 1
 
             var failures = new List<string>();
             var visited = SweepAll(Task3Types(), nullable, failures);
 
             failures.Should().BeEmpty();
             nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Should().HaveCount(76); // every reference position of the 6 types (independent of the annotations), counted by hand:
-            // AsyncCursor 54 (10 fields, 2 properties, 7 + 8 constructor parameters, 27 method positions; CursorBatch<T> is a
-            // struct), AsyncCursorEnumerator 5, AsyncCursorEnumerableOneTimeAdapter 5, AsyncCursorSourceEnumerableAdapter 5,
+            visited.Should().HaveCount(110); // every reference position of the 6 types (independent of the annotations), counted by hand:
+            // AsyncCursor 88 (10 fields, 3 properties, 7 + 8 constructor parameters, 60 method positions; CursorBatch<T> and the
+            // tuple of CreateWithoutFirstBatch are structs), AsyncCursorEnumerator 5, AsyncCursorEnumerableOneTimeAdapter 5, AsyncCursorSourceEnumerableAdapter 5,
             // AsyncCursorSourceEnumerator 3, CursorBatchDeserializationHelper 4
         }
 
@@ -1099,8 +1106,8 @@ namespace MongoDB.Driver.Tests.Core
         public void Task3_async_twin_parity()
         {
             // Dispose, ExecuteGetMoreCommand, ExecuteKillCursorsCommand, CloseIfNotAlreadyClosedFromDispose, GetNextBatch,
-            // KillCursors (MoveNext, Close and CloseIfNotAlreadyClosed take only a CancellationToken on both twins)
-            AssertAsyncTwinParity(typeof(AsyncCursor<>)).Should().Be(6);
+            // KillCursors, FromServerResponse, CloseAfterFirstBatchFailure (MoveNext, Close and CloseIfNotAlreadyClosed take only a CancellationToken on both twins)
+            AssertAsyncTwinParity(typeof(AsyncCursor<>)).Should().Be(8);
             AssertAsyncTwinParity(typeof(AsyncCursorEnumerator<>)).Should().Be(2); // MoveNext, Dispose
             AssertAsyncTwinParity(typeof(AsyncCursorSourceEnumerator<>)).Should().Be(0);
             AssertAsyncTwinParity(typeof(AsyncCursorEnumerableOneTimeAdapter<>)).Should().Be(0);
@@ -1273,7 +1280,7 @@ namespace MongoDB.Driver.Tests.Core
 
         // nested nullable position: E4, the map-reduce command operation reads a TResult[]? (ElementDeserializer<TResult[]?> over
         // the ArraySerializer, which maps a missing or null results element to null)
-        private static readonly string[] __task4NullableNested =
+        private static readonly string[] s_task4NullableNested =
         {
             "MapReduceOperation`1.CreateOperation() nested TResult[] is Nullable"
         };
@@ -1287,13 +1294,13 @@ namespace MongoDB.Driver.Tests.Core
             var failures = new List<string>();
             var visited = SweepAll(Task4Types(), nullable, failures);
 
-            failures.Should().BeEquivalentTo(__task4NullableNested);
+            failures.Should().BeEquivalentTo(s_task4NullableNested);
             nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Should().HaveCount(342); // every reference position of the 14 types (independent of the annotations), counted by hand:
-            // FindOperation 53 (14 fields, 14 properties, 3 constructor parameters, 22 method positions; CursorBatch<T> is a struct),
+            visited.Should().HaveCount(325); // every reference position of the 14 types (independent of the annotations), counted by hand:
+            // FindOperation 46 (13 fields, 14 properties, 3 constructor parameters, 16 method positions),
             // CountOperation 32, CountDocumentsOperation 25, EstimatedDocumentCountOperation 17, DistinctOperation 32, DistinctResult 2,
-            // DistinctResultDeserializer 5, ListCollectionsOperation 29, ListDatabasesOperation 18, ListIndexesOperation 16,
-            // ListIndexesUsingCommandOperation 28, MapReduceOperationBase 26, MapReduceOperation 23, MapReduceOutputToCollectionOperation 36
+            // DistinctResultDeserializer 5, ListCollectionsOperation 24, ListDatabasesOperation 18, ListIndexesOperation 16,
+            // ListIndexesUsingCommandOperation 23, MapReduceOperationBase 26, MapReduceOperation 23, MapReduceOutputToCollectionOperation 36
         }
 
         [Fact]
@@ -1385,7 +1392,7 @@ namespace MongoDB.Driver.Tests.Core
             })
             {
                 var property = operation.GetType().GetProperty("ReadConcern");
-                var info = __context.Create(property);
+                var info = s_context.Create(property);
                 info.ReadState.Should().Be(NullabilityState.NotNull, $"{operation.GetType().Name}.ReadConcern");
                 info.WriteState.Should().Be(NullabilityState.NotNull, $"{operation.GetType().Name}.ReadConcern setter");
                 property.GetValue(operation).Should().BeSameAs(ReadConcern.Default);
@@ -1551,14 +1558,12 @@ namespace MongoDB.Driver.Tests.Core
 
         // ---- Task 5: aggregation and change streams ----
 
-        // every type declared in the 4 Task 5 files (AggregateOperation.cs also declares the nested AggregateResult and its two
-        // deserializers, AggregateToCollectionOperation.cs the nested MayUseSecondary, ChangeStreamOperation.cs the
-        // IChangeStreamOperation interface, ChangeStreamCursor.cs the nested ResumeValues; compiler-generated closures and async
+        // every type declared in the 4 Task 5 files (AggregateToCollectionOperation.cs also declares the nested MayUseSecondary,
+        // ChangeStreamOperation.cs the IChangeStreamOperation interface, ChangeStreamCursor.cs the nested ResumeValues; compiler-generated closures and async
         // state machines are skipped)
         private static Type[] Task5Types() => new[]
         {
-            typeof(AggregateOperation<>), typeof(AggregateOperation<>.AggregateResult), typeof(AggregateOperation<>.AggregateResultDeserializer),
-            typeof(AggregateOperation<>.CursorDeserializer), typeof(AggregateToCollectionOperation), typeof(AggregateToCollectionOperation.MayUseSecondary),
+            typeof(AggregateOperation<>), typeof(AggregateToCollectionOperation), typeof(AggregateToCollectionOperation.MayUseSecondary),
             typeof(IChangeStreamOperation<>), typeof(ChangeStreamOperation<>), typeof(ChangeStreamCursor<>), typeof(ChangeStreamCursor<>.ResumeValues)
         };
 
@@ -1567,9 +1572,7 @@ namespace MongoDB.Driver.Tests.Core
         // collection or database namespace each constructor leaves unset (the change stream's cluster constructor leaves both),
         // and AggregateToCollectionOperation's read concern, read preference and write concern (unguarded, no initializer); E5,
         // the read preference of the may-use-secondary criteria (null when no read preference applies; WritableServerSelector
-        // then falls back to the primary) and the effective read preference CreateOperation receives; E14, the aggregate
-        // reply's absent members (atClusterTime only for snapshot reads, ns/postBatchResumeToken only in a cursor reply,
-        // firstBatch/result an ArraySerializer result) and the deserializers' Equals(object?); E19, the change stream's resume
+        // then falls back to the primary) and the effective read preference CreateOperation receives; E19, the change stream's resume
         // values (from the nullable ChangeStreamOptions, reset by the cursor from ResumeValues), the cursor's current batch
         // (null before the first MoveNext and after MoveNext returned false), resume tokens and initial values, and the two
         // initial-value helpers (null unless the first batch was empty or no start point was given)
@@ -1579,8 +1582,6 @@ namespace MongoDB.Driver.Tests.Core
             "AggregateOperation`1._databaseNamespace", "AggregateOperation`1._hint", "AggregateOperation`1._let",
             "AggregateOperation`1.Collation", "AggregateOperation`1.CollectionNamespace", "AggregateOperation`1.Comment",
             "AggregateOperation`1.DatabaseNamespace", "AggregateOperation`1.Hint", "AggregateOperation`1.Let",
-            "AggregateResult.AtClusterTime", "AggregateResult.CollectionNamespace", "AggregateResult.PostBatchResumeToken", "AggregateResult.Results",
-            "AggregateResultDeserializer.Equals(obj)", "CursorDeserializer.Equals(obj)",
             "AggregateToCollectionOperation._collation", "AggregateToCollectionOperation._collectionNamespace", "AggregateToCollectionOperation._comment",
             "AggregateToCollectionOperation._hint", "AggregateToCollectionOperation._let", "AggregateToCollectionOperation._readConcern",
             "AggregateToCollectionOperation._readPreference", "AggregateToCollectionOperation._writeConcern",
@@ -1610,16 +1611,16 @@ namespace MongoDB.Driver.Tests.Core
         public void Task5_reflection_sweep()
         {
             var nullable = Task5Nullable();
-            nullable.Should().HaveCount(73).And.OnlyHaveUniqueItems(); // aggregate 18, aggregate to collection 20, change stream 19, cursor 16
+            nullable.Should().HaveCount(67).And.OnlyHaveUniqueItems(); // aggregate 12, aggregate to collection 20, change stream 19, cursor 16
 
             var failures = new List<string>();
             var visited = SweepAll(Task5Types(), nullable, failures);
 
             failures.Should().BeEmpty();
             nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Should().HaveCount(240); // every reference position of the 10 types (independent of the annotations), counted by hand:
-            // AggregateOperation 60 (10 fields, 11 properties, 11 constructor parameters, 28 method positions; the operation-id
-            // disposer is a struct), AggregateResult 4, AggregateResultDeserializer 5, CursorDeserializer 5,
+            visited.Should().HaveCount(216); // every reference position of the 7 types (independent of the annotations), counted by hand:
+            // AggregateOperation 50 (10 fields, 11 properties, 11 constructor parameters, 18 method positions; the operation-id
+            // disposer is a struct),
             // AggregateToCollectionOperation 56, MayUseSecondary 4, IChangeStreamOperation 9, ChangeStreamOperation 64,
             // ChangeStreamCursor 30 (12 fields, Current, 10 constructor parameters, 7 method positions; ResumeValues and
             // ValueTask are structs), ResumeValues 3
@@ -1648,19 +1649,11 @@ namespace MongoDB.Driver.Tests.Core
             var current = typeof(ChangeStreamCursor<>).GetProperty("Current");
             NullableFlag(current, 0).Should().Be(1, "ChangeStreamCursor.Current is IEnumerable<TDocument>");
             NullableFlag(current, 1).Should().Be(1, "ChangeStreamCursor.Current carries a bare TDocument");
-            // E14: the aggregate reply's results are a TResult[]? of a bare TResult, and the deserializers return a non-null result
-            var results = typeof(AggregateOperation<>.AggregateResult).GetField("Results");
-            NullableFlag(results, 0).Should().Be(2, "AggregateResult.Results is a TResult[]?");
-            NullableFlag(results, 1).Should().Be(1, "AggregateResult.Results carries a bare TResult");
-            Return(Methods(typeof(AggregateOperation<>.AggregateResultDeserializer), "Deserialize").Single()).ReadState.Should().Be(NullabilityState.NotNull);
-            Return(Methods(typeof(AggregateOperation<>.CursorDeserializer), "Deserialize").Single()).ReadState.Should().Be(NullabilityState.NotNull);
 
             // the guarded inputs stay non-null (only the change stream cursor's resume values and initial values are optional)
             foreach (var constructor in typeof(AggregateOperation<>).GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
                 .Concat(typeof(AggregateToCollectionOperation).GetConstructors())
-                .Concat(typeof(ChangeStreamOperation<>).GetConstructors())
-                .Concat(typeof(AggregateOperation<>.AggregateResultDeserializer).GetConstructors())
-                .Concat(typeof(AggregateOperation<>.CursorDeserializer).GetConstructors()))
+                .Concat(typeof(ChangeStreamOperation<>).GetConstructors()))
             {
                 AssertParameters(constructor);
             }
@@ -1694,7 +1687,7 @@ namespace MongoDB.Driver.Tests.Core
             })
             {
                 var property = operation.GetType().GetProperty("ReadConcern");
-                var info = __context.Create(property);
+                var info = s_context.Create(property);
                 info.ReadState.Should().Be(NullabilityState.NotNull, $"{operation.GetType().Name}.ReadConcern");
                 info.WriteState.Should().Be(NullabilityState.NotNull, $"{operation.GetType().Name}.ReadConcern setter");
                 property.GetValue(operation).Should().BeSameAs(ReadConcern.Default);
@@ -1751,7 +1744,6 @@ namespace MongoDB.Driver.Tests.Core
             AssertAsyncTwinParity(typeof(ChangeStreamCursor<>)).Should().Be(1);
             foreach (var type in new[]
             {
-                typeof(AggregateOperation<>.AggregateResult), typeof(AggregateOperation<>.AggregateResultDeserializer), typeof(AggregateOperation<>.CursorDeserializer),
                 typeof(AggregateToCollectionOperation.MayUseSecondary), typeof(ChangeStreamCursor<>.ResumeValues)
             })
             {
@@ -1797,33 +1789,42 @@ namespace MongoDB.Driver.Tests.Core
         }
 
         [Fact]
-        public void AggregateResultDeserializer_leaves_absent_members_null()
+        public async Task AsyncCursor_FromServerResponse_leaves_absent_members_null()
         {
-            // E14, and the exception half of the hybrid result!: a reply with neither a cursor nor a result deserializes to null
-            var deserializer = new AggregateOperation<BsonDocument>.AggregateResultDeserializer(BsonDocumentSerializer.Instance);
-            AggregateOperation<BsonDocument>.AggregateResult Deserialize(BsonDocument document)
+            // E14: the cursor reply's postBatchResumeToken and atClusterTime (only for snapshot reads) are optional; the comment
+            // and the encoder settings are too
+            foreach (var async in new[] { false, true })
             {
-                using var reader = new BsonDocumentReader(document);
-                return deserializer.Deserialize(BsonDeserializationContext.CreateRoot(reader));
+                foreach (var withOptionalMembers in new[] { false, true })
+                {
+                    var resumeToken = new BsonDocument("_data", "token");
+                    var cursorDocument = new BsonDocument { { "id", 0L }, { "ns", "d.c" }, { "firstBatch", new BsonArray { new BsonDocument("a", 1) } } };
+                    if (withOptionalMembers)
+                    {
+                        cursorDocument.Add("postBatchResumeToken", resumeToken);
+                        cursorDocument.Add("atClusterTime", new BsonTimestamp(3, 4));
+                    }
+
+                    using var reader = new BsonBinaryReader(new MemoryStream(new BsonDocument { { "cursor", cursorDocument }, { "ok", 1 } }.ToBson()));
+                    var reply = AsyncCursor<BsonDocument>.CommandResultSerializer.Deserialize(BsonDeserializationContext.CreateRoot(reader));
+
+                    var session = new Mock<ICoreSessionHandle>();
+                    session.Setup(s => s.Fork()).Returns(Mock.Of<ICoreSessionHandle>());
+                    using var operationContext = new OperationContext(session.Object);
+                    var channelSource = new Mock<IChannelSourceHandle>();
+                    channelSource.SetupGet(s => s.Server).Returns(Mock.Of<IServer>());
+                    var channel = Mock.Of<IChannelHandle>();
+
+                    using var cursor = async
+                        ? await AsyncCursor<BsonDocument>.FromServerResponseAsync(operationContext, channelSource.Object, channel, reply, comment: null, batchSize: null, limit: null, BsonDocumentSerializer.Instance, messageEncoderSettings: null, maxTime: null, retryRequested: false, maxAdaptiveRetries: 2, enableOverloadRetargeting: false)
+                        : AsyncCursor<BsonDocument>.FromServerResponse(operationContext, channelSource.Object, channel, reply, comment: null, batchSize: null, limit: null, BsonDocumentSerializer.Instance, messageEncoderSettings: null, maxTime: null, retryRequested: false, maxAdaptiveRetries: 2, enableOverloadRetargeting: false);
+
+                    cursor.PostBatchResumeToken.Should().Be(withOptionalMembers ? resumeToken : null);
+                    session.Verify(s => s.SetSnapshotTimeIfNeeded(withOptionalMembers ? new BsonTimestamp(3, 4) : null), Times.Once);
+                    cursor.MoveNext(CancellationToken.None).Should().BeTrue();
+                    cursor.Current.Should().Equal(new BsonDocument("a", 1));
+                }
             }
-
-            Deserialize(new BsonDocument("ok", 1)).Should().BeNull();
-
-            var cursorResult = Deserialize(BsonDocument.Parse("{ cursor : { id : NumberLong(0), ns : 'd.c', firstBatch : [ { a : 1 } ] }, ok : 1 }"));
-            cursorResult.AtClusterTime.Should().BeNull();
-            cursorResult.PostBatchResumeToken.Should().BeNull();
-            cursorResult.CursorId.Should().Be(0);
-            cursorResult.CollectionNamespace.Should().Be(new CollectionNamespace("d", "c"));
-            cursorResult.Results.Should().Equal(new BsonDocument("a", 1));
-
-            var legacyResult = Deserialize(BsonDocument.Parse("{ result : [ { a : 1 } ], ok : 1 }"));
-            legacyResult.CursorId.Should().NotHaveValue();
-            legacyResult.CollectionNamespace.Should().BeNull();
-            legacyResult.Results.Should().Equal(new BsonDocument("a", 1));
-            Deserialize(BsonDocument.Parse("{ result : null, ok : 1 }")).Results.Should().BeNull();
-
-            deserializer.Equals(null).Should().BeFalse();
-            new AggregateOperation<BsonDocument>.CursorDeserializer(BsonDocumentSerializer.Instance).Equals(null).Should().BeFalse();
         }
 
         [Fact]
@@ -2367,7 +2368,7 @@ namespace MongoDB.Driver.Tests.Core
         // nested nullable positions: the 1g base's CreateBatchOperation returns an IRetryableWriteOperation<BsonDocument?> (the
         // retryable insert/update/delete commands return null for an unacknowledged write, E3), copied by the three overrides;
         // E9, ClientBulkWriteOperation's ids map (Dictionary<int, object?>, the 2d ClientBulkWriteOpsCommandMessageSection type)
-        private static readonly string[] __task7NullableNested =
+        private static readonly string[] s_task7NullableNested =
         {
             "BulkInsertOperation.CreateBatchOperation() nested BsonDocument is Nullable",
             "BulkDeleteOperation.CreateBatchOperation() nested BsonDocument is Nullable",
@@ -2384,7 +2385,7 @@ namespace MongoDB.Driver.Tests.Core
             var failures = new List<string>();
             var visited = SweepAll(Task7Types(), nullable, failures);
 
-            failures.Should().BeEquivalentTo(__task7NullableNested);
+            failures.Should().BeEquivalentTo(s_task7NullableNested);
             nullable.Should().OnlyContain(key => visited.Contains(key));
             visited.Should().HaveCount(237); // every reference position of the 17 types (independent of the annotations), counted by hand:
             // BulkWriteOperationError 8, BulkWriteConcernError 17 (4 fields, 4 properties, 3 constructors with 2, 3 and 4

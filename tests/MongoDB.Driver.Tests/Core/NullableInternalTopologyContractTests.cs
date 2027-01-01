@@ -50,26 +50,26 @@ namespace MongoDB.Driver.Tests.Core
     // never replace ClientDocumentHelper's static providers and register nothing globally.
     public class NullableInternalTopologyContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, string name) =>
-            __context.Create(method.GetParameters().Single(p => p.Name == name));
+            s_context.Create(method.GetParameters().Single(p => p.Name == name));
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static NullabilityInfo Field(Type type, string name)
         {
             var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             field.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(field);
+            return s_context.Create(field);
         }
 
         private static MethodInfo[] Methods(Type type, string name)
@@ -94,7 +94,7 @@ namespace MongoDB.Driver.Tests.Core
                 }
 
                 var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+                s_context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
             }
 
             foreach (var name in nullable)
@@ -210,12 +210,12 @@ namespace MongoDB.Driver.Tests.Core
             {
                 foreach (var property in type.GetProperties(flags).Where(p => !IsGenerated(p)))
                 {
-                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
+                    CheckPosition(s_context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
                 }
 
                 foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && !IsGenerated(f)))
                 {
-                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                    CheckPosition(s_context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
                 }
 
                 var methods = type.GetMethods(flags).Where(m => !IsGenerated(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
@@ -224,12 +224,12 @@ namespace MongoDB.Driver.Tests.Core
                     var name = arityKeyed != null && arityKeyed.Contains($"{type.Name}.{method.Name}") ? $"{method.Name}/{method.GetParameters().Length}" : method.Name;
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{name}()", visited, failures, nullable);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{name}()", visited, failures, nullable);
                     }
 
                     foreach (var parameter in method.GetParameters().Where(p => !IsValueByRef(p)))
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{name}({parameter.Name})", visited, failures, nullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{name}({parameter.Name})", visited, failures, nullable);
                     }
                 }
             }
@@ -276,12 +276,12 @@ namespace MongoDB.Driver.Tests.Core
                     if (widenedParameters.Contains($"{interfaceMethod.Name}({interfaceParameters[j].Name})"))
                     {
                         widenedSeen.Add($"{interfaceMethod.Name}({interfaceParameters[j].Name})");
-                        __context.Create(targetParameters[j]).ReadState.Should().Be(NullabilityState.Nullable, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} (widened)");
-                        __context.Create(interfaceParameters[j]).ReadState.Should().Be(NullabilityState.NotNull, $"{@interface.Name}.{interfaceMethod.Name} parameter {interfaceParameters[j].Name} (widened)");
+                        s_context.Create(targetParameters[j]).ReadState.Should().Be(NullabilityState.Nullable, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} (widened)");
+                        s_context.Create(interfaceParameters[j]).ReadState.Should().Be(NullabilityState.NotNull, $"{@interface.Name}.{interfaceMethod.Name} parameter {interfaceParameters[j].Name} (widened)");
                         continue;
                     }
 
-                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                    s_context.Create(targetParameters[j]).ReadState.Should().Be(s_context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
                 }
             }
 
@@ -292,7 +292,7 @@ namespace MongoDB.Driver.Tests.Core
 
         // every type declared in the 9 Task 1 files (IConnection.cs also declares IConnectionHandle, and
         // IConnectionInitializer.cs declares ConnectionInitializerContext)
-        private static readonly Type[] __task1Types =
+        private static readonly Type[] s_task1Types =
         {
             typeof(IConnection), typeof(IConnectionHandle), typeof(IConnectionFactory), typeof(IConnectionInitializer),
             typeof(ConnectionInitializerContext), typeof(ConnectionDescriptionExtensions), typeof(KeepAliveValues),
@@ -306,7 +306,7 @@ namespace MongoDB.Driver.Tests.Core
         // environment-variable helpers), the nullable optional inputs that the ClientDocumentHelper bodies test, and the
         // client document itself, which is null when the 512-byte truncation cannot shrink it enough (the hello then
         // carries no "client" element)
-        private static readonly string[] __task1Nullable =
+        private static readonly string[] s_task1Nullable =
         {
             "IConnection.Description",
             "IConnection.ReceiveMessage(messageEncoderSettings)", "IConnection.ReceiveMessageAsync(messageEncoderSettings)",
@@ -337,20 +337,20 @@ namespace MongoDB.Driver.Tests.Core
         };
 
         // C5: the cached environment document is null outside FaaS and AI-agent environments
-        private static readonly string[] __task1NullableNested =
+        private static readonly string[] s_task1NullableNested =
         {
-            "ClientDocumentHelper.__envDocument nested BsonDocument is Nullable"
+            "ClientDocumentHelper.s_envDocument nested BsonDocument is Nullable"
         };
 
         [Fact]
         public void Task1_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(__task1Types, __task1Nullable, failures);
+            var visited = SweepAll(s_task1Types, s_task1Nullable, failures);
 
-            failures.Should().BeEquivalentTo(__task1NullableNested);
-            __task1Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task1Nullable.Contains(key)).Should().HaveCount(__task1Nullable.Length + 3); // three CreateClientDocument keys twice
+            failures.Should().BeEquivalentTo(s_task1NullableNested);
+            s_task1Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task1Nullable.Contains(key)).Should().HaveCount(s_task1Nullable.Length + 3); // three CreateClientDocument keys twice
             visited.Should().HaveCount(162); // every reference position of the 11 types (independent of the annotations), counted by hand:
             // IConnection 24, IConnectionHandle 1, IConnectionFactory 4, IConnectionInitializer 14, ConnectionInitializerContext 4,
             // ConnectionDescriptionExtensions 1, KeepAliveValues 1, ClientMetadata 8, ClientDocumentHelper 49 (7 fields, 42 method
@@ -399,14 +399,14 @@ namespace MongoDB.Driver.Tests.Core
             initialize.CustomAttributes.Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis")
                 .Select(a => a.AttributeType.Name + "(" + string.Join(",", a.ConstructorArguments.Select(c => c.Value)) + ")")
                 .Should().BeEquivalentTo(
-                    "MemberNotNullAttribute(__driverDocument)", "MemberNotNullAttribute(__envDocument)", "MemberNotNullAttribute(__osDocument)",
-                    "MemberNotNullAttribute(__platformString)", "MemberNotNullAttribute(__environmentVariableProvider)", "MemberNotNullAttribute(__fileSystemProvider)");
-            foreach (var name in new[] { "__driverDocument", "__envDocument", "__osDocument", "__platformString", "__environmentVariableProvider", "__fileSystemProvider" })
+                    "MemberNotNullAttribute(s_driverDocument)", "MemberNotNullAttribute(s_envDocument)", "MemberNotNullAttribute(s_osDocument)",
+                    "MemberNotNullAttribute(s_platformString)", "MemberNotNullAttribute(s_environmentVariableProvider)", "MemberNotNullAttribute(s_fileSystemProvider)");
+            foreach (var name in new[] { "s_driverDocument", "s_envDocument", "s_osDocument", "s_platformString", "s_environmentVariableProvider", "s_fileSystemProvider" })
             {
                 Field(typeof(ClientDocumentHelper), name).ReadState.Should().Be(NullabilityState.NotNull, name);
             }
 
-            GenericArgumentStates(Field(typeof(ClientDocumentHelper), "__envDocument")).Should().Equal(NullabilityState.Nullable);
+            GenericArgumentStates(Field(typeof(ClientDocumentHelper), "s_envDocument")).Should().Equal(NullabilityState.Nullable);
             AssertParameters(Methods(typeof(ClientDocumentHelper), "SetEnvironmentVariableProvider").Single()); // test seams (row 80)
             AssertParameters(Methods(typeof(ClientDocumentHelper), "SetFileSystemProvider").Single());
 
@@ -609,7 +609,7 @@ namespace MongoDB.Driver.Tests.Core
         // (started by the first helper call, not the constructor), the command state dictionary and activity (created on
         // demand), the optional reply and session id, the BCL IComparer<T> shape, and the message encoder settings that
         // IConnection now takes as MessageEncoderSettings? (Ruling, review finding I1: the hello and getLastError protocols pass null)
-        private static readonly string[] __task2Nullable =
+        private static readonly string[] s_task2Nullable =
         {
             "BinaryConnection._connectionInitializerContext", "BinaryConnection._description", "BinaryConnection._openTask", "BinaryConnection._stream",
             "BinaryConnection.Description",
@@ -634,11 +634,11 @@ namespace MongoDB.Driver.Tests.Core
         public void Task2_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(Task2Types(), __task2Nullable, failures);
+            var visited = SweepAll(Task2Types(), s_task2Nullable, failures);
 
             failures.Should().BeEmpty();
-            __task2Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task2Nullable.Contains(key)).Should().HaveCount(__task2Nullable.Length + 1); // CompressMessage(messageEncoderSettings) twice
+            s_task2Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task2Nullable.Contains(key)).Should().HaveCount(s_task2Nullable.Length + 1); // CompressMessage(messageEncoderSettings) twice
             visited.Should().HaveCount(222); // every reference position of the 13 types (independent of the annotations), counted by hand:
             // Socks5Helper 19, Socks5ProxyStreamFactory 8, TcpStreamFactory 20, PreferredAddressFamilyComparer 2, CommandEventHelper 45
             // (3 fields, 42 method positions), CommandState 3, ExpectedResponseType 0, BinaryConnection 77 (14 fields, 4 properties,
@@ -663,8 +663,8 @@ namespace MongoDB.Driver.Tests.Core
             var encodeMessage = Methods(Nested(typeof(BinaryConnection), "SendMessageHelper"), "EncodeMessage").Single();
             var sentMessage = encodeMessage.GetParameters().Single(p => p.Name == "sentMessage");
             FlowAttributes(sentMessage).Should().Equal("NotNullAttribute()");
-            __context.Create(sentMessage).WriteState.Should().Be(NullabilityState.Nullable);
-            __context.Create(sentMessage).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(sentMessage).WriteState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(sentMessage).ReadState.Should().Be(NullabilityState.NotNull);
 
             // C2/C9 on the factory
             AssertParameters(typeof(BinaryConnectionFactory).GetConstructors().Single(), "serverApi", "loggerFactory", "tracingOptions");
@@ -796,7 +796,7 @@ namespace MongoDB.Driver.Tests.Core
         // API declared), C5 (the optional environment-variable provider), the state a monitor assigns after construction
         // (the heartbeat connection, the heartbeat delay and the monitor threads), the optional hello result
         // IsUsingStreamingProtocol tests with ?. and the TimerCallback state (the timer is created with a null state)
-        private static readonly string[] __task3Nullable =
+        private static readonly string[] s_task3Nullable =
         {
             "ServerMonitor._connection", "ServerMonitor._heartbeatDelay", "ServerMonitor._logger", "ServerMonitor._serverApi",
             "ServerMonitor._serverMonitorThread",
@@ -814,11 +814,11 @@ namespace MongoDB.Driver.Tests.Core
         public void Task3_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(Task3Types(), __task3Nullable, failures);
+            var visited = SweepAll(Task3Types(), s_task3Nullable, failures);
 
             failures.Should().BeEmpty();
-            __task3Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task3Nullable.Contains(key)).Should().HaveCount(__task3Nullable.Length + 3); // three ServerMonitor constructor keys twice
+            s_task3Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task3Nullable.Contains(key)).Should().HaveCount(s_task3Nullable.Length + 3); // three ServerMonitor constructor keys twice
             visited.Should().HaveCount(90); // every reference position of the 9 types (independent of the annotations), counted by hand:
             // IServerMonitor 2 (Description, Lock; the event accessors are compiler-generated), IServerMonitorFactory 3, ServerMonitorSettings 0
             // (value-typed positions; the synthesized record members are compiler-generated), HeartbeatDelay 4, IRoundTripTimeMonitor 0,
@@ -860,9 +860,9 @@ namespace MongoDB.Driver.Tests.Core
             Property(typeof(ServerMonitor), "Description").ReadState.Should().Be(NullabilityState.NotNull);
 
             // C7: the field-like event (and its backing field) is null until someone subscribes; the interface event stays non-null
-            __context.Create(typeof(ServerMonitor).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(typeof(ServerMonitor).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.Nullable);
             Field(typeof(ServerMonitor), "DescriptionChanged").ReadState.Should().Be(NullabilityState.Nullable);
-            __context.Create(typeof(IServerMonitor).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(typeof(IServerMonitor).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.NotNull);
 
             // the optional hello result, the heartbeat exception (null after a successful heartbeat) and the callback states
             AssertParameters(Methods(typeof(ServerMonitor), "IsUsingStreamingProtocol").Single(), "helloResult");
@@ -992,7 +992,7 @@ namespace MongoDB.Driver.Tests.Core
         // not configured), the C7 handler's sender, the optional command response IsStaleStateChangeError reads, and the
         // IChannel.Command inputs that product callers pass as null (the read preference of killCursors, the command payloads
         // and post-write action of every non-batched command, the encoder settings of endSessions)
-        private static readonly string[] __task4Nullable =
+        private static readonly string[] s_task4Nullable =
         {
             "IClusterClock.ClusterTime", "ClusterClock._clusterTime", "ClusterClock.ClusterTime",
             "ClusterClock.GreaterClusterTime(x)", "ClusterClock.GreaterClusterTime(y)", "ClusterClock.GreaterClusterTime()",
@@ -1014,11 +1014,11 @@ namespace MongoDB.Driver.Tests.Core
         public void Task4_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(Task4Types(), __task4Nullable, failures);
+            var visited = SweepAll(Task4Types(), s_task4Nullable, failures);
 
             failures.Should().BeEmpty();
-            __task4Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task4Nullable.Contains(key)).Should().HaveCount(__task4Nullable.Length + 1); // Server.Invalidate(responseTopologyDescription) twice
+            s_task4Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task4Nullable.Contains(key)).Should().HaveCount(s_task4Nullable.Length + 1); // Server.Invalidate(responseTopologyDescription) twice
             visited.Should().HaveCount(177); // every reference position of the 14 types (independent of the annotations), counted by hand:
             // IClusterClock 2, ClusterClock 6, IServer 11 (5 properties, 6 method positions; the event accessors are compiler-generated),
             // IClusterableServer 3, ISelectedServer 1, IClusterableServerFactory 4, Server 41 (8 fields, 7 properties, 7 constructor
@@ -1064,10 +1064,10 @@ namespace MongoDB.Driver.Tests.Core
 
             // C7: the field-like event (and its backing field) is null until someone subscribes; the interface event and
             // SelectedServer's forwarding event stay non-null; the monitor handler's sender is object? (EventHandler<T>)
-            __context.Create(typeof(Server).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(typeof(Server).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.Nullable);
             Field(typeof(Server), "DescriptionChanged").ReadState.Should().Be(NullabilityState.Nullable);
-            __context.Create(typeof(IServer).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.NotNull);
-            __context.Create(typeof(SelectedServer).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(typeof(IServer).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(typeof(SelectedServer).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.NotNull);
             AssertParameters(Methods(typeof(DefaultServer), "OnMonitorDescriptionChanged").Single(), "sender");
             AssertParameters(Methods(typeof(Server), "TriggerServerDescriptionChanged").Single());
 
@@ -1224,7 +1224,7 @@ namespace MongoDB.Driver.Tests.Core
         // configured), the SRV records of a failed lookup (ComputeRescanDelay tests them with ?.), the optional deprioritized
         // servers and the pinned server (none outside a sharded transaction), and the optional may-use-secondary criteria
         // (the parameterless constructor and WritableServerSelector.Instance leave it null)
-        private static readonly string[] __task5Nullable =
+        private static readonly string[] s_task5Nullable =
         {
             "IDnsMonitor.UnhandledException", "IDnsMonitorFactory.CreateDnsMonitor(srvAllowedHostsSuffix)",
             "DnsMonitor._srvParentDomain", "DnsMonitor._unhandledException", "DnsMonitor.UnhandledException",
@@ -1239,11 +1239,11 @@ namespace MongoDB.Driver.Tests.Core
         public void Task5_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(Task5Types(), __task5Nullable, failures);
+            var visited = SweepAll(Task5Types(), s_task5Nullable, failures);
 
             failures.Should().BeEmpty();
-            __task5Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task5Nullable.Contains(key)).Should().HaveCount(__task5Nullable.Length);
+            s_task5Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task5Nullable.Contains(key)).Should().HaveCount(s_task5Nullable.Length);
             visited.Should().HaveCount(81); // every reference position of the 11 types (independent of the annotations), counted by hand:
             // IClusterFactory 1, DnsMonitorState 0, IDnsMonitor 2, IDnsMonitorFactory 5, IDnsMonitoringCluster 2, DnsMonitor 20 (7 fields,
             // 1 property, 7 constructor positions, 5 method positions; the lambda is compiler-generated), DnsMonitorFactory 9,
@@ -1423,14 +1423,14 @@ namespace MongoDB.Driver.Tests.Core
 
         // the two Cluster.SelectServer overloads differ only in their result (the private helper returns null when no
         // connected server matches the selection)
-        private static readonly string[] __task6ArityKeyed = { "Cluster.SelectServer" };
+        private static readonly string[] s_task6ArityKeyed = { "Cluster.SelectServer" };
 
         // the nullable reference positions: C2 (no logger factory when logging is not configured), C9 (optional session
         // options; no replica set name configured; no DNS monitor factory supplied), the Try* out servers, the private
         // selection helper's no-match result, the connected-server lists computed on first use, the TimerCallback state (the
         // timer is created with a null state), the C7 handlers' senders, the state a cluster assigns after construction (the
         // single or load-balanced server, the DNS monitor thread) and the election id, which a primary may omit (C11)
-        private static readonly string[] __task6Nullable =
+        private static readonly string[] s_task6Nullable =
         {
             "Cluster..ctor(loggerFactory)", "Cluster.StartSession(options)", "Cluster.TryGetServer(server)", "Cluster.SelectServer/3()",
             "ExpirableClusterDescription._connectedServers", "ExpirableClusterDescription._connectedServerDescriptions",
@@ -1453,11 +1453,11 @@ namespace MongoDB.Driver.Tests.Core
         public void Task6_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(Task6Types(), __task6Nullable, failures, __task6ArityKeyed);
+            var visited = SweepAll(Task6Types(), s_task6Nullable, failures, s_task6ArityKeyed);
 
             failures.Should().BeEmpty();
-            __task6Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task6Nullable.Contains(key)).Should().HaveCount(__task6Nullable.Length + 2); // ElectionInfo.Compare(electionId) and LoadBalancedCluster..ctor(loggerFactory) twice
+            s_task6Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task6Nullable.Contains(key)).Should().HaveCount(s_task6Nullable.Length + 2); // ElectionInfo.Compare(electionId) and LoadBalancedCluster..ctor(loggerFactory) twice
             visited.Should().HaveCount(210); // every reference position of the 14 types (independent of the annotations), counted by hand:
             // Cluster 55 (6 properties, 12 fields, 32 method positions, 5 constructor positions; the field-like event, the
             // property backing fields and the lambdas are compiler-generated, BeginServerSelection returns a value tuple),
@@ -1498,11 +1498,11 @@ namespace MongoDB.Driver.Tests.Core
             // stays non-null; the server handlers' sender is object? (EventHandler<T>)
             foreach (var type in new[] { typeof(Cluster), typeof(LoadBalancedCluster) })
             {
-                __context.Create(type.GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.Nullable, type.Name);
+                s_context.Create(type.GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.Nullable, type.Name);
                 Field(type, "DescriptionChanged").ReadState.Should().Be(NullabilityState.Nullable, type.Name);
             }
 
-            __context.Create(typeof(IClusterInternal).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(typeof(IClusterInternal).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.NotNull);
             AssertParameters(Methods(typeof(SingleServerCluster), "ServerDescriptionChanged").Single(), "sender");
             AssertParameters(Methods(typeof(MultiServerCluster), "ServerDescriptionChangedHandler").Single(), "sender");
             AssertParameters(Methods(typeof(LoadBalancedCluster), "ServerDescriptionChangedHandler").Single(), "sender");

@@ -38,19 +38,19 @@ namespace MongoDB.Driver.Tests.GeoJsonObjectModel
     // These tests never connect to a server.
     public class NullableGeoJsonContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
@@ -732,7 +732,7 @@ namespace MongoDB.Driver.Tests.GeoJsonObjectModel
                         continue; // doubles, and the bare TCoordinates (see OpenConstructor's comment)
                     }
 
-                    var info = __context.Create(parameter);
+                    var info = s_context.Create(parameter);
                     var expected = parameter.Name is "args" or "geometry" ? NullabilityState.Nullable : NullabilityState.NotNull;
                     info.WriteState.Should().Be(expected, $"{signature}: {parameter.Name}");
                     if (parameter.ParameterType.IsArray && !parameter.ParameterType.GetElementType().IsGenericParameter)

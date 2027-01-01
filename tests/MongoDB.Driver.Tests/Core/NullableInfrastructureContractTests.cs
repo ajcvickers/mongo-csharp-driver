@@ -58,19 +58,19 @@ namespace MongoDB.Driver.Core.Tests
     // These tests never connect to a server.
     public class NullableInfrastructureContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
@@ -119,7 +119,7 @@ namespace MongoDB.Driver.Core.Tests
         private static void AssertParamNameIsNonNull(MethodBase method)
         {
             var parameter = method.GetParameters().Single(p => p.Name == "paramName");
-            __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{method.Name}.paramName");
+            s_context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{method.Name}.paramName");
         }
 
         // ---- Ensure: null guards ----
@@ -449,7 +449,7 @@ namespace MongoDB.Driver.Core.Tests
             staticProperties.Should().NotBeEmpty();
             foreach (var property in staticProperties)
             {
-                __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, property.Name);
+                s_context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, property.Name);
                 property.GetValue(null).Should().NotBeNull(property.Name);
             }
 
@@ -764,7 +764,7 @@ namespace MongoDB.Driver.Core.Tests
 
         // the nullability of T in an Optional<T> parameter
         private static NullabilityInfo OptionalArg(MethodBase method, string name) =>
-            __context.Create(NamedParam(method, name)).GenericTypeArguments[0];
+            s_context.Create(NamedParam(method, name)).GenericTypeArguments[0];
 
         private static ConstructorInfo PublicConstructor(Type type) =>
             type.GetConstructors(BindingFlags.Public | BindingFlags.Instance).Single();
@@ -1105,7 +1105,7 @@ namespace MongoDB.Driver.Core.Tests
             {
                 foreach (var name in new[] { "cryptSharedLibPath", "cryptSharedLibSearchPath", "encryptedFieldsMap", "kmsProviders", "schemaMap" })
                 {
-                    __context.Create(NamedParam(ctor, name)).WriteState.Should().Be(NullabilityState.Nullable, $"{ctor} {name}");
+                    s_context.Create(NamedParam(ctor, name)).WriteState.Should().Be(NullabilityState.Nullable, $"{ctor} {name}");
                 }
             }
             AssertProperties(type, NullabilityState.Nullable, "CryptSharedLibPath", "CryptSharedLibSearchPath", "EncryptedFieldsMap", "KmsProviders", "SchemaMap");
@@ -1174,7 +1174,7 @@ namespace MongoDB.Driver.Core.Tests
 
         // ---- Core/Configuration: ConnectionString ----
 
-        private static readonly string[] __connectionStringNullableProperties =
+        private static readonly string[] s_connectionStringNullableProperties =
         {
             "ApplicationName", "AuthMechanism", "AuthSource", "DatabaseName", "Password", "ProxyHost", "ProxyPassword", "ProxyUsername",
             "ReadPreferenceTags", "ReplicaSet", "SrvAllowedHostsSuffix", "SrvServiceName", "Username", "W"
@@ -1202,7 +1202,7 @@ namespace MongoDB.Driver.Core.Tests
         public void ConnectionString_members_should_have_the_expected_nullability()
         {
             var type = typeof(ConnectionString);
-            AssertProperties(type, NullabilityState.Nullable, __connectionStringNullableProperties);
+            AssertProperties(type, NullabilityState.Nullable, s_connectionStringNullableProperties);
             AssertProperties(type, NullabilityState.NotNull, "AllOptionNames", "AllUnknownOptionNames", "AuthMechanismProperties", "Compressors", "Hosts");
             Property(type, "AllOptionNames").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
             Property(type, "AllUnknownOptionNames").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
@@ -1260,7 +1260,7 @@ namespace MongoDB.Driver.Core.Tests
         {
             var subject = new ConnectionString(uri);
 
-            foreach (var name in __connectionStringNullableProperties)
+            foreach (var name in s_connectionStringNullableProperties)
             {
                 typeof(ConnectionString).GetProperty(name).GetValue(subject).Should().BeNull(name);
             }
@@ -1396,7 +1396,7 @@ namespace MongoDB.Driver.Core.Tests
 
         // ---- Core/Configuration: ClusterBuilder and ClusterBuilderExtensions ----
 
-        private static readonly (string Name, Type Settings, NullabilityState Input, NullabilityState Output, bool Guarded)[] __clusterBuilderConfigurators =
+        private static readonly (string Name, Type Settings, NullabilityState Input, NullabilityState Output, bool Guarded)[] s_clusterBuilderConfigurators =
         {
             ("ConfigureCluster", typeof(ClusterSettings), NullabilityState.NotNull, NullabilityState.NotNull, true),
             ("ConfigureConnection", typeof(ConnectionSettings), NullabilityState.NotNull, NullabilityState.NotNull, true),
@@ -1416,7 +1416,7 @@ namespace MongoDB.Driver.Core.Tests
         public void ClusterBuilder_members_should_have_the_expected_nullability()
         {
             var type = typeof(ClusterBuilder);
-            foreach (var (name, settings, input, output, _) in __clusterBuilderConfigurators)
+            foreach (var (name, settings, input, output, _) in s_clusterBuilderConfigurators)
             {
                 var method = ClusterBuilderConfigurator(name, settings);
                 var configurator = Param(method, 0);
@@ -1442,7 +1442,7 @@ namespace MongoDB.Driver.Core.Tests
         public void ClusterBuilder_behavior_should_match_the_annotations()
         {
             // guarded configurators throw ArgumentNullException; ConfigureServer and ConfigureSsl are unguarded and throw NullReferenceException (unchanged)
-            foreach (var (name, settings, _, _, guarded) in __clusterBuilderConfigurators)
+            foreach (var (name, settings, _, _, guarded) in s_clusterBuilderConfigurators)
             {
                 var method = ClusterBuilderConfigurator(name, settings);
                 var exception = Assert.Throws<TargetInvocationException>(() => method.Invoke(new ClusterBuilder(), new object[] { null })).InnerException;
@@ -1572,7 +1572,7 @@ namespace MongoDB.Driver.Core.Tests
         }
 
         // Task 4: connection and connection-pool events (Core/Events/Connection*.cs).
-        private static readonly string[] __connectionEventTypeNames =
+        private static readonly string[] s_connectionEventTypeNames =
         {
             "ConnectionCheckOutFailedReason", "ConnectionClosedEvent", "ConnectionClosedReason", "ConnectionClosingEvent",
             "ConnectionCreatedEvent", "ConnectionFailedEvent", "ConnectionOpenedEvent", "ConnectionOpeningEvent",
@@ -1589,10 +1589,10 @@ namespace MongoDB.Driver.Core.Tests
         // Reference-typed constructor parameters ("Type(param)") and properties ("Type.Property") expected to be nullable.
         // Empty on purpose: every in-repo creator passes a non-null ConnectionId/ServerId/settings/caught exception,
         // and default(TEvent) is outside the contract.
-        private static readonly HashSet<string> __connectionEventNullableMembers = new HashSet<string>();
+        private static readonly HashSet<string> s_connectionEventNullableMembers = new HashSet<string>();
 
         public static IEnumerable<object[]> ConnectionEventStructTypes() =>
-            __connectionEventTypeNames
+            s_connectionEventTypeNames
                 .Select(name => typeof(ConnectionOpeningEvent).Assembly.GetType("MongoDB.Driver.Core.Events." + name, throwOnError: true))
                 .Where(type => !type.IsEnum)
                 .Select(type => new object[] { type });
@@ -1604,7 +1604,7 @@ namespace MongoDB.Driver.Core.Tests
                 .Where(t => t.Namespace == "MongoDB.Driver.Core.Events" && t.Name.StartsWith("Connection"))
                 .Select(t => t.Name);
 
-            actual.Should().BeEquivalentTo(__connectionEventTypeNames);
+            actual.Should().BeEquivalentTo(s_connectionEventTypeNames);
             ConnectionEventStructTypes().Should().HaveCount(29);
         }
 
@@ -1619,8 +1619,8 @@ namespace MongoDB.Driver.Core.Tests
             {
                 foreach (var parameter in constructor.GetParameters().Where(p => !p.ParameterType.IsValueType))
                 {
-                    var expected = __connectionEventNullableMembers.Contains($"{type.Name}({parameter.Name})") ? NullabilityState.Nullable : NullabilityState.NotNull;
-                    __context.Create(parameter).WriteState.Should().Be(expected, $"{type.Name}({parameter.Name})");
+                    var expected = s_connectionEventNullableMembers.Contains($"{type.Name}({parameter.Name})") ? NullabilityState.Nullable : NullabilityState.NotNull;
+                    s_context.Create(parameter).WriteState.Should().Be(expected, $"{type.Name}({parameter.Name})");
                     referenceMembers++;
                 }
             }
@@ -1635,8 +1635,8 @@ namespace MongoDB.Driver.Core.Tests
                     continue;
                 }
 
-                var expected = __connectionEventNullableMembers.Contains($"{type.Name}.{property.Name}") ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(property).ReadState.Should().Be(expected, $"{type.Name}.{property.Name}");
+                var expected = s_connectionEventNullableMembers.Contains($"{type.Name}.{property.Name}") ? NullabilityState.Nullable : NullabilityState.NotNull;
+                s_context.Create(property).ReadState.Should().Be(expected, $"{type.Name}.{property.Name}");
                 referenceMembers++;
             }
 
@@ -1753,7 +1753,7 @@ namespace MongoDB.Driver.Core.Tests
         }
 
         // Task 5: cluster, server, command and SDAM events (Core/Events/{Cluster,Command,Server,Sdam}*.cs) and subscribers.
-        private static readonly string[] __otherEventTypeNames =
+        private static readonly string[] s_otherEventTypeNames =
         {
             "ClusterAddedServerEvent", "ClusterAddingServerEvent", "ClusterClosedEvent", "ClusterClosingEvent",
             "ClusterDescriptionChangedEvent", "ClusterOpenedEvent", "ClusterOpeningEvent", "ClusterRemovedServerEvent",
@@ -1771,7 +1771,7 @@ namespace MongoDB.Driver.Core.Tests
         //   disposers reset it to null), and Cluster/LoadBalancedCluster pass it straight through;
         // - reply: the 3-argument ServerHeartbeatSucceededEvent constructor passes null;
         // - arg0: a string.Format argument (null formats as an empty string, as string.Format(string, object?) declares).
-        private static readonly HashSet<string> __otherEventNullableMembers = new HashSet<string>
+        private static readonly HashSet<string> s_otherEventNullableMembers = new HashSet<string>
         {
             "ClusterSelectingServerEvent(operationName)", "ClusterSelectingServerEvent.OperationName",
             "ClusterSelectedServerEvent(operationName)", "ClusterSelectedServerEvent.OperationName",
@@ -1781,7 +1781,7 @@ namespace MongoDB.Driver.Core.Tests
         };
 
         public static IEnumerable<object[]> OtherEventStructTypes() =>
-            __otherEventTypeNames
+            s_otherEventTypeNames
                 .Select(name => typeof(ClusterOpeningEvent).Assembly.GetType("MongoDB.Driver.Core.Events." + name, throwOnError: true))
                 .Select(type => new object[] { type });
 
@@ -1793,7 +1793,7 @@ namespace MongoDB.Driver.Core.Tests
                     (t.Name.StartsWith("Cluster") || t.Name.StartsWith("Command") || t.Name.StartsWith("Server") || t.Name.StartsWith("Sdam")))
                 .Select(t => t.Name);
 
-            actual.Should().BeEquivalentTo(__otherEventTypeNames);
+            actual.Should().BeEquivalentTo(s_otherEventTypeNames);
             OtherEventStructTypes().Should().HaveCount(24);
             OtherEventStructTypes().Select(row => (Type)row[0]).Should().OnlyContain(t => t.IsValueType && !t.IsEnum);
         }
@@ -1809,8 +1809,8 @@ namespace MongoDB.Driver.Core.Tests
             {
                 foreach (var parameter in constructor.GetParameters().Where(p => !p.ParameterType.IsValueType))
                 {
-                    var expected = __otherEventNullableMembers.Contains($"{type.Name}({parameter.Name})") ? NullabilityState.Nullable : NullabilityState.NotNull;
-                    __context.Create(parameter).WriteState.Should().Be(expected, $"{type.Name}({parameter.Name})");
+                    var expected = s_otherEventNullableMembers.Contains($"{type.Name}({parameter.Name})") ? NullabilityState.Nullable : NullabilityState.NotNull;
+                    s_context.Create(parameter).WriteState.Should().Be(expected, $"{type.Name}({parameter.Name})");
                     referenceMembers++;
                 }
             }
@@ -1825,8 +1825,8 @@ namespace MongoDB.Driver.Core.Tests
                     continue;
                 }
 
-                var expected = __otherEventNullableMembers.Contains($"{type.Name}.{property.Name}") ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(property).ReadState.Should().Be(expected, $"{type.Name}.{property.Name}");
+                var expected = s_otherEventNullableMembers.Contains($"{type.Name}.{property.Name}") ? NullabilityState.Nullable : NullabilityState.NotNull;
+                s_context.Create(property).ReadState.Should().Be(expected, $"{type.Name}.{property.Name}");
                 referenceMembers++;
             }
 
@@ -2031,7 +2031,7 @@ namespace MongoDB.Driver.Core.Tests
             Assert.Throws<ArgumentNullException>(() => nullArgs.Message);
         }
 
-        private static readonly Type[] __eventSubscriberTypes =
+        private static readonly Type[] s_eventSubscriberTypes =
         {
             typeof(IEventSubscriber),
             typeof(SingleEventSubscriber<ClusterOpeningEvent>),
@@ -2048,15 +2048,15 @@ namespace MongoDB.Driver.Core.Tests
             var actual = typeof(IEventSubscriber).Assembly.GetExportedTypes()
                 .Where(t => typeof(IEventSubscriber).IsAssignableFrom(t) || (t.IsGenericTypeDefinition && t.GetInterfaces().Contains(typeof(IEventSubscriber))))
                 .Select(t => t.IsGenericTypeDefinition ? t.MakeGenericType(typeof(ClusterOpeningEvent)) : t);
-            actual.Should().BeEquivalentTo(__eventSubscriberTypes);
+            actual.Should().BeEquivalentTo(s_eventSubscriberTypes);
 
-            foreach (var type in __eventSubscriberTypes)
+            foreach (var type in s_eventSubscriberTypes)
             {
                 var method = type.GetMethod(nameof(IEventSubscriber.TryGetEventHandler));
                 method.Should().NotBeNull(type.Name);
                 var handler = method.GetParameters().Single();
                 handler.IsOut.Should().BeTrue();
-                __context.Create(handler).ReadState.Should().Be(NullabilityState.Nullable, type.Name);
+                s_context.Create(handler).ReadState.Should().Be(NullabilityState.Nullable, type.Name);
                 Attribute<NotNullWhenAttribute>(handler).ReturnValue.Should().BeTrue();
             }
 
@@ -2064,7 +2064,7 @@ namespace MongoDB.Driver.Core.Tests
             var reflectionConstructor = Constructor(typeof(ReflectionEventSubscriber), typeof(object), typeof(string), typeof(BindingFlags));
             Param(reflectionConstructor, 0).WriteState.Should().Be(NullabilityState.NotNull);
             Param(reflectionConstructor, 1).WriteState.Should().Be(NullabilityState.NotNull);
-            foreach (var type in __eventSubscriberTypes.Where(t => t.Name.StartsWith("TraceSource")))
+            foreach (var type in s_eventSubscriberTypes.Where(t => t.Name.StartsWith("TraceSource")))
             {
                 Param(Constructor(type, typeof(TraceSource)), 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
             }

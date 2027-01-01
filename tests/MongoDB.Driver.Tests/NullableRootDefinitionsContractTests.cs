@@ -41,20 +41,20 @@ namespace MongoDB.Driver.Tests
     // and repeatable).
     public class NullableRootDefinitionsContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
                 ?? type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
@@ -654,11 +654,11 @@ namespace MongoDB.Driver.Tests
                 var name = $"{method.Name}({string.Join(",", method.GetParameters().Select(p => typedKeys ? p.ParameterType.Name : p.Name))})";
                 foreach (var parameter in method.GetParameters())
                 {
-                    Check($"{name}.{parameter.Name}", parameter.ParameterType, () => __context.Create(parameter).ReadState);
+                    Check($"{name}.{parameter.Name}", parameter.ParameterType, () => s_context.Create(parameter).ReadState);
                 }
                 if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                 {
-                    Check($"{name}.return", methodInfo.ReturnType, () => __context.Create(methodInfo.ReturnParameter).ReadState);
+                    Check($"{name}.return", methodInfo.ReturnType, () => s_context.Create(methodInfo.ReturnParameter).ReadState);
                 }
             }
 
@@ -667,7 +667,7 @@ namespace MongoDB.Driver.Tests
                 var getter = property.GetGetMethod(nonPublic: true);
                 if (getter != null && IsVisible(getter))
                 {
-                    Check(property.Name, property.PropertyType, () => __context.Create(property).ReadState);
+                    Check(property.Name, property.PropertyType, () => s_context.Create(property).ReadState);
                 }
             }
 
@@ -676,7 +676,7 @@ namespace MongoDB.Driver.Tests
 
         private static NullabilityState ElementState(NullabilityInfo info) => info.GenericTypeArguments.Length > 0 ? info.GenericTypeArguments[0].ReadState : info.ElementType.ReadState;
 
-        private static readonly string[] __nullInNullOutDocumentAndJson =
+        private static readonly string[] s_nullInNullOutDocumentAndJson =
         {
             "op_Implicit(document).document", "op_Implicit(document).return", "op_Implicit(json).json", "op_Implicit(json).return"
         };
@@ -699,7 +699,7 @@ namespace MongoDB.Driver.Tests
         [Fact]
         public void FilterDefinition_state()
         {
-            AssertSweep(typeof(FilterDefinition<>), __nullInNullOutDocumentAndJson.Concat(new[] { "op_Implicit(predicate).predicate", "op_Implicit(predicate).return" }).ToArray());
+            AssertSweep(typeof(FilterDefinition<>), s_nullInNullOutDocumentAndJson.Concat(new[] { "op_Implicit(predicate).predicate", "op_Implicit(predicate).return" }).ToArray());
             AssertConversionAttributes(typeof(FilterDefinition<>), "document", "json", "predicate");
             AssertSweep(typeof(BsonDocumentFilterDefinition<>));
             AssertSweep(typeof(ExpressionFilterDefinition<>));
@@ -746,7 +746,7 @@ namespace MongoDB.Driver.Tests
         [Fact]
         public void SortDefinition_state_and_behavior()
         {
-            AssertSweep(typeof(SortDefinition<>), __nullInNullOutDocumentAndJson);
+            AssertSweep(typeof(SortDefinition<>), s_nullInNullOutDocumentAndJson);
             AssertConversionAttributes(typeof(SortDefinition<>), "document", "json");
             Return(Method(typeof(SortDefinition<BsonDocument>), "RenderAsBsonValue", typeof(RenderArgs<BsonDocument>))).ReadState.Should().Be(NullabilityState.NotNull);
             AssertSweep(typeof(BsonDocumentSortDefinition<>));
@@ -773,7 +773,7 @@ namespace MongoDB.Driver.Tests
         [Fact]
         public void IndexKeysDefinition_state_and_behavior()
         {
-            AssertSweep(typeof(IndexKeysDefinition<>), __nullInNullOutDocumentAndJson);
+            AssertSweep(typeof(IndexKeysDefinition<>), s_nullInNullOutDocumentAndJson);
             AssertConversionAttributes(typeof(IndexKeysDefinition<>), "document", "json");
             AssertSweep(typeof(BsonDocumentIndexKeysDefinition<>));
             AssertSweep(typeof(JsonIndexKeysDefinition<>));
@@ -794,7 +794,7 @@ namespace MongoDB.Driver.Tests
         [Fact]
         public void UpdateDefinition_state()
         {
-            AssertSweep(typeof(UpdateDefinition<>), __nullInNullOutDocumentAndJson.Concat(new[] { "op_Implicit(pipeline).pipeline", "op_Implicit(pipeline).return" }).ToArray());
+            AssertSweep(typeof(UpdateDefinition<>), s_nullInNullOutDocumentAndJson.Concat(new[] { "op_Implicit(pipeline).pipeline", "op_Implicit(pipeline).return" }).ToArray());
             AssertConversionAttributes(typeof(UpdateDefinition<>), "document", "json", "pipeline");
             AssertSweep(typeof(PipelineUpdateDefinition<>), "ToString(inputSerializer,serializerRegistry,translationOptions).translationOptions");
             AssertSweep(typeof(BsonDocumentUpdateDefinition<>));
@@ -832,9 +832,9 @@ namespace MongoDB.Driver.Tests
             var renderedType = typeof(RenderedProjectionDefinition<>);
             AssertSweep(renderedType, ".ctor(document,projectionSerializer).document", "Document");
 
-            AssertSweep(typeof(ProjectionDefinition<>), __nullInNullOutDocumentAndJson);
+            AssertSweep(typeof(ProjectionDefinition<>), s_nullInNullOutDocumentAndJson);
             AssertConversionAttributes(typeof(ProjectionDefinition<>), "document", "json");
-            AssertSweep(typeof(ProjectionDefinition<,>), __nullInNullOutDocumentAndJson);
+            AssertSweep(typeof(ProjectionDefinition<,>), s_nullInNullOutDocumentAndJson);
             AssertConversionAttributes(typeof(ProjectionDefinition<,>), "document", "json");
             HasNotNullIfNotNull(typeof(ProjectionDefinition<,>).GetMethods().Single(m => m.Name == "op_Implicit" && m.GetParameters()[0].Name == "projection"), "projection").Should().BeFalse();
 
@@ -935,7 +935,7 @@ namespace MongoDB.Driver.Tests
             ElementState(Property(typeof(RenderedPipelineStageDefinition<BsonDocument>), nameof(RenderedPipelineStageDefinition<BsonDocument>.Documents))).Should().Be(NullabilityState.NotNull);
 
             AssertSweep(typeof(IPipelineStageDefinition), "Render(inputSerializer,serializerRegistry,translationOptions).translationOptions");
-            AssertSweep(typeof(PipelineStageDefinition<,>), __nullInNullOutDocumentAndJson.Concat(new[] { "ToString(inputSerializer,serializerRegistry,translationOptions).translationOptions" }).ToArray());
+            AssertSweep(typeof(PipelineStageDefinition<,>), s_nullInNullOutDocumentAndJson.Concat(new[] { "ToString(inputSerializer,serializerRegistry,translationOptions).translationOptions" }).ToArray());
             AssertConversionAttributes(typeof(PipelineStageDefinition<,>), "document", "json");
             AssertSweep(typeof(BsonDocumentPipelineStageDefinition<,>), ".ctor(document,outputSerializer).outputSerializer");
             AssertSweep(typeof(JsonPipelineStageDefinition<,>), ".ctor(json,outputSerializer).outputSerializer", "OutputSerializer");
@@ -1085,7 +1085,7 @@ namespace MongoDB.Driver.Tests
             {
                 foreach (var parameter in method.GetParameters().Where(p => IsObjectSelector(p.ParameterType)))
                 {
-                    var info = __context.Create(parameter);
+                    var info = s_context.Create(parameter);
                     info.ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{method.Name} {parameter.Name}");
                     info.GenericTypeArguments[0].GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable, $"{type.Name}.{method.Name} {parameter.Name} selector result");
                     count++;
@@ -1229,7 +1229,7 @@ namespace MongoDB.Driver.Tests
             {
                 foreach (var parameter in method.GetParameters().Where(p => IsSelector(p.ParameterType, isResult)))
                 {
-                    var info = __context.Create(parameter);
+                    var info = s_context.Create(parameter);
                     info.ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{method.Name} {parameter.Name}");
                     info.GenericTypeArguments[0].GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable, $"{type.Name}.{method.Name} {parameter.Name} selector result");
                     count++;
@@ -1283,11 +1283,11 @@ namespace MongoDB.Driver.Tests
                 var name = $"{type.Name}.{method.Name}({string.Join(",", method.GetParameters().Select(p => p.ParameterType.Name))})";
                 foreach (var parameter in method.GetParameters())
                 {
-                    Children($"{name}.{parameter.Name}", __context.Create(parameter), isSelectorFunc: false);
+                    Children($"{name}.{parameter.Name}", s_context.Create(parameter), isSelectorFunc: false);
                 }
                 if (method.ReturnType != typeof(void))
                 {
-                    Children($"{name}.return", __context.Create(method.ReturnParameter), isSelectorFunc: false);
+                    Children($"{name}.return", s_context.Create(method.ReturnParameter), isSelectorFunc: false);
                 }
             }
             return count;
@@ -1315,7 +1315,7 @@ namespace MongoDB.Driver.Tests
                     var elementType = parameterType.IsArray ? parameterType.GetElementType() : IsEnumerable(parameterType) ? parameterType.GetGenericArguments()[0] : null;
                     if (elementType != null && !elementType.IsGenericParameter && !elementType.IsValueType)
                     {
-                        ElementState(__context.Create(parameter)).Should().Be(NullabilityState.NotNull, $"{method.Name} {parameter.Name} elements");
+                        ElementState(s_context.Create(parameter)).Should().Be(NullabilityState.NotNull, $"{method.Name} {parameter.Name} elements");
                         elementChecks++;
                     }
                 }
@@ -1338,7 +1338,7 @@ namespace MongoDB.Driver.Tests
             AssertTypedSweep(DriverType("DocumentOfTypeFilterDefinition`2"), ".ctor(FilterDefinition`1).derivedDocumentFilter");
             AssertTypedSweep(DriverType("FieldOfTypeFilterDefinition`3"), ".ctor(FieldDefinition`2,FilterDefinition`1).derivedFieldFilter");
             var elementMatchField = DriverType("ElementMatchFilterDefinition`2").GetField("_field", BindingFlags.NonPublic | BindingFlags.Instance);
-            __context.Create(elementMatchField).ReadState.Should().Be(NullabilityState.Nullable); // null for the implied-element form
+            s_context.Create(elementMatchField).ReadState.Should().Be(NullabilityState.Nullable); // null for the implied-element form
         }
 
         [Fact]
@@ -1494,12 +1494,12 @@ namespace MongoDB.Driver.Tests
             // PullUpdateDefinition stores either a filter or values (one constructor each); PushUpdateDefinition's sort is optional
             const BindingFlags fieldFlags = BindingFlags.NonPublic | BindingFlags.Instance;
             var pull = DriverType("PullUpdateDefinition`2");
-            __context.Create(pull.GetField("_filter", fieldFlags)).ReadState.Should().Be(NullabilityState.Nullable);
-            __context.Create(pull.GetField("_values", fieldFlags)).ReadState.Should().Be(NullabilityState.Nullable);
-            __context.Create(pull.GetField("_field", fieldFlags)).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(pull.GetField("_filter", fieldFlags)).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(pull.GetField("_values", fieldFlags)).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(pull.GetField("_field", fieldFlags)).ReadState.Should().Be(NullabilityState.NotNull);
             var push = DriverType("PushUpdateDefinition`2");
-            __context.Create(push.GetField("_sort", fieldFlags)).ReadState.Should().Be(NullabilityState.Nullable);
-            __context.Create(push.GetField("_values", fieldFlags)).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(push.GetField("_sort", fieldFlags)).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(push.GetField("_values", fieldFlags)).ReadState.Should().Be(NullabilityState.NotNull);
         }
 
         [Fact]
@@ -1618,10 +1618,10 @@ namespace MongoDB.Driver.Tests
             // SliceProjectionDefinition: the two-argument constructor leaves _skip null (Render tests it); ElementMatchProjectionDefinition stores the filter unguarded
             const BindingFlags fieldFlags = BindingFlags.NonPublic | BindingFlags.Instance;
             var slice = DriverType("SliceProjectionDefinition`1");
-            __context.Create(slice.GetField("_skip", fieldFlags)).ReadState.Should().Be(NullabilityState.Nullable);
-            __context.Create(slice.GetField("_limit", fieldFlags)).ReadState.Should().Be(NullabilityState.NotNull);
-            __context.Create(slice.GetField("_field", fieldFlags)).ReadState.Should().Be(NullabilityState.NotNull);
-            __context.Create(DriverType("ElementMatchProjectionDefinition`2").GetField("_filter", fieldFlags)).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(slice.GetField("_skip", fieldFlags)).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(slice.GetField("_limit", fieldFlags)).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(slice.GetField("_field", fieldFlags)).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(DriverType("ElementMatchProjectionDefinition`2").GetField("_filter", fieldFlags)).ReadState.Should().Be(NullabilityState.NotNull);
         }
 
         [Fact]
@@ -1727,7 +1727,7 @@ namespace MongoDB.Driver.Tests
         // serializers, and the parameters whose body tolerates null (null-checked or defaulted). Everything else is
         // NotNull (guarded, forwarded to a guard, or dereferenced at render). PipelineDefinitionBuilder mirrors these
         // with the pipeline receiver prepended (see PipelineBuilderNullable and the parity test).
-        private static readonly string[] __stageBuilderNullable =
+        private static readonly string[] s_stageBuilderNullable =
         {
             "Bucket(AggregateExpressionDefinition`2,IEnumerable`1,AggregateBucketOptions`1).options",
             "Bucket(AggregateExpressionDefinition`2,IEnumerable`1,ProjectionDefinition`2,AggregateBucketOptions`1).options",
@@ -1788,7 +1788,7 @@ namespace MongoDB.Driver.Tests
         };
 
         private static string[] PipelineBuilderNullable() =>
-            __stageBuilderNullable
+            s_stageBuilderNullable
                 .Select(key => key.Insert(key.IndexOf('(') + 1, "PipelineDefinition`2,"))
                 .Concat(new[]
                 {
@@ -1801,7 +1801,7 @@ namespace MongoDB.Driver.Tests
         // The result state of the selector inside an IEnumerable<Expression<Func<T, object>>> or Expression<Func<T, object>>[] shell.
         private static NullabilityState ElementSelectorResult(ParameterInfo parameter)
         {
-            var info = __context.Create(parameter);
+            var info = s_context.Create(parameter);
             var element = info.ElementType ?? info.GenericTypeArguments[0];
             return element.GenericTypeArguments[0].GenericTypeArguments[1].ReadState;
         }
@@ -1824,7 +1824,7 @@ namespace MongoDB.Driver.Tests
         public void PipelineStageDefinitionBuilder_state()
         {
             var type = typeof(PipelineStageDefinitionBuilder);
-            AssertTypedSweep(type, __stageBuilderNullable);
+            AssertTypedSweep(type, s_stageBuilderNullable);
             AssertObjectSelectors(type).Should().Be(7); // Densify x2, Lookup x3, Unwind x2 (U1)
             AssertDensifyElementSelectors(type); // + the 2 element selectors of the Densify partitionByFields shells
             // nested type arguments and elements: the shell elements (facets, fields, pipelines, the tuple pipelines), the
@@ -1872,7 +1872,7 @@ namespace MongoDB.Driver.Tests
                 (typeof(PrependedStagePipelineDefinition<,,>), "_outputSerializer"), (typeof(ReplaceOutputSerializerPipelineDefinition<,,>), "_outputSerializer")
             })
             {
-                __context.Create(pipelineType.GetField(field, fieldFlags)).ReadState.Should().Be(NullabilityState.Nullable, $"{pipelineType.Name}.{field}");
+                s_context.Create(pipelineType.GetField(field, fieldFlags)).ReadState.Should().Be(NullabilityState.Nullable, $"{pipelineType.Name}.{field}");
                 ElementState(Property(pipelineType, "Stages")).Should().Be(NullabilityState.NotNull, $"{pipelineType.Name}.Stages elements");
             }
         }
@@ -1914,7 +1914,7 @@ namespace MongoDB.Driver.Tests
                     var twinParameters = twin.GetParameters();
                     for (var i = 0; i < forwarded.Length; i++)
                     {
-                        States(__context.Create(forwarded[i])).Should().Be(States(__context.Create(twinParameters[i])), $"{method.Name}({shape}) parameter {forwarded[i].Name}");
+                        States(s_context.Create(forwarded[i])).Should().Be(States(s_context.Create(twinParameters[i])), $"{method.Name}({shape}) parameter {forwarded[i].Name}");
                     }
                     matchedStages.Add(twin);
                     pairs++;

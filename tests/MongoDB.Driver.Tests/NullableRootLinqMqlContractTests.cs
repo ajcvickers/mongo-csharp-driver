@@ -40,30 +40,30 @@ namespace MongoDB.Driver.Tests
     // globally except the default-registry caches that normal driver use also fills.
     public class NullableRootLinqMqlContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Param(MethodBase method, string name) =>
-            __context.Create(method.GetParameters().Single(p => p.Name == name));
+            s_context.Create(method.GetParameters().Single(p => p.Name == name));
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
                 ?? type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static NullabilityInfo Field(Type type, string name)
         {
             var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             field.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(field);
+            return s_context.Create(field);
         }
 
         private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
@@ -96,7 +96,7 @@ namespace MongoDB.Driver.Tests
                 }
 
                 var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+                s_context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
             }
 
             foreach (var name in nullable)
@@ -132,8 +132,8 @@ namespace MongoDB.Driver.Tests
                         continue;
                     }
 
-                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
-                    GenericArgumentStates(__context.Create(targetParameters[j])).Should().Equal(GenericArgumentStates(__context.Create(interfaceParameters[j])), $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} type arguments vs {@interface.Name}");
+                    s_context.Create(targetParameters[j]).ReadState.Should().Be(s_context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                    GenericArgumentStates(s_context.Create(targetParameters[j])).Should().Equal(GenericArgumentStates(s_context.Create(interfaceParameters[j])), $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} type arguments vs {@interface.Name}");
                 }
             }
         }
@@ -238,12 +238,12 @@ namespace MongoDB.Driver.Tests
             {
                 foreach (var property in type.GetProperties(flags).Where(p => IsVisible(p.GetMethod)))
                 {
-                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: IsVisible(property.SetMethod));
+                    CheckPosition(s_context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: IsVisible(property.SetMethod));
                 }
 
                 foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && (f.IsPublic || f.IsFamily || f.IsFamilyOrAssembly)))
                 {
-                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                    CheckPosition(s_context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
                 }
 
                 var methods = type.GetMethods(flags).Where(m => IsVisible(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
@@ -251,12 +251,12 @@ namespace MongoDB.Driver.Tests
                 {
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
                     }
 
                     foreach (var parameter in method.GetParameters())
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
                     }
                 }
             }
@@ -296,7 +296,7 @@ namespace MongoDB.Driver.Tests
         // ---- Task 1: leaf types, query-provider plumbing and the LINQ adapter ----
 
         // every public type declared in the 9 Task 1 files (LinqProviderAdapter declares none)
-        private static readonly Type[] __linqLeafTypes =
+        private static readonly Type[] s_linqLeafTypes =
         {
             typeof(DateTimeUnit), typeof(WindowTimeUnit), typeof(ExponentialMovingAverageWeighting), typeof(ExponentialMovingAverageAlphaWeighting),
             typeof(ExponentialMovingAveragePositionalWeighting), typeof(LookupResult<,>), typeof(ExpressionNotSupportedException),
@@ -305,7 +305,7 @@ namespace MongoDB.Driver.Tests
 
         // the only reference-typed positions that are nullable: the logged stages are null until the query executes, and the
         // exception message (the 1e exception rule: every message parameter is string?; NotSupportedException tolerates null)
-        private static readonly string[] __linqLeafNullable =
+        private static readonly string[] s_linqLeafNullable =
         {
             "IMongoQueryProvider.LoggedStages", "IQueryableExtensions.GetLoggedStages()", "ExpressionNotSupportedException..ctor(message)"
         };
@@ -314,10 +314,10 @@ namespace MongoDB.Driver.Tests
         public void Linq_leaf_and_provider_types_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = Sweep(__linqLeafTypes, __linqLeafNullable, failures);
+            var visited = Sweep(s_linqLeafTypes, s_linqLeafNullable, failures);
 
             failures.Should().BeEmpty();
-            visited.Should().Contain(__linqLeafNullable, "every allow-listed position exists");
+            visited.Should().Contain(s_linqLeafNullable, "every allow-listed position exists");
             visited.Should().Contain(new[]
             {
                 "DateTimeUnit.Day", "DateTimeUnit.WeekStartingMonday", "DateTimeUnit.Year", "DateTimeUnit.StartOfWeek", "DateTimeUnit.Unit",
@@ -574,13 +574,13 @@ namespace MongoDB.Driver.Tests
         }
 
         // the 5 Task 2 classes (all LINQ-only stubs)
-        private static readonly Type[] __scalarStubTypes =
+        private static readonly Type[] s_scalarStubTypes =
         {
             typeof(Mql), typeof(DateTimeExtensions), typeof(NullableDateTimeExtensions), typeof(StringExtensions), typeof(LinqExtensions)
         };
 
         // N1: the only nullable reference-typed positions, keyed "Type.Method#arity(parameter)" (a key covers every overload of that arity)
-        private static readonly string[] __scalarStubNullable =
+        private static readonly string[] s_scalarStubNullable =
         {
             // N1 (a) the 1k FilterDefinitionBuilder twins (U2): StringIn/StringNin/AnyStringIn/AnyStringNin x2 each, EncStr* x4
             "StringExtensions.StringIn#2(s)", "StringExtensions.StringNin#2(s)", "StringExtensions.AnyStringIn#2(s)", "StringExtensions.AnyStringNin#2(s)",
@@ -604,10 +604,10 @@ namespace MongoDB.Driver.Tests
                 foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
                 {
                     var arity = method.GetParameters().Length;
-                    CheckPosition(__context.Create(method.ReturnParameter), $"{type.Name}.{method.Name}#{arity}()", visited, failures, nullable);
+                    CheckPosition(s_context.Create(method.ReturnParameter), $"{type.Name}.{method.Name}#{arity}()", visited, failures, nullable);
                     foreach (var parameter in method.GetParameters())
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}#{arity}({parameter.Name})", visited, failures, nullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{method.Name}#{arity}({parameter.Name})", visited, failures, nullable);
                     }
                 }
             }
@@ -619,12 +619,12 @@ namespace MongoDB.Driver.Tests
         public void Scalar_stubs_and_Mql_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepStubs(__scalarStubTypes, __scalarStubNullable, failures);
+            var visited = SweepStubs(s_scalarStubTypes, s_scalarStubNullable, failures);
 
             failures.Should().BeEmpty();
-            visited.Should().Contain(__scalarStubNullable, "every allow-listed position exists");
+            visited.Should().Contain(s_scalarStubNullable, "every allow-listed position exists");
             // the 4 receiver keys cover 2 overloads each
-            visited.Count(__scalarStubNullable.Contains).Should().Be(23);
+            visited.Count(s_scalarStubNullable.Contains).Should().Be(23);
             visited.Should().Contain(new[]
             {
                 "Mql.Constant#2(serializer)", "Mql.DateFromString#1(dateString)", "Mql.DateFromString#2(dateString)", "Mql.DateFromString#3(dateString)",
@@ -671,7 +671,7 @@ namespace MongoDB.Driver.Tests
             }
 
             // the defaults are unchanged and no flow attribute is added anywhere
-            foreach (var method in __scalarStubTypes.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)))
+            foreach (var method in s_scalarStubTypes.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)))
             {
                 FlowAttributes(method.ReturnParameter).Should().BeEmpty(method.Name);
                 foreach (var parameter in method.GetParameters())
@@ -831,7 +831,7 @@ namespace MongoDB.Driver.Tests
                 .ToArray();
             windowParameters.Should().HaveCount(133);
             windowParameters.Should().OnlyContain(p => p.ParameterType == typeof(SetWindowFieldsWindow) && p.HasDefaultValue && p.DefaultValue == null);
-            windowParameters.Should().OnlyContain(p => __context.Create(p).ReadState == NullabilityState.Nullable);
+            windowParameters.Should().OnlyContain(p => s_context.Create(p).ReadState == NullabilityState.Nullable);
             typeof(ISetWindowFieldsPartitionExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly).Should().HaveCount(138);
             typeof(MongoEnumerable).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly).Should().HaveCount(98);
         }
@@ -907,7 +907,7 @@ namespace MongoDB.Driver.Tests
                     twinParameters.Should().NotBeEmpty($"Enumerable.{method.Name} has a parameter {parameter.Name}");
                     foreach (var twinParameter in twinParameters)
                     {
-                        __context.Create(parameter).ReadState.Should().Be(__context.Create(twinParameter).ReadState, $"MongoEnumerable.{method.Name}({parameter.Name}) vs Enumerable");
+                        s_context.Create(parameter).ReadState.Should().Be(s_context.Create(twinParameter).ReadState, $"MongoEnumerable.{method.Name}({parameter.Name}) vs Enumerable");
                         compared++;
                     }
                 }
@@ -976,7 +976,7 @@ namespace MongoDB.Driver.Tests
         // the only nullable reference-typed positions of MongoQueryable, keyed "MongoQueryable.Method#arity(parameter)" (a key
         // covers every overload of that arity): the optional serializers (row 70 shape), the Densify partitionByFields shells
         // (the 1k stage mirror, row 130), the Search/SearchMeta/VectorSearch options (the 1k/1m stage mirror)
-        private static readonly string[] __mongoQueryableNullable =
+        private static readonly string[] s_mongoQueryableNullable =
         {
             "MongoQueryable.AppendStage#3(resultSerializer)", "MongoQueryable.As#2(resultSerializer)",
             "MongoQueryable.Densify#4(partitionByFields)",
@@ -992,7 +992,7 @@ namespace MongoDB.Driver.Tests
         public void MongoQueryable_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepStubs(new[] { typeof(MongoQueryable) }, __mongoQueryableNullable, failures);
+            var visited = SweepStubs(new[] { typeof(MongoQueryable) }, s_mongoQueryableNullable, failures);
 
             // U1: the 4 Densify selector results are object? (field x2, the partitionByFields elements x2); nothing else nested is nullable
             failures.Should().BeEquivalentTo(new[]
@@ -1000,9 +1000,9 @@ namespace MongoDB.Driver.Tests
                 "MongoQueryable.Densify#4(field) nested Object is Nullable", "MongoQueryable.Densify#4(field) nested Object is Nullable",
                 "MongoQueryable.Densify#4(partitionByFields) nested Object is Nullable", "MongoQueryable.Densify#4(partitionByFields) nested Object is Nullable"
             });
-            visited.Should().Contain(__mongoQueryableNullable, "every allow-listed position exists");
+            visited.Should().Contain(s_mongoQueryableNullable, "every allow-listed position exists");
             // Densify and VectorSearch keys cover 2 overloads each
-            visited.Count(__mongoQueryableNullable.Contains).Should().Be(12);
+            visited.Count(s_mongoQueryableNullable.Contains).Should().Be(12);
             visited.Should().Contain(new[]
             {
                 "MongoQueryable.AnyAsync#2(source)", "MongoQueryable.AppendStage#3(stage)", "MongoQueryable.Densify#4(range)",
@@ -1120,7 +1120,7 @@ namespace MongoDB.Driver.Tests
                     .Single(m => m.GetParameters().Select(p => p.Name + ":" + Shape(p.ParameterType)).SequenceEqual(parameters.Select(p => p.Name + ":" + Shape(p.ParameterType))));
                 foreach (var (parameter, twinParameter) in parameters.Zip(twin.GetParameters()))
                 {
-                    PositionStates(__context.Create(parameter)).Should().Equal(PositionStates(__context.Create(twinParameter)), $"MongoQueryable.{method.Name}({parameter.Name}) vs PipelineStageDefinitionBuilder");
+                    PositionStates(s_context.Create(parameter)).Should().Equal(PositionStates(s_context.Create(twinParameter)), $"MongoQueryable.{method.Name}({parameter.Name}) vs PipelineStageDefinitionBuilder");
                     compared++;
                 }
             }

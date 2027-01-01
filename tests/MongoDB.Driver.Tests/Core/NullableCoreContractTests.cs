@@ -45,19 +45,19 @@ namespace MongoDB.Driver.Core.Tests
     // to a server.
     public class NullableCoreContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         // true when the compiler emitted NullableAttribute(2) for the parameter's top-level type (i.e. it was written 'T?')
@@ -275,7 +275,7 @@ namespace MongoDB.Driver.Core.Tests
             var implicitOperator = openType.GetMethods().Single(m => m.Name == "op_Implicit");
             foreach (var parameter in new[] { value.ReturnParameter, withDefault.ReturnParameter, withDefault.GetParameters()[0], replaces.GetParameters()[0], ctor.GetParameters()[0], implicitOperator.GetParameters()[0] })
             {
-                __context.Create(parameter).ReadState.Should().NotBe(NullabilityState.Unknown, $"{parameter.Member.Name}.{parameter.Name}");
+                s_context.Create(parameter).ReadState.Should().NotBe(NullabilityState.Unknown, $"{parameter.Member.Name}.{parameter.Name}");
                 IsAnnotatedNullable(parameter).Should().BeFalse($"{parameter.Member.Name}.{parameter.Name}");
             }
 
@@ -1081,8 +1081,8 @@ namespace MongoDB.Driver.Core.Tests
         private static byte NullableFlag(PropertyInfo property, int position) =>
             NullableFlag(property.CustomAttributes, property, position);
 
-        private static readonly string[] __orDefaultCursorMethodNames = ["FirstOrDefault", "FirstOrDefaultAsync", "SingleOrDefault", "SingleOrDefaultAsync"];
-        private static readonly string[] __documentCursorMethodNames = ["First", "FirstAsync", "Single", "SingleAsync"];
+        private static readonly string[] s_orDefaultCursorMethodNames = ["FirstOrDefault", "FirstOrDefaultAsync", "SingleOrDefault", "SingleOrDefaultAsync"];
+        private static readonly string[] s_documentCursorMethodNames = ["First", "FirstAsync", "Single", "SingleAsync"];
 
         // every parameter (the 'this' cursor/source and the processors) is non-null; only the *OrDefault results are TDocument?
         private static void AssertCursorExtensions(Type extensionsType)
@@ -1093,7 +1093,7 @@ namespace MongoDB.Driver.Core.Tests
             {
                 foreach (var parameter in method.GetParameters().Where(p => p.ParameterType != typeof(CancellationToken)))
                 {
-                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{extensionsType.Name}.{method.Name}({parameter.Name})");
+                    s_context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{extensionsType.Name}.{method.Name}({parameter.Name})");
                 }
 
                 var isAsync = typeof(Task).IsAssignableFrom(method.ReturnType);
@@ -1102,11 +1102,11 @@ namespace MongoDB.Driver.Core.Tests
                     Return(method).ReadState.Should().Be(NullabilityState.NotNull, $"{extensionsType.Name}.{method.Name}");
                 }
 
-                if (__orDefaultCursorMethodNames.Contains(method.Name))
+                if (s_orDefaultCursorMethodNames.Contains(method.Name))
                 {
                     NullableFlag(method.ReturnParameter, isAsync ? 1 : 0).Should().Be(2, $"{extensionsType.Name}.{method.Name} returns TDocument? (default when empty)");
                 }
-                else if (__documentCursorMethodNames.Contains(method.Name))
+                else if (s_documentCursorMethodNames.Contains(method.Name))
                 {
                     NullableFlag(method.ReturnParameter, isAsync ? 1 : 0).Should().Be(1, $"{extensionsType.Name}.{method.Name} returns TDocument");
                 }
@@ -1129,7 +1129,7 @@ namespace MongoDB.Driver.Core.Tests
         {
             var type = typeof(IAsyncCursor<>);
             var current = type.GetProperty("Current");
-            __context.Create(current).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(current).ReadState.Should().Be(NullabilityState.NotNull);
             NullableFlag(current, 1).Should().Be(1, "Current's elements are TDocument, not TDocument?");
             Return(type.GetMethod("MoveNextAsync")).ReadState.Should().Be(NullabilityState.NotNull);
 
@@ -1325,7 +1325,7 @@ namespace MongoDB.Driver.Core.Tests
             {
                 foreach (var parameter in method.GetParameters().Where(p => !p.ParameterType.IsValueType))
                 {
-                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{method.Name}({parameter.Name})");
+                    s_context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{method.Name}({parameter.Name})");
                 }
 
                 if (method.ReturnType != typeof(void))
@@ -1380,7 +1380,7 @@ namespace MongoDB.Driver.Core.Tests
         private static ChangeStreamDocument<BsonDocument> DeserializeChange(string json) =>
             DeserializeJson(new ChangeStreamDocumentSerializer<BsonDocument>(BsonDocumentSerializer.Instance), json);
 
-        private static readonly string[] __changeStreamDocumentNullableMembers =
+        private static readonly string[] s_changeStreamDocumentNullableMembers =
         [
             "ClusterTime", "CollectionNamespace", "DatabaseNamespace", "DocumentKey", "OperationDescription", "RenameTo", "ResumeToken", "SplitEvent", "UpdateDescription"
         ];
@@ -1389,7 +1389,7 @@ namespace MongoDB.Driver.Core.Tests
         public void ChangeStreamDocument_members_that_can_be_absent_should_be_nullable()
         {
             var type = typeof(ChangeStreamDocument<>);
-            foreach (var name in __changeStreamDocumentNullableMembers)
+            foreach (var name in s_changeStreamDocumentNullableMembers)
             {
                 Property(type, name).ReadState.Should().Be(NullabilityState.Nullable, name);
             }
@@ -1406,7 +1406,7 @@ namespace MongoDB.Driver.Core.Tests
 
             // behavior: an empty document has none of the members
             var empty = DeserializeChange("{ }");
-            foreach (var name in __changeStreamDocumentNullableMembers.Concat(["FullDocument", "FullDocumentBeforeChange", "CollectionUuid", "WallTime"]))
+            foreach (var name in s_changeStreamDocumentNullableMembers.Concat(["FullDocument", "FullDocumentBeforeChange", "CollectionUuid", "WallTime"]))
             {
                 typeof(ChangeStreamDocument<BsonDocument>).GetProperty(name).GetValue(empty).Should().BeNull(name);
             }
@@ -1547,7 +1547,7 @@ namespace MongoDB.Driver.Core.Tests
             }
 
             Property(typeof(ChangeStreamOperationTypeSerializer), "Instance").ReadState.Should().Be(NullabilityState.NotNull);
-            __context.Create(typeof(ChangeStreamNamespaceTypeSerializer).GetField("Instance")).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(typeof(ChangeStreamNamespaceTypeSerializer).GetField("Instance")).ReadState.Should().Be(NullabilityState.NotNull);
 
             var documentSerializerType = typeof(ChangeStreamDocumentSerializer<BsonDocument>);
             Param(Constructor(documentSerializerType, typeof(IBsonSerializer<BsonDocument>)), 0).WriteState.Should().Be(NullabilityState.NotNull);

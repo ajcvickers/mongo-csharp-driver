@@ -58,26 +58,26 @@ namespace MongoDB.Driver.Tests.Authentication
     // obviously fake credentials.
     public class NullableInternalAuthenticationContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, string name) =>
-            __context.Create(method.GetParameters().Single(p => p.Name == name));
+            s_context.Create(method.GetParameters().Single(p => p.Name == name));
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static NullabilityInfo Field(Type type, string name)
         {
             var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             field.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(field);
+            return s_context.Create(field);
         }
 
         private static MethodInfo[] Methods(Type type, string name)
@@ -102,7 +102,7 @@ namespace MongoDB.Driver.Tests.Authentication
                 }
 
                 var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+                s_context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
             }
 
             foreach (var name in nullable)
@@ -222,12 +222,12 @@ namespace MongoDB.Driver.Tests.Authentication
             {
                 foreach (var property in type.GetProperties(flags).Where(p => !IsGenerated(p)))
                 {
-                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
+                    CheckPosition(s_context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
                 }
 
                 foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && !IsGenerated(f)))
                 {
-                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                    CheckPosition(s_context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
                 }
 
                 var methods = type.GetMethods(flags).Where(m => !IsGenerated(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
@@ -238,12 +238,12 @@ namespace MongoDB.Driver.Tests.Authentication
                         : arityKeyed != null && arityKeyed.Contains($"{type.Name}.{method.Name}") ? $"{method.Name}/{method.GetParameters().Length}" : method.Name;
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{name}()", visited, failures, nullable);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{name}()", visited, failures, nullable);
                     }
 
                     foreach (var parameter in method.GetParameters().Where(p => !IsValueByRef(p)))
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{name}({parameter.Name})", visited, failures, nullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{name}({parameter.Name})", visited, failures, nullable);
                     }
                 }
             }
@@ -314,12 +314,12 @@ namespace MongoDB.Driver.Tests.Authentication
                     if (widenedParameters.Contains($"{interfaceMethod.Name}({interfaceParameters[j].Name})"))
                     {
                         widenedSeen.Add($"{interfaceMethod.Name}({interfaceParameters[j].Name})");
-                        __context.Create(targetParameters[j]).ReadState.Should().Be(NullabilityState.Nullable, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} (widened)");
-                        __context.Create(interfaceParameters[j]).ReadState.Should().Be(NullabilityState.NotNull, $"{@interface.Name}.{interfaceMethod.Name} parameter {interfaceParameters[j].Name} (widened)");
+                        s_context.Create(targetParameters[j]).ReadState.Should().Be(NullabilityState.Nullable, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} (widened)");
+                        s_context.Create(interfaceParameters[j]).ReadState.Should().Be(NullabilityState.NotNull, $"{@interface.Name}.{interfaceMethod.Name} parameter {interfaceParameters[j].Name} (widened)");
                         continue;
                     }
 
-                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                    s_context.Create(targetParameters[j]).ReadState.Should().Be(s_context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
                 }
             }
 
@@ -365,8 +365,8 @@ namespace MongoDB.Driver.Tests.Authentication
                     }
                     else if (!syncParameters[i].ParameterType.IsValueType)
                     {
-                        var syncInfo = __context.Create(syncParameters[i]);
-                        var asyncInfo = __context.Create(allAsyncParameters[i]);
+                        var syncInfo = s_context.Create(syncParameters[i]);
+                        var asyncInfo = s_context.Create(allAsyncParameters[i]);
                         asyncInfo.ReadState.Should().Be(syncInfo.ReadState, because);
                         GenericArgumentStates(asyncInfo).Should().Equal(GenericArgumentStates(syncInfo), because);
                     }
@@ -1077,10 +1077,10 @@ namespace MongoDB.Driver.Tests.Authentication
 
         // ---- Task 3: OIDC and the External cloud credential providers ----
 
-        private static readonly EndPoint[] __oidcEndPoints = { new DnsEndPoint("localhost", 27017) };
+        private static readonly EndPoint[] s_oidcEndPoints = { new DnsEndPoint("localhost", 27017) };
 
         private static OidcConfiguration CreateOidcConfiguration(string principalName, params (string Key, object Value)[] properties) =>
-            new OidcConfiguration(__oidcEndPoints, principalName, properties.Select(p => new KeyValuePair<string, object>(p.Key, p.Value)));
+            new OidcConfiguration(s_oidcEndPoints, principalName, properties.Select(p => new KeyValuePair<string, object>(p.Key, p.Value)));
 
         private static Mock<IOidcCallback> CreateOidcCallback(Func<OidcAccessToken> response)
         {
@@ -1415,7 +1415,7 @@ namespace MongoDB.Driver.Tests.Authentication
             var properties = new[] { new KeyValuePair<string, object>("OIDC_CALLBACK", callback.Object) };
             using var conversation = CreateSaslConversation();
             var description = CreateConnectionDescription();
-            var mechanism = OidcSaslMechanism.Create(new SaslContext { Mechanism = "MONGODB-OIDC", ClusterEndPoints = __oidcEndPoints, Identity = new MongoOidcIdentity(), MechanismProperties = properties }, factory.Object);
+            var mechanism = OidcSaslMechanism.Create(new SaslContext { Mechanism = "MONGODB-OIDC", ClusterEndPoints = s_oidcEndPoints, Identity = new MongoOidcIdentity(), MechanismProperties = properties }, factory.Object);
             mechanism.Configuration.PrincipalName.Should().BeNull();
 
             // F2/F13: no cached credentials, no speculative step; the obtain step sends { jwt: token } and ends the conversation
@@ -1464,11 +1464,11 @@ namespace MongoDB.Driver.Tests.Authentication
 
             // F3 exception halves: without an identity the factory throws NullReferenceException, and without end points or mechanism
             // properties (only a registry caller can omit them) the OidcConfiguration guards throw ArgumentNullException, as before
-            Record.Exception(() => OidcSaslMechanism.Create(new SaslContext { Mechanism = "MONGODB-OIDC", ClusterEndPoints = __oidcEndPoints, MechanismProperties = properties }, factory.Object))
+            Record.Exception(() => OidcSaslMechanism.Create(new SaslContext { Mechanism = "MONGODB-OIDC", ClusterEndPoints = s_oidcEndPoints, MechanismProperties = properties }, factory.Object))
                 .Should().BeOfType<NullReferenceException>();
             Record.Exception(() => OidcSaslMechanism.Create(new SaslContext { Mechanism = "MONGODB-OIDC", Identity = new MongoOidcIdentity(), MechanismProperties = properties }, factory.Object))
                 .Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("endPoints");
-            Record.Exception(() => OidcSaslMechanism.Create(new SaslContext { Mechanism = "MONGODB-OIDC", ClusterEndPoints = __oidcEndPoints, Identity = new MongoOidcIdentity() }, factory.Object))
+            Record.Exception(() => OidcSaslMechanism.Create(new SaslContext { Mechanism = "MONGODB-OIDC", ClusterEndPoints = s_oidcEndPoints, Identity = new MongoOidcIdentity() }, factory.Object))
                 .Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("authMechanismProperties");
             factory.Verify(f => f.Get(It.IsAny<OidcConfiguration>()), Times.Once);
         }

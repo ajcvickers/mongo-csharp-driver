@@ -32,13 +32,13 @@ namespace MongoDB.Bson.Tests.IO
     // Contract tests for the nullable rollout of IO/: annotations that encode a deliberate decision must be visible to consumers through reflection.
     public class NullableIOContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
         {
@@ -152,7 +152,7 @@ namespace MongoDB.Bson.Tests.IO
         {
             var property = typeof(IBsonWriter).GetProperty("Settings");
 
-            __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(property).ReadState.Should().Be(NullabilityState.NotNull);
             using var writer = new BsonDocumentWriter(new BsonDocument());
             ((IBsonWriter)writer).Settings.Should().NotBeNull();
         }
@@ -327,7 +327,7 @@ namespace MongoDB.Bson.Tests.IO
             {
                 foreach (var parameter in method.GetParameters().Where(p => !p.ParameterType.IsValueType))
                 {
-                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{method.Name} {parameter.Name}");
+                    s_context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{method.Name} {parameter.Name}");
                 }
             }
 
@@ -397,7 +397,7 @@ namespace MongoDB.Bson.Tests.IO
             var field = typeof(ByteArrayChunk).GetField("_bytes", BindingFlags.Instance | BindingFlags.NonPublic);
             field.Should().NotBeNull();
 
-            __context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
         }
 
         [Fact]
@@ -420,7 +420,7 @@ namespace MongoDB.Bson.Tests.IO
             Param(typeof(ByteBufferSlice).GetConstructors().Single(), 0).WriteState.Should().Be(NullabilityState.NotNull);
             var property = typeof(ByteBufferSlice).GetProperty("Buffer");
             property.Should().NotBeNull();
-            __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(property).ReadState.Should().Be(NullabilityState.NotNull);
             Assert.Throws<ArgumentNullException>(() => new ByteBufferSlice(null, 0, 0));
 
             using var inner = new ByteArrayBuffer(new byte[] { 1, 2, 3 }, isReadOnly: true);
@@ -450,7 +450,7 @@ namespace MongoDB.Bson.Tests.IO
             var field = typeof(SingleChunkBuffer).GetField("_chunk", BindingFlags.Instance | BindingFlags.NonPublic);
             field.Should().NotBeNull();
 
-            __context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
         }
 
         [Fact]
@@ -470,7 +470,7 @@ namespace MongoDB.Bson.Tests.IO
         {
             var property = typeof(MultiChunkBuffer).GetProperty("ChunkSource");
             property.Should().NotBeNull();
-            __context.Create(property).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(property).ReadState.Should().Be(NullabilityState.Nullable);
 
             using var fromChunks = new MultiChunkBuffer(new IBsonChunk[] { new ByteArrayChunk(4) });
             fromChunks.ChunkSource.Should().BeNull();
@@ -490,7 +490,7 @@ namespace MongoDB.Bson.Tests.IO
             {
                 var field = typeof(MultiChunkBuffer).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
                 field.Should().NotBeNull(name);
-                __context.Create(field).ReadState.Should().Be(NullabilityState.Nullable, name);
+                s_context.Create(field).ReadState.Should().Be(NullabilityState.Nullable, name);
             }
 
             var buffer = new MultiChunkBuffer(new IBsonChunk[] { new ByteArrayChunk(4), new ByteArrayChunk(4) });
@@ -519,7 +519,7 @@ namespace MongoDB.Bson.Tests.IO
         {
             var property = typeof(BsonChunkPool).GetProperty("Default");
             property.Should().NotBeNull();
-            var info = __context.Create(property);
+            var info = s_context.Create(property);
             info.ReadState.Should().Be(NullabilityState.NotNull);
             info.WriteState.Should().Be(NullabilityState.NotNull);
 
@@ -532,7 +532,7 @@ namespace MongoDB.Bson.Tests.IO
         {
             var field = typeof(BsonChunkPool).GetField("_chunks", BindingFlags.Instance | BindingFlags.NonPublic);
             field.Should().NotBeNull();
-            __context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
 
             var pool = new BsonChunkPool(2, 16);
             using (var chunk = pool.GetChunk(1))
@@ -551,7 +551,7 @@ namespace MongoDB.Bson.Tests.IO
             foreach (var type in new[] { typeof(InputBufferChunkSource), typeof(OutputBufferChunkSource) })
             {
                 Param(type.GetConstructors().Single(), 0).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
-                __context.Create(type.GetProperty("BaseSource")).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
+                s_context.Create(type.GetProperty("BaseSource")).ReadState.Should().Be(NullabilityState.NotNull, type.Name);
             }
 
             Assert.Throws<ArgumentNullException>(() => new InputBufferChunkSource(null));
@@ -569,14 +569,14 @@ namespace MongoDB.Bson.Tests.IO
         {
             var type = typeof(ByteArrayBuffer).Assembly.GetType("MongoDB.Bson.IO.ThreadStaticBuffer");
             type.Should().NotBeNull();
-            var field = type.GetField("__buffer", BindingFlags.Static | BindingFlags.NonPublic);
+            var field = type.GetField("s_buffer", BindingFlags.Static | BindingFlags.NonPublic);
             field.Should().NotBeNull();
-            __context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
 
             using var rented = ThreadStaticBuffer.RentBuffer(10);
             rented.Bytes.Should().NotBeNull();
             rented.Bytes.Length.Should().BeGreaterOrEqualTo(10);
-            __context.Create(typeof(ThreadStaticBuffer.RentedBuffer).GetProperty("Bytes")).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(typeof(ThreadStaticBuffer.RentedBuffer).GetProperty("Bytes")).ReadState.Should().Be(NullabilityState.NotNull);
         }
 
         [Fact]
@@ -600,7 +600,7 @@ namespace MongoDB.Bson.Tests.IO
             }
             var field = typeof(JsonBuffer).GetField("_reader", BindingFlags.Instance | BindingFlags.NonPublic);
             field.Should().NotBeNull();
-            __context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(field).ReadState.Should().Be(NullabilityState.Nullable);
 
             Assert.Throws<ArgumentNullException>(() => new JsonBuffer((string)null));
             Assert.Throws<ArgumentNullException>(() => new JsonBuffer((TextReader)null));
@@ -733,7 +733,7 @@ namespace MongoDB.Bson.Tests.IO
         {
             var field = typeof(ByteBufferStream).GetField("_buffer", BindingFlags.Instance | BindingFlags.NonPublic);
             field.Should().NotBeNull();
-            __context.Create(field).ReadState.Should().Be(NullabilityState.NotNull);
+            s_context.Create(field).ReadState.Should().Be(NullabilityState.NotNull);
             field.IsInitOnly.Should().BeTrue();
 
             using var buffer = new ByteArrayBuffer(new byte[4]);
@@ -846,7 +846,7 @@ namespace MongoDB.Bson.Tests.IO
             decoder.Inform("missing");
             decoder.Found.Should().BeFalse();
             decoder.Value.Should().BeNull();
-            __context.Create(typeof(TrieNameDecoder<string>).GetProperty("Value")).ReadState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(typeof(TrieNameDecoder<string>).GetProperty("Value")).ReadState.Should().Be(NullabilityState.Nullable);
         }
 
         [Fact]
@@ -914,14 +914,14 @@ namespace MongoDB.Bson.Tests.IO
         {
             var property = type.GetProperty(name, flags);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static NullabilityInfo Field(Type type, string name)
         {
             var field = type.GetField(name, BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
             field.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(field);
+            return s_context.Create(field);
         }
 
         private static Type InternalType(string name)
@@ -1222,7 +1222,7 @@ namespace MongoDB.Bson.Tests.IO
             var attribute = outParameter.GetCustomAttribute<NotNullWhenAttribute>();
             attribute.Should().NotBeNull();
             attribute.ReturnValue.Should().BeTrue();
-            __context.Create(outParameter).WriteState.Should().Be(NullabilityState.Nullable);
+            s_context.Create(outParameter).WriteState.Should().Be(NullabilityState.Nullable);
 
             var array = new BsonArray { 1 };
             var root = Activator.CreateInstance(type, BindingFlags.NonPublic | BindingFlags.Instance, null, new object[] { null, ContextType.Array, array }, null);

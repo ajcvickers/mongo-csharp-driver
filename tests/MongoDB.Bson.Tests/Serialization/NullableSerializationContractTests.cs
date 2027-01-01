@@ -41,19 +41,19 @@ namespace MongoDB.Bson.Tests.Serialization
     [Collection(RegisterObjectSerializerFixture.CollectionName)]
     public class NullableSerializationContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         // true when the compiler emitted NullableAttribute(2) for the parameter's top-level type (i.e. it was written 'T?')
@@ -993,18 +993,18 @@ namespace MongoDB.Bson.Tests.Serialization
             Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
             foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Static))
             {
-                __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
+                s_context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
                 property.GetValue(null).Should().NotBeNull();
             }
             foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => !p.PropertyType.IsValueType))
             {
-                __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
+                s_context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
             }
             foreach (var constructor in type.GetConstructors())
             {
                 foreach (var parameter in constructor.GetParameters().Where(p => !p.ParameterType.IsValueType))
                 {
-                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}({parameter.Name})");
+                    s_context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}({parameter.Name})");
                 }
             }
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => m.Name.StartsWith("With")))
@@ -1012,7 +1012,7 @@ namespace MongoDB.Bson.Tests.Serialization
                 Return(method).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{method.Name}");
                 foreach (var parameter in method.GetParameters().Where(p => !p.ParameterType.IsValueType))
                 {
-                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{method.Name}({parameter.Name})");
+                    s_context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{method.Name}({parameter.Name})");
                 }
             }
 
@@ -1178,7 +1178,7 @@ namespace MongoDB.Bson.Tests.Serialization
             Param(NonPublicMethod(type, "SerializeValue"), 2).WriteState.Should().Be(NullabilityState.NotNull, type.Name);
             foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Static))
             {
-                __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
+                s_context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
                 property.GetValue(null).Should().NotBeNull();
             }
 
@@ -1441,7 +1441,7 @@ namespace MongoDB.Bson.Tests.Serialization
             }
             if (serializeValue != null)
             {
-                __context.Create(serializeValue).WriteState.Should().NotBe(NullabilityState.Unknown, serializeValue.Member.DeclaringType.Name);
+                s_context.Create(serializeValue).WriteState.Should().NotBe(NullabilityState.Unknown, serializeValue.Member.DeclaringType.Name);
                 IsAnnotatedNullable(serializeValue).Should().BeFalse(serializeValue.Member.DeclaringType.Name);
             }
         }
@@ -1483,7 +1483,7 @@ namespace MongoDB.Bson.Tests.Serialization
             Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
             foreach (var name in new[] { "AllAllowedTypes", "DefaultAllowedTypes", "Instance", "NoAllowedTypes" })
             {
-                __context.Create(type.GetProperty(name, BindingFlags.Public | BindingFlags.Static)).ReadState.Should().Be(NullabilityState.NotNull, name);
+                s_context.Create(type.GetProperty(name, BindingFlags.Public | BindingFlags.Static)).ReadState.Should().Be(NullabilityState.NotNull, name);
             }
             foreach (var name in new[] { "AllowedDeserializationTypes", "AllowedSerializationTypes", "DiscriminatorConvention" })
             {
@@ -1544,7 +1544,7 @@ namespace MongoDB.Bson.Tests.Serialization
             Return(create).ReadState.Should().Be(NullabilityState.NotNull);
             foreach (var property in factory.GetProperties(BindingFlags.Public | BindingFlags.Static))
             {
-                __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, property.Name);
+                s_context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, property.Name);
                 property.GetValue(null).Should().NotBeNull();
             }
             Property(typeof(INullableSerializer), "ValueSerializer").ReadState.Should().Be(NullabilityState.NotNull);
@@ -2214,7 +2214,7 @@ namespace MongoDB.Bson.Tests.Serialization
                 Return(method).ReadState.Should().Be(NullabilityState.NotNull, method.Name);
                 foreach (var parameter in method.GetParameters().Where(p => !p.ParameterType.IsValueType))
                 {
-                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{method.Name}({parameter.Name})");
+                    s_context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"{method.Name}({parameter.Name})");
                 }
             }
 

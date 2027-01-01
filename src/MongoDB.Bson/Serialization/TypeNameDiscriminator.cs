@@ -27,7 +27,7 @@ namespace MongoDB.Bson.Serialization
     /// </summary>
     public static class TypeNameDiscriminator
     {
-        private static readonly HashSet<Assembly> __wellKnownAssemblies = new HashSet<Assembly>();
+        private static readonly HashSet<Assembly> s_wellKnownAssemblies = new HashSet<Assembly>();
 
         static TypeNameDiscriminator()
         {
@@ -43,7 +43,7 @@ namespace MongoDB.Bson.Serialization
             foreach (var type in representativeTypes)
             {
                 var assembly = type.GetTypeInfo().Assembly;
-                __wellKnownAssemblies.Add(assembly);
+                s_wellKnownAssemblies.Add(assembly);
             }
         }
 
@@ -60,7 +60,7 @@ namespace MongoDB.Bson.Serialization
                 return type;
             }
 
-            foreach (var assembly in __wellKnownAssemblies)
+            foreach (var assembly in s_wellKnownAssemblies)
             {
                 type = assembly.GetType(typeName);
                 if (type != null)
@@ -136,7 +136,7 @@ namespace MongoDB.Bson.Serialization
 
             var assembly = typeInfo.Assembly;
             string? assemblyName = null;
-            if (!__wellKnownAssemblies.Contains(assembly))
+            if (!s_wellKnownAssemblies.Contains(assembly))
             {
                 assemblyName = assembly.FullName!; // invariant: none (deliberate, unchanged): null only for a custom Assembly subclass, which threw ArgumentNullException in Regex.Match before
                 Match match = Regex.Match(assemblyName, "(?<dll>[^,]+), Version=[^,]+, Culture=[^,]+, PublicKeyToken=(?<token>[^,]+)");

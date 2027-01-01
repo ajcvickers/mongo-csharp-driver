@@ -28,12 +28,12 @@ namespace MongoDB.Driver
     public sealed class WriteConcern : IEquatable<WriteConcern>, IConvertibleToBsonDocument
     {
         #region static
-        private static readonly WriteConcern __acknowledged = new WriteConcern();
-        private static readonly WriteConcern __unacknowledged = new WriteConcern(0);
-        private static readonly WriteConcern __w1 = new WriteConcern(1);
-        private static readonly WriteConcern __w2 = new WriteConcern(2);
-        private static readonly WriteConcern __w3 = new WriteConcern(3);
-        private static readonly WriteConcern __wMajority = new WriteConcern("majority");
+        private static readonly WriteConcern s_acknowledged = new WriteConcern();
+        private static readonly WriteConcern s_unacknowledged = new WriteConcern(0);
+        private static readonly WriteConcern s_w1 = new WriteConcern(1);
+        private static readonly WriteConcern s_w2 = new WriteConcern(2);
+        private static readonly WriteConcern s_w3 = new WriteConcern(3);
+        private static readonly WriteConcern s_wMajority = new WriteConcern("majority");
 
         /// <summary>
         /// Gets an instance of WriteConcern that represents an acknowledged write concern.
@@ -43,7 +43,7 @@ namespace MongoDB.Driver
         /// </value>
         public static WriteConcern Acknowledged
         {
-            get { return __acknowledged; }
+            get { return s_acknowledged; }
         }
 
         /// <summary>
@@ -54,7 +54,7 @@ namespace MongoDB.Driver
         /// </value>
         public static WriteConcern Unacknowledged
         {
-            get { return __unacknowledged; }
+            get { return s_unacknowledged; }
         }
 
         /// <summary>
@@ -65,7 +65,7 @@ namespace MongoDB.Driver
         /// </value>
         public static WriteConcern W1
         {
-            get { return __w1; }
+            get { return s_w1; }
         }
 
         /// <summary>
@@ -76,7 +76,7 @@ namespace MongoDB.Driver
         /// </value>
         public static WriteConcern W2
         {
-            get { return __w2; }
+            get { return s_w2; }
         }
 
         /// <summary>
@@ -87,7 +87,7 @@ namespace MongoDB.Driver
         /// </value>
         public static WriteConcern W3
         {
-            get { return __w3; }
+            get { return s_w3; }
         }
 
         /// <summary>
@@ -98,7 +98,7 @@ namespace MongoDB.Driver
         /// </value>
         public static WriteConcern WMajority
         {
-            get { return __wMajority; }
+            get { return s_wMajority; }
         }
 
         /// <summary>
@@ -578,7 +578,7 @@ namespace MongoDB.Driver
         public sealed class WMode : WValue, IEquatable<WMode>
         {
             #region static
-            private static readonly WMode __majority = new WMode("majority");
+            private static readonly WMode s_majority = new WMode("majority");
 
             /// <summary>
             /// Gets an instance of WValue that represents the majority mode.
@@ -588,7 +588,7 @@ namespace MongoDB.Driver
             /// </value>
             public static WMode Majority
             {
-                get { return __majority; }
+                get { return s_majority; }
             }
             #endregion
 

@@ -34,28 +34,28 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
 {
     internal static class StringExpressionToRegexFilterTranslator
     {
-        private static readonly IReadOnlyMethodInfoSet __modifierOverloads;
-        private static readonly IReadOnlyMethodInfoSet __translatableOverloads;
-        private static readonly IReadOnlyMethodInfoSet __withComparisonTypeOverloads;
-        private static readonly IReadOnlyMethodInfoSet __withIgnoreCaseAndCultureOverloads;
+        private static readonly IReadOnlyMethodInfoSet s_modifierOverloads;
+        private static readonly IReadOnlyMethodInfoSet s_translatableOverloads;
+        private static readonly IReadOnlyMethodInfoSet s_withComparisonTypeOverloads;
+        private static readonly IReadOnlyMethodInfoSet s_withIgnoreCaseAndCultureOverloads;
 
         static StringExpressionToRegexFilterTranslator()
         {
-            __modifierOverloads = MethodInfoSet.Create(
+            s_modifierOverloads = MethodInfoSet.Create(
             [
                 StringMethod.ToLowerOverloads,
                 StringMethod.ToUpperOverloads,
                 StringMethod.TrimOverloads
             ]);
 
-            __translatableOverloads = MethodInfoSet.Create(
+            s_translatableOverloads = MethodInfoSet.Create(
             [
                 StringMethod.ContainsOverloads,
                 StringMethod.EndsWithOverloads,
                 StringMethod.StartsWithOverloads
             ]);
 
-            __withComparisonTypeOverloads = MethodInfoSet.Create(
+            s_withComparisonTypeOverloads = MethodInfoSet.Create(
             [
                 StringMethod.ContainsWithCharAndComparisonType,
                 StringMethod.ContainsWithStringAndComparisonType,
@@ -63,7 +63,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
                 StringMethod.StartsWithWithStringAndComparisonType,
             ]);
 
-            __withIgnoreCaseAndCultureOverloads = MethodInfoSet.Create(
+            s_withIgnoreCaseAndCultureOverloads = MethodInfoSet.Create(
             [
                 StringMethod.EndsWithWithStringAndIgnoreCaseAndCulture,
                 StringMethod.StartsWithWithStringAndIgnoreCaseAndCulture
@@ -76,7 +76,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             {
                 var method = methodCallExpression.Method;
 
-                if (method.IsOneOf(__translatableOverloads))
+                if (method.IsOneOf(s_translatableOverloads))
                 {
                     return true;
                 }
@@ -302,7 +302,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
 
         private static bool IsWithComparisonTypeMethod(MethodInfo method)
         {
-            if (method.IsOneOf(__withComparisonTypeOverloads))
+            if (method.IsOneOf(s_withComparisonTypeOverloads))
             {
                 return true;
             }
@@ -366,7 +366,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
         private static (AstFilterField, Modifiers) TranslateField(TranslationContext context, Expression expression, Expression fieldExpression)
         {
             if (fieldExpression is MethodCallExpression fieldMethodCallExpression &&
-                fieldMethodCallExpression.Method.IsOneOf(__modifierOverloads))
+                fieldMethodCallExpression.Method.IsOneOf(s_modifierOverloads))
             {
                 var (field, modifiers) = TranslateField(context, expression, fieldMethodCallExpression.Object!); // invariant: an instance method call always has an Object (it is null only for static calls)
                 modifiers = TranslateModifier(modifiers, fieldMethodCallExpression);
@@ -448,7 +448,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             {
                 modifiers = TranslateComparisonType(modifiers, expression, arguments[1]);
             }
-            if (method.IsOneOf(__withIgnoreCaseAndCultureOverloads))
+            if (method.IsOneOf(s_withIgnoreCaseAndCultureOverloads))
             {
                 modifiers = TranslateIgnoreCase(modifiers, expression, arguments[1]);
                 modifiers = TranslateCulture(modifiers, expression, arguments[2]);

@@ -43,21 +43,21 @@ namespace MongoDB.Driver.Tests
     // BsonClassMap.Freeze may register the object class map in the default registry, which is harmless and repeatable.
     public class NullableRootOptionsContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
-        private static readonly ConnectionId __connectionId = new ConnectionId(new ServerId(new ClusterId(1), new DnsEndPoint("localhost", 27017)), 2);
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
+        private static readonly ConnectionId s_connectionId = new ConnectionId(new ServerId(new ClusterId(1), new DnsEndPoint("localhost", 27017)), 2);
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
                 ?? type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
@@ -98,7 +98,7 @@ namespace MongoDB.Driver.Tests
         {
             var processedRequests = new[] { new InsertOneModel<BsonDocument>(new BsonDocument("_id", 1)) };
             var result = new BulkWriteResult<BsonDocument>.Acknowledged(1, 0, 0, 1, 0, processedRequests, new List<BulkWriteUpsert>());
-            return new MongoBulkWriteException<BsonDocument>(__connectionId, result, writeErrors, writeConcernError, new List<WriteModel<BsonDocument>>());
+            return new MongoBulkWriteException<BsonDocument>(s_connectionId, result, writeErrors, writeConcernError, new List<WriteModel<BsonDocument>>());
         }
 
         // ---- WriteModelType and the WriteModel<TDocument> base ----
@@ -568,7 +568,7 @@ namespace MongoDB.Driver.Tests
             exception.WriteError.Should().BeSameAs(writeError);
             exception.WriteError.Category.Should().Be(ServerErrorCategory.DuplicateKey);
             exception.WriteConcernError.Should().BeNull();
-            new MongoWriteException(__connectionId, null, null, null).Message.Should().Be("A write operation resulted in an error.");
+            new MongoWriteException(s_connectionId, null, null, null).Message.Should().Be("A write operation resulted in an error.");
         }
 
         // ---- MongoBulkWriteException / MongoBulkWriteException<TDocument> ----
@@ -615,15 +615,15 @@ namespace MongoDB.Driver.Tests
 
             var result = new BulkWriteResult<BsonDocument>.Unacknowledged(0, new List<WriteModel<BsonDocument>>());
             // writeErrors and unprocessedRequests are copied with ToList, which throws for null
-            AssertThrowsArgumentNull("source", () => new MongoBulkWriteException<BsonDocument>(__connectionId, result, null, null, new List<WriteModel<BsonDocument>>()));
-            AssertThrowsArgumentNull("source", () => new MongoBulkWriteException<BsonDocument>(__connectionId, result, new List<BulkWriteError>(), null, null));
+            AssertThrowsArgumentNull("source", () => new MongoBulkWriteException<BsonDocument>(s_connectionId, result, null, null, new List<WriteModel<BsonDocument>>()));
+            AssertThrowsArgumentNull("source", () => new MongoBulkWriteException<BsonDocument>(s_connectionId, result, new List<BulkWriteError>(), null, null));
             // result is unguarded (both creators pass a converted result); a null is stored as before
-            new MongoBulkWriteException<BsonDocument>(__connectionId, null, new List<BulkWriteError>(), null, new List<WriteModel<BsonDocument>>()).Result.Should().BeNull();
+            new MongoBulkWriteException<BsonDocument>(s_connectionId, null, new List<BulkWriteError>(), null, new List<WriteModel<BsonDocument>>()).Result.Should().BeNull();
         }
 
         // ---- Client bulk write: BulkWriteModel and the six BulkWrite*Model<TDocument> ----
 
-        private static readonly CollectionNamespace __namespace = CollectionNamespace.FromFullName("db.coll");
+        private static readonly CollectionNamespace s_namespace = CollectionNamespace.FromFullName("db.coll");
 
         private static void AssertParams(ConstructorInfo ctor, NullabilityState[] states)
         {
@@ -648,7 +648,7 @@ namespace MongoDB.Driver.Tests
 
             AssertThrowsArgumentNull("collectionNamespace", () => new BulkWriteDeleteOneModel<BsonDocument>((CollectionNamespace)null, Filter()));
             AssertThrowsArgumentNull("fullName", () => new BulkWriteDeleteOneModel<BsonDocument>((string)null, Filter()));
-            new BulkWriteDeleteOneModel<BsonDocument>("db.coll", Filter()).Namespace.Should().Be(__namespace);
+            new BulkWriteDeleteOneModel<BsonDocument>("db.coll", Filter()).Namespace.Should().Be(s_namespace);
         }
 
         [Fact]
@@ -660,7 +660,7 @@ namespace MongoDB.Driver.Tests
 
             // Document is a bare TDocument (reflection reports a bare type parameter as Unknown on some TFMs, so only behavior is pinned)
             new BulkWriteInsertOneModel<BsonDocument>("db.coll", null).Document.Should().BeNull();
-            new BulkWriteInsertOneModel<BsonDocument>(__namespace, null).Document.Should().BeNull();
+            new BulkWriteInsertOneModel<BsonDocument>(s_namespace, null).Document.Should().BeNull();
         }
 
         [Theory]
@@ -680,14 +680,14 @@ namespace MongoDB.Driver.Tests
         public void BulkWrite_delete_models_behavior_should_be_unchanged()
         {
             AssertThrowsArgumentNull("filter", () => new BulkWriteDeleteOneModel<BsonDocument>("db.coll", null));
-            AssertThrowsArgumentNull("filter", () => new BulkWriteDeleteManyModel<BsonDocument>(__namespace, null));
+            AssertThrowsArgumentNull("filter", () => new BulkWriteDeleteManyModel<BsonDocument>(s_namespace, null));
 
             var deleteOne = new BulkWriteDeleteOneModel<BsonDocument>("db.coll", Filter());
             deleteOne.Collation.Should().BeNull();
             deleteOne.Hint.Should().BeNull();
-            new BulkWriteDeleteOneModel<BsonDocument>(__namespace, Filter(), new Collation("en"), "x_1") { Hint = null }.Hint.Should().BeNull();
+            new BulkWriteDeleteOneModel<BsonDocument>(s_namespace, Filter(), new Collation("en"), "x_1") { Hint = null }.Hint.Should().BeNull();
 
-            var deleteMany = new BulkWriteDeleteManyModel<BsonDocument>(__namespace, Filter());
+            var deleteMany = new BulkWriteDeleteManyModel<BsonDocument>(s_namespace, Filter());
             deleteMany.Collation.Should().BeNull();
             deleteMany.Hint.Should().BeNull();
             new BulkWriteDeleteManyModel<BsonDocument>("db.coll", Filter(), collation: null, hint: null).Filter.Should().NotBeNull();
@@ -723,15 +723,15 @@ namespace MongoDB.Driver.Tests
         public void BulkWriteUpdateOneModel_behavior_should_be_unchanged()
         {
             AssertThrowsArgumentNull("filter", () => new BulkWriteUpdateOneModel<BsonDocument>("db.coll", null, Update()));
-            AssertThrowsArgumentNull("update", () => new BulkWriteUpdateOneModel<BsonDocument>(__namespace, Filter(), null));
-            AssertThrowsArgumentNull("filter", () => new BulkWriteUpdateOneModel<BsonDocument>(__namespace, null, Update(), (SortDefinition<BsonDocument>)null));
+            AssertThrowsArgumentNull("update", () => new BulkWriteUpdateOneModel<BsonDocument>(s_namespace, Filter(), null));
+            AssertThrowsArgumentNull("filter", () => new BulkWriteUpdateOneModel<BsonDocument>(s_namespace, null, Update(), (SortDefinition<BsonDocument>)null));
 
             foreach (var model in new[]
             {
                 new BulkWriteUpdateOneModel<BsonDocument>("db.coll", Filter(), Update()),
-                new BulkWriteUpdateOneModel<BsonDocument>(__namespace, Filter(), Update()),
+                new BulkWriteUpdateOneModel<BsonDocument>(s_namespace, Filter(), Update()),
                 new BulkWriteUpdateOneModel<BsonDocument>("db.coll", Filter(), Update(), (SortDefinition<BsonDocument>)null),
-                new BulkWriteUpdateOneModel<BsonDocument>(__namespace, Filter(), Update(), (SortDefinition<BsonDocument>)null)
+                new BulkWriteUpdateOneModel<BsonDocument>(s_namespace, Filter(), Update(), (SortDefinition<BsonDocument>)null)
             })
             {
                 model.ArrayFilters.Should().BeNull();
@@ -742,8 +742,8 @@ namespace MongoDB.Driver.Tests
             }
 
             // the init accessors are unguarded: a null is stored as before
-            new BulkWriteUpdateOneModel<BsonDocument>(__namespace, Filter(), Update()) { Filter = null }.Filter.Should().BeNull();
-            new BulkWriteUpdateOneModel<BsonDocument>(__namespace, Filter(), Update(), isUpsert: true) { Sort = null, ArrayFilters = null }.IsUpsert.Should().BeTrue();
+            new BulkWriteUpdateOneModel<BsonDocument>(s_namespace, Filter(), Update()) { Filter = null }.Filter.Should().BeNull();
+            new BulkWriteUpdateOneModel<BsonDocument>(s_namespace, Filter(), Update(), isUpsert: true) { Sort = null, ArrayFilters = null }.IsUpsert.Should().BeTrue();
         }
 
         [Fact]
@@ -768,14 +768,14 @@ namespace MongoDB.Driver.Tests
         public void BulkWriteUpdateManyModel_behavior_should_be_unchanged()
         {
             AssertThrowsArgumentNull("filter", () => new BulkWriteUpdateManyModel<BsonDocument>("db.coll", null, Update()));
-            AssertThrowsArgumentNull("update", () => new BulkWriteUpdateManyModel<BsonDocument>(__namespace, Filter(), null));
+            AssertThrowsArgumentNull("update", () => new BulkWriteUpdateManyModel<BsonDocument>(s_namespace, Filter(), null));
 
             var model = new BulkWriteUpdateManyModel<BsonDocument>("db.coll", Filter(), Update());
             model.ArrayFilters.Should().BeNull();
             model.Collation.Should().BeNull();
             model.Hint.Should().BeNull();
             model.IsUpsert.Should().BeFalse();
-            new BulkWriteUpdateManyModel<BsonDocument>(__namespace, Filter(), Update(), arrayFilters: new List<ArrayFilterDefinition>()) { ArrayFilters = null }.ArrayFilters.Should().BeNull();
+            new BulkWriteUpdateManyModel<BsonDocument>(s_namespace, Filter(), Update(), arrayFilters: new List<ArrayFilterDefinition>()) { ArrayFilters = null }.ArrayFilters.Should().BeNull();
         }
 
         [Fact]
@@ -802,14 +802,14 @@ namespace MongoDB.Driver.Tests
         public void BulkWriteReplaceOneModel_behavior_should_be_unchanged()
         {
             AssertThrowsArgumentNull("filter", () => new BulkWriteReplaceOneModel<BsonDocument>("db.coll", null, new BsonDocument()));
-            AssertThrowsArgumentNull("filter", () => new BulkWriteReplaceOneModel<BsonDocument>(__namespace, null, new BsonDocument(), (SortDefinition<BsonDocument>)null));
+            AssertThrowsArgumentNull("filter", () => new BulkWriteReplaceOneModel<BsonDocument>(s_namespace, null, new BsonDocument(), (SortDefinition<BsonDocument>)null));
 
             foreach (var model in new[]
             {
                 new BulkWriteReplaceOneModel<BsonDocument>("db.coll", Filter(), new BsonDocument()),
-                new BulkWriteReplaceOneModel<BsonDocument>(__namespace, Filter(), new BsonDocument()),
+                new BulkWriteReplaceOneModel<BsonDocument>(s_namespace, Filter(), new BsonDocument()),
                 new BulkWriteReplaceOneModel<BsonDocument>("db.coll", Filter(), new BsonDocument(), (SortDefinition<BsonDocument>)null),
-                new BulkWriteReplaceOneModel<BsonDocument>(__namespace, Filter(), new BsonDocument(), (SortDefinition<BsonDocument>)null)
+                new BulkWriteReplaceOneModel<BsonDocument>(s_namespace, Filter(), new BsonDocument(), (SortDefinition<BsonDocument>)null)
             })
             {
                 model.Collation.Should().BeNull();
@@ -819,7 +819,7 @@ namespace MongoDB.Driver.Tests
             }
 
             // the replacement is unguarded (ReplacementValidator only rejects non-document BsonValues)
-            new BulkWriteReplaceOneModel<BsonDocument>(__namespace, Filter(), null).Replacement.Should().BeNull();
+            new BulkWriteReplaceOneModel<BsonDocument>(s_namespace, Filter(), null).Replacement.Should().BeNull();
         }
 
         // ---- Client bulk write results ----
@@ -940,7 +940,7 @@ namespace MongoDB.Driver.Tests
             AssertThrowsArgumentNull("connectionId", () => new ClientBulkWriteException(null, "m", writeErrors, null));
 
             // the first throw site passes a null partial result when no batch completed; writeConcernErrors defaults to null
-            var exception = new ClientBulkWriteException(__connectionId, null, writeErrors, null);
+            var exception = new ClientBulkWriteException(s_connectionId, null, writeErrors, null);
             exception.PartialResult.Should().BeNull();
             exception.WriteConcernErrors.Should().BeNull();
             exception.WriteErrors.Should().BeSameAs(writeErrors);
@@ -950,17 +950,17 @@ namespace MongoDB.Driver.Tests
             // labels are copied from a MongoException inner exception and from each write concern error
             var inner = new MongoException("inner");
             inner.AddErrorLabel("InnerLabel");
-            var writeConcernError = new MongoWriteConcernException(__connectionId, "wce", new WriteConcernResult(new BsonDocument("ok", 1)));
+            var writeConcernError = new MongoWriteConcernException(s_connectionId, "wce", new WriteConcernResult(new BsonDocument("ok", 1)));
             writeConcernError.AddErrorLabel("ConcernLabel");
             var partialResult = new ClientBulkWriteResult { Acknowledged = false };
-            var full = new ClientBulkWriteException(__connectionId, "m", writeErrors, partialResult, new[] { writeConcernError }, inner);
+            var full = new ClientBulkWriteException(s_connectionId, "m", writeErrors, partialResult, new[] { writeConcernError }, inner);
             full.PartialResult.Should().BeSameAs(partialResult);
             full.WriteConcernErrors.Should().ContainSingle();
             full.ErrorLabels.Should().BeEquivalentTo("InnerLabel", "ConcernLabel");
-            new ClientBulkWriteException(__connectionId, "m", writeErrors, null) { PartialResult = partialResult }.PartialResult.Should().BeSameAs(partialResult);
+            new ClientBulkWriteException(s_connectionId, "m", writeErrors, null) { PartialResult = partialResult }.PartialResult.Should().BeSameAs(partialResult);
 
             // writeErrors is unguarded (every throw site passes the operation's error dictionary); a null is stored as before
-            new ClientBulkWriteException(__connectionId, "m", null, null).WriteErrors.Should().BeNull();
+            new ClientBulkWriteException(s_connectionId, "m", null, null).WriteErrors.Should().BeNull();
         }
 
         // ---- CRUD, find and change-stream options ----
@@ -2026,7 +2026,7 @@ namespace MongoDB.Driver.Tests
                 Return(create).ReadState.Should().Be(NullabilityState.NotNull);
                 foreach (var parameter in create.GetParameters().Where(p => !p.ParameterType.IsGenericParameter))
                 {
-                    __context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"Create({parameter.ParameterType.Name} {parameter.Name})");
+                    s_context.Create(parameter).WriteState.Should().Be(NullabilityState.NotNull, $"Create({parameter.ParameterType.Name} {parameter.Name})");
                 }
             }
             foreach (var name in new[] { "Days", "Hours", "Milliseconds", "Minutes", "Months", "Quarters", "Seconds", "Weeks", "Years" })

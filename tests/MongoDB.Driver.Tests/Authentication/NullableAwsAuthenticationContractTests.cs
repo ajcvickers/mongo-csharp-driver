@@ -44,26 +44,26 @@ namespace MongoDB.Driver.Tests.Authentication
     // globally.
     public class NullableAwsAuthenticationContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, string name) =>
-            __context.Create(method.GetParameters().Single(p => p.Name == name));
+            s_context.Create(method.GetParameters().Single(p => p.Name == name));
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static NullabilityInfo Field(Type type, string name)
         {
             var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             field.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(field);
+            return s_context.Create(field);
         }
 
         private static MethodInfo[] Methods(Type type, string name)
@@ -88,7 +88,7 @@ namespace MongoDB.Driver.Tests.Authentication
                 }
 
                 var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+                s_context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
             }
 
             foreach (var name in nullable)
@@ -170,12 +170,12 @@ namespace MongoDB.Driver.Tests.Authentication
             {
                 foreach (var property in type.GetProperties(flags).Where(p => !IsGenerated(p)))
                 {
-                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
+                    CheckPosition(s_context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable, checkWriteState: property.SetMethod != null);
                 }
 
                 foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum && !IsGenerated(f)))
                 {
-                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
+                    CheckPosition(s_context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable);
                 }
 
                 var methods = type.GetMethods(flags).Where(m => !IsGenerated(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
@@ -183,12 +183,12 @@ namespace MongoDB.Driver.Tests.Authentication
                 {
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable);
                     }
 
                     foreach (var parameter in method.GetParameters().Where(p => !IsValueByRef(p)))
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable);
                     }
                 }
             }
@@ -229,7 +229,7 @@ namespace MongoDB.Driver.Tests.Authentication
                         continue;
                     }
 
-                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                    s_context.Create(targetParameters[j]).ReadState.Should().Be(s_context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
                 }
             }
         }
@@ -237,7 +237,7 @@ namespace MongoDB.Driver.Tests.Authentication
         // ---- Task 1: credentials, credential sources, signing, clock/RNG and the KMS provider ----
 
         // every type declared in the 9 Task 1 files (SystemClock.cs also declares IClock)
-        private static readonly Type[] __task1Types =
+        private static readonly Type[] s_task1Types =
         {
             typeof(AWSCredentials), typeof(IAWSCredentialsSource), typeof(AWSInstanceCredentialsSource), typeof(AWSFallbackCredentialsSource),
             typeof(AWSKmsProvider), typeof(AWSSignatureVersion4), typeof(IRandomByteGenerator), typeof(RandomByteGenerator), typeof(SystemClock),
@@ -246,7 +246,7 @@ namespace MongoDB.Driver.Tests.Authentication
 
         // the only nullable positions: the session token (absent for permanent credentials; the SigV4 request then has no
         // X-Amz-Security-Token header)
-        private static readonly string[] __task1Nullable =
+        private static readonly string[] s_task1Nullable =
         {
             "AWSCredentials..ctor(sessionToken)", "AWSCredentials.SessionToken",
             "AWSSignatureVersion4.CreateAuthorizationRequest(sessionToken)", "AWSSignatureVersion4.GetRequestHeaders(sessionToken)"
@@ -256,11 +256,11 @@ namespace MongoDB.Driver.Tests.Authentication
         public void Task1_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(__task1Types, __task1Nullable, failures);
+            var visited = SweepAll(s_task1Types, s_task1Nullable, failures);
 
             failures.Should().BeEmpty();
-            __task1Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task1Nullable.Contains(key)).Should().HaveCount(__task1Nullable.Length);
+            s_task1Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task1Nullable.Contains(key)).Should().HaveCount(s_task1Nullable.Length);
             visited.Should().HaveCount(55); // every reference position of the 10 types (independent of the annotations): 6 + 2 + 4 + 5 + 3 + 31 + 1 + 2 + 1 + 0
         }
 
@@ -361,13 +361,13 @@ namespace MongoDB.Driver.Tests.Authentication
         // ---- Task 2: SASL mechanism, steps and registration ----
 
         // every type declared in the 4 Task 2 files
-        private static readonly Type[] __task2Types =
+        private static readonly Type[] s_task2Types =
         {
             typeof(AWSSaslMechanism), typeof(AWSFirstSaslStep), typeof(AWSLastSaslStep), typeof(MongoDB.Driver.Authentication.AWS.ExtensionManagerExtensions)
         };
 
         // A3 (absent explicit credentials select the fallback chain), the 1g ISaslMechanism/ISaslStep shapes (A1, A4)
-        private static readonly string[] __task2Nullable =
+        private static readonly string[] s_task2Nullable =
         {
             "AWSSaslMechanism.CreateAwsCredentialsFromMongoCredentials(username)", "AWSSaslMechanism.CreateAwsCredentialsFromMongoCredentials(password)",
             "AWSSaslMechanism.CreateAwsCredentialsFromMongoCredentials(properties)", "AWSSaslMechanism.CreateAwsCredentialsFromMongoCredentials()",
@@ -382,7 +382,7 @@ namespace MongoDB.Driver.Tests.Authentication
 
         // the nullable tuple elements of Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> (the sync value-tuple result
         // is not a sweep position; Task2_pins checks its elements)
-        private static readonly string[] __task2NullableNested =
+        private static readonly string[] s_task2NullableNested =
         {
             "AWSFirstSaslStep.ExecuteAsync() nested Byte[] is Nullable", "AWSFirstSaslStep.ExecuteAsync() nested ISaslStep is Nullable",
             "AWSLastSaslStep.ExecuteAsync() nested Byte[] is Nullable", "AWSLastSaslStep.ExecuteAsync() nested ISaslStep is Nullable"
@@ -392,11 +392,11 @@ namespace MongoDB.Driver.Tests.Authentication
         public void Task2_reflection_sweep()
         {
             var failures = new List<string>();
-            var visited = SweepAll(__task2Types, __task2Nullable, failures);
+            var visited = SweepAll(s_task2Types, s_task2Nullable, failures);
 
-            failures.Should().BeEquivalentTo(__task2NullableNested);
-            __task2Nullable.Should().OnlyContain(key => visited.Contains(key));
-            visited.Where(key => __task2Nullable.Contains(key)).Should().HaveCount(__task2Nullable.Length);
+            failures.Should().BeEquivalentTo(s_task2NullableNested);
+            s_task2Nullable.Should().OnlyContain(key => visited.Contains(key));
+            visited.Where(key => s_task2Nullable.Contains(key)).Should().HaveCount(s_task2Nullable.Length);
             visited.Should().HaveCount(66); // every reference position of the 4 types (independent of the annotations): 33 + 11 + 20 + 2
         }
 
@@ -458,7 +458,7 @@ namespace MongoDB.Driver.Tests.Authentication
             AssertInterfaceParity(typeof(AWSLastSaslStep), typeof(ISaslStep));
         }
 
-        private static readonly ConnectionId __connectionId = new ConnectionId(new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017)));
+        private static readonly ConnectionId s_connectionId = new ConnectionId(new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017)));
 
         private static SaslContext CreateSaslContext(MongoIdentity identity, string mechanism = AWSSaslMechanism.MechanismName) =>
             new SaslContext
@@ -485,8 +485,8 @@ namespace MongoDB.Driver.Tests.Authentication
         public void AWSSaslMechanism_does_not_speculate_or_handle_authentication_exceptions()
         {
             var subject = AWSSaslMechanism.Create(CreateSaslContext(new MongoExternalIdentity("access")));
-            var description = new ConnectionDescription(__connectionId, new HelloResult(new BsonDocument { { "ok", 1 }, { "maxWireVersion", MongoDB.Driver.Core.Misc.WireVersion.Server47 } }));
-            using var conversation = new SaslConversation(__connectionId, __connectionId.ServerId.EndPoint);
+            var description = new ConnectionDescription(s_connectionId, new HelloResult(new BsonDocument { { "ok", 1 }, { "maxWireVersion", MongoDB.Driver.Core.Misc.WireVersion.Server47 } }));
+            using var conversation = new SaslConversation(s_connectionId, s_connectionId.ServerId.EndPoint);
             var step = subject.Initialize(conversation, description);
 
             step.Should().BeOfType<AWSFirstSaslStep>();
@@ -544,7 +544,7 @@ namespace MongoDB.Driver.Tests.Authentication
         {
             var nonce = RandomByteGenerator.Instance.Generate(AWSSaslMechanism.ClientNonceLength);
             var subject = new AWSLastSaslStep(nonce, new AWSInstanceCredentialsSource(new AWSCredentials("a", "s", null)), SystemClock.Instance);
-            using var conversation = new SaslConversation(__connectionId, __connectionId.ServerId.EndPoint);
+            using var conversation = new SaslConversation(s_connectionId, s_connectionId.ServerId.EndPoint);
             var serverNonce = nonce.Concat(RandomByteGenerator.Instance.Generate(AWSSaslMechanism.ClientNonceLength)).ToArray();
 
             var unexpected = new BsonDocument { { "s", serverNonce }, { "h", "sts.amazonaws.com" }, { "x", 1 } }.ToBson();

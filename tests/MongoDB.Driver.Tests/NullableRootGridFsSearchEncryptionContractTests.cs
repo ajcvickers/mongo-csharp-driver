@@ -48,30 +48,30 @@ namespace MongoDB.Driver.Tests
     // nothing globally except the default-registry caches that normal driver use also fills (the registries under test are fresh instances).
     public class NullableRootGridFsSearchEncryptionContractTests
     {
-        private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();
+        private static readonly NullabilityInfoContext s_context = new NullabilityInfoContext();
 
         private static NullabilityInfo Param(MethodBase method, int index) =>
-            __context.Create(method.GetParameters()[index]);
+            s_context.Create(method.GetParameters()[index]);
 
         private static NullabilityInfo Param(MethodBase method, string name) =>
-            __context.Create(method.GetParameters().Single(p => p.Name == name));
+            s_context.Create(method.GetParameters().Single(p => p.Name == name));
 
         private static NullabilityInfo Return(MethodInfo method) =>
-            __context.Create(method.ReturnParameter);
+            s_context.Create(method.ReturnParameter);
 
         private static NullabilityInfo Property(Type type, string name)
         {
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
                 ?? type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
             property.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(property);
+            return s_context.Create(property);
         }
 
         private static NullabilityInfo Field(Type type, string name)
         {
             var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             field.Should().NotBeNull($"{type.Name}.{name} should exist");
-            return __context.Create(field);
+            return s_context.Create(field);
         }
 
         private static MethodInfo Method(Type type, string name, params Type[] parameterTypes)
@@ -104,7 +104,7 @@ namespace MongoDB.Driver.Tests
                 }
 
                 var expected = nullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
-                __context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
+                s_context.Create(parameter).ReadState.Should().Be(expected, $"{method.DeclaringType.Name}.{method.Name} parameter {parameter.Name}");
             }
 
             foreach (var name in nullable)
@@ -140,8 +140,8 @@ namespace MongoDB.Driver.Tests
                         continue;
                     }
 
-                    __context.Create(targetParameters[j]).ReadState.Should().Be(__context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
-                    GenericArgumentStates(__context.Create(targetParameters[j])).Should().Equal(GenericArgumentStates(__context.Create(interfaceParameters[j])), $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} type arguments vs {@interface.Name}");
+                    s_context.Create(targetParameters[j]).ReadState.Should().Be(s_context.Create(interfaceParameters[j]).ReadState, $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} vs {@interface.Name}");
+                    GenericArgumentStates(s_context.Create(targetParameters[j])).Should().Equal(GenericArgumentStates(s_context.Create(interfaceParameters[j])), $"{implementer.Name}.{targetMethod.Name} parameter {targetParameters[j].Name} type arguments vs {@interface.Name}");
                 }
             }
         }
@@ -189,7 +189,7 @@ namespace MongoDB.Driver.Tests
 
         // ---- Task 1: AutoEncryptionOptions and the Driver encryption types ----
 
-        private static readonly CollectionNamespace __keyVaultNamespace = CollectionNamespace.FromFullName("keyvault.datakeys");
+        private static readonly CollectionNamespace s_keyVaultNamespace = CollectionNamespace.FromFullName("keyvault.datakeys");
 
         private static Dictionary<string, IReadOnlyDictionary<string, object>> CreateKmsProviders() =>
             new Dictionary<string, IReadOnlyDictionary<string, object>>
@@ -199,8 +199,8 @@ namespace MongoDB.Driver.Tests
 
         // the unset-able reference options (M1: Optional<X?>); tlsOptions defaults to an empty dictionary and the only
         // consumer (LibMongoCryptControllerBase) guards it, so it keeps a non-null type argument (Ruling R1)
-        private static readonly string[] __autoEncryptionOptionalNullable = { "extraOptions", "keyVaultClient", "schemaMap", "encryptedFieldsMap", "kmsConnector" };
-        private static readonly string[] __autoEncryptionOptionalNotNull = { "keyVaultNamespace", "kmsProviders", "tlsOptions", "bypassAutoEncryption" };
+        private static readonly string[] s_autoEncryptionOptionalNullable = { "extraOptions", "keyVaultClient", "schemaMap", "encryptedFieldsMap", "kmsConnector" };
+        private static readonly string[] s_autoEncryptionOptionalNotNull = { "keyVaultNamespace", "kmsProviders", "tlsOptions", "bypassAutoEncryption" };
 
         private static void AssertOptionalParameters(MethodBase method, int expectedOptionalCount)
         {
@@ -208,7 +208,7 @@ namespace MongoDB.Driver.Tests
             optionalParameters.Should().HaveCount(expectedOptionalCount, $"{method.DeclaringType.Name}.{method.Name} Optional<> parameters");
             foreach (var parameter in optionalParameters)
             {
-                var typeArgument = __context.Create(parameter).GenericTypeArguments[0];
+                var typeArgument = s_context.Create(parameter).GenericTypeArguments[0];
                 var typeArgumentType = parameter.ParameterType.GetGenericArguments()[0];
                 if (typeArgumentType.IsGenericType && typeArgumentType.GetGenericTypeDefinition() == typeof(Nullable<>))
                 {
@@ -216,7 +216,7 @@ namespace MongoDB.Driver.Tests
                     continue;
                 }
 
-                var expected = __autoEncryptionOptionalNullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
+                var expected = s_autoEncryptionOptionalNullable.Contains(parameter.Name) ? NullabilityState.Nullable : NullabilityState.NotNull;
                 typeArgument.ReadState.Should().Be(expected, $"{method.Name} {parameter.Name} Optional<> type argument");
                 if (typeArgumentType.IsGenericType)
                 {
@@ -225,7 +225,7 @@ namespace MongoDB.Driver.Tests
                 }
             }
 
-            foreach (var name in __autoEncryptionOptionalNullable.Concat(__autoEncryptionOptionalNotNull))
+            foreach (var name in s_autoEncryptionOptionalNullable.Concat(s_autoEncryptionOptionalNotNull))
             {
                 method.GetParameters().Should().Contain(p => p.Name == name, $"{method.Name} should have a parameter {name}");
             }
@@ -259,7 +259,7 @@ namespace MongoDB.Driver.Tests
             properties.Select(p => p.Name).Should().BeEquivalentTo("EncryptedFieldsMap", "ExtraOptions", "KmsConnector", "KeyVaultClient", "KeyVaultNamespace", "KmsProviders", "TlsOptions", "SchemaMap");
             foreach (var property in properties)
             {
-                var info = __context.Create(property);
+                var info = s_context.Create(property);
                 info.ReadState.Should().Be(nullableProperties.Contains(property.Name) ? NullabilityState.Nullable : NullabilityState.NotNull, property.Name);
                 // dictionary keys, values and inner dictionaries are non-null all the way down
                 GenericArgumentStates(info).Where(s => s != NullabilityState.NotNull).Should().BeEmpty($"{property.Name} type arguments");
@@ -269,7 +269,7 @@ namespace MongoDB.Driver.Tests
             var nullableFields = new[] { "_encryptedFieldsMap", "_extraOptions", "_kmsConnector", "_keyVaultClient", "_schemaMap" };
             foreach (var field in type.GetFields(BindingFlags.NonPublic | BindingFlags.Instance).Where(f => !f.FieldType.IsValueType))
             {
-                __context.Create(field).ReadState.Should().Be(nullableFields.Contains(field.Name) ? NullabilityState.Nullable : NullabilityState.NotNull, field.Name);
+                s_context.Create(field).ReadState.Should().Be(nullableFields.Contains(field.Name) ? NullabilityState.Nullable : NullabilityState.NotNull, field.Name);
             }
 
             Param(Method(type, nameof(Equals), typeof(object)), 0).ReadState.Should().Be(NullabilityState.Nullable);
@@ -284,7 +284,7 @@ namespace MongoDB.Driver.Tests
         public void AutoEncryptionOptions_unset_options_are_null_and_tls_options_default_to_empty()
         {
             var kmsProviders = CreateKmsProviders();
-            var subject = new AutoEncryptionOptions(__keyVaultNamespace, kmsProviders);
+            var subject = new AutoEncryptionOptions(s_keyVaultNamespace, kmsProviders);
 
             subject.KeyVaultClient.Should().BeNull();
             subject.KmsConnector.Should().BeNull();
@@ -292,7 +292,7 @@ namespace MongoDB.Driver.Tests
             subject.SchemaMap.Should().BeNull();
             subject.EncryptedFieldsMap.Should().BeNull();
             subject.TlsOptions.Should().NotBeNull().And.BeEmpty();
-            subject.KeyVaultNamespace.Should().BeSameAs(__keyVaultNamespace);
+            subject.KeyVaultNamespace.Should().BeSameAs(s_keyVaultNamespace);
             subject.KmsProviders.Should().BeSameAs(kmsProviders);
 
             var cryptClientSettings = subject.ToCryptClientSettings();
@@ -306,7 +306,7 @@ namespace MongoDB.Driver.Tests
 
             // an explicit null is the same as unset for the M1 options
             var explicitNulls = new AutoEncryptionOptions(
-                __keyVaultNamespace,
+                s_keyVaultNamespace,
                 kmsProviders,
                 extraOptions: Optional.Create<IReadOnlyDictionary<string, object>>(null),
                 keyVaultClient: Optional.Create<IMongoClient>(null),
@@ -341,13 +341,13 @@ namespace MongoDB.Driver.Tests
             // (LibMongoCryptControllerBase, in MongoDB.Driver.Encryption) throws ArgumentNullException("tlsOptions") when the
             // MongoClient creates its auto-encryption controller
             var kmsProviders = CreateKmsProviders();
-            var subject = new AutoEncryptionOptions(__keyVaultNamespace, kmsProviders, tlsOptions: Optional.Create<IReadOnlyDictionary<string, SslSettings>>(null));
+            var subject = new AutoEncryptionOptions(s_keyVaultNamespace, kmsProviders, tlsOptions: Optional.Create<IReadOnlyDictionary<string, SslSettings>>(null));
 
             subject.TlsOptions.Should().BeNull();
             subject.ToString().Should().Be("{ BypassAutoEncryption : False, KmsProviders : { \"local\" : \"<hidden>\" }, KeyVaultNamespace : \"keyvault.datakeys\" }");
-            subject.Equals(new AutoEncryptionOptions(__keyVaultNamespace, kmsProviders)).Should().BeFalse();
+            subject.Equals(new AutoEncryptionOptions(s_keyVaultNamespace, kmsProviders)).Should().BeFalse();
             subject.With().TlsOptions.Should().BeNull();
-            new AutoEncryptionOptions(__keyVaultNamespace, kmsProviders).With(tlsOptions: Optional.Create<IReadOnlyDictionary<string, SslSettings>>(null)).TlsOptions.Should().BeNull();
+            new AutoEncryptionOptions(s_keyVaultNamespace, kmsProviders).With(tlsOptions: Optional.Create<IReadOnlyDictionary<string, SslSettings>>(null)).TlsOptions.Should().BeNull();
         }
 
         [Fact]
@@ -357,17 +357,17 @@ namespace MongoDB.Driver.Tests
 
             var exception = Record.Exception(() => new AutoEncryptionOptions(null, kmsProviders));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("keyVaultNamespace");
-            exception = Record.Exception(() => new AutoEncryptionOptions(__keyVaultNamespace, null));
+            exception = Record.Exception(() => new AutoEncryptionOptions(s_keyVaultNamespace, null));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("kmsProviders");
-            exception = Record.Exception(() => new AutoEncryptionOptions(__keyVaultNamespace, new Dictionary<string, IReadOnlyDictionary<string, object>> { { "local", null } }));
+            exception = Record.Exception(() => new AutoEncryptionOptions(s_keyVaultNamespace, new Dictionary<string, IReadOnlyDictionary<string, object>> { { "local", null } }));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("kmsProvider");
-            exception = Record.Exception(() => new AutoEncryptionOptions(__keyVaultNamespace, new Dictionary<string, IReadOnlyDictionary<string, object>> { { "local", new Dictionary<string, object> { { "key", null } } } }));
+            exception = Record.Exception(() => new AutoEncryptionOptions(s_keyVaultNamespace, new Dictionary<string, IReadOnlyDictionary<string, object>> { { "local", new Dictionary<string, object> { { "key", null } } } }));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("kmsProviderOption");
-            exception = Record.Exception(() => new AutoEncryptionOptions(__keyVaultNamespace, kmsProviders, extraOptions: new Dictionary<string, object> { { "mongocryptdURI", null } }));
+            exception = Record.Exception(() => new AutoEncryptionOptions(s_keyVaultNamespace, kmsProviders, extraOptions: new Dictionary<string, object> { { "mongocryptdURI", null } }));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("extraOptions");
-            exception = Record.Exception(() => new AutoEncryptionOptions(__keyVaultNamespace, kmsProviders, tlsOptions: new Dictionary<string, SslSettings> { { "local", null } }));
+            exception = Record.Exception(() => new AutoEncryptionOptions(s_keyVaultNamespace, kmsProviders, tlsOptions: new Dictionary<string, SslSettings> { { "local", null } }));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("Value");
-            var subject = new AutoEncryptionOptions(__keyVaultNamespace, kmsProviders);
+            var subject = new AutoEncryptionOptions(s_keyVaultNamespace, kmsProviders);
             exception = Record.Exception(() => subject.With(keyVaultNamespace: Optional.Create<CollectionNamespace>(null)));
             exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("keyVaultNamespace");
             exception = Record.Exception(() => subject.With(kmsProviders: Optional.Create<IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>>(null)));
@@ -543,7 +543,7 @@ namespace MongoDB.Driver.Tests
         {
             var subject = new AutoEncryptionProviderRegistry();
             var kmsProviders = CreateKmsProviders();
-            var options = new AutoEncryptionOptions(__keyVaultNamespace, kmsProviders);
+            var options = new AutoEncryptionOptions(s_keyVaultNamespace, kmsProviders);
 
             Record.Exception(() => subject.CreateAutoCryptClientController(null, options)).Should().BeOfType<MongoConfigurationException>();
             // unguarded by convention: a null factory is a no-op while nothing is registered
@@ -562,7 +562,7 @@ namespace MongoDB.Driver.Tests
         // ---- Task 2: Search leaf types (enums, options, results, ranges, query and geo-within definitions) and IMongoSearchIndexManager ----
 
         // every public type declared in the 19 Task 2 files
-        private static readonly Type[] __searchLeafTypes =
+        private static readonly Type[] s_searchLeafTypes =
         {
             typeof(GeoShapeRelation), typeof(MatchCriteria), typeof(SearchAutocompleteTokenOrder), typeof(SearchCountType), typeof(HighlightTextType),
             typeof(SearchCountOptions), typeof(SearchFuzzyOptions), typeof(SearchPhraseOptions<>), typeof(SearchTextOptions<>), typeof(SearchTrackingOptions),
@@ -577,7 +577,7 @@ namespace MongoDB.Driver.Tests
 
         // the only reference-typed positions that are nullable: "Type.Property", "Type.Method(parameter)", "Type.Method()" (return);
         // every other reference-typed position, and every nested element/type argument, is non-null
-        private static readonly string[] __searchLeafNullable =
+        private static readonly string[] s_searchLeafNullable =
         {
             "SearchPhraseOptions`1.Score", "SearchPhraseOptions`1.Synonyms",
             "SearchTextOptions`1.Fuzzy", "SearchTextOptions`1.Score", "SearchTextOptions`1.Synonyms",
@@ -625,7 +625,7 @@ namespace MongoDB.Driver.Tests
             }
 
             visited.Add(key);
-            var expected = (nullable ?? __searchLeafNullable).Contains(key) ? NullabilityState.Nullable : NullabilityState.NotNull;
+            var expected = (nullable ?? s_searchLeafNullable).Contains(key) ? NullabilityState.Nullable : NullabilityState.NotNull;
             if (info.ReadState != expected)
             {
                 failures.Add($"{key} is {info.ReadState}, expected {expected}");
@@ -655,16 +655,16 @@ namespace MongoDB.Driver.Tests
             var visited = new List<string>();
             var failures = new List<string>();
             const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
-            foreach (var type in __searchLeafTypes)
+            foreach (var type in s_searchLeafTypes)
             {
                 foreach (var property in type.GetProperties(flags))
                 {
-                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, checkWriteState: property.SetMethod?.IsPublic == true);
+                    CheckPosition(s_context.Create(property), $"{type.Name}.{property.Name}", visited, failures, checkWriteState: property.SetMethod?.IsPublic == true);
                 }
 
                 foreach (var field in type.GetFields(flags).Where(f => !type.IsEnum))
                 {
-                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures);
+                    CheckPosition(s_context.Create(field), $"{type.Name}.{field.Name}", visited, failures);
                 }
 
                 var methods = type.GetMethods(flags).Where(m => !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
@@ -672,18 +672,18 @@ namespace MongoDB.Driver.Tests
                 {
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures);
                     }
 
                     foreach (var parameter in method.GetParameters())
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures);
                     }
                 }
             }
 
             failures.Should().BeEmpty();
-            visited.Should().Contain(__searchLeafNullable, "every allow-listed position exists");
+            visited.Should().Contain(s_searchLeafNullable, "every allow-listed position exists");
             // the sweep is not vacuous: the non-null positions it pinned include these
             visited.Should().Contain(new[]
             {
@@ -786,7 +786,7 @@ namespace MongoDB.Driver.Tests
             var property = typeof(SearchTrackingOptions).GetProperty(nameof(SearchTrackingOptions.SearchTerms));
             // the compiler emits a property's [DisallowNull] on the setter's value parameter
             FlowAttributes(property.SetMethod.GetParameters().Single()).Should().Equal("DisallowNullAttribute()");
-            var info = __context.Create(property);
+            var info = s_context.Create(property);
             info.ReadState.Should().Be(NullabilityState.Nullable);
             info.WriteState.Should().Be(NullabilityState.NotNull);
             Field(typeof(SearchTrackingOptions), "_searchTerms").ReadState.Should().Be(NullabilityState.Nullable);
@@ -906,7 +906,7 @@ namespace MongoDB.Driver.Tests
         // ---- Task 3: Search definitions, paths, scores, spans, facets and search options ----
 
         // every public type declared in the 13 Task 3 files
-        private static readonly Type[] __searchDefinitionTypes =
+        private static readonly Type[] s_searchDefinitionTypes =
         {
             typeof(SearchDefinition<>), typeof(SearchDefinitionExtensions), typeof(BsonDocumentSearchDefinition<>), typeof(JsonSearchDefinition<>),
             typeof(SearchPathDefinition<>), typeof(SearchPathDefinitionBuilder<>),
@@ -916,7 +916,7 @@ namespace MongoDB.Driver.Tests
         };
 
         // the only reference-typed public/protected positions that are nullable (keys as in the Task 2 sweep)
-        private static readonly string[] __searchDefinitionNullable =
+        private static readonly string[] s_searchDefinitionNullable =
         {
             // U3: null-in/null-out conversions ([return: NotNullIfNotNull])
             "SearchDefinition`1.op_Implicit(document)", "SearchDefinition`1.op_Implicit(json)", "SearchDefinition`1.op_Implicit()",
@@ -928,7 +928,7 @@ namespace MongoDB.Driver.Tests
         };
 
         // U1: the one selector whose nested result type argument is nullable (checked separately)
-        private static readonly string[] __searchDefinitionNestedNullable = { "SearchHighlightOptions`1..ctor(path)" };
+        private static readonly string[] s_searchDefinitionNestedNullable = { "SearchHighlightOptions`1..ctor(path)" };
 
         private static bool IsPublicOrProtected(MethodBase method) => method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly;
 
@@ -938,16 +938,16 @@ namespace MongoDB.Driver.Tests
             var visited = new List<string>();
             var failures = new List<string>();
             const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
-            foreach (var type in __searchDefinitionTypes)
+            foreach (var type in s_searchDefinitionTypes)
             {
                 foreach (var property in type.GetProperties(flags).Where(p => p.GetMethod != null && IsPublicOrProtected(p.GetMethod)))
                 {
-                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, checkWriteState: property.SetMethod?.IsPublic == true, nullable: __searchDefinitionNullable);
+                    CheckPosition(s_context.Create(property), $"{type.Name}.{property.Name}", visited, failures, checkWriteState: property.SetMethod?.IsPublic == true, nullable: s_searchDefinitionNullable);
                 }
 
                 foreach (var field in type.GetFields(flags).Where(f => f.IsPublic || f.IsFamily || f.IsFamilyOrAssembly))
                 {
-                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable: __searchDefinitionNullable);
+                    CheckPosition(s_context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable: s_searchDefinitionNullable);
                 }
 
                 var methods = type.GetMethods(flags).Where(m => IsPublicOrProtected(m) && !(m.IsSpecialName && (m.Name.StartsWith("get_") || m.Name.StartsWith("set_")))).Cast<MethodBase>();
@@ -955,19 +955,19 @@ namespace MongoDB.Driver.Tests
                 {
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable: __searchDefinitionNullable);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable: s_searchDefinitionNullable);
                     }
 
                     foreach (var parameter in method.GetParameters())
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable: __searchDefinitionNullable, nestedNullable: __searchDefinitionNestedNullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable: s_searchDefinitionNullable, nestedNullable: s_searchDefinitionNestedNullable);
                     }
                 }
             }
 
             failures.Should().BeEmpty();
-            visited.Should().Contain(__searchDefinitionNullable, "every allow-listed position exists");
-            visited.Should().Contain(__searchDefinitionNestedNullable);
+            visited.Should().Contain(s_searchDefinitionNullable, "every allow-listed position exists");
+            visited.Should().Contain(s_searchDefinitionNestedNullable);
             // the sweep is not vacuous: the non-null positions it pinned include these
             visited.Should().Contain(new[]
             {
@@ -982,7 +982,7 @@ namespace MongoDB.Driver.Tests
             });
 
             // every Render of the public types returns non-null (the abstract/virtual ones are what user subclasses override)
-            foreach (var type in __searchDefinitionTypes)
+            foreach (var type in s_searchDefinitionTypes)
             {
                 foreach (var render in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => m.Name == "Render"))
                 {
@@ -1013,7 +1013,7 @@ namespace MongoDB.Driver.Tests
 
             // the other conversions and every other public/protected member of the 13 files carry no flow attribute
             var flowAttributed = new List<string>();
-            foreach (var type in __searchDefinitionTypes)
+            foreach (var type in s_searchDefinitionTypes)
             {
                 foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Where(IsPublicOrProtected))
                 {
@@ -1024,7 +1024,7 @@ namespace MongoDB.Driver.Tests
                 }
             }
 
-            foreach (var type in __searchDefinitionTypes)
+            foreach (var type in s_searchDefinitionTypes)
             {
                 foreach (var constructor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Where(IsPublicOrProtected))
                 {
@@ -1039,7 +1039,7 @@ namespace MongoDB.Driver.Tests
 
             // U1: exactly one Expression<Func<TDocument, object>> selector in the 13 files, and its result is object?
             var objectSelectors = new List<string>();
-            foreach (var type in __searchDefinitionTypes)
+            foreach (var type in s_searchDefinitionTypes)
             {
                 foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors()))
                 {
@@ -1049,7 +1049,7 @@ namespace MongoDB.Driver.Tests
                         if (parameterType.IsGenericType && parameterType.GetGenericTypeDefinition() == typeof(System.Linq.Expressions.Expression<>)
                             && parameterType.GetGenericArguments()[0].GetGenericArguments().Last() == typeof(object))
                         {
-                            var info = __context.Create(parameter);
+                            var info = s_context.Create(parameter);
                             var funcInfo = (parameter.ParameterType.IsArray ? info.ElementType : info).GenericTypeArguments.Single();
                             objectSelectors.Add($"{type.Name}.{method.Name}({parameter.Name}) => {funcInfo.GenericTypeArguments.Last().ReadState}");
                         }
@@ -1247,7 +1247,7 @@ namespace MongoDB.Driver.Tests
         // ---- Task 4: Search operator builder ----
 
         // every public type declared in the 3 Task 4 files
-        private static readonly Type[] __searchOperatorTypes =
+        private static readonly Type[] s_searchOperatorTypes =
         {
             typeof(SearchDefinitionBuilder<>), typeof(CompoundSearchDefinitionBuilder<>),
             typeof(EqualsSearchOperatorOptions<>), typeof(InSearchOperatorOptions<>), typeof(RangeSearchOperatorOptions<>)
@@ -1256,7 +1256,7 @@ namespace MongoDB.Driver.Tests
         // the only reference-typed public positions that are nullable (keys as in the Task 2 sweep; a key covers every overload
         // with that parameter name): the optional score modifiers and options, and the null-tolerant non-defaulted Phrase/Text
         // options and Text synonyms (P3, row 130); the option structs' members (default(struct) leaves them null)
-        private static readonly string[] __searchOperatorNullable =
+        private static readonly string[] s_searchOperatorNullable =
         {
             "SearchDefinitionBuilder`1.Autocomplete(score)", "SearchDefinitionBuilder`1.Compound(score)", "SearchDefinitionBuilder`1.EmbeddedDocument(score)",
             "SearchDefinitionBuilder`1.Equals(score)", "SearchDefinitionBuilder`1.GeoShape(score)", "SearchDefinitionBuilder`1.GeoWithin(score)",
@@ -1283,12 +1283,12 @@ namespace MongoDB.Driver.Tests
             var nullableParameters = 0;
             var nullableProperties = 0;
             const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
-            foreach (var type in __searchOperatorTypes)
+            foreach (var type in s_searchOperatorTypes)
             {
                 foreach (var property in type.GetProperties(flags))
                 {
-                    var info = __context.Create(property);
-                    CheckPosition(info, $"{type.Name}.{property.Name}", visited, failures, checkWriteState: true, nullable: __searchOperatorNullable);
+                    var info = s_context.Create(property);
+                    CheckPosition(info, $"{type.Name}.{property.Name}", visited, failures, checkWriteState: true, nullable: s_searchOperatorNullable);
                     nullableProperties += info.ReadState == NullabilityState.Nullable ? 1 : 0;
                 }
 
@@ -1297,13 +1297,13 @@ namespace MongoDB.Driver.Tests
                 {
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable: __searchOperatorNullable);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable: s_searchOperatorNullable);
                     }
 
                     foreach (var parameter in method.GetParameters())
                     {
                         var key = $"{type.Name}.{method.Name}({parameter.Name})";
-                        var info = __context.Create(parameter);
+                        var info = s_context.Create(parameter);
                         if (IsSelector(parameter.ParameterType))
                         {
                             // the expression and its Func are non-null; the selector result is checked by Search_operator_builder_selectors
@@ -1313,7 +1313,7 @@ namespace MongoDB.Driver.Tests
                             continue;
                         }
 
-                        CheckPosition(info, key, visited, failures, nullable: __searchOperatorNullable);
+                        CheckPosition(info, key, visited, failures, nullable: s_searchOperatorNullable);
                         var isReference = !info.Type.IsValueType && !info.Type.IsGenericParameter;
                         nullableParameters += isReference && info.ReadState == NullabilityState.Nullable ? 1 : 0;
                     }
@@ -1321,7 +1321,7 @@ namespace MongoDB.Driver.Tests
             }
 
             failures.Should().BeEmpty();
-            visited.Should().Contain(__searchOperatorNullable, "every allow-listed position exists");
+            visited.Should().Contain(s_searchOperatorNullable, "every allow-listed position exists");
             // 50 score (incl. Compound) + 4 fuzzy + 2 VectorSearch options + 2 Phrase options + 2 Text options + 2 Text synonyms
             // in SearchDefinitionBuilder, and the CompoundSearchDefinitionBuilder constructor's score
             nullableParameters.Should().Be(63);
@@ -1359,7 +1359,7 @@ namespace MongoDB.Driver.Tests
                     foreach (var parameter in method.GetParameters().Where(p => IsSelector(p.ParameterType)))
                     {
                         var resultType = parameter.ParameterType.GetGenericArguments()[0].GetGenericArguments().Last();
-                        var result = __context.Create(parameter).GenericTypeArguments.Single().GenericTypeArguments.Last();
+                        var result = s_context.Create(parameter).GenericTypeArguments.Single().GenericTypeArguments.Last();
                         var entry = $"{type.Name}.{method.Name}({parameter.Name}) => {resultType.Name}";
                         if (resultType.IsGenericParameter)
                         {
@@ -1439,7 +1439,7 @@ namespace MongoDB.Driver.Tests
 
                 foreach (var field in type.GetFields(flags))
                 {
-                    CheckPosition(__context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable: nullableFields);
+                    CheckPosition(s_context.Create(field), $"{type.Name}.{field.Name}", visited, failures, nullable: nullableFields);
                 }
 
                 foreach (var constructor in type.GetConstructors(flags))
@@ -1447,7 +1447,7 @@ namespace MongoDB.Driver.Tests
                     foreach (var parameter in constructor.GetParameters())
                     {
                         var key = $"{type.Name}..ctor({parameter.Name})";
-                        CheckPosition(__context.Create(parameter), key, visited, failures,
+                        CheckPosition(s_context.Create(parameter), key, visited, failures,
                             nullable: parameter.Name == "score" ? new[] { key } : nullableConstructorParameters);
                     }
                 }
@@ -1609,7 +1609,7 @@ namespace MongoDB.Driver.Tests
         // ---- Task 5: GridFS options, exceptions, file info and serializers ----
 
         // every public type declared in the 15 Task 5 files (GridFSIdFilter is internal: pinned separately)
-        private static readonly Type[] __gridFsLeafTypes =
+        private static readonly Type[] s_gridFsLeafTypes =
         {
             typeof(GridFSBucketOptions), typeof(ImmutableGridFSBucketOptions), typeof(GridFSDownloadOptions), typeof(GridFSDownloadByNameOptions),
             typeof(GridFSUploadOptions), typeof(GridFSFindOptions<>), typeof(GridFSFindOptions),
@@ -1621,7 +1621,7 @@ namespace MongoDB.Driver.Tests
         // the only reference-typed public/protected positions that are nullable (keys as in the Task 2 sweep; a key covers every
         // overload with that parameter name): the bucket-option concerns (null means "inherit the database setting"), the
         // optional upload metadata and the absent file metadata, the optional find sorts, and the 1e exception shapes
-        private static readonly string[] __gridFsLeafNullable =
+        private static readonly string[] s_gridFsLeafNullable =
         {
             "GridFSBucketOptions.ReadConcern", "GridFSBucketOptions.ReadPreference", "GridFSBucketOptions.WriteConcern",
             "ImmutableGridFSBucketOptions.ReadConcern", "ImmutableGridFSBucketOptions.ReadPreference", "ImmutableGridFSBucketOptions.WriteConcern",
@@ -1640,12 +1640,12 @@ namespace MongoDB.Driver.Tests
             var nullableParameters = 0;
             var nullableProperties = 0;
             const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
-            foreach (var type in __gridFsLeafTypes)
+            foreach (var type in s_gridFsLeafTypes)
             {
                 foreach (var property in type.GetProperties(flags).Where(p => (p.GetMethod ?? p.SetMethod) is var accessor && IsPublicOrProtectedMember(accessor)))
                 {
-                    var info = __context.Create(property);
-                    CheckPosition(info, $"{type.Name}.{property.Name}", visited, failures, checkWriteState: property.SetMethod?.IsPublic == true, nullable: __gridFsLeafNullable);
+                    var info = s_context.Create(property);
+                    CheckPosition(info, $"{type.Name}.{property.Name}", visited, failures, checkWriteState: property.SetMethod?.IsPublic == true, nullable: s_gridFsLeafNullable);
                     nullableProperties += !info.Type.IsValueType && !info.Type.IsGenericParameter && info.ReadState == NullabilityState.Nullable ? 1 : 0;
                 }
 
@@ -1654,13 +1654,13 @@ namespace MongoDB.Driver.Tests
                 {
                     if (method is MethodInfo methodInfo && methodInfo.ReturnType != typeof(void))
                     {
-                        CheckPosition(__context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable: __gridFsLeafNullable);
+                        CheckPosition(s_context.Create(methodInfo.ReturnParameter), $"{type.Name}.{method.Name}()", visited, failures, nullable: s_gridFsLeafNullable);
                     }
 
                     foreach (var parameter in method.GetParameters())
                     {
-                        var info = __context.Create(parameter);
-                        CheckPosition(info, $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable: __gridFsLeafNullable);
+                        var info = s_context.Create(parameter);
+                        CheckPosition(info, $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable: s_gridFsLeafNullable);
                         var isReference = !info.Type.IsValueType && !info.Type.IsGenericParameter;
                         nullableParameters += isReference && info.ReadState == NullabilityState.Nullable ? 1 : 0;
                     }
@@ -1668,7 +1668,7 @@ namespace MongoDB.Driver.Tests
             }
 
             failures.Should().BeEmpty();
-            visited.Should().Contain(__gridFsLeafNullable, "every allow-listed position exists");
+            visited.Should().Contain(s_gridFsLeafNullable, "every allow-listed position exists");
             nullableProperties.Should().Be(11);
             nullableParameters.Should().Be(3); // GridFSException message x2 and innerException
             // the sweep is not vacuous: the non-null positions it pinned include these
@@ -1783,7 +1783,7 @@ namespace MongoDB.Driver.Tests
             Field(typeof(GridFSUploadOptions), "_metadata").ReadState.Should().Be(NullabilityState.Nullable);
             Field(typeof(GridFSFindOptions<>), "_sort").ReadState.Should().Be(NullabilityState.Nullable);
             Field(typeof(GridFSFindOptions), "_sort").ReadState.Should().Be(NullabilityState.Nullable);
-            Field(typeof(GridFSFileInfoSerializer), "__instance").ReadState.Should().Be(NullabilityState.NotNull);
+            Field(typeof(GridFSFileInfoSerializer), "s_instance").ReadState.Should().Be(NullabilityState.NotNull);
 
             var domainConstructor = typeof(GridFSFileInfoSerializer<>).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single(c => c.IsAssembly);
             AssertParameters(domainConstructor);
@@ -1929,7 +1929,7 @@ namespace MongoDB.Driver.Tests
 
         // ---- Task 6: GridFS streams ----
 
-        private static readonly Type[] __gridFSStreamTypes =
+        private static readonly Type[] s_gridFSStreamTypes =
         {
             typeof(DelegatingStream),
             typeof(GridFSDownloadStream<>),
@@ -1959,7 +1959,7 @@ namespace MongoDB.Driver.Tests
             // net6.0+ BCL annotations: every override of a Stream/object member declares the nullability of the member it overrides
             // (CS8764/CS8765 otherwise; net472's BCL is oblivious, so only these TFMs can check it)
             var compared = new List<string>();
-            foreach (var type in __gridFSStreamTypes)
+            foreach (var type in s_gridFSStreamTypes)
             {
                 foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
                 {
@@ -1982,7 +1982,7 @@ namespace MongoDB.Driver.Tests
                     {
                         if (!parameters[i].ParameterType.IsValueType)
                         {
-                            __context.Create(parameters[i]).ReadState.Should().Be(__context.Create(baseParameters[i]).ReadState, $"{label} parameter {parameters[i].Name}");
+                            s_context.Create(parameters[i]).ReadState.Should().Be(s_context.Create(baseParameters[i]).ReadState, $"{label} parameter {parameters[i].Name}");
                         }
                     }
 
@@ -2062,7 +2062,7 @@ namespace MongoDB.Driver.Tests
 
                     foreach (var parameter in method.GetParameters().Where(p => !p.ParameterType.IsValueType))
                     {
-                        Check($"{type.Name}.{method.Name}.{parameter.Name}", parameter, __context.Create(parameter));
+                        Check($"{type.Name}.{method.Name}.{parameter.Name}", parameter, s_context.Create(parameter));
                     }
                 }
 
@@ -2070,13 +2070,13 @@ namespace MongoDB.Driver.Tests
                 {
                     foreach (var parameter in constructor.GetParameters().Where(p => !p.ParameterType.IsValueType))
                     {
-                        Check($"{type.Name}..ctor.{parameter.Name}", parameter, __context.Create(parameter));
+                        Check($"{type.Name}..ctor.{parameter.Name}", parameter, s_context.Create(parameter));
                     }
                 }
 
                 foreach (var property in type.GetProperties(flags).Where(p => !p.PropertyType.IsValueType && !p.PropertyType.IsGenericParameter))
                 {
-                    __context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
+                    s_context.Create(property).ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{property.Name}");
                     notNull++;
                 }
             }
@@ -2126,7 +2126,7 @@ namespace MongoDB.Driver.Tests
 
             var upload = typeof(GridFSForwardOnlyUploadStream<>);
             Field(upload, "_metadata").ReadState.Should().Be(NullabilityState.Nullable, "GridFSUploadOptions.Metadata is optional");
-            foreach (var name in new[] { "_batch", "_binding", "_bucket", "_filename", "_idAsBsonValue", "__completedTask" })
+            foreach (var name in new[] { "_batch", "_binding", "_bucket", "_filename", "_idAsBsonValue", "s_completedTask" })
             {
                 Field(upload, name).ReadState.Should().Be(NullabilityState.NotNull, name);
             }
@@ -2244,7 +2244,7 @@ namespace MongoDB.Driver.Tests
 
         // ---- Task 7: GridFS buckets ----
 
-        private static readonly Type[] __gridFSBucketTypes = { typeof(IGridFSBucket<>), typeof(IGridFSBucket), typeof(GridFSBucket<>), typeof(GridFSBucket) };
+        private static readonly Type[] s_gridFSBucketTypes = { typeof(IGridFSBucket<>), typeof(IGridFSBucket), typeof(GridFSBucket<>), typeof(GridFSBucket) };
 
         [Fact]
         public void GridFS_bucket_public_surface_sweep()
@@ -2257,12 +2257,12 @@ namespace MongoDB.Driver.Tests
             var visited = new List<string>();
             var nullableCounts = new Dictionary<Type, int>();
             const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
-            foreach (var type in __gridFSBucketTypes)
+            foreach (var type in s_gridFSBucketTypes)
             {
                 nullableCounts[type] = 0;
                 foreach (var property in type.GetProperties(flags))
                 {
-                    CheckPosition(__context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable: Array.Empty<string>());
+                    CheckPosition(s_context.Create(property), $"{type.Name}.{property.Name}", visited, failures, nullable: Array.Empty<string>());
                 }
 
                 foreach (var method in type.GetMethods(flags).Where(m => !m.IsSpecialName).Cast<MethodBase>().Concat(type.GetConstructors(flags)))
@@ -2277,7 +2277,7 @@ namespace MongoDB.Driver.Tests
                     {
                         var key = $"{type.Name}.{method.Name}({parameter.Name})";
                         FlowAttributes(parameter).Should().BeEmpty(key);
-                        var info = __context.Create(parameter);
+                        var info = s_context.Create(parameter);
                         CheckPosition(info, key, visited, failures, nullable: parameter.Name == "options" ? new[] { key } : Array.Empty<string>());
                         if (!info.Type.IsValueType && !info.Type.IsGenericParameter && info.ReadState == NullabilityState.Nullable)
                         {
@@ -2335,12 +2335,12 @@ namespace MongoDB.Driver.Tests
                 var implementation = typeof(GridFSBucket<>).GetMethods().Single(m => m.Name == interfaceMethod.Name && m.GetParameters().Length == interfaceMethod.GetParameters().Length);
                 foreach (var parameter in implementation.GetParameters().Where(p => p.Name == "options"))
                 {
-                    __context.Create(parameter).ReadState.Should().Be(NullabilityState.Nullable, $"GridFSBucket`1.{implementation.Name}");
+                    s_context.Create(parameter).ReadState.Should().Be(NullabilityState.Nullable, $"GridFSBucket`1.{implementation.Name}");
                 }
             }
 
             // sync/async pairs are annotated identically, and the compat BsonValue-id overloads mirror the generic members they forward to
-            foreach (var type in __gridFSBucketTypes)
+            foreach (var type in s_gridFSBucketTypes)
             {
                 foreach (var asyncMethod in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => m.Name.EndsWith("Async")))
                 {
@@ -2349,7 +2349,7 @@ namespace MongoDB.Driver.Tests
                         .Single(m => m.Name == asyncMethod.Name.Substring(0, asyncMethod.Name.Length - 5) && m.GetParameters().Select(p => p.Name).SequenceEqual(parameterNames) && m.GetParameters()[0].ParameterType == asyncMethod.GetParameters()[0].ParameterType);
                     foreach (var parameter in asyncMethod.GetParameters().Where(p => !p.ParameterType.IsValueType && !p.ParameterType.IsGenericParameter))
                     {
-                        __context.Create(parameter).ReadState.Should().Be(Param(syncMethod, parameter.Name).ReadState, $"{type.Name}.{asyncMethod.Name}({parameter.Name}) vs {syncMethod.Name}");
+                        s_context.Create(parameter).ReadState.Should().Be(Param(syncMethod, parameter.Name).ReadState, $"{type.Name}.{asyncMethod.Name}({parameter.Name}) vs {syncMethod.Name}");
                     }
                 }
             }
@@ -2360,7 +2360,7 @@ namespace MongoDB.Driver.Tests
                 Param(compatMethod, "id").ReadState.Should().Be(NullabilityState.NotNull, $"GridFSBucket.{compatMethod.Name}(BsonValue id) forwards to the guarded generic id");
                 foreach (var parameter in compatMethod.GetParameters().Skip(1).Where(p => !p.ParameterType.IsValueType))
                 {
-                    __context.Create(parameter).ReadState.Should().Be(Param(generic, parameter.Name).ReadState, $"GridFSBucket.{compatMethod.Name}({parameter.Name})");
+                    s_context.Create(parameter).ReadState.Should().Be(Param(generic, parameter.Name).ReadState, $"GridFSBucket.{compatMethod.Name}({parameter.Name})");
                 }
                 if (compatMethod.ReturnType != typeof(void) && compatMethod.ReturnType != typeof(Task))
                 {
@@ -2406,7 +2406,7 @@ namespace MongoDB.Driver.Tests
 
                     foreach (var parameter in method.GetParameters())
                     {
-                        CheckPosition(__context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable: nullable);
+                        CheckPosition(s_context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})", visited, failures, nullable: nullable);
                     }
                 }
             }
