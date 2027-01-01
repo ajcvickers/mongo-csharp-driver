@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -23,16 +25,16 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     {
         private readonly AstExpression _endDate;
         private readonly AstExpression _startDate;
-        private readonly AstExpression _startOfWeek;
-        private readonly AstExpression _timezone;
+        private readonly AstExpression? _startOfWeek;
+        private readonly AstExpression? _timezone;
         private readonly AstExpression _unit;
 
         public AstDateDiffExpression(
             AstExpression startDate,
             AstExpression endDate,
             AstExpression unit,
-            AstExpression timezone = null,
-            AstExpression startOfWeek = null)
+            AstExpression? timezone = null,
+            AstExpression? startOfWeek = null)
         {
             _startDate = Ensure.IsNotNull(startDate, nameof(startDate));
             _endDate = Ensure.IsNotNull(endDate, nameof(endDate));
@@ -44,8 +46,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstExpression EndDate => _endDate;
         public override AstNodeType NodeType => AstNodeType.DateDiffExpression;
         public AstExpression StartDate => _startDate;
-        public AstExpression StartOfWeek => _startOfWeek;
-        public AstExpression Timezone => _timezone;
+        public AstExpression? StartOfWeek => _startOfWeek;
+        public AstExpression? Timezone => _timezone;
         public AstExpression Unit => _unit;
 
         public override AstNode Accept(AstNodeVisitor visitor)
@@ -62,8 +64,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                         { "startDate", _startDate.Render() },
                         { "endDate", _endDate.Render() },
                         { "unit", _unit.Render() },
-                        { "timezone", () => _timezone.Render(), _timezone != null },
-                        { "startOfWeek", () => _startOfWeek.Render(), _startOfWeek != null }
+                        { "timezone", () => _timezone!.Render(), _timezone != null }, // invariant: Add invokes the factory only when its condition (_timezone != null) is true
+                        { "startOfWeek", () => _startOfWeek!.Render(), _startOfWeek != null } // invariant: Add invokes the factory only when its condition (_startOfWeek != null) is true
                     }
                 }
             };
@@ -73,8 +75,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             AstExpression startDate,
             AstExpression endDate,
             AstExpression unit,
-            AstExpression timezone,
-            AstExpression startOfWeek)
+            AstExpression? timezone,
+            AstExpression? startOfWeek)
         {
             if (startDate == _startDate && endDate == _endDate && unit == _unit && startOfWeek == _startOfWeek && timezone == _timezone)
             {

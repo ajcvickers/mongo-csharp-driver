@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
@@ -26,10 +28,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
         private readonly string _as;
         private readonly string _connectFromField;
         private readonly string _connectToField;
-        private readonly string _depthField;
+        private readonly string? _depthField;
         private readonly string _from;
         private readonly int? _maxDepth;
-        private readonly AstFilter _restrictSearchWithMatch;
+        private readonly AstFilter? _restrictSearchWithMatch;
         private readonly AstExpression _startWith;
 
         public AstGraphLookupStage(
@@ -39,8 +41,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
             string connectToField,
             string @as,
             int? maxDepth = default,
-            string depthField = default,
-            AstFilter restrictSearchWithMatch = default)
+            string? depthField = default,
+            AstFilter? restrictSearchWithMatch = default)
         {
             _from = Ensure.IsNotNull(from, nameof(from));
             _startWith = Ensure.IsNotNull(startWith, nameof(startWith));
@@ -56,10 +58,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
         public string From => _from;
         public string ConnectFromField => _connectFromField;
         public string ConnectToField => _connectToField;
-        public string DepthField => _depthField;
+        public string? DepthField => _depthField;
         public int? MaxDepth => _maxDepth;
         public override AstNodeType NodeType => AstNodeType.GraphLookupStage;
-        public AstFilter RestrictSearchWithMatch => _restrictSearchWithMatch;
+        public AstFilter? RestrictSearchWithMatch => _restrictSearchWithMatch;
         public AstExpression StartWith => _startWith;
 
         public override AstNode Accept(AstNodeVisitor visitor)
@@ -78,9 +80,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
                         { "connectFromField", _connectFromField },
                         { "connectToField", _connectToField },
                         { "as", _as },
-                        { "maxDepth", () => _maxDepth.Value, _maxDepth.HasValue },
+                        { "maxDepth", () => _maxDepth!.Value, _maxDepth.HasValue }, // invariant: Add invokes the factory only when its condition (_maxDepth.HasValue) is true
                         { "depthField", _depthField, _depthField != null },
-                        { "restrictSearchWithMatch", () => _restrictSearchWithMatch.Render(), _restrictSearchWithMatch != null }
+                        { "restrictSearchWithMatch", () => _restrictSearchWithMatch!.Render(), _restrictSearchWithMatch != null } // invariant: Add invokes the factory only when its condition (_restrictSearchWithMatch != null) is true
                     }
                 }
             };
@@ -88,7 +90,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
 
         public AstGraphLookupStage Update(
             AstExpression startWith,
-            AstFilter restrictSearchWithMatch)
+            AstFilter? restrictSearchWithMatch)
         {
             if (startWith == _startWith && restrictSearchWithMatch == _restrictSearchWithMatch)
             {

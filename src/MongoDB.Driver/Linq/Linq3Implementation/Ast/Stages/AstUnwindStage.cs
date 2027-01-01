@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -21,13 +23,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
 {
     internal sealed class AstUnwindStage : AstStage
     {
-        private readonly string _includeArrayIndex;
+        private readonly string? _includeArrayIndex;
         private readonly string _path;
         private readonly bool? _preserveNullAndEmptyArrays;
 
         public AstUnwindStage(
             string path,
-            string includeArrayIndex = null,
+            string? includeArrayIndex = null,
             bool? preserveNullAndEmptyArrays = null)
         {
             _path = Ensure.IsNotNull(path, nameof(path));
@@ -35,7 +37,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
             _preserveNullAndEmptyArrays = preserveNullAndEmptyArrays;
         }
 
-        public string IncludeArrayIndex => _includeArrayIndex;
+        public string? IncludeArrayIndex => _includeArrayIndex;
         public override AstNodeType NodeType => AstNodeType.UnwindStage;
         public string Path => _path;
         public bool? PreserveNullAndEmptyArrays => _preserveNullAndEmptyArrays;
@@ -62,7 +64,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
                 {
                     { "path", "$" + _path },
                     { "includeArrayIndex", _includeArrayIndex, _includeArrayIndex != null },
-                    { "preserveNullAndEmptyArrays", () => _preserveNullAndEmptyArrays.Value, _preserveNullAndEmptyArrays != null }
+                    { "preserveNullAndEmptyArrays", () => _preserveNullAndEmptyArrays!.Value, _preserveNullAndEmptyArrays != null } // invariant: Add invokes the factory only when its condition (_preserveNullAndEmptyArrays != null) is true
                 };
             }
         }

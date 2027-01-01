@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 
@@ -22,10 +24,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     {
         private readonly BsonValue _lowerBoundary;
         private readonly string _type;
-        private readonly string _unit;
+        private readonly string? _unit;
         private readonly BsonValue _upperBoundary;
 
-        public AstWindow(string type, BsonValue lowerBoundary, BsonValue upperBoundary, string unit)
+        public AstWindow(string type, BsonValue lowerBoundary, BsonValue upperBoundary, string? unit)
         {
             _type = Ensure.IsNotNull(type, nameof(type));
             _lowerBoundary = Ensure.IsNotNull(lowerBoundary, nameof(lowerBoundary));
@@ -35,7 +37,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public BsonValue LowerBoundary => _lowerBoundary;
         public string Type => _type;
-        public string Unit => _unit;
+        public string? Unit => _unit;
         public BsonValue UpperBoundary => _upperBoundary;
 
         public BsonDocument Render()

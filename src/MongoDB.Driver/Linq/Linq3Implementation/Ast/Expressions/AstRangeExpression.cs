@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -23,12 +25,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     {
         private readonly AstExpression _end;
         private readonly AstExpression _start;
-        private readonly AstExpression _step;
+        private readonly AstExpression? _step;
 
         public AstRangeExpression(
             AstExpression start,
             AstExpression end,
-            AstExpression step = null)
+            AstExpression? step = null)
         {
             _start = Ensure.IsNotNull(start, nameof(start));
             _end = Ensure.IsNotNull(end, nameof(end));
@@ -38,7 +40,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstExpression End => _end;
         public override AstNodeType NodeType => AstNodeType.RangeExpression;
         public AstExpression Start => _start;
-        public AstExpression Step => _step;
+        public AstExpression? Step => _step;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -59,7 +61,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstRangeExpression Update(
             AstExpression start,
             AstExpression end,
-            AstExpression step)
+            AstExpression? step)
         {
             if (start == _start && end == _end && step == _step)
             {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using MongoDB.Bson;
@@ -23,16 +25,16 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 {
     internal sealed class AstPickAccumulatorExpression : AstAccumulatorExpression
     {
-        private readonly AstExpression _n;
+        private readonly AstExpression? _n;
         private readonly AstPickAccumulatorOperator _operator;
         private readonly AstExpression _selector;
-        private readonly AstSortFields _sortBy;
+        private readonly AstSortFields? _sortBy;
 
         public AstPickAccumulatorExpression(
             AstPickAccumulatorOperator @operator,
-            AstSortFields sortBy,
+            AstSortFields? sortBy,
             AstExpression selector,
-            AstExpression n)
+            AstExpression? n)
         {
             _operator = @operator;
             _sortBy = @operator.EnsureSortByIsValid(sortBy);
@@ -40,11 +42,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             _n = @operator.EnsureNIsValid(n);
         }
 
-        public AstExpression N => _n;
+        public AstExpression? N => _n;
         public override AstNodeType NodeType => AstNodeType.PickAccumulatorExpression;
         public AstPickAccumulatorOperator Operator => _operator;
         public AstExpression Selector => _selector;
-        public AstSortFields SortBy => _sortBy;
+        public AstSortFields? SortBy => _sortBy;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -63,7 +65,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                     {
                         { _operator.Render(), new BsonDocument
                             {
-                                { "sortBy", new BsonDocument(_sortBy.Select(f => f.RenderAsElement())) },
+                                { "sortBy", new BsonDocument(_sortBy!.Select(f => f.RenderAsElement())) }, // invariant: EnsureSortByIsValid requires sortBy for the Bottom/Top operators
                                 { "output", _selector.Render() },
                                 { "n", _n?.Render(), _n != null }
                             }
@@ -91,9 +93,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public AstPickAccumulatorExpression Update(
             AstPickAccumulatorOperator @operator,
-            AstSortFields sortBy,
+            AstSortFields? sortBy,
             AstExpression selector,
-            AstExpression n)
+            AstExpression? n)
         {
             if (@operator == _operator && sortBy == _sortBy && selector == _selector && n == _n)
             {

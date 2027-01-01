@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
 
@@ -21,9 +23,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     internal sealed class AstNullaryWindowExpression : AstWindowExpression
     {
         private readonly AstNullaryWindowOperator _operator;
-        private readonly AstWindow _window;
+        private readonly AstWindow? _window;
 
-        public AstNullaryWindowExpression(AstNullaryWindowOperator @operator, AstWindow window)
+        public AstNullaryWindowExpression(AstNullaryWindowOperator @operator, AstWindow? window)
         {
             _operator = @operator;
             _window = window;
@@ -31,7 +33,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public override AstNodeType NodeType => AstNodeType.UnaryWindowExpression;
         public AstNullaryWindowOperator Operator => _operator;
-        public AstWindow Window => _window;
+        public AstWindow? Window => _window;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -22,13 +24,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters
     internal sealed class AstNearSphereFilterOperation : AstFilterOperation
     {
         private readonly BsonDocument _geometry;
-        private readonly BsonValue _maxDistance;
-        private readonly BsonValue _minDistance;
+        private readonly BsonValue? _maxDistance;
+        private readonly BsonValue? _minDistance;
 
         public AstNearSphereFilterOperation(
             BsonDocument geometry,
-            BsonValue maxDistance = default,
-            BsonValue minDistance = default)
+            BsonValue? maxDistance = default,
+            BsonValue? minDistance = default)
         {
             _geometry = Ensure.IsNotNull(geometry, nameof(geometry));
             _maxDistance = maxDistance; // optional
@@ -37,8 +39,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters
 
         public BsonDocument Geometry => _geometry;
         public override AstNodeType NodeType => AstNodeType.NearSphereFilterOperation;
-        public BsonValue MaxDistance => _maxDistance;
-        public BsonValue MinDistance => _minDistance;
+        public BsonValue? MaxDistance => _maxDistance;
+        public BsonValue? MinDistance => _minDistance;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {

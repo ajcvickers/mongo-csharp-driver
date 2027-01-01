@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -22,15 +24,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     internal sealed class AstIndexOfArrayExpression : AstExpression
     {
         private readonly AstExpression _array;
-        private readonly AstExpression _end;
-        private readonly AstExpression _start;
+        private readonly AstExpression? _end;
+        private readonly AstExpression? _start;
         private readonly AstExpression _value;
 
         public AstIndexOfArrayExpression(
             AstExpression array,
             AstExpression value,
-            AstExpression start = null,
-            AstExpression end = null)
+            AstExpression? start = null,
+            AstExpression? end = null)
         {
             _array = Ensure.IsNotNull(array, nameof(array));
             _value = Ensure.IsNotNull(value, nameof(value));
@@ -39,9 +41,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         }
 
         public AstExpression Array => _array;
-        public AstExpression End => _end;
+        public AstExpression? End => _end;
         public override AstNodeType NodeType => AstNodeType.IndexOfArrayExpression;
-        public AstExpression Start => _start;
+        public AstExpression? Start => _start;
         public AstExpression Value => _value;
 
         public override AstNode Accept(AstNodeVisitor visitor)
@@ -67,8 +69,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstIndexOfArrayExpression Update(
             AstExpression array,
             AstExpression value,
-            AstExpression start,
-            AstExpression end)
+            AstExpression? start,
+            AstExpression? end)
         {
             if (array == _array && value == _value && start == _start && end == _end)
             {

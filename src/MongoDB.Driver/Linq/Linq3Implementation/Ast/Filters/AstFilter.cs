@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -77,7 +80,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters
             return new AstFieldOperationFilter(field, new AstBitsAnySetFilterOperation(bitMask));
         }
 
-        public static AstFilter Combine(AstFilter optionalFilter1, AstFilter optionalFilter2)
+        [return: NotNullIfNotNull(nameof(optionalFilter2))]
+        public static AstFilter? Combine(AstFilter? optionalFilter1, AstFilter? optionalFilter2)
         {
             return
                 optionalFilter1 == null ? optionalFilter2 :

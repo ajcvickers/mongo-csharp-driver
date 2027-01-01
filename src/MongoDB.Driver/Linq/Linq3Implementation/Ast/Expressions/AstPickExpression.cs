@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using MongoDB.Bson;
@@ -24,7 +26,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     internal sealed class AstPickExpression : AstExpression
     {
         #region static
-        private static (AstVarExpression, AstExpression) EnsureAsAndSelectorAreValid(AstPickOperator @operator, AstVarExpression @as, AstExpression selector)
+        private static (AstVarExpression?, AstExpression?) EnsureAsAndSelectorAreValid(AstPickOperator @operator, AstVarExpression? @as, AstExpression? selector)
         {
             switch (@operator)
             {
@@ -55,7 +57,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return (@as, selector);
         }
 
-        private static AstExpression EnsureNIsValid(AstPickOperator @operator, AstExpression n)
+        private static AstExpression? EnsureNIsValid(AstPickOperator @operator, AstExpression? n)
         {
             switch (@operator)
             {
@@ -80,7 +82,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             }
         }
 
-        private static AstSortFields EnsureSortByIsValid(AstPickOperator @operator, AstSortFields sortBy)
+        private static AstSortFields? EnsureSortByIsValid(AstPickOperator @operator, AstSortFields? sortBy)
         {
             switch (@operator)
             {
@@ -106,20 +108,20 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         }
         #endregion
 
-        private readonly AstVarExpression _as;
-        private readonly AstExpression _n;
+        private readonly AstVarExpression? _as;
+        private readonly AstExpression? _n;
         private readonly AstPickOperator _operator;
-        private readonly AstExpression _selector;
-        private readonly AstSortFields _sortBy;
+        private readonly AstExpression? _selector;
+        private readonly AstSortFields? _sortBy;
         private readonly AstExpression _source;
 
         public AstPickExpression(
             AstPickOperator @operator,
             AstExpression source,
-            AstSortFields sortBy,
-            AstVarExpression @as,
-            AstExpression selector,
-            AstExpression n)
+            AstSortFields? sortBy,
+            AstVarExpression? @as,
+            AstExpression? selector,
+            AstExpression? n)
         {
             _operator = @operator;
             _source = Ensure.IsNotNull(source, nameof(source));
@@ -128,12 +130,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             _n = EnsureNIsValid(@operator, n);
         }
 
-        public AstVarExpression As => _as;
-        public AstExpression N => _n;
+        public AstVarExpression? As => _as;
+        public AstExpression? N => _n;
         public override AstNodeType NodeType => AstNodeType.PickExpression;
         public AstPickOperator Operator => _operator;
-        public AstExpression Selector => _selector;
-        public AstSortFields SortBy => _sortBy;
+        public AstExpression? Selector => _selector;
+        public AstSortFields? SortBy => _sortBy;
         public AstExpression Source => _source;
 
         public override AstNode Accept(AstNodeVisitor visitor)
@@ -154,9 +156,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                         { _operator.Render(), new BsonDocument
                             {
                                 { "source", _source.Render() },
-                                { "as", _as.Render() },
-                                { "sortBy", new BsonDocument(_sortBy.Select(f => f.RenderAsElement())) },
-                                { "output", _selector.Render() },
+                                { "as", _as!.Render() }, // invariant: EnsureAsAndSelectorAreValid requires as and selector for the placeholder operators
+                                { "sortBy", new BsonDocument(_sortBy!.Select(f => f.RenderAsElement())) }, // invariant: EnsureSortByIsValid requires sortBy for the Bottom/Top operators
+                                { "output", _selector!.Render() }, // invariant: EnsureAsAndSelectorAreValid requires as and selector for the placeholder operators
                                 { "n", _n?.Render(), _n != null }
                             }
                         }
@@ -171,9 +173,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                         { _operator.Render(), new BsonDocument
                             {
                                 { "source", _source.Render() },
-                                { "as", _as.Render() },
-                                { "input", _selector.Render() },
-                                { "n", _n.Render() }
+                                { "as", _as!.Render() }, // invariant: EnsureAsAndSelectorAreValid requires as and selector for the placeholder operators
+                                { "input", _selector!.Render() }, // invariant: EnsureAsAndSelectorAreValid requires as and selector for the placeholder operators
+                                { "n", _n!.Render() } // invariant: EnsureNIsValid requires n for the FirstN/LastN/MaxN/MinN operators
                             }
                         }
                     };
@@ -187,7 +189,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                         { _operator.Render(), new BsonDocument
                             {
                                 { "input", _source.Render() },
-                                { "n", _n.Render() }
+                                { "n", _n!.Render() } // invariant: EnsureNIsValid requires n for the FirstN/LastN/MaxN/MinN operators
                             }
                         }
                     };
@@ -200,10 +202,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstPickExpression Update(
             AstPickOperator @operator,
             AstExpression source,
-            AstVarExpression @as,
-            AstSortFields sortBy,
-            AstExpression selector,
-            AstExpression n)
+            AstVarExpression? @as,
+            AstSortFields? sortBy,
+            AstExpression? selector,
+            AstExpression? n)
         {
             if (@operator == _operator && source == _source && @as == _as && sortBy == _sortBy && selector == _selector && n == _n)
             {

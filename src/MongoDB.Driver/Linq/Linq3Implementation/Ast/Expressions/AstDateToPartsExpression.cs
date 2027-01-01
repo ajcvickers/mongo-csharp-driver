@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -22,13 +24,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     internal sealed class AstDateToPartsExpression : AstExpression
     {
         private readonly AstExpression _expression;
-        private readonly AstExpression _iso8601;
-        private readonly AstExpression _timezone;
+        private readonly AstExpression? _iso8601;
+        private readonly AstExpression? _timezone;
 
         public AstDateToPartsExpression(
             AstExpression expression,
-            AstExpression timezone = null,
-            AstExpression iso8601 = null)
+            AstExpression? timezone = null,
+            AstExpression? iso8601 = null)
         {
             _expression = Ensure.IsNotNull(expression, nameof(expression));
             _timezone = timezone;
@@ -36,9 +38,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         }
 
         public AstExpression Expression => _expression;
-        public AstExpression Iso8601 => _iso8601;
+        public AstExpression? Iso8601 => _iso8601;
         public override AstNodeType NodeType => AstNodeType.DateToPartsExpression;
-        public AstExpression Timezone => _timezone;
+        public AstExpression? Timezone => _timezone;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -52,8 +54,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                 { "$dateToParts", new BsonDocument
                     {
                         { "date", _expression.Render() },
-                        { "timezone", () => _timezone.Render(), _timezone != null },
-                        { "iso8601", () => _iso8601.Render(), _iso8601 != null }
+                        { "timezone", () => _timezone!.Render(), _timezone != null }, // invariant: Add invokes the factory only when its condition (_timezone != null) is true
+                        { "iso8601", () => _iso8601!.Render(), _iso8601 != null } // invariant: Add invokes the factory only when its condition (_iso8601 != null) is true
                     }
                 }
             };
@@ -61,8 +63,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public AstDateToPartsExpression Update(
             AstExpression expression,
-            AstExpression timezone,
-            AstExpression iso8601)
+            AstExpression? timezone,
+            AstExpression? iso8601)
         {
             if (expression == _expression && timezone == _timezone && iso8601 == _iso8601)
             {

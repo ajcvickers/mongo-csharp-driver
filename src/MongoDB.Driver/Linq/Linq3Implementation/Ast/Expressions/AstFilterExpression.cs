@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -21,18 +23,18 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 {
     internal sealed class AstFilterExpression : AstExpression
     {
-        private readonly string _arrayIndexAs;
-        private readonly string _as;
+        private readonly string? _arrayIndexAs;
+        private readonly string? _as;
         private readonly AstExpression _cond;
         private readonly AstExpression _input;
-        private readonly AstExpression _limit;
+        private readonly AstExpression? _limit;
 
         public AstFilterExpression(
             AstExpression input,
             AstExpression cond,
-            string @as = null,
-            AstExpression limit = null,
-            string arrayIndexAs = null)
+            string? @as = null,
+            AstExpression? limit = null,
+            string? arrayIndexAs = null)
         {
             _input = Ensure.IsNotNull(input, nameof(input));
             _cond = Ensure.IsNotNull(cond, nameof(cond));
@@ -41,11 +43,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             _arrayIndexAs = arrayIndexAs;
         }
 
-        public string ArrayIndexAs => _arrayIndexAs;
-        public string As => _as;
+        public string? ArrayIndexAs => _arrayIndexAs;
+        public string? As => _as;
         public new AstExpression Cond => _cond;
         public AstExpression Input => _input;
-        public AstExpression Limit => _limit;
+        public AstExpression? Limit => _limit;
         public override AstNodeType NodeType => AstNodeType.FilterExpression;
 
         public override AstNode Accept(AstNodeVisitor visitor)
@@ -63,7 +65,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                         { "as", _as, _as != null },
                         { "arrayIndexAs", _arrayIndexAs, _arrayIndexAs != null },
                         { "cond", _cond.Render() },
-                        { "limit", () => _limit.Render(), _limit != null }
+                        { "limit", () => _limit!.Render(), _limit != null } // invariant: Add invokes the factory only when its condition (_limit != null) is true
                     }
                 }
             };
@@ -72,7 +74,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstFilterExpression Update(
             AstExpression input,
             AstExpression cond,
-            AstExpression limit)
+            AstExpression? limit)
         {
             if (input == _input && cond == _cond && limit == _limit)
             {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using MongoDB.Bson;
@@ -26,16 +28,16 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
     {
         private readonly string _as;
         private readonly string _foreignField;
-        private readonly string _from;
-        private readonly IReadOnlyList<AstComputedField> _let;
+        private readonly string? _from;
+        private readonly IReadOnlyList<AstComputedField>? _let;
         private readonly string _localField;
         private readonly AstPipeline _pipeline;
 
         public AstLookupWithMatchingFieldsAndPipelineStage(
-            string from,
+            string? from,
             string localField,
             string foreignField,
-            IEnumerable<AstComputedField> let,
+            IEnumerable<AstComputedField>? let,
             AstPipeline pipeline,
             string @as)
         {
@@ -49,8 +51,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
 
         public string As => _as;
         public string ForeignField => _foreignField;
-        public string From => _from;
-        public IReadOnlyList<AstComputedField> Let => _let;
+        public string? From => _from;
+        public IReadOnlyList<AstComputedField>? Let => _let;
         public string LocalField => _localField;
         public override AstNodeType NodeType => AstNodeType.LookupWithMatchingFieldsAndPipelineStage;
         public AstPipeline Pipeline => _pipeline;
@@ -69,7 +71,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
                         { "from", _from, _from != null },
                         { "localField", _localField },
                         { "foreignField", _foreignField },
-                        { "let", () => new BsonDocument(_let.Select(l => l.RenderAsElement())), _let?.Count > 0 },
+                        { "let", () => new BsonDocument(_let!.Select(l => l.RenderAsElement())), _let?.Count > 0 }, // invariant: Add invokes the factory only when its condition (_let?.Count > 0) is true
                         { "pipeline", _pipeline.Render() },
                         { "as", _as }
                     }
@@ -77,7 +79,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
             };
         }
 
-        public AstLookupWithMatchingFieldsAndPipelineStage Update(IReadOnlyList<AstComputedField> let, AstPipeline pipeline)
+        public AstLookupWithMatchingFieldsAndPipelineStage Update(IReadOnlyList<AstComputedField>? let, AstPipeline pipeline)
         {
             if (let == _let && pipeline == _pipeline)
             {

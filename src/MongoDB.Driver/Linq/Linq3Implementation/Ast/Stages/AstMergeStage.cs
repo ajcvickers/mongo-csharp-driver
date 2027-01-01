@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -42,17 +44,17 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
     internal sealed class AstMergeStage : AstStage
     {
         private readonly string _intoCollection;
-        private readonly string _intoDatabase;
-        private readonly IReadOnlyList<AstVarBinding> _let;
-        private readonly IReadOnlyList<string> _on;
+        private readonly string? _intoDatabase;
+        private readonly IReadOnlyList<AstVarBinding>? _let;
+        private readonly IReadOnlyList<string>? _on;
         private readonly AstMergeStageWhenMatched? _whenMatched;
         private readonly AstMergeStageWhenNotMatched? _whenNotMatched;
 
         public AstMergeStage(
-            string intoDatabase,
+            string? intoDatabase,
             string intoCollection,
-            IEnumerable<string> on = null,
-            IEnumerable<AstVarBinding> let = null,
+            IEnumerable<string>? on = null,
+            IEnumerable<AstVarBinding>? let = null,
             AstMergeStageWhenMatched? whenMatched = null,
             AstMergeStageWhenNotMatched? whenNotMatched = null)
         {
@@ -65,10 +67,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
         }
 
         public string IntoCollection => _intoCollection;
-        public string IntoDatabase => _intoDatabase;
-        public IReadOnlyList<AstVarBinding> Let => _let;
+        public string? IntoDatabase => _intoDatabase;
+        public IReadOnlyList<AstVarBinding>? Let => _let;
         public override AstNodeType NodeType => AstNodeType.MergeStage;
-        public IReadOnlyList<string> On => _on;
+        public IReadOnlyList<string>? On => _on;
         public AstMergeStageWhenMatched? WhenMatched => _whenMatched;
         public AstMergeStageWhenNotMatched? WhenNotMatched => _whenNotMatched;
 
@@ -93,7 +95,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
             };
         }
 
-        public AstMergeStage Update(IEnumerable<AstVarBinding> let)
+        public AstMergeStage Update(IEnumerable<AstVarBinding>? let)
         {
             if (let == _let)
             {
@@ -113,13 +115,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
 
         private BsonDocument RenderLet()
         {
-            return new BsonDocument(_let.Select(l => l.RenderAsElement()));
+            return new BsonDocument(_let!.Select(l => l.RenderAsElement())); // invariant: Render calls this only when _let != null
         }
 
         private BsonValue RenderOn()
         {
             return
-                _on.Count == 1 ? (BsonValue)_on[0] :
+                _on!.Count == 1 ? (BsonValue)_on[0] : // invariant: Render calls this only when _on != null
                 new BsonArray(_on.Select(o => (BsonValue)o));
         }
 

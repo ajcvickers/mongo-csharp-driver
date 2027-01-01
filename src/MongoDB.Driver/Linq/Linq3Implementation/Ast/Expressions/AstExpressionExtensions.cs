@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Bson;
 
 namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
@@ -37,7 +40,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public static bool IsBsonNull(this AstExpression expression)
             => expression.IsConstant(out var constant) && constant.IsBsonNull;
 
-        public static bool IsConstant(this AstExpression expression, out BsonValue constant)
+        public static bool IsConstant(this AstExpression expression, [NotNullWhen(true)] out BsonValue? constant)
         {
             if (expression is AstConstantExpression constantExpression)
             {
@@ -49,7 +52,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return false;
         }
 
-        public static bool IsConstant<TBsonValue>(this AstExpression expression, out TBsonValue constant)
+        public static bool IsConstant<TBsonValue>(this AstExpression expression, [NotNullWhen(true)] out TBsonValue? constant)
             where TBsonValue : BsonValue
         {
             if (expression.IsConstant(out var bsonValueConstant) && bsonValueConstant is TBsonValue derivedBsonValueConstant)
@@ -89,7 +92,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public static bool IsStringConstant(this AstExpression expression, string comparand)
             => expression.IsStringConstant(out var stringConstant) && stringConstant == comparand;
 
-        public static bool IsStringConstant(this AstExpression expression, out string stringConstant)
+        public static bool IsStringConstant(this AstExpression expression, [NotNullWhen(true)] out string? stringConstant)
         {
             if (expression.IsConstant<BsonString>(out var bsonStringConstant))
             {

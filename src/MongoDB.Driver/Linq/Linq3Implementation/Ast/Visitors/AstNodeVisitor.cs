@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages;
@@ -24,14 +27,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors
 {
     internal abstract class AstNodeVisitor
     {
-        public virtual AstNode Visit(AstNode node)
+        [return: NotNullIfNotNull(nameof(node))]
+        public virtual AstNode? Visit(AstNode? node)
         {
             return node?.Accept(this);
         }
 
         public IReadOnlyList<AstNode> Visit(IReadOnlyList<AstNode> nodes)
         {
-            AstNode[] newNodes = null;
+            AstNode[]? newNodes = null;
 
             var count = nodes.Count;
             for (var i = 0; i < count; i++)
@@ -80,7 +84,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors
             return node;
         }
 
-        public TNode VisitAndConvert<TNode>(TNode node)
+        [return: NotNullIfNotNull(nameof(node))]
+        public TNode? VisitAndConvert<TNode>(TNode? node)
             where TNode : AstNode
         {
             if (node == null)
@@ -102,7 +107,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors
             return convertedNewNode;
         }
 
-        public IReadOnlyList<TNode> VisitAndConvert<TNode>(IReadOnlyList<TNode> nodes)
+        [return: NotNullIfNotNull(nameof(nodes))]
+        public IReadOnlyList<TNode>? VisitAndConvert<TNode>(IReadOnlyList<TNode>? nodes)
             where TNode : AstNode
         {
             if (nodes == null)
@@ -110,7 +116,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors
                 return null;
             }
 
-            TNode[] newNodes = null;
+            TNode[]? newNodes = null;
 
             var count = nodes.Count;
             for (var i = 0; i < count; i++)

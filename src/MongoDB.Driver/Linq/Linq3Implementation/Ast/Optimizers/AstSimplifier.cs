@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using MongoDB.Bson;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
@@ -116,7 +119,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 mapExpression.Input.IsConstant<BsonArray>(out var inputArrayConstant) &&
                 mapExpression.In is AstBinaryExpression inBinaryExpression &&
                 inBinaryExpression.Operator == AstBinaryOperator.Eq &&
-                TryGetBinaryExpressionArguments(inBinaryExpression, out AstFieldPathExpression fieldPathExpression, out AstVarExpression varExpression) &&
+                TryGetBinaryExpressionArguments(inBinaryExpression, out AstFieldPathExpression? fieldPathExpression, out AstVarExpression? varExpression) &&
                 fieldPathExpression.Path.Length > 1 && fieldPathExpression.Path[0] == '$' && fieldPathExpression.Path[1] != '$' &&
                 varExpression == mapExpression.As)
             {
@@ -127,7 +130,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
 
             return optimizedNode;
 
-            static bool TryGetBinaryExpressionArguments<T1, T2>(AstBinaryExpression binaryExpression, out T1 arg1, out T2 arg2)
+            static bool TryGetBinaryExpressionArguments<T1, T2>(AstBinaryExpression binaryExpression, [NotNullWhen(true)] out T1? arg1, [NotNullWhen(true)] out T2? arg2)
                 where T1 : AstNode
                 where T2 : AstNode
             {
@@ -226,7 +229,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
 
             return node;
 
-            static bool IsFieldEqValue(AstFieldOperationFilter node, out BsonValue value)
+            static bool IsFieldEqValue(AstFieldOperationFilter node, [NotNullWhen(true)] out BsonValue? value)
             {
                 // { field : { $eq : value } } where value is neither a regex nor a document the server would read as query operators
                 if (node.Operation is AstComparisonFilterOperation comparisonOperation &&
@@ -242,7 +245,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 return false;
             }
 
-            static bool IsFieldRegex(AstFieldOperationFilter node, out BsonRegularExpression regex)
+            static bool IsFieldRegex(AstFieldOperationFilter node, [NotNullWhen(true)] out BsonRegularExpression? regex)
             {
                 // { field : { $regex : "pattern", $options : "options" } }
                 if (node.Operation is AstRegexFilterOperation regexOperation)
@@ -255,7 +258,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 return false;
             }
 
-            static bool IsFieldNotRegex(AstFieldOperationFilter node, out BsonRegularExpression regex)
+            static bool IsFieldNotRegex(AstFieldOperationFilter node, [NotNullWhen(true)] out BsonRegularExpression? regex)
             {
                 // { field : { $not : { $regex : "pattern", $options : "options" } } }
                 if (node.Operation is AstNotFilterOperation notOperation &&
@@ -269,7 +272,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 return false;
             }
 
-            static bool IsFieldElemMatchEqValue(AstFieldOperationFilter node, out BsonValue value)
+            static bool IsFieldElemMatchEqValue(AstFieldOperationFilter node, [NotNullWhen(true)] out BsonValue? value)
             {
                 // { field : { $elemMatch : { $eq : value } } } where value is neither a regex nor a document the server would read as query operators
                 if (node.Operation is AstElemMatchFilterOperation elemMatchOperation &&
@@ -288,7 +291,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 return false;
             }
 
-            static bool IsFieldElemMatchRegex(AstFieldOperationFilter node, out BsonRegularExpression regex)
+            static bool IsFieldElemMatchRegex(AstFieldOperationFilter node, [NotNullWhen(true)] out BsonRegularExpression? regex)
             {
                 // { field : { $elemMatch : { $regex : "pattern", $options : "options" } } }
                 if (node.Operation is AstElemMatchFilterOperation elemMatchOperation &&
@@ -304,7 +307,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 return false;
             }
 
-            static bool IsFieldElemMatchOrReferencingImpliedElement(AstFieldOperationFilter node, out AstFilter[] orFilters)
+            static bool IsFieldElemMatchOrReferencingImpliedElement(AstFieldOperationFilter node, [NotNullWhen(true)] out AstFilter[]? orFilters)
             {
                 // { field : { $elemMatch : { $or : [<filter1>, <filter2>, ...] } } } // where any filter references the implied element "@<elem>"
                 if (node.Operation is AstElemMatchFilterOperation elemMatch &&
@@ -321,7 +324,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 return false;
             }
 
-            static bool IsFieldElemMatchNotRegex(AstFieldOperationFilter node, out AstFilterField elemField, out BsonRegularExpression regex)
+            static bool IsFieldElemMatchNotRegex(AstFieldOperationFilter node, [NotNullWhen(true)] out AstFilterField? elemField, [NotNullWhen(true)] out BsonRegularExpression? regex)
             {
                 // { field : { $elemMatch : { $not : { $regex : "pattern", $options : "options" } } } }
                 if (node.Operation is AstElemMatchFilterOperation elemMatch &&
@@ -340,7 +343,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 return false;
             }
 
-            static bool IsFieldNotElemMatchEqValue(AstFieldOperationFilter node, out BsonValue value)
+            static bool IsFieldNotElemMatchEqValue(AstFieldOperationFilter node, [NotNullWhen(true)] out BsonValue? value)
             {
                 // { field : { $not : { $elemMatch : { $eq : value } } } } where value is not regex
                 if (node.Operation is AstNotFilterOperation notFilterOperation &&
@@ -359,7 +362,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 return false;
             }
 
-            static bool IsFieldNotElemMatchRegex(AstFieldOperationFilter node, out BsonRegularExpression regex)
+            static bool IsFieldNotElemMatchRegex(AstFieldOperationFilter node, [NotNullWhen(true)] out BsonRegularExpression? regex)
             {
                 // { field : { $not : { $elemMatch : { $regex : "pattern", $options : "options" } } } }
                 if (node.Operation is AstNotFilterOperation notFilterOperation &&
@@ -418,7 +421,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
             return base.VisitGetFieldExpression(node);
 
             // { $getField : { field : "y", input : "$x" } } => "$x.y"
-            static bool TrySimplifyAsFieldPath(AstGetFieldExpression node, out AstExpression simplified)
+            static bool TrySimplifyAsFieldPath(AstGetFieldExpression node, [NotNullWhen(true)] out AstExpression? simplified)
             {
                 if (node.CanBeConvertedToFieldPath())
                 {
@@ -432,7 +435,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
             }
 
             // { $getField : { field : "x", input : <input> } } => { $let : { vars : { this : <input> }, in : "$$this.x" } }
-            bool TrySimplifyAsLet(AstGetFieldExpression node, out AstExpression simplified)
+            bool TrySimplifyAsLet(AstGetFieldExpression node, [NotNullWhen(true)] out AstExpression? simplified)
             {
                 if (node.HasSafeFieldName(out var fieldName))
                 {

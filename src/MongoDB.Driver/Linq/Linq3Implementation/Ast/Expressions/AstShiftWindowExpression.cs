@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -23,9 +25,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     {
         private readonly AstExpression _arg;
         private readonly int _by;
-        private readonly AstExpression _defaultValue;
+        private readonly AstExpression? _defaultValue;
 
-        public AstShiftWindowExpression(AstExpression arg, int by, AstExpression defaultValue)
+        public AstShiftWindowExpression(AstExpression arg, int by, AstExpression? defaultValue)
         {
             _arg = Ensure.IsNotNull(arg, nameof(arg));
             _by = by;
@@ -34,7 +36,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public AstExpression Arg => _arg;
         public int By => _by;
-        public AstExpression DefaultValue => _defaultValue;
+        public AstExpression? DefaultValue => _defaultValue;
         public override AstNodeType NodeType => AstNodeType.ShiftWindowExpression;
 
         public override AstNode Accept(AstNodeVisitor visitor)
@@ -56,7 +58,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             };
         }
 
-        public AstShiftWindowExpression Update(AstExpression arg, int by, AstExpression defaultValue)
+        public AstShiftWindowExpression Update(AstExpression arg, int by, AstExpression? defaultValue)
         {
             if (arg == _arg && by == _by && defaultValue == _defaultValue)
             {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -21,7 +23,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 {
     internal sealed class AstMapExpression : AstExpression
     {
-        private readonly AstVarExpression _arrayIndexAs;
+        private readonly AstVarExpression? _arrayIndexAs;
         private readonly AstVarExpression _as;
         private readonly AstExpression _in;
         private readonly AstExpression _input;
@@ -30,7 +32,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             AstExpression input,
             AstVarExpression @as,
             AstExpression @in,
-            AstVarExpression arrayIndexAs = null)
+            AstVarExpression? arrayIndexAs = null)
         {
             _input = Ensure.IsNotNull(input, nameof(input));
             _as = @as;
@@ -38,7 +40,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             _arrayIndexAs = arrayIndexAs;
         }
 
-        public AstVarExpression ArrayIndexAs => _arrayIndexAs;
+        public AstVarExpression? ArrayIndexAs => _arrayIndexAs;
         public AstVarExpression As => _as;
         public new AstExpression In => _in;
         public AstExpression Input => _input;
@@ -67,7 +69,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstMapExpression Update(
             AstExpression input,
             AstVarExpression @as,
-            AstVarExpression arrayIndexAs,
+            AstVarExpression? arrayIndexAs,
             AstExpression @in)
         {
             if (input == _input && @as == _as && arrayIndexAs == _arrayIndexAs && @in == _in)

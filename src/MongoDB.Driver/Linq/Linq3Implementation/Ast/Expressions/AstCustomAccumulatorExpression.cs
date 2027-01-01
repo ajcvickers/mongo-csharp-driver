@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using MongoDB.Bson;
@@ -26,20 +28,20 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     {
         private readonly string _accumulate;
         private readonly IReadOnlyList<AstExpression> _accumulateArgs;
-        private readonly string _finalize;
+        private readonly string? _finalize;
         private readonly string _init;
-        private readonly IReadOnlyList<AstExpression> _initArgs;
+        private readonly IReadOnlyList<AstExpression>? _initArgs;
         private readonly string _lang;
         private readonly string _merge;
 
         public AstCustomAccumulatorExpression(
             string lang,
             string init,
-            IEnumerable<AstExpression> initArgs,
+            IEnumerable<AstExpression>? initArgs,
             string accumulate,
             IEnumerable<AstExpression> accumulateArgs,
             string merge,
-            string finalize = null)
+            string? finalize = null)
         {
             _lang = Ensure.IsNotNullOrEmpty(lang, nameof(lang));
             _init = Ensure.IsNotNullOrEmpty(init, nameof(init));
@@ -52,9 +54,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public string Accumulate => _accumulate;
         public IReadOnlyList<AstExpression> AccumulateArgs => _accumulateArgs;
-        public string Finalize => _finalize;
+        public string? Finalize => _finalize;
         public string Init => _init;
-        public IReadOnlyList<AstExpression> InitArgs => _initArgs;
+        public IReadOnlyList<AstExpression>? InitArgs => _initArgs;
         public string Lang => _lang;
         public string Merge => _merge;
         public override AstNodeType NodeType => AstNodeType.CustomAccumulatorExpression;
@@ -73,7 +75,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                         { "init", _init },
                         { "initArgs", () => new BsonArray(_accumulateArgs.Select(a => a.Render())), _initArgs != null },
                         { "accumulate", _accumulate },
-                        { "accumulateArgs", new BsonArray(_initArgs.Select(a => a.Render())) },
+                        { "accumulateArgs", new BsonArray(_initArgs!.Select(a => a.Render())) }, // invariant: none (deliberate, unchanged): null initArgs throws ArgumentNullException as before; no driver code creates this expression
                         { "merge", _merge },
                         { "finalize", _finalize, _finalize != null },
                         { "lang", _lang }
@@ -83,7 +85,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         }
 
         public AstCustomAccumulatorExpression Update(
-            IEnumerable<AstExpression> initArgs,
+            IEnumerable<AstExpression>? initArgs,
             IEnumerable<AstExpression> accumulateArgs)
         {
             if (initArgs == _initArgs && accumulateArgs == _accumulateArgs)

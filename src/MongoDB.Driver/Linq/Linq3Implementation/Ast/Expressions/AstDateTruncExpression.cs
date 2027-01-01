@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -21,18 +23,18 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 {
     internal sealed class AstDateTruncExpression : AstExpression
     {
-        private readonly AstExpression _binSize;
+        private readonly AstExpression? _binSize;
         private readonly AstExpression _date;
-        private readonly AstExpression _startOfWeek;
-        private readonly AstExpression _timezone;
+        private readonly AstExpression? _startOfWeek;
+        private readonly AstExpression? _timezone;
         private readonly AstExpression _unit;
 
         public AstDateTruncExpression(
             AstExpression date,
             AstExpression unit,
-            AstExpression binSize = null,
-            AstExpression timezone = null,
-            AstExpression startOfWeek = null)
+            AstExpression? binSize = null,
+            AstExpression? timezone = null,
+            AstExpression? startOfWeek = null)
         {
             _date = Ensure.IsNotNull(date, nameof(date));
             _unit = Ensure.IsNotNull(unit, nameof(unit));
@@ -41,11 +43,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             _startOfWeek = startOfWeek;
         }
 
-        public AstExpression BinSize => _binSize;
+        public AstExpression? BinSize => _binSize;
         public AstExpression Date => _date;
         public override AstNodeType NodeType => AstNodeType.DateTruncExpression;
-        public AstExpression StartOfWeek => _startOfWeek;
-        public AstExpression Timezone => _timezone;
+        public AstExpression? StartOfWeek => _startOfWeek;
+        public AstExpression? Timezone => _timezone;
         public AstExpression Unit => _unit;
 
         public override AstNode Accept(AstNodeVisitor visitor)
@@ -61,9 +63,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                     {
                         { "date", _date.Render() },
                         { "unit", _unit.Render() },
-                        { "binSize", () => _binSize.Render(), _binSize != null },
-                        { "timezone", () => _timezone.Render(), _timezone != null },
-                        { "startOfWeek", () => _startOfWeek.Render(), _startOfWeek != null }
+                        { "binSize", () => _binSize!.Render(), _binSize != null }, // invariant: Add invokes the factory only when its condition (_binSize != null) is true
+                        { "timezone", () => _timezone!.Render(), _timezone != null }, // invariant: Add invokes the factory only when its condition (_timezone != null) is true
+                        { "startOfWeek", () => _startOfWeek!.Render(), _startOfWeek != null } // invariant: Add invokes the factory only when its condition (_startOfWeek != null) is true
                     }
                 }
             };
@@ -72,9 +74,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstDateTruncExpression Update(
             AstExpression date,
             AstExpression unit,
-            AstExpression binSize,
-            AstExpression timezone,
-            AstExpression startOfWeek)
+            AstExpression? binSize,
+            AstExpression? timezone,
+            AstExpression? startOfWeek)
         {
             if (date == _date && unit == _unit && binSize == _binSize && timezone == _timezone && startOfWeek == _startOfWeek)
             {

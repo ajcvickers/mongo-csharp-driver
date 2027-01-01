@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -23,12 +25,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     {
         private readonly AstExpression _date;
         private readonly AstDatePart _part;
-        private readonly AstExpression _timezone;
+        private readonly AstExpression? _timezone;
 
         public AstDatePartExpression(
             AstDatePart part,
             AstExpression date,
-            AstExpression timezone = null)
+            AstExpression? timezone = null)
         {
             _part = part;
             _date = Ensure.IsNotNull(date, nameof(date));
@@ -38,7 +40,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstExpression Date => _date;
         public override AstNodeType NodeType => AstNodeType.DatePartExpression;
         public AstDatePart Part => _part;
-        public AstExpression Timezone => _timezone;
+        public AstExpression? Timezone => _timezone;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -55,7 +57,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public AstDatePartExpression Update(
             AstExpression date,
-            AstExpression timezone)
+            AstExpression? timezone)
         {
             if (date == _date && timezone == _timezone)
             {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -24,9 +26,9 @@ internal sealed class AstMinMaxScalerWindowExpression : AstWindowExpression
     private readonly AstExpression _input;
     private readonly AstExpression _min;
     private readonly AstExpression _max;
-    private readonly AstWindow _window;
+    private readonly AstWindow? _window;
 
-    public AstMinMaxScalerWindowExpression(AstExpression input, AstExpression min, AstExpression max, AstWindow window)
+    public AstMinMaxScalerWindowExpression(AstExpression input, AstExpression min, AstExpression max, AstWindow? window)
     {
         _input = Ensure.IsNotNull(input, nameof(input));
         _min = Ensure.IsNotNull(min, nameof(min));
@@ -37,7 +39,7 @@ internal sealed class AstMinMaxScalerWindowExpression : AstWindowExpression
     public AstExpression Input => _input;
     public AstExpression MinValue => _min;
     public AstExpression MaxValue => _max;
-    public AstWindow Window => _window;
+    public AstWindow? Window => _window;
 
     public override AstNodeType NodeType => AstNodeType.MinMaxScalerWindowExpression;
 
@@ -62,7 +64,7 @@ internal sealed class AstMinMaxScalerWindowExpression : AstWindowExpression
         };
     }
 
-    public AstMinMaxScalerWindowExpression Update(AstExpression input, AstExpression min, AstExpression max, AstWindow window)
+    public AstMinMaxScalerWindowExpression Update(AstExpression input, AstExpression min, AstExpression max, AstWindow? window)
     {
         if (input == _input && min == _min && max == _max && window == _window)
         {

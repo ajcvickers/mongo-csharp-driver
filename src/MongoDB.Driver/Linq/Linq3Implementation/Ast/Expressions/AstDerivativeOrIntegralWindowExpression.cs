@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -24,9 +26,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         private readonly AstExpression _arg;
         private readonly AstDerivativeOrIntegralWindowOperator _operator;
         private readonly WindowTimeUnit? _unit;
-        private readonly AstWindow _window;
+        private readonly AstWindow? _window;
 
-        public AstDerivativeOrIntegralWindowExpression(AstDerivativeOrIntegralWindowOperator @operator, AstExpression arg, WindowTimeUnit? unit, AstWindow window)
+        public AstDerivativeOrIntegralWindowExpression(AstDerivativeOrIntegralWindowOperator @operator, AstExpression arg, WindowTimeUnit? unit, AstWindow? window)
         {
             _operator = @operator;
             _arg = Ensure.IsNotNull(arg, nameof(arg));
@@ -38,7 +40,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public override AstNodeType NodeType => AstNodeType.DerivativeOrIntegralWindowExpression;
         public AstDerivativeOrIntegralWindowOperator Operator => _operator;
         public WindowTimeUnit? Unit => _unit;
-        public AstWindow Window => _window;
+        public AstWindow? Window => _window;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -52,14 +54,14 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                 { _operator.Render(), new BsonDocument
                     {
                         { "input", _arg.Render() },
-                        { "unit", () => _unit.Value.Render(), _unit.HasValue }
+                        { "unit", () => _unit!.Value.Render(), _unit.HasValue } // invariant: Add invokes the factory only when its condition (_unit.HasValue) is true
                     }
                 },
                 { "window", _window?.Render(), _window != null }
             };
         }
 
-        public AstDerivativeOrIntegralWindowExpression Update(AstDerivativeOrIntegralWindowOperator @operator, AstExpression arg, WindowTimeUnit? unit, AstWindow window)
+        public AstDerivativeOrIntegralWindowExpression Update(AstDerivativeOrIntegralWindowOperator @operator, AstExpression arg, WindowTimeUnit? unit, AstWindow? window)
         {
             if (@operator == _operator && arg == _arg && unit == _unit && window == _window)
             {

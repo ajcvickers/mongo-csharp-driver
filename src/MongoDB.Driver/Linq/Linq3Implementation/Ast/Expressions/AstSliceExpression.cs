@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -24,11 +26,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     {
         private readonly AstExpression _array;
         private readonly AstExpression _n;
-        private readonly AstExpression _position;
+        private readonly AstExpression? _position;
 
         public AstSliceExpression(
             AstExpression array,
-            AstExpression position,
+            AstExpression? position,
             AstExpression n)
         {
             _array = Ensure.IsNotNull(array, nameof(array));
@@ -39,7 +41,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstExpression Array => _array;
         public AstExpression N => _n;
         public override AstNodeType NodeType => AstNodeType.SliceExpression;
-        public AstExpression Position => _position;
+        public AstExpression? Position => _position;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -58,7 +60,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public AstSliceExpression Update(
             AstExpression array,
-            AstExpression position,
+            AstExpression? position,
             AstExpression n)
         {
             if (array == _array && position == _position && n == _n)

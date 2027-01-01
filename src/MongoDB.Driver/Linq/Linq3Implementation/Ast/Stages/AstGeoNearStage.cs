@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -21,28 +23,28 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
 {
     internal sealed class AstGeoNearStage : AstStage
     {
-        private readonly string _distanceField;
+        private readonly string? _distanceField;
         private readonly double? _distanceMultiplier;
-        private readonly string _includeLocs;
-        private readonly string _key;
+        private readonly string? _includeLocs;
+        private readonly string? _key;
         private readonly double? _maxDistance;
         private readonly double? _minDistance;
         private readonly BsonValue _near;
-        private readonly BsonDocument _query;
+        private readonly BsonDocument? _query;
         private readonly bool? _spherical;
         private readonly bool? _uniqueDocs;
 
         public AstGeoNearStage(
             BsonValue near,
-            string distanceField,
+            string? distanceField,
             bool? spherical,
             double? maxDistance,
-            BsonDocument query,
+            BsonDocument? query,
             double? distanceMultiplier,
-            string includeLocs,
+            string? includeLocs,
             bool? uniqueDocs,
             double? minDistance,
-            string key)
+            string? key)
         {
             _near = Ensure.IsNotNull(near, nameof(near));
             _distanceField = distanceField;
@@ -56,15 +58,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
             _key = key;
         }
 
-        public string DistanceField => _distanceField;
+        public string? DistanceField => _distanceField;
         public double? DistanceMultiplier => _distanceMultiplier;
-        public string IncludeLocs => _includeLocs;
-        public string Key => _key;
+        public string? IncludeLocs => _includeLocs;
+        public string? Key => _key;
         public double? MaxDistance => _maxDistance;
         public double? MinDistance => _minDistance;
         public BsonValue Near => _near;
         public override AstNodeType NodeType => AstNodeType.GeoNearStage;
-        public BsonDocument Query => _query;
+        public BsonDocument? Query => _query;
         public bool? Spherical => _spherical;
         public bool? UniqueDocs => _uniqueDocs;
 
@@ -81,13 +83,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
                     {
                         { "near", _near },
                         { "distanceField", _distanceField, _distanceField != null },
-                        { "spherical", () => _spherical.Value, _spherical.HasValue },
-                        { "maxDistance", () => _maxDistance.Value, _maxDistance.HasValue },
+                        { "spherical", () => _spherical!.Value, _spherical.HasValue }, // invariant: Add invokes the factory only when its condition (_spherical.HasValue) is true
+                        { "maxDistance", () => _maxDistance!.Value, _maxDistance.HasValue }, // invariant: Add invokes the factory only when its condition (_maxDistance.HasValue) is true
                         { "query", _query, _query != null },
-                        { "distanceMultipler", () => _distanceMultiplier.Value, _distanceMultiplier.HasValue },
+                        { "distanceMultipler", () => _distanceMultiplier!.Value, _distanceMultiplier.HasValue }, // invariant: Add invokes the factory only when its condition (_distanceMultiplier.HasValue) is true
                         { "includeLocs", _includeLocs, _includeLocs != null },
-                        { "uniqueDocs", () => _uniqueDocs.Value, _uniqueDocs.HasValue },
-                        { "minDistance", () => _minDistance.Value, _minDistance.HasValue },
+                        { "uniqueDocs", () => _uniqueDocs!.Value, _uniqueDocs.HasValue }, // invariant: Add invokes the factory only when its condition (_uniqueDocs.HasValue) is true
+                        { "minDistance", () => _minDistance!.Value, _minDistance.HasValue }, // invariant: Add invokes the factory only when its condition (_minDistance.HasValue) is true
                         { "key", _key, _key != null }
                     }
                 }

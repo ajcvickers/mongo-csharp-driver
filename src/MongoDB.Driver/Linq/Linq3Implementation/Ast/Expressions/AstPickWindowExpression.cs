@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using MongoDB.Bson;
@@ -23,18 +25,18 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 {
     internal sealed class AstPickWindowExpression : AstWindowExpression
     {
-        private readonly AstExpression _n;
+        private readonly AstExpression? _n;
         private readonly AstPickAccumulatorOperator _operator;
         private readonly AstExpression _selector;
-        private readonly AstSortFields _sortBy;
-        private readonly AstWindow _window;
+        private readonly AstSortFields? _sortBy;
+        private readonly AstWindow? _window;
 
         public AstPickWindowExpression(
             AstPickAccumulatorOperator @operator,
-            AstSortFields sortBy,
+            AstSortFields? sortBy,
             AstExpression selector,
-            AstExpression n,
-            AstWindow window)
+            AstExpression? n,
+            AstWindow? window)
         {
             _operator = @operator;
             _sortBy = @operator.EnsureSortByIsValid(sortBy);
@@ -43,12 +45,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             _window = window;
         }
 
-        public AstExpression N => _n;
+        public AstExpression? N => _n;
         public override AstNodeType NodeType => AstNodeType.PickWindowExpression;
         public AstPickAccumulatorOperator Operator => _operator;
         public AstExpression Selector => _selector;
-        public AstSortFields SortBy => _sortBy;
-        public AstWindow Window => _window;
+        public AstSortFields? SortBy => _sortBy;
+        public AstWindow? Window => _window;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -66,7 +68,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                 case AstPickAccumulatorOperator.TopN:
                     arguments = new BsonDocument
                     {
-                        { "sortBy", new BsonDocument(_sortBy.Select(f => f.RenderAsElement())) },
+                        { "sortBy", new BsonDocument(_sortBy!.Select(f => f.RenderAsElement())) }, // invariant: EnsureSortByIsValid requires sortBy for the Bottom/Top operators
                         { "output", _selector.Render() },
                         { "n", _n?.Render(), _n != null }
                     };
@@ -79,7 +81,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                     arguments = new BsonDocument
                     {
                         { "input", _selector.Render() },
-                        { "n", _n.Render() }
+                        { "n", _n!.Render() } // invariant: EnsureNIsValid requires n for the FirstN/LastN/MaxN/MinN operators
                     };
                     break;
 
@@ -96,10 +98,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public AstPickWindowExpression Update(
             AstPickAccumulatorOperator @operator,
-            AstSortFields sortBy,
+            AstSortFields? sortBy,
             AstExpression selector,
-            AstExpression n,
-            AstWindow window)
+            AstExpression? n,
+            AstWindow? window)
         {
             if (@operator == _operator && sortBy == _sortBy && selector == _selector && n == _n && window == _window)
             {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -23,12 +25,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters
     {
         private readonly bool? _caseSensitive;
         private readonly bool? _diacriticSensitive;
-        private readonly string _language;
+        private readonly string? _language;
         private readonly string _search;
 
         public AstTextFilter(
             string search,
-            string language = default,
+            string? language = default,
             bool? caseSensitive = default,
             bool? diacriticSensitive = default)
         {
@@ -40,7 +42,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters
 
         public bool? CaseSensitive => _caseSensitive;
         public bool? DiacriticSensitive => _diacriticSensitive;
-        public string Language => _language;
+        public string? Language => _language;
         public override AstNodeType NodeType => AstNodeType.TextFilter;
         public string Search => _search;
 
@@ -57,8 +59,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters
                     {
                         { "$search", _search  },
                         { "$language", _language, _language != null },
-                        { "$caseSensitive", () => _caseSensitive.Value, _caseSensitive != default },
-                        { "$diacriticSensitive", () => _diacriticSensitive.Value, _diacriticSensitive != default }
+                        { "$caseSensitive", () => _caseSensitive!.Value, _caseSensitive != default }, // invariant: Add invokes the factory only when its condition (_caseSensitive != default) is true
+                        { "$diacriticSensitive", () => _diacriticSensitive!.Value, _diacriticSensitive != default } // invariant: Add invokes the factory only when its condition (_diacriticSensitive != default) is true
                     }
                 }
             };

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -23,10 +25,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     {
         private readonly ConvertBase? _base;
         private readonly ByteOrder? _byteOrder;
-        private readonly string _format;
+        private readonly string? _format;
         private readonly AstExpression _input;
-        private readonly AstExpression _onError;
-        private readonly AstExpression _onNull;
+        private readonly AstExpression? _onError;
+        private readonly AstExpression? _onNull;
         private readonly BsonBinarySubType? _subType;
         private readonly AstExpression _to;
 
@@ -36,9 +38,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             ConvertBase? @base = null,
             BsonBinarySubType? subType = null,
             ByteOrder? byteOrder = null,
-            string format = null,
-            AstExpression onError = null,
-            AstExpression onNull = null)
+            string? format = null,
+            AstExpression? onError = null,
+            AstExpression? onNull = null)
         {
             _input = Ensure.IsNotNull(input, nameof(input));
             _to = Ensure.IsNotNull(to, nameof(to));
@@ -52,11 +54,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public ConvertBase? Base => _base;
         public ByteOrder? ByteOrder => _byteOrder;
-        public string Format => _format;
+        public string? Format => _format;
         public AstExpression Input => _input;
         public override AstNodeType NodeType => AstNodeType.ConvertExpression;
-        public AstExpression OnError => _onError;
-        public AstExpression OnNull => _onNull;
+        public AstExpression? OnError => _onError;
+        public AstExpression? OnNull => _onNull;
         public BsonBinarySubType? SubType => _subType;
         public AstExpression To => _to;
 
@@ -76,15 +78,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                         { "to", () => new BsonDocument
                             {
                                 { "type", _to.Render() },
-                                { "subtype", (int)_subType!.Value},
+                                { "subtype", (int)_subType!.Value}, // invariant: Add invokes the factory only when its condition (_subType != null) is true
                             },
                             _subType != null
                         },
-                        { "onError", () => _onError.Render(), _onError != null },
-                        { "onNull", () => _onNull.Render(), _onNull != null },
-                        { "base", () => (int)_base!.Value, _base != null },
-                        { "format", () => _format, _format != null },
-                        { "byteOrder", () => _byteOrder!.Value.Render(), _byteOrder != null }
+                        { "onError", () => _onError!.Render(), _onError != null }, // invariant: Add invokes the factory only when its condition (_onError != null) is true
+                        { "onNull", () => _onNull!.Render(), _onNull != null }, // invariant: Add invokes the factory only when its condition (_onNull != null) is true
+                        { "base", () => (int)_base!.Value, _base != null }, // invariant: Add invokes the factory only when its condition (_base != null) is true
+                        { "format", () => _format!, _format != null }, // invariant: Add invokes the factory only when its condition (_format != null) is true
+                        { "byteOrder", () => _byteOrder!.Value.Render(), _byteOrder != null } // invariant: Add invokes the factory only when its condition (_byteOrder != null) is true
                     }
                 }
             };
@@ -93,8 +95,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstConvertExpression Update(
             AstExpression input,
             AstExpression to,
-            AstExpression onError,
-            AstExpression onNull)
+            AstExpression? onError,
+            AstExpression? onNull)
         {
             if (input == _input && to == _to && onError == _onError && onNull == _onNull)
             {

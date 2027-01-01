@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -22,11 +24,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
 internal sealed class AstDeserializeEJsonExpression : AstExpression
 {
     private readonly AstExpression _input;
-    private readonly AstExpression _onError;
+    private readonly AstExpression? _onError;
 
     public AstDeserializeEJsonExpression(
         AstExpression input,
-        AstExpression onError = null)
+        AstExpression? onError = null)
     {
         _input = Ensure.IsNotNull(input, nameof(input));
         _onError = onError;
@@ -34,7 +36,7 @@ internal sealed class AstDeserializeEJsonExpression : AstExpression
 
     public AstExpression Input => _input;
     public override AstNodeType NodeType => AstNodeType.DeserializeEJsonExpression;
-    public AstExpression OnError => _onError;
+    public AstExpression? OnError => _onError;
 
     public override AstNode Accept(AstNodeVisitor visitor) =>
         visitor.VisitDeserializeEJsonExpression(this);
@@ -46,7 +48,7 @@ internal sealed class AstDeserializeEJsonExpression : AstExpression
             { "$deserializeEJSON", new BsonDocument
                 {
                     { "input", _input.Render() },
-                    { "onError", () => _onError.Render(), _onError != null }
+                    { "onError", () => _onError!.Render(), _onError != null } // invariant: Add invokes the factory only when its condition (_onError != null) is true
                 }
             }
         };
@@ -54,7 +56,7 @@ internal sealed class AstDeserializeEJsonExpression : AstExpression
 
     public AstDeserializeEJsonExpression Update(
         AstExpression input,
-        AstExpression onError)
+        AstExpression? onError)
     {
         if (input == _input && onError == _onError)
         {

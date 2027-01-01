@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -24,13 +26,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
     internal sealed class AstDensifyStage : AstStage
     {
         private readonly string _fieldPath;
-        private readonly IReadOnlyList<string> _partitionByFieldPaths;
+        private readonly IReadOnlyList<string>? _partitionByFieldPaths;
         private readonly DensifyRange _range;
 
         public AstDensifyStage(
             string fieldPath,
             DensifyRange range,
-            IEnumerable<string> partitionByFieldPaths = null)
+            IEnumerable<string>? partitionByFieldPaths = null)
         {
             _fieldPath = Ensure.IsNotNull(fieldPath, nameof(fieldPath));
             _range = Ensure.IsNotNull(range, nameof(range));
@@ -39,7 +41,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
 
         public string FieldPath => _fieldPath;
         public override AstNodeType NodeType => AstNodeType.DensifyStage;
-        public IReadOnlyList<string> PartitionByFieldPaths => _partitionByFieldPaths;
+        public IReadOnlyList<string>? PartitionByFieldPaths => _partitionByFieldPaths;
         public DensifyRange Range => _range;
 
         public override AstNode Accept(AstNodeVisitor visitor)
@@ -52,7 +54,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
             var renderedArguments = new BsonDocument
             {
                 { "field", _fieldPath },
-                { "partitionByFields", () => new BsonArray(_partitionByFieldPaths), _partitionByFieldPaths?.Count > 0 },
+                { "partitionByFields", () => new BsonArray(_partitionByFieldPaths!), _partitionByFieldPaths?.Count > 0 }, // invariant: Add invokes the factory only when its condition (_partitionByFieldPaths?.Count > 0) is true
                 { "range", _range.Render() }
             };
             return new BsonDocument("$densify", renderedArguments);

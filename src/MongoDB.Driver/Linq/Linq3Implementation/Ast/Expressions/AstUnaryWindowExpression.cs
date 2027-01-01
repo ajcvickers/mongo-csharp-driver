@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -23,9 +25,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     {
         private readonly AstExpression _arg;
         private readonly AstUnaryWindowOperator _operator;
-        private readonly AstWindow _window;
+        private readonly AstWindow? _window;
 
-        public AstUnaryWindowExpression(AstUnaryWindowOperator @operator, AstExpression arg, AstWindow window)
+        public AstUnaryWindowExpression(AstUnaryWindowOperator @operator, AstExpression arg, AstWindow? window)
         {
             _operator = @operator;
             _arg = Ensure.IsNotNull(arg, nameof(arg));
@@ -35,7 +37,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstExpression Arg => _arg;
         public override AstNodeType NodeType => AstNodeType.UnaryWindowExpression;
         public AstUnaryWindowOperator Operator => _operator;
-        public AstWindow Window => _window;
+        public AstWindow? Window => _window;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -51,7 +53,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             };
         }
 
-        public AstUnaryWindowExpression Update(AstUnaryWindowOperator @operator, AstExpression arg, AstWindow window)
+        public AstUnaryWindowExpression Update(AstUnaryWindowOperator @operator, AstExpression arg, AstWindow? window)
         {
             if (@operator == _operator && arg == _arg && window == _window)
             {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using MongoDB.Bson;
@@ -26,15 +28,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
     internal sealed class AstBucketAutoStage : AstStage
     {
         private readonly int _buckets;
-        private readonly string _granularity;
+        private readonly string? _granularity;
         private readonly AstExpression _groupBy;
-        private readonly IReadOnlyList<AstAccumulatorField> _output;
+        private readonly IReadOnlyList<AstAccumulatorField>? _output;
 
         public AstBucketAutoStage(
             AstExpression groupBy,
             int buckets,
-            string granularity = null,
-            IEnumerable<AstAccumulatorField> output = null)
+            string? granularity = null,
+            IEnumerable<AstAccumulatorField>? output = null)
         {
             _groupBy = Ensure.IsNotNull(groupBy, nameof(groupBy));
             _buckets = Ensure.IsGreaterThanZero(buckets, nameof(buckets));
@@ -43,10 +45,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
         }
 
         public int Buckets => _buckets;
-        public string Granularity => _granularity;
+        public string? Granularity => _granularity;
         public AstExpression GroupBy => _groupBy;
         public override AstNodeType NodeType => AstNodeType.BucketAutoStage;
-        public IReadOnlyList<AstAccumulatorField> Output => _output;
+        public IReadOnlyList<AstAccumulatorField>? Output => _output;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -61,7 +63,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
                     {
                         { "groupBy", _groupBy.Render() },
                         { "buckets", _buckets },
-                        { "output", () => new BsonDocument(_output.Select(f => f.RenderAsElement())), _output != null },
+                        { "output", () => new BsonDocument(_output!.Select(f => f.RenderAsElement())), _output != null }, // invariant: Add invokes the factory only when its condition (_output != null) is true
                         { "granularity", _granularity, _granularity != null }
                     }
                 }
@@ -70,7 +72,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
 
         public AstBucketAutoStage Update(
             AstExpression groupBy,
-            IEnumerable<AstAccumulatorField> output)
+            IEnumerable<AstAccumulatorField>? output)
         {
             if (groupBy == _groupBy && output == _output)
             {

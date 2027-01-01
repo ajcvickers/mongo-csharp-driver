@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using MongoDB.Bson;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
@@ -30,8 +32,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
         public static AstStage Bucket(
             AstExpression groupBy,
             IEnumerable<BsonValue> boundaries,
-            BsonValue @default = null,
-            IEnumerable<AstAccumulatorField> output = null)
+            BsonValue? @default = null,
+            IEnumerable<AstAccumulatorField>? output = null)
         {
             return new AstBucketStage(groupBy, boundaries, @default, output);
         }
@@ -39,17 +41,17 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
         public static AstStage BucketAuto(
             AstExpression groupBy,
             int buckets,
-            string granularity = null,
-            IEnumerable<AstAccumulatorField> output = null)
+            string? granularity = null,
+            IEnumerable<AstAccumulatorField>? output = null)
         {
             return new AstBucketAutoStage(groupBy, buckets, granularity, output);
         }
 
         public static AstStage CollStats(
-            AstCollStatsStageLatencyStats latencyStats = null,
-            AstCollStatsStageStorageStats storageStats = null,
-            AstCollStatsStageCount count = null,
-            AstCollStatsStageQueryExecStats queryExecStats = null)
+            AstCollStatsStageLatencyStats? latencyStats = null,
+            AstCollStatsStageStorageStats? storageStats = null,
+            AstCollStatsStageCount? count = null,
+            AstCollStatsStageQueryExecStats? queryExecStats = null)
         {
             return new AstCollStatsStage(latencyStats, storageStats, count, queryExecStats);
         }
@@ -72,7 +74,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
         public static AstStage Densify(
             string fieldPath,
             DensifyRange range,
-            IEnumerable<string> partitionByFieldPaths = null)
+            IEnumerable<string>? partitionByFieldPaths = null)
         {
             return new AstDensifyStage(fieldPath, range, partitionByFieldPaths);
         }
@@ -90,15 +92,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
 
         public static AstStage GeoNear(
             BsonValue near,
-            string distanceField,
+            string? distanceField,
             bool? spherical,
             double? maxDistance,
-            BsonDocument query,
+            BsonDocument? query,
             double? distanceMultiplier,
-            string includeLocs,
+            string? includeLocs,
             bool? uniqueDocs,
             double? minDistance,
-            string key)
+            string? key)
         {
             return new AstGeoNearStage(near, distanceField, spherical, maxDistance, query, distanceMultiplier, includeLocs, uniqueDocs, minDistance, key);
         }
@@ -110,8 +112,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
             string connectToField,
             string @as,
             int? maxDepth = default,
-            string depthField = default,
-            AstFilter restrictSearchWithMatch = default)
+            string? depthField = default,
+            AstFilter? restrictSearchWithMatch = default)
         {
             return new AstGraphLookupStage(from, startWith, connectFromField, connectToField, @as, maxDepth, depthField, restrictSearchWithMatch);
         }
@@ -161,7 +163,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
 
         public static AstStage Lookup(
             string from,
-            IEnumerable<AstComputedField> let,
+            IEnumerable<AstComputedField>? let,
             AstPipeline pipeline,
             string @as)
         {
@@ -172,7 +174,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
             string from,
             string localField,
             string foreignField,
-            IEnumerable<AstComputedField> let,
+            IEnumerable<AstComputedField>? let,
             AstPipeline pipeline,
             string @as)
         {
@@ -180,7 +182,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
         }
 
         public static AstStage Lookup(
-            IEnumerable<AstComputedField> let,
+            IEnumerable<AstComputedField>? let,
             AstPipeline pipeline,
             string @as)
         {
@@ -190,7 +192,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
         public static AstStage Lookup(
             string localField,
             string foreignField,
-            IEnumerable<AstComputedField> let,
+            IEnumerable<AstComputedField>? let,
             AstPipeline pipeline,
             string @as)
         {
@@ -203,17 +205,17 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
         }
 
         public static AstStage Merge(
-            string intoDatabase,
+            string? intoDatabase,
             string intoCollection,
-            IEnumerable<string> on = null,
-            IEnumerable<AstVarBinding> let = null,
+            IEnumerable<string>? on = null,
+            IEnumerable<AstVarBinding>? let = null,
             AstMergeStageWhenMatched? whenMatched = null,
             AstMergeStageWhenNotMatched? whenNotMatched = null)
         {
             return new AstMergeStage(intoDatabase, intoCollection, on, let, whenMatched, whenNotMatched);
         }
 
-        public static AstStage Out(string outputDatabase, string outputCollection)
+        public static AstStage Out(string? outputDatabase, string outputCollection)
         {
             return new AstOutStage(outputDatabase, outputCollection);
         }
@@ -273,7 +275,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
             return AstStage.Sort((IEnumerable<AstSortField>)fields);
         }
 
-        public static AstStage UnionWith(string collection, AstPipeline pipeline)
+        public static AstStage UnionWith(string collection, AstPipeline? pipeline)
         {
             return new AstUnionWithStage(collection, pipeline);
         }
@@ -290,7 +292,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
 
         public static AstStage Unwind(
             string field,
-            string includeArrayIndex = null,
+            string? includeArrayIndex = null,
             bool? preserveNullAndEmptyArrays = null)
         {
             return new AstUnwindStage(field, includeArrayIndex, preserveNullAndEmptyArrays);

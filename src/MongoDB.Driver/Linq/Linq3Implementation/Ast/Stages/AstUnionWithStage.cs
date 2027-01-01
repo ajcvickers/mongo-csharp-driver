@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -22,9 +24,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
     internal sealed class AstUnionWithStage : AstStage
     {
         private readonly string _collection;
-        private readonly AstPipeline _pipeline;
+        private readonly AstPipeline? _pipeline;
 
-        public AstUnionWithStage(string collection, AstPipeline pipeline)
+        public AstUnionWithStage(string collection, AstPipeline? pipeline)
         {
             _collection = Ensure.IsNotNull(collection, nameof(collection));
             _pipeline = pipeline;
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
 
         public string Collection => _collection;
         public override AstNodeType NodeType => AstNodeType.UnionWithStage;
-        public AstPipeline Pipeline => _pipeline;
+        public AstPipeline? Pipeline => _pipeline;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -44,7 +46,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
             return new BsonDocument("$unionWith", RenderWith());
         }
 
-        public AstUnionWithStage Update(AstPipeline pipeline)
+        public AstUnionWithStage Update(AstPipeline? pipeline)
         {
             if (pipeline == _pipeline)
             {

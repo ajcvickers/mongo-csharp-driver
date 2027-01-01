@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -23,14 +25,14 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     {
         private readonly AstExpression _amount;
         private readonly AstExpression _startDate;
-        private readonly AstExpression _timezone;
+        private readonly AstExpression? _timezone;
         private readonly AstExpression _unit;
 
         public AstDateAddExpression(
             AstExpression startDate,
             AstExpression unit,
             AstExpression amount,
-            AstExpression timezone = null)
+            AstExpression? timezone = null)
         {
             _startDate = Ensure.IsNotNull(startDate, nameof(startDate));
             _unit = Ensure.IsNotNull(unit, nameof(unit));
@@ -41,7 +43,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstExpression Amount => _amount;
         public override AstNodeType NodeType => AstNodeType.DateAddExpression;
         public AstExpression StartDate => _startDate;
-        public AstExpression Timezone => _timezone;
+        public AstExpression? Timezone => _timezone;
         public AstExpression Unit => _unit;
 
         public override AstNode Accept(AstNodeVisitor visitor)
@@ -58,7 +60,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                         { "startDate", _startDate.Render() },
                         { "unit", _unit.Render() },
                         { "amount", _amount.Render() },
-                        { "timezone", () => _timezone.Render(), _timezone != null }
+                        { "timezone", () => _timezone!.Render(), _timezone != null } // invariant: Add invokes the factory only when its condition (_timezone != null) is true
                     }
                 }
             };
@@ -68,7 +70,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             AstExpression startDate,
             AstExpression unit,
             AstExpression amount,
-            AstExpression timezone)
+            AstExpression? timezone)
         {
             if (startDate == _startDate && unit == _unit && amount == _amount && timezone == _timezone)
             {

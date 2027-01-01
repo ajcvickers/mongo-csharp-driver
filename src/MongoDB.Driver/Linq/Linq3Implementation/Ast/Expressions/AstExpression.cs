@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -140,7 +143,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstBinaryExpression(@operator, arg1, arg2);
         }
 
-        public static AstExpression BinaryWindowExpression(AstBinaryWindowOperator @operator, AstExpression arg1, AstExpression arg2, AstWindow window)
+        public static AstExpression BinaryWindowExpression(AstBinaryWindowOperator @operator, AstExpression arg1, AstExpression arg2, AstWindow? window)
         {
             return new AstBinaryWindowExpression(@operator, arg1, arg2, window);
         }
@@ -262,9 +265,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             ConvertBase? @base = null,
             BsonBinarySubType? subType = null,
             ByteOrder? byteOrder = null,
-            string format = null,
-            AstExpression onError = null,
-            AstExpression onNull = null)
+            string? format = null,
+            AstExpression? onError = null,
+            AstExpression? onNull = null)
         {
             Ensure.IsNotNull(input, nameof(input));
             Ensure.IsNotNull(to, nameof(to));
@@ -305,7 +308,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             AstExpression startDate,
             AstExpression unit,
             AstExpression amount,
-            AstExpression timezone = null)
+            AstExpression? timezone = null)
         {
             return new AstDateAddExpression(startDate, unit, amount, timezone);
         }
@@ -314,36 +317,36 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             AstExpression startDate,
             AstExpression endDate,
             AstExpression unit,
-            AstExpression timezone = null,
-            AstExpression startOfWeek = null)
+            AstExpression? timezone = null,
+            AstExpression? startOfWeek = null)
         {
             return new AstDateDiffExpression(startDate, endDate, unit, timezone, startOfWeek);
         }
 
         public static AstExpression DateFromParts(
             AstExpression year,
-            AstExpression month = null,
-            AstExpression day = null,
-            AstExpression hour = null,
-            AstExpression minute = null,
-            AstExpression second = null,
-            AstExpression millisecond = null,
-            AstExpression timezone = null)
+            AstExpression? month = null,
+            AstExpression? day = null,
+            AstExpression? hour = null,
+            AstExpression? minute = null,
+            AstExpression? second = null,
+            AstExpression? millisecond = null,
+            AstExpression? timezone = null)
         {
             return new AstDateFromPartsExpression(year, month, day, hour, minute, second, millisecond, timezone);
         }
 
         public static AstExpression DateFromString(
             AstExpression dateString,
-            AstExpression format = null,
-            AstExpression timezone = null,
-            AstExpression onError = null,
-            AstExpression onNull = null)
+            AstExpression? format = null,
+            AstExpression? timezone = null,
+            AstExpression? onError = null,
+            AstExpression? onNull = null)
         {
             return new AstDateFromStringExpression(dateString, format, timezone, onError, onNull);
         }
 
-        public static AstExpression DatePart(AstDatePart part, AstExpression date, AstExpression timezone = null)
+        public static AstExpression DatePart(AstDatePart part, AstExpression date, AstExpression? timezone = null)
         {
             return new AstDatePartExpression(part, date, timezone);
         }
@@ -352,12 +355,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             AstExpression startDate,
             AstExpression unit,
             AstExpression amount,
-            AstExpression timezone = null)
+            AstExpression? timezone = null)
         {
             return new AstDateSubtractExpression(startDate, unit, amount, timezone);
         }
 
-        public static AstExpression DateToString(AstExpression date, AstExpression format = null, AstExpression timezone = null, AstExpression onNull = null)
+        public static AstExpression DateToString(AstExpression date, AstExpression? format = null, AstExpression? timezone = null, AstExpression? onNull = null)
         {
             return new AstDateToStringExpression(date, format, timezone, onNull);
         }
@@ -365,21 +368,21 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public static AstExpression DateTrunc(
            AstExpression date,
            AstExpression unit,
-           AstExpression binSize = null,
-           AstExpression timezone = null,
-           AstExpression startOfWeek = null)
+           AstExpression? binSize = null,
+           AstExpression? timezone = null,
+           AstExpression? startOfWeek = null)
         {
             return new AstDateTruncExpression(date, unit, binSize, timezone, startOfWeek);
         }
 
-        public static AstExpression DerivativeOrIntegralWindowExpression(AstDerivativeOrIntegralWindowOperator @operator, AstExpression arg, WindowTimeUnit? unit, AstWindow window)
+        public static AstExpression DerivativeOrIntegralWindowExpression(AstDerivativeOrIntegralWindowOperator @operator, AstExpression arg, WindowTimeUnit? unit, AstWindow? window)
         {
             return new AstDerivativeOrIntegralWindowExpression(@operator, arg, unit, window);
         }
 
         public static AstExpression DeserializeEJson(
             AstExpression input,
-            AstExpression onError = null)
+            AstExpression? onError = null)
         {
             return new AstDeserializeEJsonExpression(input, onError);
         }
@@ -424,7 +427,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstUnaryExpression(AstUnaryOperator.Exp, arg);
         }
 
-        public static AstExpression ExponentialMovingAverageWindowExpression(AstExpression arg, ExponentialMovingAverageWeighting weighting, AstWindow window)
+        public static AstExpression ExponentialMovingAverageWindowExpression(AstExpression arg, ExponentialMovingAverageWeighting weighting, AstWindow? window)
         {
             return new AstExponentialMovingAverageWindowExpression(arg, weighting, window);
         }
@@ -434,7 +437,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstFieldPathExpression(path);
         }
 
-        public static AstExpression Filter(AstExpression input, AstExpression cond, string @as, AstExpression limit = null, string arrayIndexAs = null)
+        public static AstExpression Filter(AstExpression input, AstExpression cond, string @as, AstExpression? limit = null, string? arrayIndexAs = null)
         {
             return new AstFilterExpression(input, cond, @as, limit, arrayIndexAs);
         }
@@ -483,12 +486,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstBinaryExpression(AstBinaryOperator.In, value, array);
         }
 
-        public static AstExpression IndexOfBytes(AstExpression @string, AstExpression value, AstExpression start = null, AstExpression end = null)
+        public static AstExpression IndexOfBytes(AstExpression @string, AstExpression value, AstExpression? start = null, AstExpression? end = null)
         {
             return new AstIndexOfBytesExpression(@string, value, start, end);
         }
 
-        public static AstExpression IndexOfCP(AstExpression @string, AstExpression value, AstExpression start = null, AstExpression end = null)
+        public static AstExpression IndexOfCP(AstExpression @string, AstExpression value, AstExpression? start = null, AstExpression? end = null)
         {
             return new AstIndexOfCPExpression(@string, value, start, end);
         }
@@ -518,7 +521,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstUnaryExpression(AstUnaryOperator.Last, array);
         }
 
-        public static AstExpression Let(AstVarBinding var, AstExpression @in)
+        public static AstExpression Let(AstVarBinding? var, AstExpression @in)
         {
             if (var == null)
             {
@@ -530,7 +533,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             }
         }
 
-        public static AstExpression Let(AstVarBinding var1, AstVarBinding var2, AstExpression @in)
+        public static AstExpression Let(AstVarBinding? var1, AstVarBinding? var2, AstExpression @in)
         {
             if (var1 == null && var2 == null)
             {
@@ -545,7 +548,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             }
         }
 
-        public static AstExpression Let(AstVarBinding var1, AstVarBinding var2, AstVarBinding var3, AstExpression @in)
+        public static AstExpression Let(AstVarBinding? var1, AstVarBinding? var2, AstVarBinding? var3, AstExpression @in)
         {
             if (var1 == null && var2 == null && var3 == null)
             {
@@ -596,12 +599,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstBinaryExpression(AstBinaryOperator.Lte, arg1, arg2);
         }
 
-        public static AstExpression LTrim(AstExpression input, AstExpression chars = null)
+        public static AstExpression LTrim(AstExpression input, AstExpression? chars = null)
         {
             return new AstLTrimExpression(input, chars);
         }
 
-        public static AstExpression Map(AstExpression input, AstVarExpression @as, AstExpression @in, AstVarExpression arrayIndexAs = null)
+        public static AstExpression Map(AstExpression input, AstVarExpression @as, AstExpression @in, AstVarExpression? arrayIndexAs = null)
         {
             return new AstMapExpression(input, @as, @in, arrayIndexAs);
         }
@@ -631,12 +634,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstMedianAccumulatorExpression(input);
         }
 
-        public static AstWindowExpression MedianWindowExpression(AstExpression input, AstWindow window)
+        public static AstWindowExpression MedianWindowExpression(AstExpression input, AstWindow? window)
         {
             return new AstMedianWindowExpression(input, window);
         }
 
-        public static AstWindowExpression MinMaxScalerWindowExpression(AstExpression input, AstExpression min, AstExpression max, AstWindow window)
+        public static AstWindowExpression MinMaxScalerWindowExpression(AstExpression input, AstExpression min, AstExpression max, AstWindow? window)
         {
             return new AstMinMaxScalerWindowExpression(input, min, max, window);
         }
@@ -677,7 +680,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstUnaryExpression(AstUnaryOperator.Not, arg);
         }
 
-        public static AstExpression NullaryWindowExpression(AstNullaryWindowOperator @operator, AstWindow window)
+        public static AstExpression NullaryWindowExpression(AstNullaryWindowOperator @operator, AstWindow? window)
         {
             return new AstNullaryWindowExpression(@operator, window);
         }
@@ -707,12 +710,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstPercentileAccumulatorExpression(input, percentiles);
         }
 
-        public static AstWindowExpression PercentileWindowExpression(AstExpression input, AstExpression percentiles, AstWindow window)
+        public static AstWindowExpression PercentileWindowExpression(AstExpression input, AstExpression percentiles, AstWindow? window)
         {
             return new AstPercentileWindowExpression(input, percentiles, window);
         }
 
-        public static AstExpression PickExpression(AstPickOperator @operator, AstExpression source, AstSortFields sortBy, AstVarExpression @as, AstExpression selector, AstExpression n)
+        public static AstExpression PickExpression(AstPickOperator @operator, AstExpression source, AstSortFields? sortBy, AstVarExpression? @as, AstExpression? selector, AstExpression? n)
         {
             return new AstPickExpression(@operator, source, sortBy, @as, selector, n);
         }
@@ -722,7 +725,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstPickAccumulatorExpression(@operator, sortBy, selector, n);
         }
 
-        public static AstWindowExpression PickWindowExpression(AstPickAccumulatorOperator @operator, AstSortFields sortBy, AstExpression selector, AstExpression n, AstWindow window)
+        public static AstWindowExpression PickWindowExpression(AstPickAccumulatorOperator @operator, AstSortFields? sortBy, AstExpression selector, AstExpression? n, AstWindow? window)
         {
             return new AstPickWindowExpression(@operator, sortBy, selector, n, window);
         }
@@ -737,12 +740,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstUnaryExpression(AstUnaryOperator.Push, arg);
         }
 
-        public static AstExpression Range(AstExpression start, AstExpression end, AstExpression step = null)
+        public static AstExpression Range(AstExpression start, AstExpression end, AstExpression? step = null)
         {
             return new AstRangeExpression(start, end, step);
         }
 
-        public static AstExpression Reduce(AstExpression input, AstExpression initialValue, AstExpression @in, AstVarExpression arrayIndexAs = null)
+        public static AstExpression Reduce(AstExpression input, AstExpression initialValue, AstExpression @in, AstVarExpression? arrayIndexAs = null)
         {
             return new AstReduceExpression(input, initialValue, @in, arrayIndexAs);
         }
@@ -768,15 +771,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstBinaryExpression(AstBinaryOperator.Round, arg, place);
         }
 
-        public static AstExpression RTrim(AstExpression input, AstExpression chars = null)
+        public static AstExpression RTrim(AstExpression input, AstExpression? chars = null)
         {
             return new AstRTrimExpression(input, chars);
         }
 
         public static AstExpression SerializeEJson(
             AstExpression input,
-            AstExpression relaxed = null,
-            AstExpression onError = null)
+            AstExpression? relaxed = null,
+            AstExpression? onError = null)
         {
             return new AstSerializeEJsonExpression(input, relaxed, onError);
         }
@@ -816,7 +819,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstNaryExpression(AstNaryOperator.SetUnion, args);
         }
 
-        public static AstExpression ShiftWindowExpression(AstExpression arg, int by, AstExpression defaultValue)
+        public static AstExpression ShiftWindowExpression(AstExpression arg, int by, AstExpression? defaultValue)
         {
             return new AstShiftWindowExpression(arg, by, defaultValue);
         }
@@ -970,12 +973,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstUnaryExpression(AstUnaryOperator.Sum, array);
         }
 
-        public static AstExpression Switch(IEnumerable<AstSwitchExpressionBranch> branches, AstExpression @default = null)
+        public static AstExpression Switch(IEnumerable<AstSwitchExpressionBranch> branches, AstExpression? @default = null)
         {
             return new AstSwitchExpression(branches, @default);
         }
 
-        public static AstExpression Switch(IEnumerable<(AstExpression Case, AstExpression Then)> branches, AstExpression @default = null)
+        public static AstExpression Switch(IEnumerable<(AstExpression Case, AstExpression Then)> branches, AstExpression? @default = null)
         {
             return new AstSwitchExpression(branches.Select(branch => new AstSwitchExpressionBranch(branch.Case, branch.Then)), @default);
         }
@@ -1007,7 +1010,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstUnaryExpression(AstUnaryOperator.ToUpper, arg);
         }
 
-        public static AstExpression Trim(AstExpression input, AstExpression chars = null)
+        public static AstExpression Trim(AstExpression input, AstExpression? chars = null)
         {
             return new AstTrimExpression(input, chars);
         }
@@ -1032,12 +1035,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstUnaryAccumulatorExpression(@operator, arg);
         }
 
-        public static AstExpression UnaryWindowExpression(AstUnaryWindowOperator @operator, AstExpression arg, AstWindow window)
+        public static AstExpression UnaryWindowExpression(AstUnaryWindowOperator @operator, AstExpression arg, AstWindow? window)
         {
             return new AstUnaryWindowExpression(@operator, arg, window);
         }
 
-        public static (AstVarBinding, AstExpression) UseVarIfNotSimple(string name, AstExpression expression)
+        public static (AstVarBinding?, AstExpression) UseVarIfNotSimple(string name, AstExpression expression)
         {
             if (IsSimple(expression))
             {
@@ -1069,12 +1072,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return new AstVarBinding(var, value);
         }
 
-        public static AstExpression Zip(IEnumerable<AstExpression> inputs, bool? useLongestLength = null, AstExpression defaults = null)
+        public static AstExpression Zip(IEnumerable<AstExpression> inputs, bool? useLongestLength = null, AstExpression? defaults = null)
         {
             return new AstZipExpression(inputs, useLongestLength, defaults);
         }
 
-        private static bool AllArgsAreConstantBools(AstExpression[] args, out List<bool> values)
+        private static bool AllArgsAreConstantBools(AstExpression[] args, [NotNullWhen(true)] out List<bool>? values)
         {
             if (args.All(arg => arg.IsBooleanConstant()))
             {
@@ -1086,7 +1089,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return false;
         }
 
-        private static bool AllArgsAreConstantInt32s(AstExpression[] args, out List<int> values)
+        private static bool AllArgsAreConstantInt32s(AstExpression[] args, [NotNullWhen(true)] out List<int>? values)
         {
             if (args.All(arg => arg.IsInt32Constant()))
             {

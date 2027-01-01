@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -23,14 +25,14 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     {
         private readonly AstExpression _input;
         private readonly AstRegexOperator _operator;
-        private readonly AstExpression _options;
+        private readonly AstExpression? _options;
         private readonly AstExpression _regex;
 
         public AstRegexExpression(
             AstRegexOperator @operator,
             AstExpression input,
             AstExpression regex,
-            AstExpression options = null)
+            AstExpression? options = null)
         {
             _operator = @operator;
             _input = Ensure.IsNotNull(input, nameof(input));
@@ -41,7 +43,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstExpression Input => _input;
         public override AstNodeType NodeType => AstNodeType.RegexExpression;
         public AstRegexOperator Operator => _operator;
-        public AstExpression Options => _options;
+        public AstExpression? Options => _options;
         public AstExpression Regex => _regex;
 
         public override AstNode Accept(AstNodeVisitor visitor)
@@ -57,7 +59,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                     {
                         { "input", _input.Render() },
                         { "regex", _regex.Render() },
-                        { "options", () => _options.Render(), _options != null }
+                        { "options", () => _options!.Render(), _options != null } // invariant: Add invokes the factory only when its condition (_options != null) is true
                     }
                 }
             };
@@ -66,7 +68,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstRegexExpression Update(
             AstExpression input,
             AstExpression regex,
-            AstExpression options)
+            AstExpression? options)
         {
             if (input == _input && regex == _regex && options == _options)
             {

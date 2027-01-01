@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -22,9 +24,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     internal sealed class AstMedianWindowExpression : AstWindowExpression
     {
         private readonly AstExpression _input;
-        private readonly AstWindow _window;
+        private readonly AstWindow? _window;
 
-        public AstMedianWindowExpression(AstExpression input, AstWindow window)
+        public AstMedianWindowExpression(AstExpression input, AstWindow? window)
         {
             _input = Ensure.IsNotNull(input, nameof(input));
             _window = window;
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public AstExpression Input => _input;
 
-        public AstWindow Window => _window;
+        public AstWindow? Window => _window;
 
         public override AstNodeType NodeType => AstNodeType.MedianWindowExpression;
 
@@ -56,7 +58,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             };
         }
 
-        public AstMedianWindowExpression Update(AstExpression input, AstWindow window)
+        public AstMedianWindowExpression Update(AstExpression input, AstWindow? window)
         {
             if (input == _input && window == _window)
             {

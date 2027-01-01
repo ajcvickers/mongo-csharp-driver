@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using MongoDB.Bson;
@@ -24,21 +26,21 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 {
     internal sealed class AstZipExpression : AstExpression
     {
-        private readonly AstExpression _defaults;
+        private readonly AstExpression? _defaults;
         private readonly IReadOnlyList<AstExpression> _inputs;
         private readonly bool? _useLongestLength;
 
         public AstZipExpression(
             IEnumerable<AstExpression> inputs,
             bool? useLongestLength = null,
-            AstExpression defaults = null)
+            AstExpression? defaults = null)
         {
             _inputs = Ensure.IsNotNull(inputs, nameof(inputs)).AsReadOnlyList();
             _useLongestLength = useLongestLength;
             _defaults = defaults;
         }
 
-        public AstExpression Defaults => _defaults;
+        public AstExpression? Defaults => _defaults;
         public IReadOnlyList<AstExpression> Inputs => _inputs;
         public override AstNodeType NodeType => AstNodeType.ZipExpression;
         public bool? UseLongestLength => _useLongestLength;
@@ -55,8 +57,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                 { "$zip", new BsonDocument
                     {
                         { "inputs", new BsonArray(_inputs.Select(i => i.Render())) },
-                        { "useLongestLength", () => _useLongestLength.Value, _useLongestLength.HasValue },
-                        { "defaults", () => _defaults.Render(), _defaults != null }
+                        { "useLongestLength", () => _useLongestLength!.Value, _useLongestLength.HasValue }, // invariant: Add invokes the factory only when its condition (_useLongestLength.HasValue) is true
+                        { "defaults", () => _defaults!.Render(), _defaults != null } // invariant: Add invokes the factory only when its condition (_defaults != null) is true
                     }
                 }
             };
@@ -64,7 +66,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public AstZipExpression Update(
             IEnumerable<AstExpression> inputs,
-            AstExpression defaults)
+            AstExpression? defaults)
         {
             if (inputs == _inputs && defaults == _defaults)
             {

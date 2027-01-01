@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -21,16 +23,16 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 {
     internal sealed class AstIndexOfCPExpression : AstExpression
     {
-        private readonly AstExpression _end;
-        private readonly AstExpression _start;
+        private readonly AstExpression? _end;
+        private readonly AstExpression? _start;
         private readonly AstExpression _string;
         private readonly AstExpression _value;
 
         public AstIndexOfCPExpression(
             AstExpression @string,
             AstExpression value,
-            AstExpression start = null,
-            AstExpression end = null)
+            AstExpression? start = null,
+            AstExpression? end = null)
         {
             _string = Ensure.IsNotNull(@string, nameof(@string));
             _value = Ensure.IsNotNull(value, nameof(value));
@@ -38,9 +40,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             _end = Ensure.That(end, _ => end == null || start != null, nameof(end), "If end is specified then start must be specified also.");
         }
 
-        public AstExpression End => _end;
+        public AstExpression? End => _end;
         public override AstNodeType NodeType => AstNodeType.IndexOfCPExpression;
-        public AstExpression Start => _start;
+        public AstExpression? Start => _start;
         public AstExpression String => _string;
         public AstExpression Value => _value;
 
@@ -67,8 +69,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstIndexOfCPExpression Update(
             AstExpression @string,
             AstExpression value,
-            AstExpression start,
-            AstExpression end)
+            AstExpression? start,
+            AstExpression? end)
         {
             if (@string == _string && value == _value && start == _start && end == _end)
             {

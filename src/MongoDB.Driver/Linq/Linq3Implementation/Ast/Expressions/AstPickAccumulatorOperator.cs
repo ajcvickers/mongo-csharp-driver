@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Driver.Core.Misc;
 
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
     internal static class AstPickAccumulatorOperatorExtensions
     {
-        public static AstExpression EnsureNIsValid(this AstPickAccumulatorOperator @operator, AstExpression n)
+        public static AstExpression? EnsureNIsValid(this AstPickAccumulatorOperator @operator, AstExpression? n)
         {
             switch (@operator)
             {
@@ -53,7 +55,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             }
         }
 
-        public static AstSortFields EnsureSortByIsValid(this AstPickAccumulatorOperator @operator, AstSortFields sortBy)
+        public static AstSortFields? EnsureSortByIsValid(this AstPickAccumulatorOperator @operator, AstSortFields? sortBy)
         {
             switch (@operator)
             {

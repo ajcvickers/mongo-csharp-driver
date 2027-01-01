@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -23,9 +25,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     {
         private readonly AstExpression _arg;
         private readonly ExponentialMovingAverageWeighting _weighting;
-        private readonly AstWindow _window;
+        private readonly AstWindow? _window;
 
-        public AstExponentialMovingAverageWindowExpression(AstExpression arg, ExponentialMovingAverageWeighting weighting, AstWindow window)
+        public AstExponentialMovingAverageWindowExpression(AstExpression arg, ExponentialMovingAverageWeighting weighting, AstWindow? window)
         {
             _arg = Ensure.IsNotNull(arg, nameof(arg));
             _weighting = Ensure.IsNotNull(weighting, nameof(weighting));
@@ -35,7 +37,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         public AstExpression Arg => _arg;
         public override AstNodeType NodeType => AstNodeType.ExponentialMovingAverageWindowExpression;
         public ExponentialMovingAverageWeighting Weighting => _weighting;
-        public AstWindow Window => _window;
+        public AstWindow? Window => _window;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -57,7 +59,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             };
         }
 
-        public AstExponentialMovingAverageWindowExpression Update(AstExpression arg, ExponentialMovingAverageWeighting weighting, AstWindow window)
+        public AstExponentialMovingAverageWindowExpression Update(AstExpression arg, ExponentialMovingAverageWeighting weighting, AstWindow? window)
         {
             if (arg == _arg && weighting == _weighting && window == _window)
             {

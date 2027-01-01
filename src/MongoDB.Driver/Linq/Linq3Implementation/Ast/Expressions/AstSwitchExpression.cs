@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using MongoDB.Bson;
@@ -61,18 +63,18 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     internal sealed class AstSwitchExpression : AstExpression
     {
         private readonly IReadOnlyList<AstSwitchExpressionBranch> _branches;
-        private readonly AstExpression _default;
+        private readonly AstExpression? _default;
 
         public AstSwitchExpression(
             IEnumerable<AstSwitchExpressionBranch> branches,
-            AstExpression @default = null)
+            AstExpression? @default = null)
         {
             _branches = Ensure.IsNotNull(branches, nameof(branches)).AsReadOnlyList();
             _default = @default;
         }
 
         public IReadOnlyList<AstSwitchExpressionBranch> Branches => _branches;
-        public AstExpression Default => _default;
+        public AstExpression? Default => _default;
         public override AstNodeType NodeType => AstNodeType.SwitchExpression;
 
         public override AstNode Accept(AstNodeVisitor visitor)
@@ -87,7 +89,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                 { "$switch", new BsonDocument
                     {
                         { "branches", new BsonArray(_branches.Select(b => b.Render())) },
-                        { "default", () => _default.Render(), _default != null }
+                        { "default", () => _default!.Render(), _default != null } // invariant: Add invokes the factory only when its condition (_default != null) is true
                     }
                 }
             };
@@ -95,7 +97,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public AstSwitchExpression Update(
             IEnumerable<AstSwitchExpressionBranch> branches,
-            AstExpression @default)
+            AstExpression? @default)
         {
             if (branches == _branches && @default == _default)
             {

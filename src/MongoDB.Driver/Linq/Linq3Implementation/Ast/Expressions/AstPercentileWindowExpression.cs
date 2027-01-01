@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -23,9 +25,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     {
         private readonly AstExpression _input;
         private readonly AstExpression _percentiles;
-        private readonly AstWindow _window;
+        private readonly AstWindow? _window;
 
-        public AstPercentileWindowExpression(AstExpression input, AstExpression percentiles, AstWindow window)
+        public AstPercentileWindowExpression(AstExpression input, AstExpression percentiles, AstWindow? window)
         {
             _input = Ensure.IsNotNull(input, nameof(input));
             _percentiles = Ensure.IsNotNull(percentiles, nameof(percentiles));
@@ -36,7 +38,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public AstExpression Percentiles => _percentiles;
 
-        public AstWindow Window => _window;
+        public AstWindow? Window => _window;
 
         public override AstNodeType NodeType => AstNodeType.PercentileWindowExpression;
 
@@ -61,7 +63,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             };
         }
 
-        public AstPercentileWindowExpression Update(AstExpression input, AstExpression percentiles, AstWindow window)
+        public AstPercentileWindowExpression Update(AstExpression input, AstExpression percentiles, AstWindow? window)
         {
             if (input == _input && percentiles == _percentiles && window == _window)
             {

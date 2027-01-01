@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -21,18 +23,18 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 {
     internal sealed class AstRTrimExpression : AstExpression
     {
-        private readonly AstExpression _chars;
+        private readonly AstExpression? _chars;
         private readonly AstExpression _input;
 
         public AstRTrimExpression(
             AstExpression input,
-            AstExpression chars = null)
+            AstExpression? chars = null)
         {
             _input = Ensure.IsNotNull(input, nameof(input));
             _chars = chars;
         }
 
-        public AstExpression Chars => _chars;
+        public AstExpression? Chars => _chars;
         public AstExpression Input => _input;
         public override AstNodeType NodeType => AstNodeType.RTrimExpression;
 
@@ -48,7 +50,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                 { "$rtrim", new BsonDocument
                     {
                         { "input", _input.Render() },
-                        { "chars", () => _chars.Render(), _chars != null }
+                        { "chars", () => _chars!.Render(), _chars != null } // invariant: Add invokes the factory only when its condition (_chars != null) is true
                     }
                 }
             };
@@ -56,7 +58,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public AstRTrimExpression Update(
             AstExpression input,
-            AstExpression chars)
+            AstExpression? chars)
         {
             if (input == _input && chars == _chars)
             {

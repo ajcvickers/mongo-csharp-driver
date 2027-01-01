@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using MongoDB.Bson;
@@ -27,11 +29,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
     {
         private readonly IReadOnlyList<AstWindowField> _output;
         private readonly AstExpression _partitionBy;
-        private readonly AstSortFields _sortBy;
+        private readonly AstSortFields? _sortBy;
 
         public AstSetWindowFieldsStage(
             AstExpression partitionBy,
-            AstSortFields sortBy,
+            AstSortFields? sortBy,
             IEnumerable<AstWindowField> output)
         {
             _partitionBy = Ensure.IsNotNull(partitionBy, nameof(partitionBy));
@@ -42,7 +44,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
         public override AstNodeType NodeType => AstNodeType.SetWindowFieldsStage;
         public IReadOnlyList<AstWindowField> Output => _output;
         public AstExpression PartitionBy => _partitionBy;
-        public AstSortFields SortBy => _sortBy;
+        public AstSortFields? SortBy => _sortBy;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -65,7 +67,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
 
         public AstSetWindowFieldsStage Update(
             AstExpression partitionBy,
-            AstSortFields sortBy,
+            AstSortFields? sortBy,
             IEnumerable<AstWindowField> output)
         {
             if (partitionBy == _partitionBy && sortBy == _sortBy && output == _output)

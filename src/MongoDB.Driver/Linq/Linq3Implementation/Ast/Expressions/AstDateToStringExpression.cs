@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -22,15 +24,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
     internal sealed class AstDateToStringExpression : AstExpression
     {
         private readonly AstExpression _date;
-        private readonly AstExpression _format;
-        private readonly AstExpression _timezone;
-        private readonly AstExpression _onNull;
+        private readonly AstExpression? _format;
+        private readonly AstExpression? _timezone;
+        private readonly AstExpression? _onNull;
 
         public AstDateToStringExpression(
             AstExpression date,
-            AstExpression format = null,
-            AstExpression timezone = null,
-            AstExpression onNull = null)
+            AstExpression? format = null,
+            AstExpression? timezone = null,
+            AstExpression? onNull = null)
         {
             _date = Ensure.IsNotNull(date, nameof(date));
             _format = format;
@@ -39,10 +41,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
         }
 
         public AstExpression Date => _date;
-        public AstExpression Format => _format;
-        public AstExpression Timezone => _timezone;
+        public AstExpression? Format => _format;
+        public AstExpression? Timezone => _timezone;
         public override AstNodeType NodeType => AstNodeType.DateToStringExpression;
-        public AstExpression OnNull => _onNull;
+        public AstExpression? OnNull => _onNull;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -56,9 +58,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                 { "$dateToString", new BsonDocument
                     {
                         { "date", _date.Render() },
-                        { "format", () => _format.Render(), _format != null },
-                        { "timezone", () => _timezone.Render(), _timezone != null },
-                        { "onNull", () => _onNull.Render(), _onNull != null }
+                        { "format", () => _format!.Render(), _format != null }, // invariant: Add invokes the factory only when its condition (_format != null) is true
+                        { "timezone", () => _timezone!.Render(), _timezone != null }, // invariant: Add invokes the factory only when its condition (_timezone != null) is true
+                        { "onNull", () => _onNull!.Render(), _onNull != null } // invariant: Add invokes the factory only when its condition (_onNull != null) is true
                     }
                 }
             };
@@ -66,9 +68,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 
         public AstDateToStringExpression Update(
             AstExpression date,
-            AstExpression format,
-            AstExpression timezone,
-            AstExpression onNull)
+            AstExpression? format,
+            AstExpression? timezone,
+            AstExpression? onNull)
         {
             if (date == _date && format == _format && timezone == _timezone && onNull == _onNull)
             {

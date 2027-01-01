@@ -13,11 +13,13 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
 {
     internal static class AstPipelineOptimizer
     {
-        public static AstPipeline Optimize(AstPipeline pipeline, ExpressionTranslationOptions translationOptions)
+        public static AstPipeline Optimize(AstPipeline pipeline, ExpressionTranslationOptions? translationOptions)
         {
             pipeline = AstGroupingPipelineOptimizer.Optimize(pipeline, translationOptions);
             pipeline = AstSimplifier.SimplifyAndConvert(pipeline);

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -22,9 +24,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
 {
     internal sealed class AstSortArrayExpression : AstExpression
     {
-        private readonly AstSortFields _fields;
+        private readonly AstSortFields? _fields;
         private readonly AstExpression _input;
-        private readonly AstSortOrder _order;
+        private readonly AstSortOrder? _order;
 
         public AstSortArrayExpression(AstExpression input, AstSortFields fields)
         {
@@ -38,10 +40,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             _order = Ensure.IsNotNull(order, nameof(order));
         }
 
-        public AstSortFields Fields => _fields;
+        public AstSortFields? Fields => _fields;
         public AstExpression Input => _input;
         public override AstNodeType NodeType => AstNodeType.SortArrayExpression;
-        public AstSortOrder Order => _order;
+        public AstSortOrder? Order => _order;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {
@@ -60,7 +62,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
                 });
         }
 
-        public AstSortArrayExpression Update(AstExpression input, AstSortFields fields, AstSortOrder order)
+        public AstSortArrayExpression Update(AstExpression input, AstSortFields? fields, AstSortOrder? order)
         {
             if (input == _input && fields == _fields && order == _order)
             {

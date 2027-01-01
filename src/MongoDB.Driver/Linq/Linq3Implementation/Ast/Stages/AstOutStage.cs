@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -22,9 +24,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
     internal sealed class AstOutStage : AstStage
     {
         private readonly string _outputCollection;
-        private readonly string _outputDatabase;
+        private readonly string? _outputDatabase;
 
-        public AstOutStage(string outputDatabase, string outputCollection)
+        public AstOutStage(string? outputDatabase, string outputCollection)
         {
             _outputDatabase = outputDatabase;
             _outputCollection = Ensure.IsNotNull(outputCollection, nameof(outputCollection));
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
 
         public override AstNodeType NodeType => AstNodeType.OutStage;
         public string OutputCollection => _outputCollection;
-        public string OutputDatabase => _outputDatabase;
+        public string? OutputDatabase => _outputDatabase;
 
         public override AstNode Accept(AstNodeVisitor visitor)
         {

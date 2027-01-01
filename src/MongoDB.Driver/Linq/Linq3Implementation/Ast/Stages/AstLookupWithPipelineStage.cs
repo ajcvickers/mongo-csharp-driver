@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using MongoDB.Bson;
@@ -25,13 +27,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
     internal sealed class AstLookupWithPipelineStage : AstStage
     {
         private readonly string _as;
-        private readonly string _from;
-        private readonly IReadOnlyList<AstComputedField> _let;
+        private readonly string? _from;
+        private readonly IReadOnlyList<AstComputedField>? _let;
         private readonly AstPipeline _pipeline;
 
         public AstLookupWithPipelineStage(
-            string from,
-            IEnumerable<AstComputedField> let,
+            string? from,
+            IEnumerable<AstComputedField>? let,
             AstPipeline pipeline,
             string @as)
         {
@@ -42,8 +44,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
         }
 
         public string As => _as;
-        public string From => _from;
-        public IReadOnlyList<AstComputedField> Let => _let;
+        public string? From => _from;
+        public IReadOnlyList<AstComputedField>? Let => _let;
         public override AstNodeType NodeType => AstNodeType.LookupWithPipelineStage;
         public AstPipeline Pipeline => _pipeline;
 
@@ -59,7 +61,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
                 { "$lookup", new BsonDocument()
                     {
                         { "from", _from, _from != null },
-                        { "let", () => new BsonDocument(_let.Select(l => l.RenderAsElement())), _let?.Count > 0 },
+                        { "let", () => new BsonDocument(_let!.Select(l => l.RenderAsElement())), _let?.Count > 0 }, // invariant: Add invokes the factory only when its condition (_let?.Count > 0) is true
                         { "pipeline", _pipeline.Render() },
                         { "as", _as }
                     }
@@ -67,7 +69,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
             };
         }
 
-        public AstLookupWithPipelineStage Update(IReadOnlyList<AstComputedField> let, AstPipeline pipeline)
+        public AstLookupWithPipelineStage Update(IReadOnlyList<AstComputedField>? let, AstPipeline pipeline)
         {
             if (let == _let && pipeline == _pipeline)
             {

@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -29,7 +32,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
     internal class AstGroupingPipelineOptimizer
     {
         #region static
-        public static AstPipeline Optimize(AstPipeline pipeline, ExpressionTranslationOptions translationOptions)
+        public static AstPipeline Optimize(AstPipeline pipeline, ExpressionTranslationOptions? translationOptions)
         {
             var optimizer = new AstGroupingPipelineOptimizer(translationOptions);
             for (var i = 0; i < pipeline.Stages.Count; i++)
@@ -55,10 +58,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
         #endregion
 
         private readonly AccumulatorSet _accumulators = new AccumulatorSet();
-        private AstExpression _element; // normally either "$$ROOT" or "$_v"
-        private readonly ExpressionTranslationOptions _translationOptions;
+        private AstExpression? _element; // normally either "$$ROOT" or "$_v"
+        private readonly ExpressionTranslationOptions? _translationOptions;
 
-        private AstGroupingPipelineOptimizer(ExpressionTranslationOptions translationOptions)
+        private AstGroupingPipelineOptimizer(ExpressionTranslationOptions? translationOptions)
         {
             _translationOptions = translationOptions;
         }
@@ -89,7 +92,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
 
             return pipeline;
 
-            static bool IsOptimizableGroupingStage(AstStage groupingStage, out AstExpression element)
+            static bool IsOptimizableGroupingStage(AstStage groupingStage, [NotNullWhen(true)] out AstExpression? element)
             {
                 if (groupingStage is AstGroupStage groupStage)
                 {
@@ -104,7 +107,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 if (groupingStage is AstBucketStage bucketStage)
                 {
                     // { $bucket : { groupBy : ?, boundaries : ?, default : ?, output : { _elements : { $push : element } } } }
-                    if (bucketStage.Output.Count == 1)
+                    if (bucketStage.Output!.Count == 1) // invariant: BucketWithOutputExpressionStageDefinition, the only creator of a $bucket stage (besides this optimizer), passes an output list
                     {
                         var output = bucketStage.Output[0];
                         return IsElementsPush(output, out element);
@@ -114,7 +117,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 if (groupingStage is AstBucketAutoStage bucketAutoStage)
                 {
                     // { $bucketAuto : { groupBy : ?, buckets : ?, granularity : ?, output : { _elements : { $push : element } } } }
-                    if (bucketAutoStage.Output.Count == 1)
+                    if (bucketAutoStage.Output!.Count == 1) // invariant: BucketAutoWithOutputExpressionStageDefinition, the only creator of a $bucketAuto stage (besides this optimizer), passes an output list
                     {
                         var output = bucketAutoStage.Output[0];
                         return IsElementsPush(output, out element);
@@ -124,7 +127,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 element = null;
                 return false;
 
-                static bool IsElementsPush(AstAccumulatorField field, out AstExpression element)
+                static bool IsElementsPush(AstAccumulatorField field, [NotNullWhen(true)] out AstExpression? element)
                 {
                     if (
                         field.Path == "_elements" &&
@@ -142,7 +145,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 }
             }
 
-            static List<AstStage> GetFollowingStagesToOptimize(AstPipeline pipeline, int from)
+            static List<AstStage>? GetFollowingStagesToOptimize(AstPipeline pipeline, int from)
             {
                 var stages = new List<AstStage>();
 
@@ -244,7 +247,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
 
         private AstStage OptimizeMatchStage(AstMatchStage stage)
         {
-            var optimizedFilter = AccumulatorMover.MoveAccumulators(_accumulators, _element, _translationOptions, stage.Filter);
+            var optimizedFilter = AccumulatorMover.MoveAccumulators(_accumulators, _element!, _translationOptions, stage.Filter); // invariant: OptimizeGroupingStage set _element before it optimizes the following stages
             return stage.Update(optimizedFilter);
         }
 
@@ -272,7 +275,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
 
         private AstProjectStageSpecification OptimizeProjectStageSetFieldSpecification(AstProjectStageSetFieldSpecification specification)
         {
-            var optimizedValue = AccumulatorMover.MoveAccumulators(_accumulators, _element, _translationOptions, specification.Value);
+            var optimizedValue = AccumulatorMover.MoveAccumulators(_accumulators, _element!, _translationOptions, specification.Value); // invariant: OptimizeGroupingStage set _element before it optimizes the following stages
             return specification.Update(optimizedValue);
         }
 
@@ -320,7 +323,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
         private class AccumulatorMover : AstNodeVisitor
         {
             #region static
-            public static TNode MoveAccumulators<TNode>(AccumulatorSet accumulators, AstExpression element, ExpressionTranslationOptions translationOptions, TNode node)
+            public static TNode MoveAccumulators<TNode>(AccumulatorSet accumulators, AstExpression element, ExpressionTranslationOptions? translationOptions, TNode node)
                 where TNode : AstNode
             {
                 var mover = new AccumulatorMover(accumulators, element, translationOptions);
@@ -330,9 +333,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
 
             private readonly AccumulatorSet _accumulators;
             private readonly AstExpression _element;
-            private readonly ExpressionTranslationOptions _translationOptions;
+            private readonly ExpressionTranslationOptions? _translationOptions;
 
-            private AccumulatorMover(AccumulatorSet accumulator, AstExpression element, ExpressionTranslationOptions translationOptions)
+            private AccumulatorMover(AccumulatorSet accumulator, AstExpression element, ExpressionTranslationOptions? translationOptions)
             {
                 _accumulators = accumulator;
                 _element = element;
@@ -386,7 +389,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
 
                 return base.VisitGetFieldExpression(node);
 
-                bool IsGetFieldChainOnFirstOrLastElement(AstGetFieldExpression getFieldExpression, out AstUnaryOperator firstOrLastOperator, out AstExpression elementFieldExpression)
+                bool IsGetFieldChainOnFirstOrLastElement(AstGetFieldExpression getFieldExpression, out AstUnaryOperator firstOrLastOperator, [NotNullWhen(true)] out AstExpression? elementFieldExpression)
                 {
                     if (getFieldExpression.Input is AstGetFieldExpression innerGetFieldExpression &&
                         IsGetFieldChainOnFirstOrLastElement(innerGetFieldExpression, out firstOrLastOperator, out elementFieldExpression))
@@ -474,7 +477,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                 if (IsElementsField(node.Source))
                 {
                     var @operator = node.Operator.ToAccumulatorOperator();
-                    var rewrittenSelector = (AstExpression)AstNodeReplacer.Replace(node.Selector, (node.As, _element));
+                    var rewrittenSelector = (AstExpression)AstNodeReplacer.Replace(node.Selector!, (node.As!, _element)); // invariant: ToAccumulatorOperator throws for the array operators, and EnsureAsAndSelectorAreValid requires as and selector for the others
                     var accumulatorExpression = new AstPickAccumulatorExpression(@operator, node.SortBy, rewrittenSelector, node.N);
                     return CreateGetAccumulatorFieldExpression(accumulatorExpression);
                 }
@@ -546,7 +549,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
                     getFieldExpression.Input.IsRootVar();
             }
 
-            private bool IsMappedElementsField(AstExpression expression, out AstExpression rewrittenArg)
+            private bool IsMappedElementsField(AstExpression expression, [NotNullWhen(true)] out AstExpression? rewrittenArg)
             {
                 // can't collapse a $map that binds an index var: it would leave the index unbound
                 if (expression is AstMapExpression mapExpression && mapExpression.ArrayIndexAs == null && IsElementsField(mapExpression.Input))
@@ -565,7 +568,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
             //           initialValue: [],
             //           in: $concatArrays($$value, $$this))
             // Returns f with x rebound to the element expression (the accumulator's argument).
-            private bool IsSelectManyShapeOverElements(AstReduceExpression node, out AstExpression rewrittenArg)
+            private bool IsSelectManyShapeOverElements(AstReduceExpression node, [NotNullWhen(true)] out AstExpression? rewrittenArg)
             {
                 if (IsMappedElementsField(node.Input, out var mappedArg) &&
                     IsEmptyArrayConstant(node.InitialValue) &&

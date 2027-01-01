@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
@@ -61,7 +64,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions
             return base.ConvertToFieldPath();
         }
 
-        public bool HasSafeFieldName(out string fieldName)
+        public bool HasSafeFieldName([NotNullWhen(true)] out string? fieldName)
         {
             if (_fieldName.IsStringConstant(out var constantFieldName))
             {

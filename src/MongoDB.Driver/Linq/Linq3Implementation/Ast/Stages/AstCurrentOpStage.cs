@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -63,11 +65,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Stages
             {
                 { "$currentOp", new BsonDocument
                     {
-                        { "allUsers", () => _allUsers.Value, _allUsers.HasValue },
-                        { "idleConnections", () => _idleConnections.Value, _idleConnections.HasValue },
-                        { "idleCursors", () => _idleCursors.Value, _idleCursors.HasValue },
-                        { "idleSessions", () => _idleSessions.Value, _idleSessions.HasValue },
-                        { "localOps", () => _localOps.Value, _localOps.HasValue },
+                        { "allUsers", () => _allUsers!.Value, _allUsers.HasValue }, // invariant: Add invokes the factory only when its condition (_allUsers.HasValue) is true
+                        { "idleConnections", () => _idleConnections!.Value, _idleConnections.HasValue }, // invariant: Add invokes the factory only when its condition (_idleConnections.HasValue) is true
+                        { "idleCursors", () => _idleCursors!.Value, _idleCursors.HasValue }, // invariant: Add invokes the factory only when its condition (_idleCursors.HasValue) is true
+                        { "idleSessions", () => _idleSessions!.Value, _idleSessions.HasValue }, // invariant: Add invokes the factory only when its condition (_idleSessions.HasValue) is true
+                        { "localOps", () => _localOps!.Value, _localOps.HasValue }, // invariant: Add invokes the factory only when its condition (_localOps.HasValue) is true
                     }
                 }
             };

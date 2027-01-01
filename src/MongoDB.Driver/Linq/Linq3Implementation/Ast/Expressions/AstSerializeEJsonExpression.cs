@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
@@ -22,13 +24,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
 internal sealed class AstSerializeEJsonExpression : AstExpression
 {
     private readonly AstExpression _input;
-    private readonly AstExpression _onError;
-    private readonly AstExpression _relaxed;
+    private readonly AstExpression? _onError;
+    private readonly AstExpression? _relaxed;
 
     public AstSerializeEJsonExpression(
         AstExpression input,
-        AstExpression relaxed = null,
-        AstExpression onError = null)
+        AstExpression? relaxed = null,
+        AstExpression? onError = null)
     {
         _input = Ensure.IsNotNull(input, nameof(input));
         _relaxed = relaxed;
@@ -37,8 +39,8 @@ internal sealed class AstSerializeEJsonExpression : AstExpression
 
     public AstExpression Input => _input;
     public override AstNodeType NodeType => AstNodeType.SerializeEJsonExpression;
-    public AstExpression OnError => _onError;
-    public AstExpression Relaxed => _relaxed;
+    public AstExpression? OnError => _onError;
+    public AstExpression? Relaxed => _relaxed;
 
     public override AstNode Accept(AstNodeVisitor visitor) =>
         visitor.VisitSerializeEJsonExpression(this);
@@ -50,8 +52,8 @@ internal sealed class AstSerializeEJsonExpression : AstExpression
             { "$serializeEJSON", new BsonDocument
                 {
                     { "input", _input.Render() },
-                    { "relaxed", () => _relaxed.Render(), _relaxed != null },
-                    { "onError", () => _onError.Render(), _onError != null }
+                    { "relaxed", () => _relaxed!.Render(), _relaxed != null }, // invariant: Add invokes the factory only when its condition (_relaxed != null) is true
+                    { "onError", () => _onError!.Render(), _onError != null } // invariant: Add invokes the factory only when its condition (_onError != null) is true
                 }
             }
         };
@@ -59,8 +61,8 @@ internal sealed class AstSerializeEJsonExpression : AstExpression
 
     public AstSerializeEJsonExpression Update(
         AstExpression input,
-        AstExpression relaxed,
-        AstExpression onError)
+        AstExpression? relaxed,
+        AstExpression? onError)
     {
         if (input == _input && relaxed == _relaxed && onError == _onError)
         {
