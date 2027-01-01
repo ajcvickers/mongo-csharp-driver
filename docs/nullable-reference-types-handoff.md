@@ -1,17 +1,17 @@
 # Nullable reference types (NRT) rollout: handoff
 
 Self-contained note for an agent picking this branch up (`CSHARP-0000`). Written 2027-01-01 at HEAD `f063f33932` plus this commit.
-The plans are on the branch under `docs/superpowers/` (temporary); the per-area decisions are in the tracked `AGENTS.md` files.
+The plans are on the branch under `docs/superpowers/` (temporary); the per-pass decisions are in `docs/nullable/`.
 
 ## 1. Goal
 
 Annotate the whole C# driver for nullable reference types for the 4.0 release. Signature changes are allowed but must be listed in the
 release notes (so far **every** internal pass has none; only the public-surface passes 1e-1n/1o/1p had release-note items, recorded in
-`src/MongoDB.Driver/AGENTS.md`). Approach: per-file opt-in with `#nullable enable`, outside-in in passes, with a CI guard that counts annotated
+`docs/nullable/release-notes-4.0.md`). Approach: per-file opt-in with `#nullable enable`, outside-in in passes, with a CI guard that counts annotated
 files and forbids losing the directive. The last step (Pass 3) flips `<Nullable>enable</Nullable>` per project and deletes the directives, the guard
 and its CI job.
 
-The user reviews **all** non-obvious nullable rulings at the end. Each per-area section of `src/MongoDB.Driver/AGENTS.md` ("Nullable annotations")
+The user reviews **all** non-obvious nullable rulings at the end. Each file in `docs/nullable/decisions/`
 lists the rulings as landed, every `!` site, the complete IL artifact list, a "user veto" list with revert recipes, release notes, notes for later
 sub-passes and pre-existing issues found. Read the relevant section before changing anything in that area.
 
@@ -26,7 +26,7 @@ sub-passes and pre-existing issues found. Read the relevant section before chang
   `.../Translators` (235) and `src/MongoDB.Driver/Properties/AssemblyInfo.cs` (Pass 3). Regenerate with (use `bash -c`, zsh breaks globs):
   `comm -23 <(find src/MongoDB.Driver -name '*.cs' | sort) <(grep -rl '^#nullable enable' src/MongoDB.Driver --include='*.cs' | sort)`.
 - **Next: Pass 2h = `Ast` (plan, implement, review, push), then Pass 2i = `Translators` (235, plan as 4-5 tasks), then Pass 3.**
-  Pass 2g ended with consolidated "for later sub-passes" notes for 2h/2i in the "Pass 2g, for later sub-passes" block of `src/MongoDB.Driver/AGENTS.md`. Read it first. Headlines:
+  Pass 2g ended with consolidated "for later sub-passes" notes for 2h/2i in the "Pass 2g, for later sub-passes" block of `docs/nullable/open-items.md`. Read it first. Headlines:
   `ExpressionTranslationOptions?` on `TranslationContext.Create` (4 public overloads + 1 private) and `AstPipelineOptimizer.Optimize`; `ExecutableQuery` needs nullable
   `Database`/`Options`/session and its `ToString()` must stay `string`; `GetConstantValue<T>`/`TryGetConstantValue<T>` callers that tolerate a null constant must use `<X?>`/`<string?>`
   (the helper is bare on purpose); do NOT "fix" `RegexMethod.IsIsMatchMethod` handing out a null `Regex`; `out Symbol` callers warn CS8600.
@@ -41,7 +41,7 @@ sub-passes and pre-existing issues found. Read the relevant section before chang
 - `Try*` outs get `[NotNullWhen(true)]`; use `[MemberNotNull]`, `[return: NotNullIfNotNull]` where compiler-verified. net472 has no BCL nullable attributes: `src/MongoDB.Shared/NullableAttributes.cs` supplies internal polyfills.
   Check every attribute on **all four** TFMs (for example `[DisallowNull]` on an `IEqualityComparer<T>` implementation gives CS8767 on net472).
 - Preserve file BOMs and line endings. No git worktrees.
-- Pre-existing behavior bugs found along the way are **recorded, not fixed** (the branch is annotation-only); add them to the pre-existing-issues list in `src/MongoDB.Driver/AGENTS.md`.
+- Pre-existing behavior bugs found along the way are **recorded, not fixed** (the branch is annotation-only); report them to the user, never in this repository.
 
 ## 4. Lessons that cost time
 
@@ -60,7 +60,7 @@ sub-passes and pre-existing issues found. Read the relevant section before chang
    `CSHARP-0000: Annotate <area> for nullable reference types` (no trailer), guard +N.
 3. Verify every task (see section 6), then an independent review (linq/bson/async reviewers are available as subagents in `.claude/agents/`), then push.
 4. After the last task: final whole-pass reviews (an opus whole-pass reviewer that reproduces everything; api-stability; async; linq/bson as relevant), ONE comment/test-only fix-wave commit, then a docs commit
-   (Status paragraph, decisions, `!` table, IL list, veto list, release notes, notes for later passes, pre-existing issues, root `AGENTS.md` progress sentence).
+   (in `docs/nullable/`: a decisions file with the `!` table, IL list and veto list; release notes; open items. Change an `AGENTS.md` only for a lasting rule).
 
 ## 6. Verification checklist (per task)
 
@@ -94,18 +94,15 @@ Not runnable here and still unrun: GSSAPI/Kerberos (needs a KDC; SSPI is Windows
 - On the branch, TEMPORARILY: `docs/superpowers/plans/` (26 plan files, one per sub-pass, including the roadmap `2026-12-26-nullable-reference-types-pass2-roadmap.md` and the latest 2g plan as a template) and
   `docs/superpowers/specs/` (the design/spec). **Delete `docs/superpowers/` (and this handoff) before the PR.**
 - Local-only, NOT on the branch: `.superpowers/` (decision log of about 510 rows, per-pass SDD ledgers, implementer/reviewer guides, the long-form handoff). Nothing needed to continue is only there: the rulings, veto lists and notes
-  for later passes were copied into `src/MongoDB.Driver/AGENTS.md`. Ask the user if you want the decision-log rows.
+  for later passes are in `docs/nullable/`. Ask the user if you want the decision-log rows.
 - Push policy: plain `git push origin CSHARP-0000` (no force). Do not open a PR.
 
-## 9. Known recorded pre-existing bugs worth a separate ticket (none fixed here)
+## 9. Existing bugs
 
-Full list with file:line in the "Pre-existing issues found" part of `src/MongoDB.Driver/AGENTS.md`. Most notable:
-authentication failures without an inner exception become a `NullReferenceException` in the retry executors; `CANONICALIZE_HOST_NAME` cast throws `InvalidCastException` for URL-configured GSSAPI;
-`RetryableUpdateCommandOperation` passes `_updates` instead of the non-splittable copy on retry; bulk-write retry failing before a channel is acquired throws the wrong exception; a `Lookup` pipeline lambda silently drops
-operators that take no lambda (`f.Take(1)`, `Skip`, `AppendStage`); `ScramCache` key/entry non-atomic update; GSSAPI `ReleaseHandle` inverted success condition; several Windows SSPI reference-count/free issues.
+The list of existing driver bugs found along the way is kept privately, outside this repository. Ask the user for it. Don't add bugs to any file here.
 
 ## 10. Next steps, concretely
 
 1. Survey `Ast` (178 files; the only consumers outside `Ast` are `Translators`, so shapes are decided by `Translators` readers, so grep them). Probe the directive-only build in a scratch copy. Write the plan (about 6-7 tasks), get rulings from code evidence.
 2. Run the per-task loop above; expected guard after 2h: 1,660. Then 2i: 1,895. Then Pass 3 (flip `Nullable` per project, delete directives, guard script and its CI job, annotate the four `AssemblyInfo.cs`).
-3. At the end the user reviews every provisional ruling (the veto lists in `src/MongoDB.Driver/AGENTS.md`).
+3. At the end the user reviews every provisional ruling (the veto lists in `docs/nullable/decisions/`).

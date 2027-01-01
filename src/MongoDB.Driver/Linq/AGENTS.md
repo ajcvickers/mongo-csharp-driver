@@ -100,7 +100,7 @@ Pattern (new tests): extend `LinqIntegrationTest<TFixture>` with a `MongoCollect
 
 ## Nullable annotations
 
-`Linq3Implementation` `Misc`, `Reflection`, `SerializerFinders`, `Serializers`, `ExtensionMethods` and the root files are annotated (`#nullable enable`, Pass 2g; decisions in "Nullable annotations" of `src/MongoDB.Driver/AGENTS.md`). `Ast` and `Translators` are still oblivious (Passes 2h and 2i): do not drop a directive, and expect new warnings there when annotating.
+`Linq3Implementation` `Misc`, `Reflection`, `SerializerFinders`, `Serializers`, `ExtensionMethods` and the root files are annotated (`#nullable enable`, Pass 2g; decisions in `docs/nullable/decisions/pass-2g.md`). `Ast` and `Translators` are still oblivious (Passes 2h and 2i; see `docs/nullable/open-items.md`): do not drop a directive, and expect new warnings there when annotating.
 
 ## Boundaries
 

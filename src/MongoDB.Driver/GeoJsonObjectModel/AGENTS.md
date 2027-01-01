@@ -56,4 +56,4 @@ Local MongoDB only; no environment variables. For any modified geometry type, in
 
 ## Nullable annotations
 
-This folder is fully annotated (Pass 1h; every file has `#nullable enable`). Keep new files annotated. Decisions (nullable `args`/`Geometry`/`Id`/`Properties`, non-null `HRef`/`Name` and composite coordinates, `ClassSerializerBase<X?>` serializers) and the release-note warning lists are in the "Nullable annotations" section of `src/MongoDB.Driver/AGENTS.md`; the contract tests are `tests/MongoDB.Driver.Tests/GeoJsonObjectModel/NullableGeoJsonContractTests.cs`.
+This folder is fully annotated (Pass 1h; every file has `#nullable enable`). Keep new files annotated. Decisions (nullable `args`/`Geometry`/`Id`/`Properties`, non-null `HRef`/`Name` and composite coordinates, `ClassSerializerBase<X?>` serializers) and the release-note warning lists are in `docs/nullable/decisions/pass-1h.md` and `docs/nullable/release-notes-4.0.md`; the contract tests are `tests/MongoDB.Driver.Tests/GeoJsonObjectModel/NullableGeoJsonContractTests.cs`.
