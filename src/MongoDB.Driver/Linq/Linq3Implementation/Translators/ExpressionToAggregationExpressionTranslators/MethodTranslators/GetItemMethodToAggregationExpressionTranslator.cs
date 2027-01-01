@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.ObjectModel;
 using System.Linq.Expressions;
@@ -31,7 +33,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
     {
         public static TranslatedExpression Translate(TranslationContext context, MethodCallExpression expression)
         {
-            var sourceExpression = expression.Object;
+            var sourceExpression = expression.Object!; // invariant: a get_Item method call is an instance method call; exception: a hand-built call of a static get_Item method has no Object and passes null on, as before
             var method = expression.Method;
             var arguments = expression.Arguments;
             return Translate(context, expression, method, sourceExpression, arguments);

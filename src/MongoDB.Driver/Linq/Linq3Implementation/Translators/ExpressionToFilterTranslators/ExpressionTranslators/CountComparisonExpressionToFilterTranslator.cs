@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Serializers;
@@ -26,12 +29,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
     internal static class CountComparisonExpressionToFilterTranslator
     {
         // caller is responsible for ensuring constant is on the right
-        public static bool CanTranslate(Expression leftExpression, Expression rightExpression, out Expression enumerableExpression, out Expression sizeExpression)
+        public static bool CanTranslate(Expression leftExpression, Expression rightExpression, [NotNullWhen(true)] out Expression? enumerableExpression, [NotNullWhen(true)] out Expression? sizeExpression)
         {
             if (leftExpression is MemberExpression leftMemberExpression &&
                 EnumerableProperty.IsCountProperty(leftMemberExpression))
             {
-                enumerableExpression = leftMemberExpression.Expression;
+                enumerableExpression = leftMemberExpression.Expression!; // invariant: IsCountProperty returned true, so Expression is not null
                 sizeExpression = rightExpression;
                 return true;
             }
@@ -93,18 +96,18 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             static AstFilterField ItemField(AstFilterField field, long index) => field.SubField(index.ToString());
         }
 
-        private static bool TryConvertSizeExpressionToBsonValue(Expression sizeExpression, out BsonValue size)
+        private static bool TryConvertSizeExpressionToBsonValue(Expression sizeExpression, [NotNullWhen(true)] out BsonValue? size)
         {
             if (sizeExpression is ConstantExpression sizeConstantExpression)
             {
                 if (sizeConstantExpression.Type == typeof(int))
                 {
-                    size = (int)sizeConstantExpression.Value;
+                    size = (int)sizeConstantExpression.Value!; // invariant: a ConstantExpression of a non-nullable value type always has a value
                     return true;
                 }
                 else if (sizeConstantExpression.Type == typeof(long))
                 {
-                    size = (long)sizeConstantExpression.Value;
+                    size = (long)sizeConstantExpression.Value!; // invariant: a ConstantExpression of a non-nullable value type always has a value
                     return true;
                 }
             }

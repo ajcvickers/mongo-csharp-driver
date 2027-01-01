@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
 
         static InjectMethodToFilterTranslator()
         {
-            __renderFilterMethodInfo = typeof(InjectMethodToFilterTranslator).GetMethod(nameof(RenderFilter), BindingFlags.NonPublic | BindingFlags.Static);
+            __renderFilterMethodInfo = typeof(InjectMethodToFilterTranslator).GetMethod(nameof(RenderFilter), BindingFlags.NonPublic | BindingFlags.Static)!; // invariant: RenderFilter is a private static method of this class
         }
 
         public static AstFilter Translate(TranslationContext context, MethodCallExpression expression)
@@ -60,7 +62,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
                 var serializerRegistry = context.SerializationDomain.SerializerRegistry;
 
                 var renderFilterMethod = __renderFilterMethodInfo.MakeGenericMethod(filterDefinitionDocumentType);
-                var renderedFilter = (BsonDocument)renderFilterMethod.Invoke(null, new[] { filterDefinition, documentSerializer, serializerRegistry, context.TranslationOptions });
+                var renderedFilter = (BsonDocument)renderFilterMethod.Invoke(null, new[] { filterDefinition, documentSerializer, serializerRegistry, context.TranslationOptions })!; // invariant: RenderFilter returns the non-null result of FilterDefinition.Render
 
                 return AstFilter.Raw(renderedFilter);
             }

@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
@@ -35,14 +38,14 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             throw new ExpressionNotSupportedException(expression);
         }
 
-        private static bool IsIsSubsetOfMethod(MethodCallExpression expression, out Expression sourceExpression, out Expression otherExpression)
+        private static bool IsIsSubsetOfMethod(MethodCallExpression expression, [NotNullWhen(true)] out Expression? sourceExpression, [NotNullWhen(true)] out Expression? otherExpression)
         {
             var method = expression.Method;
             var arguments = expression.Arguments;
 
             if (!method.IsStatic && method.ReturnType == typeof(bool) && method.Name == "IsSubsetOf" && arguments.Count == 1)
             {
-                sourceExpression = expression.Object;
+                sourceExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 otherExpression = arguments[0];
 
                 if (sourceExpression.Type.TryGetIEnumerableGenericInterface(out var sourceIEnumerableInterface) &&

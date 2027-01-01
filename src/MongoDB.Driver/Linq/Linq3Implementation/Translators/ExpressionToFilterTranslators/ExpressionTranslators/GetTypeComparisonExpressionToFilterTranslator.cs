@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
@@ -50,7 +52,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
         {
             if (CanTranslate(getTypeExpression, comparisonOperator, typeConstantExpression))
             {
-                var fieldExpression = getTypeExpression.Object;
+                var fieldExpression = getTypeExpression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 var fieldTranslation = ExpressionToFilterFieldTranslator.Translate(context, fieldExpression);
                 var nominalType = fieldTranslation.Serializer.ValueType;
                 var actualType = typeConstantExpression.GetConstantValue<Type>(expression);

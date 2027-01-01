@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -85,7 +87,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToExecut
                     Type t when t == typeof(float) => SingleSerializer.Instance,
                     Type t when t == typeof(double) => DoubleSerializer.Instance,
                     Type t when t == typeof(decimal) => DecimalSerializer.Instance,
-                    Type { IsConstructedGenericType: true } t when t.GetGenericTypeDefinition() == typeof(Nullable<>) => (IBsonSerializer)Activator.CreateInstance(typeof(NullableSerializer<>).MakeGenericType(t.GenericTypeArguments[0])),
+                    Type { IsConstructedGenericType: true } t when t.GetGenericTypeDefinition() == typeof(Nullable<>) => (IBsonSerializer)Activator.CreateInstance(typeof(NullableSerializer<>).MakeGenericType(t.GenericTypeArguments[0]))!, // invariant: Activator.CreateInstance returns null only for Nullable<T>, and this is a closed serializer class
                     _ => throw new ExpressionNotSupportedException(expression)
                 };
                 var outputWrappedValueSerializer = WrappedValueSerializer.Create("_v", outputValueSerializer);

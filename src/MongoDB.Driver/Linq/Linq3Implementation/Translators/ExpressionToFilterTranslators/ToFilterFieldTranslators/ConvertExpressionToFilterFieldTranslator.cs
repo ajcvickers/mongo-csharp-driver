@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -133,7 +136,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
                 targetType.IsEnumOrNullableEnum(out _, out _);
         }
 
-        private static bool IsNullableNumericOrCharConversion(Type fieldType, Type targetType, out Type underlyingFieldType, out Type underlyingTargetType)
+        private static bool IsNullableNumericOrCharConversion(Type fieldType, Type targetType, [NotNullWhen(true)] out Type? underlyingFieldType, [NotNullWhen(true)] out Type? underlyingTargetType)
         {
             return ConvertHelper.IsNullableNumericOrCharConversion(fieldType, targetType, out underlyingFieldType, out underlyingTargetType);
         }
@@ -181,7 +184,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
                 enumSerializer = fieldSerializer;
             }
 
-            var integralType = targetType.IsNullable() ? Nullable.GetUnderlyingType(targetType) : targetType;
+            var integralType = targetType.IsNullable() ? Nullable.GetUnderlyingType(targetType)! : targetType; // invariant: targetType is a Nullable<T> in this branch, so it has an underlying type
 
             // the serializer converts in the opposite direction as the C# expression
             var targetSerializer = ConvertIntegralTypeToEnumSerializer.Create(integralType, enumSerializer);

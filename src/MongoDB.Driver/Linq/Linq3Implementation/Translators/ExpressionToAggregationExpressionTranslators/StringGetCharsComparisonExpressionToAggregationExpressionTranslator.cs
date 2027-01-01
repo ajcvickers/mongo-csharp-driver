@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
@@ -23,7 +26,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 {
     internal static class StringGetCharsComparisonExpressionToAggregationExpressionTranslator
     {
-        public static bool CanTranslate(BinaryExpression expression, out MethodCallExpression getCharsExpression)
+        public static bool CanTranslate(BinaryExpression expression, [NotNullWhen(true)] out MethodCallExpression? getCharsExpression)
         {
             if (IsConvertGetCharsExpression(expression.Left, out getCharsExpression))
             {
@@ -42,7 +45,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             if (method.Is(StringMethod.GetChars))
             {
                 var comparisonOperator = GetComparisonOperator(expression);
-                var objectExpression = getCharsExpression.Object;
+                var objectExpression = getCharsExpression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 var objectTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, objectExpression);
                 var indexExpression = arguments[0];
                 var indexTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, indexExpression);
@@ -59,7 +62,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             throw new ExpressionNotSupportedException(expression);
         }
 
-        private static bool IsConvertGetCharsExpression(Expression expression, out MethodCallExpression getCharsExpression)
+        private static bool IsConvertGetCharsExpression(Expression expression, [NotNullWhen(true)] out MethodCallExpression? getCharsExpression)
         {
             if (expression is UnaryExpression unaryExpression &&
                 unaryExpression.NodeType == ExpressionType.Convert &&

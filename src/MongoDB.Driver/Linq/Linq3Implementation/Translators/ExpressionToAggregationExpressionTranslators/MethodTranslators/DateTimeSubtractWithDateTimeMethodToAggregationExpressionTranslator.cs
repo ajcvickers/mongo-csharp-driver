@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -49,14 +51,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 }
                 else
                 {
-                    thisExpression = expression.Object;
+                    thisExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                     valueExpression = arguments[0];
                 }
 
                 var thisTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, thisExpression);
                 var valueTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, valueExpression);
 
-                AstExpression unit, startOfWeek;
+                AstExpression unit;
+                AstExpression? startOfWeek;
                 IBsonSerializer serializer;
                 if (method.IsOneOf(DateTimeMethod.SubtractWithUnitOverloads))
                 {
@@ -80,7 +83,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     serializer = new TimeSpanSerializer(representation: BsonType.Int64, units: TimeSpanUnits.Milliseconds);
                 }
 
-                AstExpression timezone = null;
+                AstExpression? timezone = null;
                 if (method.IsOneOf(DateTimeMethod.SubtractWithTimezoneOverloads))
                 {
                     var timezoneExpression = arguments.Last();

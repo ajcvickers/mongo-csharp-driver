@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
@@ -33,7 +35,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 var dateExpression = arguments[0];
                 var dateTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, dateExpression);
 
-                TranslatedExpression timezoneTranslation = null;
+                TranslatedExpression? timezoneTranslation = null;
                 if (method.Is(DateTimeMethod.WeekWithTimezone))
                 {
                     var timezoneExpression = arguments[1];

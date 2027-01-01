@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -60,7 +62,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 
         private static TranslatedExpression TranslateInstanceEqualsMethod(TranslationContext context, MethodCallExpression expression)
         {
-            var lhsExpression = expression.Object;
+            var lhsExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
             var lhsTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, lhsExpression);
             var rhsExpression = expression.Arguments[0];
             var rhsTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, rhsExpression);
@@ -75,7 +77,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 
             Expression lhsExpression;
             Expression rhsExpression;
-            Expression comparisonTypeExpression = null;
+            Expression? comparisonTypeExpression = null;
             if (method.IsStatic)
             {
                 lhsExpression = arguments[0];
@@ -87,7 +89,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             }
             else
             {
-                lhsExpression = expression.Object;
+                lhsExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 rhsExpression = arguments[0];
                 if (arguments.Count == 2)
                 {

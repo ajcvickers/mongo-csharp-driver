@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -29,7 +32,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 {
     internal static class StringConcatMethodToAggregationExpressionTranslator
     {
-        public static bool CanTranslate(BinaryExpression expression, out MethodInfo method, out ReadOnlyCollection<Expression> arguments)
+        public static bool CanTranslate(BinaryExpression expression, [NotNullWhen(true)] out MethodInfo? method, [NotNullWhen(true)] out ReadOnlyCollection<Expression>? arguments)
         {
             if (expression.NodeType == ExpressionType.Add &&
                 expression.Method != null &&
@@ -45,7 +48,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             return false;
         }
 
-        public static bool CanTranslate(MethodCallExpression expression, out MethodInfo method, out ReadOnlyCollection<Expression> arguments)
+        public static bool CanTranslate(MethodCallExpression expression, [NotNullWhen(true)] out MethodInfo? method, [NotNullWhen(true)] out ReadOnlyCollection<Expression>? arguments)
         {
             if (expression.Method.IsOneOf(StringMethod.ConcatOverloads))
             {
@@ -61,7 +64,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 
         public static TranslatedExpression Translate(TranslationContext context, Expression expression, MethodInfo method, ReadOnlyCollection<Expression> arguments)
         {
-            IEnumerable<AstExpression> argumentsTranslations = null;
+            IEnumerable<AstExpression>? argumentsTranslations = null;
 
             if (method.IsOneOf(
                 StringMethod.ConcatWith2Strings,

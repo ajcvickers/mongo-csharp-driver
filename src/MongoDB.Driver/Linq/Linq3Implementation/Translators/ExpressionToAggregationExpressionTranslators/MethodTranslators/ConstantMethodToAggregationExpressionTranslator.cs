@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -33,9 +35,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             if (method.IsOneOf(MqlMethod.ConstantWithRepresentation, MqlMethod.ConstantWithSerializer))
             {
                 var valueExpression = arguments[0];
-                var value = valueExpression.GetConstantValue<object>(expression);
+                var value = valueExpression.GetConstantValue<object?>(expression);
 
-                IBsonSerializer serializer = null;
+                IBsonSerializer? serializer = null;
                 if (method.Is(MqlMethod.ConstantWithRepresentation))
                 {
                     var representationExpression = arguments[1];
@@ -53,7 +55,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 else if (method.Is(MqlMethod.ConstantWithSerializer))
                 {
                     var serializerExpression = arguments[1];
-                    serializer = serializerExpression.GetConstantValue<IBsonSerializer>(expression);
+                    serializer = serializerExpression.GetConstantValue<IBsonSerializer?>(expression);
                 }
 
                 if (serializer != null)

@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters;
 using MongoDB.Driver.Linq.Linq3Implementation.ExtensionMethods;
@@ -29,7 +32,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             return CanTranslate(leftExpression, rightExpression, out _);
         }
 
-        public static bool CanTranslate(Expression leftExpression, Expression rightExpression, out BinaryExpression leftBinaryExpression)
+        public static bool CanTranslate(Expression leftExpression, Expression rightExpression, [NotNullWhen(true)] out BinaryExpression? leftBinaryExpression)
         {
             if (rightExpression.NodeType == ExpressionType.Constant)
             {

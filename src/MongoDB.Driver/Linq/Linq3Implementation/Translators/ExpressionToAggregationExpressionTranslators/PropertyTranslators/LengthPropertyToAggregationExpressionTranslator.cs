@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using System.Reflection;
 using MongoDB.Bson.Serialization.Serializers;
@@ -28,7 +30,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 
             if (IsStringLengthProperty(expression))
             {
-                var stringExpression = expression.Expression;
+                var stringExpression = expression.Expression!; // invariant: an instance property access always has an Expression (it is null only for static members)
                 var stringTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, stringExpression);
                 var ast = AstExpression.StrLenCP(stringTranslation.Ast);
                 return new TranslatedExpression(expression, ast, new Int32Serializer());

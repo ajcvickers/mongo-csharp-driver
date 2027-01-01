@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -73,11 +75,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
         private static TranslatedExpression TranslateDateTimeToStringMethod(TranslationContext context, MethodCallExpression expression, MethodInfo method, Expression[] arguments)
         {
 
-            var dateTimeExpression = method.IsStatic ? arguments[0] : expression.Object;
+            var dateTimeExpression = method.IsStatic ? arguments[0] : expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
             var dateTimeTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, dateTimeExpression);
             var dateAst = dateTimeTranslation.Ast;
 
-            AstExpression formatAst = null;
+            AstExpression? formatAst = null;
             var formatExpression = method.IsStatic ? arguments[1] : arguments[0];
             if (!(formatExpression is ConstantExpression constantExprssion) || constantExprssion.Value != null)
             {
@@ -85,7 +87,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 formatAst = formatTranslataion.Ast;
             }
 
-            AstExpression timezoneAst = null;
+            AstExpression? timezoneAst = null;
             if (method.IsOneOf(__dateTimeToStringWithTimezoneOverloads))
             {
                 var timezoneExpression = arguments[2];
@@ -96,7 +98,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 }
             }
 
-            AstExpression onNullAst = null;
+            AstExpression? onNullAst = null;
             if (method.IsOneOf(__dateTimeToStringWithOnNullOverloads))
             {
                 var onNullExpression = arguments[3];
@@ -113,7 +115,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 
         private static TranslatedExpression TranslateInstanceToStringMethodWithNoArguments(TranslationContext context, MethodCallExpression expression)
         {
-            var objectExpression = expression.Object;
+            var objectExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
             var objectTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, objectExpression);
             var ast = AstExpression.ToString(objectTranslation.Ast);
             return new TranslatedExpression(expression, ast, StringSerializer.Instance);

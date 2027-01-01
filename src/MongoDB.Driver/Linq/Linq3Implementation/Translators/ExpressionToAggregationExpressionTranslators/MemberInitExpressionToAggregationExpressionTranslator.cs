@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq.Expressions;
 using MongoDB.Bson;
@@ -62,7 +64,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                         throw new ExpressionNotSupportedException(argument, expression, because: "constructor argument serializer is not compatible with matching member serializer");
                     }
 
-                    var computedField = AstExpression.ComputedField(matchingMemberSerializationInfo.ElementName, argumentTranslation.Ast);
+                    var computedField = AstExpression.ComputedField(matchingMemberSerializationInfo.ElementName!, argumentTranslation.Ast); // invariant: the in-repo IBsonDocumentSerializers return named member infos or path infos whose ElementName getter throws; exception: a third-party serializer returning an unnamed member info throws ArgumentNullException, as before
                     computedFields.Add(computedField);
                 }
             }
@@ -92,7 +94,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                         throw new ExpressionNotSupportedException(valueExpression, expression, because: $"value serializer is not compatible with serializer for member {member.Name}");
                     }
 
-                    var computedField = AstExpression.ComputedField(memberSerializationInfo.ElementName, valueTranslation.Ast);
+                    var computedField = AstExpression.ComputedField(memberSerializationInfo.ElementName!, valueTranslation.Ast); // invariant: the in-repo IBsonDocumentSerializers return named member infos or path infos whose ElementName getter throws; exception: a third-party serializer returning an unnamed member info throws ArgumentNullException, as before
                     computedFields.Add(computedField);
                 }
             }

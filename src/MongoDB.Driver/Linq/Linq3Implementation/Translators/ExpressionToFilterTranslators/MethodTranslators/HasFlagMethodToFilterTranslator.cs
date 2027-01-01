@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters;
 using MongoDB.Driver.Linq.Linq3Implementation.ExtensionMethods;
@@ -31,7 +33,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
 
             if (method.Is(EnumMethod.HasFlag))
             {
-                var fieldExpression = expression.Object;
+                var fieldExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 var fieldTranslation = ExpressionToFilterFieldTranslator.Translate(context, fieldExpression);
 
                 var flagExpression = arguments[0];

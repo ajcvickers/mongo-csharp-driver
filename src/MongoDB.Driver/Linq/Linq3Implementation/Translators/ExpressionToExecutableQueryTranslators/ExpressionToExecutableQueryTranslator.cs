@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using System.Linq.Expressions;
@@ -28,7 +30,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToExecut
         public static ExecutableQuery<TDocument, IAsyncCursor<TOutput>> Translate<TDocument, TOutput>(
             MongoQueryProvider<TDocument> provider,
             Expression expression,
-            ExpressionTranslationOptions translationOptions)
+            ExpressionTranslationOptions? translationOptions)
         {
             expression = LinqExpressionPreprocessor.Preprocess(expression);
 
@@ -44,7 +46,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToExecut
         public static ExecutableQuery<TDocument, TResult> TranslateScalar<TDocument, TResult>(
             MongoQueryProvider<TDocument> provider,
             Expression expression,
-            ExpressionTranslationOptions translationOptions)
+            ExpressionTranslationOptions? translationOptions)
         {
             expression = LinqExpressionPreprocessor.Preprocess(expression);
 

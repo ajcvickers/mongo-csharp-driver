@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using System.Reflection;
 using MongoDB.Bson.Serialization;
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
 
             if (IsContainsValueMethod(method))
             {
-                var fieldExpression = expression.Object;
+                var fieldExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 var valueExpression = arguments[0];
 
                 var fieldTranslation = ExpressionToFilterFieldTranslator.Translate(context, fieldExpression);

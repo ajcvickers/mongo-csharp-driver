@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq.Expressions;
 using MongoDB.Bson;
@@ -51,7 +53,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             return new TranslatedExpression(expression, ast, toSerializer);
         }
 
-        private static (ConvertBase? @base, BsonBinarySubType? subType, ByteOrder? byteOrder, string format, AstExpression onErrorAst, AstExpression onNullAst)
+        private static (ConvertBase? @base, BsonBinarySubType? subType, ByteOrder? byteOrder, string? format, AstExpression? onErrorAst, AstExpression? onNullAst)
             TranslateOptions(
                 TranslationContext context,
                 Expression expression,
@@ -66,15 +68,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             };
         }
 
-        private static (ConvertBase? @base, BsonBinarySubType? subType, ByteOrder? byteOrder, string format, AstExpression onErrorAst, AstExpression onNullAst)
+        private static (ConvertBase? @base, BsonBinarySubType? subType, ByteOrder? byteOrder, string? format, AstExpression? onErrorAst, AstExpression? onNullAst)
             TranslateOptions(
                 ConstantExpression optionsExpression,
                 IBsonSerializer toSerializer)
         {
-            var options = (ConvertOptions)optionsExpression.Value;
+            var options = (ConvertOptions?)optionsExpression.Value;
 
-            AstExpression onErrorAst = null;
-            AstExpression onNullAst = null;
+            AstExpression? onErrorAst = null;
+            AstExpression? onNullAst = null;
             if (options != null)
             {
                 if (options.OnErrorWasSet(out var onErrorValue))
@@ -93,7 +95,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             return (options?.Base, options?.SubType, options?.ByteOrder, options?.Format, onErrorAst, onNullAst);
         }
 
-        private static (ConvertBase? @base, BsonBinarySubType? subType, ByteOrder? byteOrder, string format, AstExpression onErrorAst, AstExpression onNullAst)
+        private static (ConvertBase? @base, BsonBinarySubType? subType, ByteOrder? byteOrder, string? format, AstExpression? onErrorAst, AstExpression? onNullAst)
             TranslateOptions(
                 TranslationContext context,
                 Expression expression,
@@ -104,9 +106,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             ConvertBase? @base = null;
             BsonBinarySubType? subType = null;
             ByteOrder? byteOrder = null;
-            string format = null;
-            TranslatedExpression onErrorTranslation = null;
-            TranslatedExpression onNullTranslation = null;
+            string? format = null;
+            TranslatedExpression? onErrorTranslation = null;
+            TranslatedExpression? onNullTranslation = null;
 
             foreach (var binding in optionsExpression.Bindings)
             {
@@ -127,7 +129,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                         byteOrder = memberExpression.GetConstantValue<ByteOrder?>(expression);
                         break;
                     case nameof(ConvertOptions.Format):
-                        format = memberExpression.GetConstantValue<string>(expression);
+                        format = memberExpression.GetConstantValue<string?>(expression);
                         break;
                     case nameof(ConvertOptions<object>.OnError):
                         onErrorTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, memberExpression);

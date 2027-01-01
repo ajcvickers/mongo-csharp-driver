@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
@@ -28,7 +30,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 
             if (method.IsOneOf(StringMethod.ToLower, StringMethod.ToLowerInvariant, StringMethod.ToUpper, StringMethod.ToUpperInvariant))
             {
-                var stringExpression = expression.Object;
+                var stringExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 var stringTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, stringExpression);
                 var ast = method.IsOneOf(StringMethod.ToLower, StringMethod.ToLowerInvariant) ?
                     AstExpression.ToLower(stringTranslation.Ast) :

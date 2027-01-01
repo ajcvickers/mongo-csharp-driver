@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
@@ -46,7 +48,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
                         var memberName = memberExpression.Member.Name;
                         if (documentSerializer.TryGetMemberSerializationInfo(memberName, out var memberSerializationInfo))
                         {
-                            var subFieldName = memberSerializationInfo.ElementName;
+                            var subFieldName = memberSerializationInfo.ElementName!; // invariant: the in-repo IBsonDocumentSerializers return named member infos or path infos whose ElementName getter throws; exception: a third-party serializer returning an unnamed member info passes null on, as before
                             var subFieldSerializer = IEnumerableSerializer.Create(memberSerializationInfo.Serializer);
                             return fieldTranslation.SubField(subFieldName, subFieldSerializer);
                         }

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using MongoDB.Bson;
@@ -37,8 +39,8 @@ internal static class DiscriminatorAstExpression
         var lastItem = discriminator is BsonArray array ? array.Last() : discriminator;
         return AstExpression.Cond(
             AstExpression.Eq(AstExpression.Type(discriminatorField), "array"),
-            AstExpression.In(lastItem, discriminatorField),
-            AstExpression.Eq(discriminatorField, lastItem));
+            AstExpression.In(lastItem!, discriminatorField), // invariant: none (deliberate, unchanged): a convention that returns no discriminator gives an $in and $eq with a null constant, as before
+            AstExpression.Eq(discriminatorField, lastItem!)); // invariant: none (deliberate, unchanged): as above
     }
 
     public static AstExpression TypeIs(AstGetFieldExpression discriminatorField, IScalarDiscriminatorConvention discriminatorConvention, Type nominalType, Type actualType)

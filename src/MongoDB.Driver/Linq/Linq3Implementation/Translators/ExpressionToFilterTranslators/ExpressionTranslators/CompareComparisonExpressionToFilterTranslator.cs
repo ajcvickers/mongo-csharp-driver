@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters;
 using MongoDB.Driver.Linq.Linq3Implementation.ExtensionMethods;
@@ -55,7 +57,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
                 }
                 else
                 {
-                    fieldExpression = compareMethodCallExpression.Object;
+                    fieldExpression = compareMethodCallExpression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                     innerValueExpression = compareArguments[0];
                 }
 
@@ -93,7 +95,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
                 }
 
                 var fieldTranslation = ExpressionToFilterFieldTranslator.Translate(context, fieldExpression);
-                var value = innerValueExpression.GetConstantValue<object>(containingExpression: expression);
+                var value = innerValueExpression.GetConstantValue<object?>(containingExpression: expression);
                 var serializedValue = SerializationHelper.SerializeValue(fieldTranslation.Serializer, value);
 
                 return AstFilter.Compare(fieldTranslation.Ast, fieldComparisonOperator, serializedValue);

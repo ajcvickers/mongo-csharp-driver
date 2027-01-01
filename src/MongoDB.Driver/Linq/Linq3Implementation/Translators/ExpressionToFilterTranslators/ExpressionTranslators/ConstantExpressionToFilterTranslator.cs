@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters;
 
@@ -24,7 +26,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
         {
             if (expression.Type == typeof(bool))
             {
-                return ((bool)expression.Value) ? AstFilter.MatchesEverything() : AstFilter.MatchesNothing();
+                return ((bool)expression.Value!) ? AstFilter.MatchesEverything() : AstFilter.MatchesNothing(); // invariant: a ConstantExpression of a non-nullable value type always has a value
             }
 
             throw new ExpressionNotSupportedException(expression);

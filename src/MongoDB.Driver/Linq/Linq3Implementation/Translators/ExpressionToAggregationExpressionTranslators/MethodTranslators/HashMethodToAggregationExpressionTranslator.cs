@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Bson;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
@@ -51,7 +53,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     }
                 }
 
-                AstExpression ast = null;
+                AstExpression? ast = null;
                 if (method.Is(MqlMethod.Hash))
                 {
                     ast = AstExpression.HashExpression(valueTranslation.Ast, algorithm);
@@ -61,7 +63,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     ast = AstExpression.HexHashExpression(valueTranslation.Ast, algorithm);
                 }
 
-                return new TranslatedExpression(expression, ast, context.GetSerializer(expression));
+                return new TranslatedExpression(expression, ast!, context.GetSerializer(expression)); // invariant: the method is Hash or HexHash (checked above), and both branches set it
             }
 
             throw new ExpressionNotSupportedException(expression);

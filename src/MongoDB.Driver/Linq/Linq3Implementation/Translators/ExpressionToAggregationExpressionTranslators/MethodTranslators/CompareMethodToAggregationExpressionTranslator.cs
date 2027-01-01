@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using System.Reflection;
 using MongoDB.Bson.Serialization.Serializers;
@@ -40,7 +42,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 }
                 else
                 {
-                    value1Expression = expression.Object;
+                    value1Expression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                     value2Expression = arguments[0];
                 }
 

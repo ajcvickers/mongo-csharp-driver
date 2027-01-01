@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -53,7 +55,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     throw new ExpressionNotSupportedException(expression, because: $"{method.Name} can only be used as an accumulator with GroupBy");
                 }
 
-                AstSortFields sortBy = null;
+                AstSortFields? sortBy = null;
                 if (method.IsOneOf(EnumerableMethod.PickWithSortByOverloads))
                 {
                     var sortByExpression = arguments[1];
@@ -67,7 +69,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 var selectorContext = context.WithSymbol(selectorParameterSymbol);
                 var selectorTranslation = ExpressionToAggregationExpressionTranslator.TranslateLambdaBody(selectorContext, selectorLambda, itemSerializer, asRoot: false);
 
-                TranslatedExpression nTranslation = null;
+                TranslatedExpression? nTranslation = null;
                 IBsonSerializer resultSerializer;
                 if (method.IsOneOf(EnumerableMethod.PickWithNOverloads, EnumerableMethod.PickWithComputedNOverloads))
                 {
@@ -180,11 +182,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             }
         }
 
-        internal static object GetSortByDefinition(Expression sortByExpression, Expression expression)
+        internal static object? GetSortByDefinition(Expression sortByExpression, Expression expression)
         {
             if (sortByExpression.NodeType == ExpressionType.Constant)
             {
-                return sortByExpression.GetConstantValue<object>(sortByExpression);
+                return sortByExpression.GetConstantValue<object?>(sortByExpression);
             }
 
             // we get here when the PartialEvaluator couldn't fully evaluate the SortDefinition
@@ -219,15 +221,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
         internal static AstSortFields TranslateSortByDefinition(
             Expression expression,
             Expression sortByExpression,
-            object sortByDefinition,
+            object? sortByDefinition,
             IBsonSerializer documentSerializer,
             IBsonSerializationDomain serializationDomain,
             ExpressionTranslationOptions translationOptions)
         {
-            var methodInfoDefinition = typeof(PickMethodToAggregationExpressionTranslator).GetMethod(nameof(TranslateSortByDefinitionGeneric), BindingFlags.Static | BindingFlags.NonPublic);
+            var methodInfoDefinition = typeof(PickMethodToAggregationExpressionTranslator).GetMethod(nameof(TranslateSortByDefinitionGeneric), BindingFlags.Static | BindingFlags.NonPublic)!; // invariant: TranslateSortByDefinitionGeneric is a private static method of this class
             var documentType = documentSerializer.ValueType;
             var methodInfo = methodInfoDefinition.MakeGenericMethod(documentType);
-            return (AstSortFields)methodInfo.Invoke(null, new object[] { expression, sortByExpression, sortByDefinition, documentSerializer, serializationDomain, translationOptions });
+            return (AstSortFields)methodInfo.Invoke(null, new object?[] { expression, sortByExpression, sortByDefinition, documentSerializer, serializationDomain, translationOptions })!; // invariant: TranslateSortByDefinitionGeneric never returns null
         }
 
         private static AstSortFields TranslateSortByDefinitionGeneric<TDocument>(

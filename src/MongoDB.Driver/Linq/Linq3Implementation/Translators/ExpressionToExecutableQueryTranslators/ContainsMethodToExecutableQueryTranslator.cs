@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Linq.Expressions;
 using System.Threading;
@@ -65,7 +67,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToExecut
                 }
 
                 var itemExpression = arguments[1];
-                var itemValue = itemExpression.GetConstantValue<object>(containingExpression: expression);
+                var itemValue = itemExpression.GetConstantValue<object?>(containingExpression: expression);
                 var serializedValue = SerializationHelper.SerializeValue(pipeline.OutputSerializer, itemValue);
 
                 AstFilter filter = AstFilter.Eq(AstFilter.Field("_v"), serializedValue);

@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -33,13 +36,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             {
                 var objectTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, objectExpression);
                 var valueTranslation = TranslateValue();
-                TranslatedExpression startIndexTranslation = null;
+                TranslatedExpression? startIndexTranslation = null;
                 if (startIndexExpression != null)
                 {
                     startIndexTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, startIndexExpression);
                     SerializationHelper.EnsureRepresentationIsNumeric(expression, startIndexExpression, startIndexTranslation);
                 }
-                TranslatedExpression countTranslation = null;
+                TranslatedExpression? countTranslation = null;
                 if (countExpression != null)
                 {
                     countTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, countExpression);
@@ -95,7 +98,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 throw new ExpressionNotSupportedException(comparisonTypeExpression, expression);
             }
 
-            AstExpression CreateEndAst(AstExpression startIndexAst, AstExpression countAst)
+            AstExpression? CreateEndAst(AstExpression? startIndexAst, AstExpression? countAst)
             {
                 if (startIndexAst == null || countAst == null)
                 {
@@ -108,11 +111,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 
         private static bool IsStringIndexOfMethod(
             MethodCallExpression expression,
-            out Expression instanceExpression,
-            out Expression valueExpression,
-            out Expression startIndexExpression,
-            out Expression countExpression,
-            out Expression comparisonTypeExpression)
+            [NotNullWhen(true)] out Expression? instanceExpression,
+            [NotNullWhen(true)] out Expression? valueExpression,
+            out Expression? startIndexExpression,
+            out Expression? countExpression,
+            out Expression? comparisonTypeExpression)
         {
             var method = expression.Method;
             var arguments = expression.Arguments;
@@ -130,7 +133,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 }
                 else
                 {
-                    instanceExpression = expression.Object;
+                    instanceExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                     valueExpression = arguments[0];
                     startIndexExpression = method.IsOneOf(StringMethod.IndexOfWithStartIndexOverloads) ? arguments[1] : null;
                     countExpression = method.IsOneOf(StringMethod.IndexOfWithCountOverloads) ? arguments[2] : null;

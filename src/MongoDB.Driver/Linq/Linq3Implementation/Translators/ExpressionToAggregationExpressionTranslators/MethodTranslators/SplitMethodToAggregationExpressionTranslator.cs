@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using System.Linq.Expressions;
@@ -32,10 +34,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             var method = expression.Method;
             var arguments = expression.Arguments;
 
-            AstExpression ast = null;
+            AstExpression? ast = null;
             if (method.IsOneOf(StringMethod.SplitOverloads))
             {
-                var stringAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, expression.Object, BsonType.String);
+                var stringAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, expression.Object!, BsonType.String); // invariant: an instance method call always has an Object (it is null only for static calls)
 
                 AstExpression delimiter;
                 if (method.IsOneOf(StringMethod.SplitWithCharOverloads))
@@ -100,12 +102,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             }
             else if (method.IsOneOf(RegexMethod.SplitOverloads))
             {
-                AstExpression delimiterAst = null;
-                Expression stringExpression = null;
+                AstExpression? delimiterAst = null;
+                Expression? stringExpression = null;
 
                 if (method == RegexMethod.Split)
                 {
-                    delimiterAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, expression.Object, BsonType.RegularExpression);
+                    delimiterAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, expression.Object!, BsonType.RegularExpression); // invariant: an instance method call always has an Object (it is null only for static calls)
                     stringExpression = arguments[0];
                 }
                 else if (method == RegexMethod.StaticSplit || method == RegexMethod.StaticSplitWithOptions)
@@ -116,8 +118,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     stringExpression = arguments[0];
                 }
 
-                var stringAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, stringExpression, BsonType.String);
-                ast = AstExpression.Split(stringAst, delimiterAst);
+                var stringAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, stringExpression!, BsonType.String); // invariant: RegexMethod.SplitOverloads contains only the overloads handled above, which set it
+                ast = AstExpression.Split(stringAst, delimiterAst!); // invariant: RegexMethod.SplitOverloads contains only the overloads handled above, which set it
             }
 
             if (ast != null)

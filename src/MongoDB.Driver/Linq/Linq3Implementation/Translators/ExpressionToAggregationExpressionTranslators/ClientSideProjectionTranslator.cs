@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
@@ -24,7 +26,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 {
     internal static class ClientSideProjectionTranslator
     {
-        public static (AstProjectStage, IBsonSerializer) CreateProjectSnippetsStage(
+        public static (AstProjectStage?, IBsonSerializer) CreateProjectSnippetsStage(
             TranslationContext context,
             LambdaExpression projectionLambda,
             IBsonSerializer sourceSerializer)
@@ -41,7 +43,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             }
         }
 
-        private static (AstComputedDocumentExpression, IBsonSerializer) RewriteProjectionUsingSnippets(
+        private static (AstComputedDocumentExpression?, IBsonSerializer) RewriteProjectionUsingSnippets(
             TranslationContext context,
             LambdaExpression projectionLambda,
             IBsonSerializer sourceSerializer)

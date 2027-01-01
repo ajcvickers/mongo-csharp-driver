@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters;
@@ -25,7 +28,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
 {
     internal static class AnyWithContainsInPredicateMethodToFilterTranslator
     {
-        public static bool CanTranslate(MethodCallExpression expression, out Expression arrayFieldExpression, out ConstantExpression arrayConstantExpression)
+        public static bool CanTranslate(MethodCallExpression expression, [NotNullWhen(true)] out Expression? arrayFieldExpression, [NotNullWhen(true)] out ConstantExpression? arrayConstantExpression)
         {
             var method = expression.Method;
             var arguments = expression.Arguments;
@@ -65,12 +68,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
         {
             var arrayFieldTranslation = ExpressionToFilterFieldTranslator.TranslateEnumerable(context, arrayFieldExpression);
             var itemSerializer = ArraySerializerHelper.GetItemSerializer(arrayFieldTranslation.Serializer);
-            var values = (IEnumerable)arrayConstantExpression.Value;
+            var values = (IEnumerable)arrayConstantExpression.Value!; // invariant: the source of a Contains call is a collection; exception: a null array constant throws NullReferenceException in SerializeValues as before
             var serializedValues = SerializationHelper.SerializeValues(itemSerializer, values);
             return AstFilter.In(arrayFieldTranslation.Ast, serializedValues);
         }
 
-        private static bool IsContainsParameterExpression(Expression predicateBody, ParameterExpression predicateParameter, out Expression innerSourceExpression)
+        private static bool IsContainsParameterExpression(Expression predicateBody, ParameterExpression predicateParameter, [NotNullWhen(true)] out Expression? innerSourceExpression)
         {
             if (predicateBody is MethodCallExpression methodCallExpression &&
                 EnumerableMethod.IsContainsMethod(methodCallExpression, out innerSourceExpression, out var valueExpression) &&

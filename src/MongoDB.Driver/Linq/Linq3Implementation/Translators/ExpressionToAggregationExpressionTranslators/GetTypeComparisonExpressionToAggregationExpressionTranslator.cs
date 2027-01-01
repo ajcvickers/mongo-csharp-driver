@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -34,7 +37,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
         {
             if (CanTranslate(expression, out var getTypeMethodCallExpression, out var comparandType))
             {
-                var objectExpression = getTypeMethodCallExpression.Object;
+                var objectExpression = getTypeMethodCallExpression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 var objectTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, objectExpression);
                 var nominalType = objectExpression.Type;
                 var actualType = comparandType;
@@ -49,7 +52,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             throw new ExpressionNotSupportedException(expression);
         }
 
-        private static bool CanTranslate(BinaryExpression expression, out MethodCallExpression getTypeMethodCallExpression, out Type comparandType)
+        private static bool CanTranslate(BinaryExpression expression, [NotNullWhen(true)] out MethodCallExpression? getTypeMethodCallExpression, [NotNullWhen(true)] out Type? comparandType)
         {
             var leftExpression = expression.Left;
             var rightExpression = expression.Right;
@@ -60,7 +63,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 rightExpression is ConstantExpression constantExpression)
             {
                 getTypeMethodCallExpression = methodCallExpression;
-                comparandType = (Type)constantExpression.Value;
+                comparandType = (Type)constantExpression.Value!; // invariant: none (deliberate, unchanged): a comparison with a null constant (x.GetType() == null) passes null on
                 return true;
             }
 

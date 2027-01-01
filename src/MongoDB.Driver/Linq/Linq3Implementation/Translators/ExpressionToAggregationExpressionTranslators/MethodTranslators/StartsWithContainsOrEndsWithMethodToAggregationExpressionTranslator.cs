@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -107,7 +109,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 }
                 else
                 {
-                    objectExpression = expression.Object;
+                    objectExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 }
 
                 var objectTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, objectExpression);
@@ -116,7 +118,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 if (valueExpression.Type == typeof(char) &&
                     valueExpression is ConstantExpression constantValueExpression)
                 {
-                    var c = (char)constantValueExpression.Value;
+                    var c = (char)constantValueExpression.Value!; // invariant: a ConstantExpression of a non-nullable value type always has a value
                     var value = new string(c, 1);
                     valueTranslation = new TranslatedExpression(valueExpression, value, objectTranslation.Serializer);
                 }

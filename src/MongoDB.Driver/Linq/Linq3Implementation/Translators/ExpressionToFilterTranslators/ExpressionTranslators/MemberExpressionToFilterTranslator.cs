@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using System.Reflection;
 using MongoDB.Bson;
@@ -43,7 +45,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             {
                 if (propertyInfo.Is(NullableProperty.HasValue))
                 {
-                    var fieldExpression = expression.Expression;
+                    var fieldExpression = expression.Expression!; // invariant: an instance property access always has an Expression (it is null only for static members)
                     var fieldTranslation = ExpressionToFilterFieldTranslator.Translate(context, fieldExpression);
                     return AstFilter.Ne(fieldTranslation.Ast, BsonNull.Value);
                 }

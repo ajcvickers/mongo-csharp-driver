@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using System.Threading;
@@ -45,35 +47,35 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToExecut
             var optimizedAstPipeline = AstPipelineOptimizer.Optimize(unoptimizedPipeline.Ast, provider.GetTranslationOptions());
             var optimizedPipeline = new TranslatedPipeline(optimizedAstPipeline, unoptimizedPipeline.OutputSerializer);
             return provider.Collection == null ?
-                new ExecutableQuery<TDocument, TOutput, TResult>(provider.Database, provider.Options, optimizedPipeline, finalizer) :
+                new ExecutableQuery<TDocument, TOutput, TResult>(provider.Database!, provider.Options, optimizedPipeline, finalizer) : // invariant: a provider without a collection has a database; exception: the internal Lookup-pipeline provider, which is never executed, has neither and would throw ArgumentNullException as before
                 new ExecutableQuery<TDocument, TOutput, TResult>(provider.Collection, provider.Options, optimizedPipeline, finalizer);
         }
     }
 
     internal abstract class ExecutableQuery<TDocument>
     {
-        public abstract BsonDocument[] LoggedStages { get; }
+        public abstract BsonDocument[]? LoggedStages { get; }
         public abstract TranslatedPipeline Pipeline { get; }
     }
 
     internal abstract class ExecutableQuery<TDocument, TResult> : ExecutableQuery<TDocument>
     {
-        public abstract TResult Execute(IClientSessionHandle session, CancellationToken cancellation);
-        public abstract Task<TResult> ExecuteAsync(IClientSessionHandle session, CancellationToken cancellation);
+        public abstract TResult Execute(IClientSessionHandle? session, CancellationToken cancellation);
+        public abstract Task<TResult> ExecuteAsync(IClientSessionHandle? session, CancellationToken cancellation);
     }
 
     internal class ExecutableQuery<TDocument, TOutput, TResult> : ExecutableQuery<TDocument, TResult>
     {
-        private readonly IMongoCollection<TDocument> _collection;
-        private readonly IMongoDatabase _database;
+        private readonly IMongoCollection<TDocument>? _collection;
+        private readonly IMongoDatabase? _database;
         private readonly IExecutableQueryFinalizer<TOutput, TResult> _finalizer;
-        private BsonDocument[] _loggedStages = null;
-        private readonly AggregateOptions _options;
+        private BsonDocument[]? _loggedStages = null;
+        private readonly AggregateOptions? _options;
         private readonly TranslatedPipeline _pipeline;
 
         public ExecutableQuery(
             IMongoCollection<TDocument> collection,
-            AggregateOptions options,
+            AggregateOptions? options,
             TranslatedPipeline pipeline,
             IExecutableQueryFinalizer<TOutput, TResult> finalizer)
             : this(options, pipeline, finalizer)
@@ -83,7 +85,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToExecut
 
         public ExecutableQuery(
             IMongoDatabase database,
-            AggregateOptions options,
+            AggregateOptions? options,
             TranslatedPipeline pipeline,
             IExecutableQueryFinalizer<TOutput, TResult> finalizer)
             : this(options, pipeline, finalizer)
@@ -92,7 +94,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToExecut
         }
 
         private ExecutableQuery(
-            AggregateOptions options,
+            AggregateOptions? options,
             TranslatedPipeline pipeline,
             IExecutableQueryFinalizer<TOutput, TResult> finalizer)
         {
@@ -101,16 +103,16 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToExecut
             _finalizer = finalizer;
         }
 
-        public override BsonDocument[] LoggedStages => _loggedStages;
+        public override BsonDocument[]? LoggedStages => _loggedStages;
         public override TranslatedPipeline Pipeline => _pipeline;
 
-        public override TResult Execute(IClientSessionHandle session, CancellationToken cancellationToken)
+        public override TResult Execute(IClientSessionHandle? session, CancellationToken cancellationToken)
         {
             _loggedStages = RenderPipeline();
             var cursor = (_collection, session) switch
             {
-                (null, null) => _database.Aggregate(CreateDatabasePipelineDefinition(_loggedStages), _options, cancellationToken),
-                (null, _) => _database.Aggregate(session, CreateDatabasePipelineDefinition(_loggedStages), _options, cancellationToken),
+                (null, null) => _database!.Aggregate(CreateDatabasePipelineDefinition(_loggedStages), _options, cancellationToken), // invariant: the public constructors set either _collection or _database, and _collection is null here
+                (null, _) => _database!.Aggregate(session, CreateDatabasePipelineDefinition(_loggedStages), _options, cancellationToken), // invariant: the public constructors set either _collection or _database, and _collection is null here
                 (_, null) => _collection.Aggregate(CreateCollectionPipelineDefinition(_loggedStages), _options, cancellationToken),
                 (_, _) => _collection.Aggregate(session, CreateCollectionPipelineDefinition(_loggedStages), _options, cancellationToken)
             };
@@ -118,13 +120,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToExecut
             return _finalizer.Finalize(cursor, cancellationToken);
         }
 
-        public override async Task<TResult> ExecuteAsync(IClientSessionHandle session, CancellationToken cancellationToken)
+        public override async Task<TResult> ExecuteAsync(IClientSessionHandle? session, CancellationToken cancellationToken)
         {
             _loggedStages = RenderPipeline();
             var cursor = (_collection, session) switch
             {
-                (null, null) => await _database.AggregateAsync(CreateDatabasePipelineDefinition(_loggedStages), _options, cancellationToken).ConfigureAwait(false),
-                (null, _) => await _database.AggregateAsync(session, CreateDatabasePipelineDefinition(_loggedStages), _options, cancellationToken).ConfigureAwait(false),
+                (null, null) => await _database!.AggregateAsync(CreateDatabasePipelineDefinition(_loggedStages), _options, cancellationToken).ConfigureAwait(false), // invariant: the public constructors set either _collection or _database, and _collection is null here
+                (null, _) => await _database!.AggregateAsync(session, CreateDatabasePipelineDefinition(_loggedStages), _options, cancellationToken).ConfigureAwait(false), // invariant: the public constructors set either _collection or _database, and _collection is null here
                 (_, null) => await _collection.AggregateAsync(CreateCollectionPipelineDefinition(_loggedStages), _options, cancellationToken).ConfigureAwait(false),
                 (_, _) => await _collection.AggregateAsync(session, CreateCollectionPipelineDefinition(_loggedStages), _options, cancellationToken).ConfigureAwait(false)
             };
@@ -134,8 +136,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToExecut
 
         public override string ToString()
         {
-            var x = (object)_database?.DatabaseNamespace ?? _collection.CollectionNamespace;
-            return $"{(_collection == null ? _database.DatabaseNamespace : _collection.CollectionNamespace)}.Aggregate({_pipeline})";
+            var x = (object?)_database?.DatabaseNamespace ?? _collection!.CollectionNamespace; // invariant: the public constructors set either _collection or _database
+            return $"{(_collection == null ? _database!.DatabaseNamespace : _collection.CollectionNamespace)}.Aggregate({_pipeline})"; // invariant: the public constructors set either _collection or _database, and _collection is null here
         }
 
         private BsonDocumentStagePipelineDefinition<TDocument, TOutput> CreateCollectionPipelineDefinition(BsonDocument[] stages)

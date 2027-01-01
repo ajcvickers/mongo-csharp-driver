@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
@@ -38,7 +40,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
                 ClientSideProjectionHelper.ThrowIfClientSideProjection(expression, pipeline, method);
 
                 var resultSerializerExpression = arguments[1];
-                var resultSerializer = resultSerializerExpression.GetConstantValue<IBsonSerializer>(expression);
+                var resultSerializer = resultSerializerExpression.GetConstantValue<IBsonSerializer?>(expression);
                 var resultType = method.GetGenericArguments()[1];
                 var outputSerializer = resultSerializer ?? context.SerializationDomain.LookupSerializer(resultType);
 

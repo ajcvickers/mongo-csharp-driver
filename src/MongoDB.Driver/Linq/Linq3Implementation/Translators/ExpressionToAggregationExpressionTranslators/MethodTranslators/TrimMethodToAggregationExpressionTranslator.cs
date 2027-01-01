@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using System.Linq.Expressions;
@@ -32,7 +34,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 
             if (method.IsOneOf(StringMethod.TrimOverloads))
             {
-                var objectExpression = expression.Object;
+                var objectExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 var objectTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, objectExpression);
 
                 var trimCharsExpression = arguments.FirstOrDefault();
@@ -53,7 +55,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 
             throw new ExpressionNotSupportedException(expression);
 
-            AstExpression GetTrimCharsValue(Expression trimCharsExpression)
+            AstExpression? GetTrimCharsValue(Expression? trimCharsExpression)
             {
                 if (trimCharsExpression == null)
                 {

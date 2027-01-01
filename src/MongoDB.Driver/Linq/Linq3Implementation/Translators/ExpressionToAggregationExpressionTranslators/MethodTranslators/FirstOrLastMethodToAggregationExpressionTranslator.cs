@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -48,7 +50,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     var parameterSymbol = context.CreateSymbol(parameterExpression, itemSerializer, isCurrent: false);
                     var predicateTranslation = ExpressionToAggregationExpressionTranslator.TranslateLambdaBody(context, predicateLambda, parameterSymbol);
 
-                    AstExpression limit = null;
+                    AstExpression? limit = null;
                     if (isFirstMethod)
                     {
                         var compatibilityLevel = context.TranslationOptions.CompatibilityLevel;

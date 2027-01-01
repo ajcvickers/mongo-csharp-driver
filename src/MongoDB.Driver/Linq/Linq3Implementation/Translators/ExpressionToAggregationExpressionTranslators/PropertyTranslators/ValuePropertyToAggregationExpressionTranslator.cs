@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using System.Reflection;
 using MongoDB.Bson.Serialization;
@@ -27,7 +29,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
         {
             if (expression.Member is PropertyInfo propertyInfo && propertyInfo.Is(NullableProperty.Value))
             {
-                var containerExpression = expression.Expression;
+                var containerExpression = expression.Expression!; // invariant: an instance property access always has an Expression (it is null only for static members)
                 var containerTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, containerExpression);
                 if (containerTranslation.Serializer is IChildSerializerConfigurable containerSerializer)
                 {

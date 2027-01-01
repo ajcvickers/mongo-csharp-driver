@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using System.Linq.Expressions;
@@ -47,7 +49,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
 
             if (method.IsOneOf(EnumerableMethod.All, EnumerableMethod.Any, EnumerableMethod.AnyWithPredicate, ArrayMethod.Exists) || ListMethod.IsExistsMethod(method))
             {
-                var sourceExpression = method.IsStatic ? arguments[0] : expression.Object;
+                var sourceExpression = method.IsStatic ? arguments[0] : expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 var (fieldTranslation, filter) = FilteredEnumerableFilterFieldTranslator.Translate(context, sourceExpression);
 
                 if (method.IsOneOf(EnumerableMethod.All, EnumerableMethod.AnyWithPredicate, ArrayMethod.Exists) || ListMethod.IsExistsMethod(method))
@@ -64,7 +66,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
 
                 if (method.Is(EnumerableMethod.All))
                 {
-                    return AstFilter.Not(AstFilter.ElemMatch(fieldTranslation.Ast, AstFilter.Not(filter)));
+                    return AstFilter.Not(AstFilter.ElemMatch(fieldTranslation.Ast, AstFilter.Not(filter!))); // invariant: All has a predicate, so filter was combined with the predicate filter above
                 }
                 else
                 {
@@ -103,7 +105,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
 
     internal static class FilteredEnumerableFilterFieldTranslator
     {
-        public static (TranslatedFilterField, AstFilter) Translate(TranslationContext context, Expression sourceExpression)
+        public static (TranslatedFilterField, AstFilter?) Translate(TranslationContext context, Expression sourceExpression)
         {
             if (sourceExpression is MethodCallExpression sourceMethodCallExpression)
             {

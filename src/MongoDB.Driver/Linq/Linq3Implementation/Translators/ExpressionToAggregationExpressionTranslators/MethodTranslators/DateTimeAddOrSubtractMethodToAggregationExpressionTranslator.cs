@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using System.Linq.Expressions;
@@ -49,7 +51,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 }
                 else
                 {
-                    thisExpression = expression.Object;
+                    thisExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                     valueExpression = arguments[0];
                 }
 
@@ -60,7 +62,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 {
                     if (valueExpression is ConstantExpression constantValueExpression)
                     {
-                        var ticks = ((TimeSpan)constantValueExpression.Value).Ticks;
+                        var ticks = ((TimeSpan)constantValueExpression.Value!).Ticks; // invariant: a ConstantExpression of a non-nullable value type always has a value
                         var milliseconds = ticks / (double)TimeSpan.TicksPerMillisecond;
                         (unit, amount) = ("millisecond", milliseconds);
                     }
@@ -119,7 +121,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     };
                 }
 
-                AstExpression timezone = null;
+                AstExpression? timezone = null;
                 if (method.IsOneOf(DateTimeMethod.AddOrSubtractWithTimezoneOverloads))
                 {
                     var timezoneExpression = arguments.Last();

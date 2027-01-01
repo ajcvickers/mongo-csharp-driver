@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using MongoDB.Driver.Core.Misc;
 
@@ -20,31 +22,31 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators
 {
     internal sealed class TranslationContextData
     {
-        private readonly Dictionary<string, object> _data;
+        private readonly Dictionary<string, object?> _data;
 
         public TranslationContextData()
-            : this(new Dictionary<string, object>())
+            : this(new Dictionary<string, object?>())
         {
         }
 
-        private TranslationContextData(Dictionary<string, object> data)
+        private TranslationContextData(Dictionary<string, object?> data)
         {
             _data = Ensure.IsNotNull(data, nameof(data));
         }
 
         public TValue GetValue<TValue>(string key)
         {
-            return (TValue)_data[key];
+            return (TValue)_data[key]!; // invariant: none (deliberate, unchanged): a null value is handed out as default(TValue)
         }
 
-        public TValue GetValueOrDefault<TValue>(string key, TValue defaultValue)
+        public TValue? GetValueOrDefault<TValue>(string key, TValue? defaultValue)
         {
-            return _data.TryGetValue(key, out var value) ? (TValue)value : defaultValue;
+            return _data.TryGetValue(key, out var value) ? (TValue?)value : defaultValue;
         }
 
         public TranslationContextData With<TValue>(string key, TValue value)
         {
-            var clonedData = new Dictionary<string, object>(_data);
+            var clonedData = new Dictionary<string, object?>(_data);
             clonedData.Add(key, value);
             return new TranslationContextData(clonedData);
         }

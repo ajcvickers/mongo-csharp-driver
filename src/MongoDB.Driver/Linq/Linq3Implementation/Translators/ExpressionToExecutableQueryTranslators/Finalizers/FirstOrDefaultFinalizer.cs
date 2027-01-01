@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,13 +27,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToExecut
         public TOutput Finalize(IAsyncCursor<TOutput> cursor, CancellationToken cancellationToken)
         {
             var output = cursor.ToList(cancellationToken);
-            return output.FirstOrDefault();
+            return output.FirstOrDefault()!; // invariant: none (deliberate, unchanged): an empty result gives default(TOutput), which FirstOrDefault returns as null for a reference type
         }
 
         public async Task<TOutput> FinalizeAsync(IAsyncCursor<TOutput> cursor, CancellationToken cancellationToken)
         {
             var output = await cursor.ToListAsync(cancellationToken).ConfigureAwait(false);
-            return output.FirstOrDefault();
+            return output.FirstOrDefault()!; // invariant: none (deliberate, unchanged): an empty result gives default(TOutput), which FirstOrDefault returns as null for a reference type
         }
     }
 }

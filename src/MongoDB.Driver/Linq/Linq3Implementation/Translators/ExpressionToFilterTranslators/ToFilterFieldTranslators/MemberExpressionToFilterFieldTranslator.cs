@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq.Expressions;
 using MongoDB.Bson;
@@ -37,7 +39,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
 
         public static TranslatedFilterField Translate(TranslationContext context, MemberExpression memberExpression)
         {
-            var fieldExpression = ConvertHelper.RemoveConvertToInterface(memberExpression.Expression);
+            var fieldExpression = ConvertHelper.RemoveConvertToInterface(memberExpression.Expression!); // invariant: static members are evaluated by the PartialEvaluator, so the members translated here have an Expression; exception: one that reaches this method anyway throws NullReferenceException in RemoveConvertToInterface as before
             var fieldTranslation = ExpressionToFilterFieldTranslator.Translate(context, fieldExpression);
             var fieldSerializer = fieldTranslation.Serializer;
             var fieldSerializerType = fieldSerializer.GetType();
@@ -87,12 +89,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             }
 
             if (DocumentSerializerHelper.AreMembersRepresentedAsFields(fieldSerializer, out var documentSerializer) &&
-                documentSerializer.TryGetMemberSerializationInfo(memberExpression.Member.Name, out BsonSerializationInfo memberSerializationInfo))
+                documentSerializer.TryGetMemberSerializationInfo(memberExpression.Member.Name, out BsonSerializationInfo? memberSerializationInfo))
             {
                 var subFieldSerializer = memberSerializationInfo.Serializer;
                 if (memberSerializationInfo.ElementPath == null)
                 {
-                    var subFieldName = memberSerializationInfo.ElementName;
+                    var subFieldName = memberSerializationInfo.ElementName!; // invariant: the in-repo IBsonDocumentSerializers return named member infos or path infos whose ElementName getter throws; exception: a third-party serializer returning an unnamed member info passes null on, as before
                     return fieldTranslation.SubField(subFieldName, subFieldSerializer);
                 }
                 else
@@ -106,7 +108,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
                 }
             }
 
-            if (memberExpression.Expression.Type.IsConstructedGenericType &&
+            if (memberExpression.Expression!.Type.IsConstructedGenericType && // invariant: RemoveConvertToInterface above has dereferenced Expression
                 memberExpression.Expression.Type.GetGenericTypeDefinition() == typeof(Nullable<>) &&
                 memberExpression.Member.Name == "Value" &&
                 fieldSerializerType.IsConstructedGenericType &&

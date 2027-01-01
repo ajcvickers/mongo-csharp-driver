@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Bson;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast;
@@ -43,7 +45,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 var itemParameter = predicateLambda.Parameters[0];
                 var thisSymbol = context.CreateSymbol(itemParameter, "this", itemSerializer);
 
-                AstVarExpression arrayIndexAsVar = null;
+                AstVarExpression? arrayIndexAsVar = null;
                 TranslatedExpression predicateTranslation;
                 if (method.IsOneOf(EnumerableOrQueryableMethod.SkipWhileWithPredicateTakingIndexOrTakeWhileWithPredicateTakingIndex))
                 {

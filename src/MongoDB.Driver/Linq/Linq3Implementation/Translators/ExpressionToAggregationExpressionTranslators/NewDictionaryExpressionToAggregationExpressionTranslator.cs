@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
@@ -29,7 +31,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
     internal static class NewDictionaryExpressionToAggregationExpressionTranslator
     {
         public static bool CanTranslate(NewExpression expression)
-            => DictionaryConstructor.IsWithIEnumerableKeyValuePairConstructor(expression.Constructor);
+            => DictionaryConstructor.IsWithIEnumerableKeyValuePairConstructor(expression.Constructor!); // invariant: Constructor is null only for new S() of a struct, which the PartialEvaluator evaluates; exception: one that reaches this method anyway throws NullReferenceException as before
 
         public static TranslatedExpression Translate(TranslationContext context, NewExpression expression)
         {
@@ -79,7 +81,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             var dictionaryType = typeof(Dictionary<,>).MakeGenericType(keySerializer.ValueType, valueSerializer.ValueType);
             var serializerType = typeof(DictionaryInterfaceImplementerSerializer<,,>).MakeGenericType(dictionaryType, keySerializer.ValueType, valueSerializer.ValueType);
 
-            return (IBsonSerializer)Activator.CreateInstance(serializerType, DictionaryRepresentation.Document, keySerializer, valueSerializer);
+            return (IBsonSerializer)Activator.CreateInstance(serializerType, DictionaryRepresentation.Document, keySerializer, valueSerializer)!; // invariant: Activator.CreateInstance returns null only for Nullable<T>, and this is a closed serializer class
         }
     }
 }

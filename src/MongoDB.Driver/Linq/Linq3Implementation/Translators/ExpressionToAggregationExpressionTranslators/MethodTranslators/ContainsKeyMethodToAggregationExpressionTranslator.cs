@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using System.Reflection;
 using MongoDB.Bson;
@@ -33,7 +35,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 
             if (IsContainsKeyMethod(method))
             {
-                var dictionaryExpression = expression.Object;
+                var dictionaryExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                 var keyExpression = arguments[0];
 
                 var dictionaryTranslation = ExpressionToAggregationExpressionTranslator.Translate(context, dictionaryExpression);

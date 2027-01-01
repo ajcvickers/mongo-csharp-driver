@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
@@ -51,7 +53,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
                 {
                     var serializedValues = new List<BsonValue>();
 
-                    var values = ((IEnumerable<StringOrRegularExpression>)constantValuesExpression.Value).ToList();
+                    var values = ((IEnumerable<StringOrRegularExpression>)constantValuesExpression.Value!).ToList(); // invariant: the values argument is a collection; exception: a null constant throws ArgumentNullException in ToList as before
                     var stringSerializer = StringSerializer.Instance;
                     var regularExpressionSerializer = BsonRegularExpressionSerializer.Instance;
                     foreach (var value in values)

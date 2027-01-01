@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters;
@@ -24,7 +27,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
     internal static class ArrayLengthComparisonExpressionToFilterTranslator
     {
         // caller is responsible for ensuring constant is on the right
-        public static bool CanTranslate(Expression leftExpression, Expression rightExpression, out UnaryExpression arrayLengthExpression, out Expression sizeExpression)
+        public static bool CanTranslate(Expression leftExpression, Expression rightExpression, [NotNullWhen(true)] out UnaryExpression? arrayLengthExpression, [NotNullWhen(true)] out Expression? sizeExpression)
         {
             if (leftExpression.NodeType == ExpressionType.ArrayLength)
             {

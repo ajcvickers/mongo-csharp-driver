@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast;
@@ -240,7 +243,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
             };
         }
 
-        private static bool TryConvertKeySelectorTranslationToFieldPath(TranslatedExpression keySelectorTranslation, out string path)
+        private static bool TryConvertKeySelectorTranslationToFieldPath(TranslatedExpression keySelectorTranslation, [NotNullWhen(true)] out string? path)
         {
             if (keySelectorTranslation.Ast is AstGetFieldExpression getFieldExpression &&
                 getFieldExpression.CanBeConvertedToFieldPath())

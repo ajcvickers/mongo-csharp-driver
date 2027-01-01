@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -79,7 +81,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                             throw new ExpressionNotSupportedException(expression, because: "ThenBy and ThenByDescending cannot be used when OrderBy or OrderByDescending is sorting on the entire object");
                         }
 
-                        var combinedSortFields = originalAst.Fields.AddSortField(sortField);
+                        var combinedSortFields = originalAst.Fields!.AddSortField(sortField); // invariant: an AstSortArrayExpression has either Fields or Order, and Order is null here (checked above)
                         var ast = AstExpression.SortArray(originalAst.Input, combinedSortFields);
                         return new TranslatedExpression(expression, ast, orderedEnumerableSerializer);
                     }

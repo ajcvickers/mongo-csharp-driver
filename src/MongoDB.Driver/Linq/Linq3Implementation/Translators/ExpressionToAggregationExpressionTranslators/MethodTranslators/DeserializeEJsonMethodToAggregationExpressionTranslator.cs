@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
@@ -45,7 +47,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             return new TranslatedExpression(expression, ast, outputSerializer);
         }
 
-        private static AstExpression TranslateOptions(
+        private static AstExpression? TranslateOptions(
             TranslationContext context,
             Expression expression,
             Expression optionsExpression,
@@ -59,13 +61,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             };
         }
 
-        private static AstExpression TranslateOptions(
+        private static AstExpression? TranslateOptions(
             ConstantExpression optionsExpression,
             IBsonSerializer outputSerializer)
         {
-            var options = (DeserializeEJsonOptions)optionsExpression.Value;
+            var options = (DeserializeEJsonOptions?)optionsExpression.Value;
 
-            AstExpression onErrorAst = null;
+            AstExpression? onErrorAst = null;
             if (options != null)
             {
                 if (options.OnErrorWasSet(out var onErrorValue))
@@ -78,13 +80,13 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             return onErrorAst;
         }
 
-        private static AstExpression TranslateOptions(
+        private static AstExpression? TranslateOptions(
             TranslationContext context,
             Expression expression,
             MemberInitExpression optionsExpression,
             IBsonSerializer outputSerializer)
         {
-            TranslatedExpression onErrorTranslation = null;
+            TranslatedExpression? onErrorTranslation = null;
 
             foreach (var binding in optionsExpression.Bindings)
             {

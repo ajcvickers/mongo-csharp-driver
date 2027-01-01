@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Linq;
 using System.Linq.Expressions;
@@ -48,9 +50,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
                     AstProject.Exclude("_id"));
                 var wrappedLocalSerializer = WrappedValueSerializer.Create("_local", localSerializer);
 
-                IMongoCollection foreignCollection = null;
-                string foreignCollectionName = null;
-                IBsonSerializer foreignSerializer = null;
+                IMongoCollection? foreignCollection = null;
+                string? foreignCollectionName = null;
+                IBsonSerializer? foreignSerializer = null;
                 if (method.IsOneOf(MongoQueryableMethod.LookupWithFromOverloads))
                 {
                     var fromExpression = arguments[1];
@@ -59,7 +61,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
                     foreignSerializer = foreignCollection.DocumentSerializer;
                 }
 
-                TranslatedPipeline lookupPipeline = null;
+                TranslatedPipeline? lookupPipeline = null;
                 var isCorrelatedSubquery = false;
                 if (method.IsOneOf(MongoQueryableMethod.LookupWithDocumentsOverloads))
                 {
@@ -86,39 +88,39 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
                     foreignSerializer = documentSerializer;
                 }
 
-                string localField = null;
-                string foreignField = null;
+                string? localField = null;
+                string? foreignField = null;
                 if (method.IsOneOf(MongoQueryableMethod.LookupWithLocalFieldAndForeignFieldOverloads))
                 {
                     var localFieldExpression = ExpressionHelper.UnquoteLambda(arguments[2]);
                     var foreignFieldExpression = ExpressionHelper.UnquoteLambda(arguments[3]);
                     localField = localFieldExpression.TranslateToDottedFieldName(context, wrappedLocalSerializer);
-                    foreignField = foreignFieldExpression.TranslateToDottedFieldName(context, foreignSerializer);
+                    foreignField = foreignFieldExpression.TranslateToDottedFieldName(context, foreignSerializer!); // invariant: every Lookup overload has either a from or a documents argument, and both set it above
                 }
 
                 if (method.IsOneOf(MongoQueryableMethod.LookupWithFromAndPipelineOverloads))
                 {
                     var pipelineLamda = ExpressionHelper.UnquoteLambda(arguments.Last());
                     var localParameter = pipelineLamda.Parameters[0];
-                    lookupPipeline = TranslateLookupPipeline(context, pipelineLamda, localSerializer, foreignCollection);
+                    lookupPipeline = TranslateLookupPipeline(context, pipelineLamda, localSerializer, foreignCollection!); // invariant: the LookupWithFrom overloads set it above
                     isCorrelatedSubquery |= pipelineLamda.LambdaBodyReferencesParameter(localParameter);
                 }
 
-                AstComputedField[] let = null;
+                AstComputedField[]? let = null;
                 if (isCorrelatedSubquery)
                 {
                     var localAst = AstExpression.GetField(AstExpression.RootVar, "_local");
                     let = new[] { AstExpression.ComputedField("local", localAst) };
                 }
 
-                AstStage lookupStage = null;
-                IBsonSerializer resultSerializer = null;
+                AstStage? lookupStage = null;
+                IBsonSerializer? resultSerializer = null;
                 if (method.Is(MongoQueryableMethod.LookupWithFromAndLocalFieldAndForeignField))
                 {
                     lookupStage = AstStage.Lookup(
-                        foreignCollectionName,
-                        localField,
-                        foreignField,
+                        foreignCollectionName!, // invariant: the LookupWithFrom overloads set it above
+                        localField!, // invariant: the overloads with a localField and a foreignField set it above
+                        foreignField!, // invariant: the overloads with a localField and a foreignField set it above
                         @as: "_results");
 
                     resultSerializer = foreignSerializer;
@@ -126,11 +128,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
                 else if (method.Is(MongoQueryableMethod.LookupWithFromAndLocalFieldAndForeignFieldAndPipeline))
                 {
                     lookupStage = AstStage.Lookup(
-                        foreignCollectionName,
-                        localField,
-                        foreignField,
+                        foreignCollectionName!, // invariant: the LookupWithFrom overloads set it above
+                        localField!, // invariant: the overloads with a localField and a foreignField set it above
+                        foreignField!, // invariant: the overloads with a localField and a foreignField set it above
                         let, // will be null if subquery is uncorrelated
-                        lookupPipeline.Ast,
+                        lookupPipeline!.Ast, // invariant: the overloads with documents or a pipeline set it above
                         @as: "_results");
 
                     resultSerializer = lookupPipeline.OutputSerializer;
@@ -138,9 +140,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
                 else if (method.Is(MongoQueryableMethod.LookupWithFromAndPipeline))
                 {
                     lookupStage = AstStage.Lookup(
-                        foreignCollectionName,
+                        foreignCollectionName!, // invariant: the LookupWithFrom overloads set it above
                         let, // will be null if subquery is uncorrelated
-                        lookupPipeline.Ast,
+                        lookupPipeline!.Ast, // invariant: the overloads with documents or a pipeline set it above
                         @as: "_results");
 
                     resultSerializer = lookupPipeline.OutputSerializer;
@@ -148,10 +150,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
                 else if (method.Is(MongoQueryableMethod.LookupWithDocumentsAndLocalFieldAndForeignField))
                 {
                     lookupStage = AstStage.Lookup(
-                        localField,
-                        foreignField,
+                        localField!, // invariant: the overloads with a localField and a foreignField set it above
+                        foreignField!, // invariant: the overloads with a localField and a foreignField set it above
                         let, // will be null if subquery is uncorrelated
-                        lookupPipeline.Ast,
+                        lookupPipeline!.Ast, // invariant: the overloads with documents or a pipeline set it above
                         @as: "_results");
 
                     resultSerializer = lookupPipeline.OutputSerializer;
@@ -159,10 +161,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
                 else if (method.Is(MongoQueryableMethod.LookupWithDocumentsAndLocalFieldAndForeignFieldAndPipeline))
                 {
                     lookupStage = AstStage.Lookup(
-                        localField,
-                        foreignField,
+                        localField!, // invariant: the overloads with a localField and a foreignField set it above
+                        foreignField!, // invariant: the overloads with a localField and a foreignField set it above
                         let, // will be null if subquery is uncorrelated
-                        lookupPipeline.Ast,
+                        lookupPipeline!.Ast, // invariant: the overloads with documents or a pipeline set it above
                         @as: "_results");
 
                     resultSerializer = lookupPipeline.OutputSerializer;
@@ -171,7 +173,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
                 {
                     lookupStage = AstStage.Lookup(
                         let, // will be null if subquery is uncorrelated
-                        lookupPipeline.Ast,
+                        lookupPipeline!.Ast, // invariant: the overloads with documents or a pipeline set it above
                         @as: "_results");
 
                     resultSerializer = lookupPipeline.OutputSerializer;
@@ -179,7 +181,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
 
                 if (lookupStage != null)
                 {
-                    var lookupResultSerializer = LookupResultSerializer.Create(localSerializer, resultSerializer);
+                    var lookupResultSerializer = LookupResultSerializer.Create(localSerializer, resultSerializer!); // invariant: it is set together with lookupStage, which is not null here
 
                     pipeline = pipeline.AddStages(
                         wrapLocalStage,
@@ -219,9 +221,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
             var localType = funcTypeGenericArguments[0];
             var documentType = funcTypeGenericArguments[1].GetGenericArguments()[0]; // IQueryable<TDocument>
             var resultType = funcTypeGenericArguments[2].GetGenericArguments()[0]; // IQueryable<TResult>
-            var methodInfo = typeof(LookupMethodToPipelineTranslator).GetMethod(nameof(TranslateDocumentsPipelineGeneric), BindingFlags.Static | BindingFlags.NonPublic);
+            var methodInfo = typeof(LookupMethodToPipelineTranslator).GetMethod(nameof(TranslateDocumentsPipelineGeneric), BindingFlags.Static | BindingFlags.NonPublic)!; // invariant: TranslateDocumentsPipelineGeneric is a private static method of this class
             var genericMethodInfo = methodInfo.MakeGenericMethod(localType, documentType, resultType);
-            return (TranslatedPipeline)genericMethodInfo.Invoke(null, [context, pipelineLambda, localSerializer, documentsSerializer]);
+            return (TranslatedPipeline)genericMethodInfo.Invoke(null, [context, pipelineLambda, localSerializer, documentsSerializer])!; // invariant: TranslateDocumentsPipelineGeneric never returns null
         }
 
         private static TranslatedPipeline TranslateDocumentsPipelineGeneric<TLocal, TDocument, TResult>(
@@ -266,9 +268,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
             var localType = funcParameterTypes[0]; // TLocal
             var foreignType = funcParameterTypes[1].GetGenericArguments()[0]; // IQueryable<TForeign>
             var resultType = funcParameterTypes[2].GetGenericArguments()[0]; // IQueryable<TResult>
-            var methodInfo = typeof(LookupMethodToPipelineTranslator).GetMethod(nameof(TranslateLookupPipelineAgainstForeignCollection), BindingFlags.Static | BindingFlags.NonPublic);
+            var methodInfo = typeof(LookupMethodToPipelineTranslator).GetMethod(nameof(TranslateLookupPipelineAgainstForeignCollection), BindingFlags.Static | BindingFlags.NonPublic)!; // invariant: TranslateLookupPipelineAgainstForeignCollection is a private static method of this class
             var genericMethodInfo = methodInfo.MakeGenericMethod(localType, foreignType, resultType);
-            return (TranslatedPipeline)genericMethodInfo.Invoke(null, [context, pipelineLambda, localSerializer, foreignCollection]);
+            return (TranslatedPipeline)genericMethodInfo.Invoke(null, [context, pipelineLambda, localSerializer, foreignCollection])!; // invariant: TranslateLookupPipelineAgainstForeignCollection never returns null
         }
 
         private static TranslatedPipeline TranslateLookupPipelineAgainstForeignCollection<TLocal, TForeign, TResult>(

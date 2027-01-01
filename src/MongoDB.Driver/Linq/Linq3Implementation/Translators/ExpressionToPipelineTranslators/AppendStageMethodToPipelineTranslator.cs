@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast;
@@ -42,7 +44,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
                 var stage = AstStage.Universal(renderedStage.Document);
 
                 var resultSerializerExpression = arguments[2];
-                var resultSerializer = resultSerializerExpression.GetConstantValue<IBsonSerializer>(expression);
+                var resultSerializer = resultSerializerExpression.GetConstantValue<IBsonSerializer?>(expression);
                 var outputSerializer = resultSerializer ?? renderedStage.OutputSerializer;
 
                 pipeline = pipeline.AddStage(stage, outputSerializer);

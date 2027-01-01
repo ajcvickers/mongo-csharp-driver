@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using System.Text.RegularExpressions;
 using MongoDB.Bson;
@@ -32,15 +34,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             var method = expression.Method;
             var arguments = expression.Arguments;
 
-            AstExpression inputAst = null;
-            AstExpression findAst = null;
-            AstExpression replacementAst = null;
+            AstExpression? inputAst = null;
+            AstExpression? findAst = null;
+            AstExpression? replacementAst = null;
             if (method.Is(StringMethod.ReplaceWithString))
             {
-                inputAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, expression.Object, BsonType.String);
+                inputAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, expression.Object!, BsonType.String); // invariant: an instance method call always has an Object (it is null only for static calls)
                 findAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, arguments[0], BsonType.String);
                 // Special case: replacement value is allowed to be null; null is treated as an empty string.
-                if (arguments[1].TryGetConstantValue<string>(expression, out var replacement))
+                if (arguments[1].TryGetConstantValue<string?>(expression, out var replacement))
                 {
                     replacement ??= "";
                     replacementAst = AstExpression.Constant(replacement);
@@ -52,7 +54,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             }
             else if (method.Is(StringMethod.ReplaceWithChars))
             {
-                inputAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, expression.Object, BsonType.String);
+                inputAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, expression.Object!, BsonType.String); // invariant: an instance method call always has an Object (it is null only for static calls)
                 var findChar = arguments[0].GetConstantValue<char>(expression);
                 findAst = AstExpression.Constant(new string(findChar, 1));
 
@@ -61,12 +63,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             }
             else if (method.IsOneOf(RegexMethod.ReplaceOverloads))
             {
-                Expression inputExpression = null;
-                Expression replacementExpression = null;
+                Expression? inputExpression = null;
+                Expression? replacementExpression = null;
 
                 if (method == RegexMethod.Replace)
                 {
-                    findAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, expression.Object, BsonType.RegularExpression);
+                    findAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, expression.Object!, BsonType.RegularExpression); // invariant: an instance method call always has an Object (it is null only for static calls)
                     inputExpression = arguments[0];
                     replacementExpression = arguments[1];
                 }
@@ -79,8 +81,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     replacementExpression = arguments[2];
                 }
 
-                inputAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, inputExpression, BsonType.String);
-                if (replacementExpression.TryGetConstantValue<string>(expression, out var replacement))
+                inputAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, inputExpression!, BsonType.String); // invariant: RegexMethod.ReplaceOverloads contains only the overloads handled above, which set it
+                if (replacementExpression!.TryGetConstantValue<string>(expression, out var replacement)) // invariant: RegexMethod.ReplaceOverloads contains only the overloads handled above, which set it
                 {
                     // validate if replacement string uses substitutions: $1, ${1}, ${name}, etc
                     // more details on https://learn.microsoft.com/en-us/dotnet/standard/base-types/regular-expression-language-quick-reference#substitutions
@@ -98,7 +100,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 }
                 else
                 {
-                    replacementAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, replacementExpression, BsonType.String);
+                    replacementAst = ExpressionToAggregationExpressionTranslator.TranslateAndEnsureRepresentation(context, replacementExpression!, BsonType.String); // invariant: RegexMethod.ReplaceOverloads contains only the overloads handled above, which set it
                 }
             }
 

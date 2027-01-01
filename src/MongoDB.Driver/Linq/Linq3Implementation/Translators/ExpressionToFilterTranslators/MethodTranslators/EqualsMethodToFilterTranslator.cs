@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters;
@@ -44,7 +46,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
                 {
                     if (arguments.Count == 1)
                     {
-                        var expression1 = expression.Object;
+                        var expression1 = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
                         var expression2 = arguments[0];
                         return Translate(context, expression, expression1, expression2);
                     }
@@ -72,7 +74,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             }
 
             var fieldTranslation = ExpressionToFilterFieldTranslator.Translate(context, fieldExpression);
-            var value = valueExpression.GetConstantValue<object>(containingExpression: expression);
+            var value = valueExpression.GetConstantValue<object?>(containingExpression: expression);
 
             var fieldType = fieldTranslation.Serializer.ValueType;
             var valueType = value?.GetType();
@@ -82,9 +84,9 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             {
                 valueSerializer = fieldTranslation.Serializer;
             }
-            else if (fieldType.IsNumericOrNullableNumeric() && valueType.IsNumeric())
+            else if (fieldType.IsNumericOrNullableNumeric() && valueType!.IsNumeric()) // invariant: value is not null here (checked above), so valueType is not null
             {
-                valueSerializer = FieldValueSerializerHelper.GetSerializerForValueType(fieldTranslation.Serializer, context.SerializationDomain.SerializerRegistry, valueType);
+                valueSerializer = FieldValueSerializerHelper.GetSerializerForValueType(fieldTranslation.Serializer, context.SerializationDomain.SerializerRegistry, valueType!); // invariant: value is not null here (checked above), so valueType is not null
             }
             else
             {

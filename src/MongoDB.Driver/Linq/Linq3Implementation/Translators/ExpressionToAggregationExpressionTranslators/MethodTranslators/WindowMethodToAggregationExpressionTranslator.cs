@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -196,7 +199,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 var partitionSerializer = (ISetWindowFieldsPartitionSerializer)partitionTranslation.Serializer;
                 var inputSerializer = partitionSerializer.InputSerializer;
 
-                AstWindow window = null;
+                AstWindow? window = null;
                 if (HasArgument<Expression>(parameters, "window", arguments, out var windowExpression))
                 {
                     window = TranslateWindow(context, expression, windowExpression, inputSerializer);
@@ -210,7 +213,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     return new TranslatedExpression(expression, ast, serializer);
                 }
 
-                TranslatedExpression selectorTranslation = null;
+                TranslatedExpression? selectorTranslation = null;
                 if (HasArgument<LambdaExpression>(parameters, "selector", arguments, out var selectorLambda))
                 {
                     selectorTranslation = TranslateSelector(context, selectorLambda, inputSerializer);
@@ -290,14 +293,14 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     ThrowIfSelectorTranslationIsNull(selectorTranslation);
                     var @operator = GetPickAccumulatorOperator(method);
 
-                    AstSortFields sortBy = null;
+                    AstSortFields? sortBy = null;
                     if (HasArgument<Expression>(parameters, "sortBy", arguments, out var sortByExpression))
                     {
                         var sortByDefinition = PickMethodToAggregationExpressionTranslator.GetSortByDefinition(sortByExpression, expression);
                         sortBy = PickMethodToAggregationExpressionTranslator.TranslateSortByDefinition(expression, sortByExpression, sortByDefinition, inputSerializer, context.SerializationDomain, context.TranslationOptions);
                     }
 
-                    AstExpression n = null;
+                    AstExpression? n = null;
                     if (HasArgument<Expression>(parameters, "n", arguments, out var nExpression))
                     {
                         n = ExpressionToAggregationExpressionTranslator.Translate(context, nExpression).Ast;
@@ -329,7 +332,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     var byExpression = arguments[2];
                     var by = byExpression.GetConstantValue<int>(expression);
 
-                    AstExpression defaultValue = null;
+                    AstExpression? defaultValue = null;
                     if (method.Is(WindowMethod.ShiftWithDefaultValue))
                     {
                         var defaultValueExpression = arguments[3];
@@ -349,7 +352,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
         private static TExpression GetArgument<TExpression>(ParameterInfo[] parameters, string parameterName, Expression[] arguments)
             where TExpression : Expression
         {
-            if (HasArgument<TExpression>(parameters, parameterName, arguments, out TExpression argument))
+            if (HasArgument<TExpression>(parameters, parameterName, arguments, out TExpression? argument))
             {
                 return argument;
             }
@@ -426,7 +429,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             };
         }
 
-        private static bool HasArgument<TExpression>(ParameterInfo[] parameters, string parameterName, Expression[] arguments, out TExpression argument)
+        private static bool HasArgument<TExpression>(ParameterInfo[] parameters, string parameterName, Expression[] arguments, [NotNullWhen(true)] out TExpression? argument)
             where TExpression : Expression
         {
             for (var i = 0; i < parameters.Length; i++)
@@ -442,7 +445,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             return false;
         }
 
-        private static void ThrowIfSelectorTranslationIsNull(TranslatedExpression selectTranslation)
+        private static void ThrowIfSelectorTranslationIsNull([NotNull] TranslatedExpression? selectTranslation)
         {
             if (selectTranslation == null)
             {
@@ -458,19 +461,19 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             return ExpressionToAggregationExpressionTranslator.Translate(selectorContext, selectorLambda.Body);
         }
 
-        private static AstWindow TranslateWindow(TranslationContext context, Expression expression, Expression windowExpression, IBsonSerializer inputSerializer)
+        private static AstWindow? TranslateWindow(TranslationContext context, Expression expression, Expression windowExpression, IBsonSerializer inputSerializer)
         {
-            var windowConstant = windowExpression.GetConstantValue<SetWindowFieldsWindow>(expression);
+            var windowConstant = windowExpression.GetConstantValue<SetWindowFieldsWindow?>(expression);
             var sortBy = context.Data?.GetValueOrDefault<object>("SortBy", null);
             var serializerRegistry = context.Data?.GetValueOrDefault<BsonSerializerRegistry>("SerializerRegistry", null);
             return ToAstWindow(windowConstant, sortBy, inputSerializer, serializerRegistry, context.TranslationOptions);
         }
 
-        private static AstWindow ToAstWindow(
-            SetWindowFieldsWindow window,
-            object sortBy,
+        private static AstWindow? ToAstWindow(
+            SetWindowFieldsWindow? window,
+            object? sortBy,
             IBsonSerializer inputSerializer,
-            BsonSerializerRegistry serializerRegistry,
+            BsonSerializerRegistry? serializerRegistry,
             ExpressionTranslationOptions translationOptions)
         {
             if (window == null)
@@ -493,11 +496,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 
                 var lowerValueBoundary = lowerBoundary as ValueRangeWindowBoundary;
                 var upperValueBoundary = upperBoundary as ValueRangeWindowBoundary;
-                IBsonSerializer lowerBoundaryValueSerializer = null;
-                IBsonSerializer upperBoundaryValueSerializer = null;
+                IBsonSerializer? lowerBoundaryValueSerializer = null;
+                IBsonSerializer? upperBoundaryValueSerializer = null;
                 if (lowerValueBoundary != null || upperValueBoundary != null)
                 {
-                    var sortBySerializer = GetSortBySerializer(sortBy, inputSerializer, serializerRegistry, translationOptions);
+                    var sortBySerializer = GetSortBySerializer(sortBy, inputSerializer, serializerRegistry!, translationOptions)!; // invariant: serializerRegistry: AggregateExpressionDefinition adds it to the context data that carries the SortBy, and GetSortBySerializer rejects a null sortBy first; result: a sortBy on a mapped field has a serializer; exception: a field name that is not mapped has none and throws NullReferenceException in the factory below as before
                     if (lowerValueBoundary != null)
                     {
                         lowerBoundaryValueSerializer = ValueRangeWindowBoundaryConvertingValueSerializerFactory.Create(lowerValueBoundary, sortBySerializer);
@@ -521,8 +524,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             throw new ArgumentException($"Invalid window type: {window.GetType().FullName}.");
         }
 
-        private static IBsonSerializer GetSortBySerializer(
-            object sortBy,
+        private static IBsonSerializer? GetSortBySerializer(
+            object? sortBy,
             IBsonSerializer inputSerializer,
             BsonSerializerRegistry serializerRegistry,
             ExpressionTranslationOptions translationOptions)
@@ -534,12 +537,12 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             var documentType = sortByType.GetGenericArguments().Single();
             var methodInfoDefinition = typeof(WindowMethodToAggregationExpressionTranslator).GetMethod(
                 nameof(GetSortBySerializerGeneric),
-                BindingFlags.NonPublic | BindingFlags.Static);
+                BindingFlags.NonPublic | BindingFlags.Static)!; // invariant: GetSortBySerializerGeneric is a private static method of this class
             var methodInfo = methodInfoDefinition.MakeGenericMethod(documentType);
-            return (IBsonSerializer)methodInfo.Invoke(null, new object[] { sortBy, inputSerializer, serializerRegistry, translationOptions });
+            return (IBsonSerializer?)methodInfo.Invoke(null, new object?[] { sortBy, inputSerializer, serializerRegistry, translationOptions });
         }
 
-        private static IBsonSerializer GetSortBySerializerGeneric<TDocument>(
+        private static IBsonSerializer? GetSortBySerializerGeneric<TDocument>(
             SortDefinition<TDocument> sortBy,
             IBsonSerializer<TDocument> documentSerializer,
             BsonSerializerRegistry serializerRegistry,

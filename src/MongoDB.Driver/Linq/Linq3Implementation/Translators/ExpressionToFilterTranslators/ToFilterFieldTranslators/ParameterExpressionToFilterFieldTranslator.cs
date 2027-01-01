@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
@@ -25,7 +27,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
         public static TranslatedFilterField Translate(TranslationContext context, ParameterExpression expression)
         {
             var symbolTable = context.SymbolTable;
-            if (symbolTable.TryGetSymbol(expression, out Symbol symbol))
+            if (symbolTable.TryGetSymbol(expression, out Symbol? symbol))
             {
                 var fieldName = symbol.IsCurrent ? "@<current>" : symbol.Name;
                 var fieldSerializer = symbol.Serializer;

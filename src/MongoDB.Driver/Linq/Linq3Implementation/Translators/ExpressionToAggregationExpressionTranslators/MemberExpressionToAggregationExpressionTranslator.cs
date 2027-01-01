@@ -13,9 +13,12 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using MongoDB.Bson;
@@ -34,10 +37,10 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
     {
         public static TranslatedExpression Translate(TranslationContext context, MemberExpression expression)
         {
-            var containerExpression = expression.Expression;
+            var containerExpression = expression.Expression!; // invariant: static members are evaluated by the PartialEvaluator, so the members translated here have an Expression; exception: one that reaches this method anyway throws NullReferenceException at containerExpression.Type below, as before
             var member = expression.Member;
 
-            if (member is PropertyInfo property && property.DeclaringType.IsNullable())
+            if (member is PropertyInfo property && property.DeclaringType!.IsNullable()) // invariant: a property always has a declaring type
             {
                 switch (property.Name)
                 {
@@ -122,7 +125,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             throw new ExpressionNotSupportedException(expression, because: $"serializer {containerTranslation.Serializer.GetType().FullName} does not implement IBsonTupleSerializer");
         }
 
-        private static bool TryTranslateCollectionCountProperty(MemberExpression expression, TranslatedExpression container, MemberInfo memberInfo, out TranslatedExpression result)
+        private static bool TryTranslateCollectionCountProperty(MemberExpression expression, TranslatedExpression container, MemberInfo memberInfo, [NotNullWhen(true)] out TranslatedExpression? result)
         {
             if (EnumerableProperty.IsCountProperty(expression))
             {
@@ -139,7 +142,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             return false;
         }
 
-        private static bool TryTranslateDateTimeProperty(MemberExpression expression, TranslatedExpression container, MemberInfo memberInfo, out TranslatedExpression result)
+        private static bool TryTranslateDateTimeProperty(MemberExpression expression, TranslatedExpression container, MemberInfo memberInfo, [NotNullWhen(true)] out TranslatedExpression? result)
         {
             result = null;
 
@@ -193,11 +196,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             return false;
         }
 
-        private static bool TryTranslateDictionaryProperty(TranslationContext context, MemberExpression expression, Expression containerExpression, MemberInfo memberInfo, out TranslatedExpression translatedDictionaryProperty)
+        private static bool TryTranslateDictionaryProperty(TranslationContext context, MemberExpression expression, Expression containerExpression, MemberInfo memberInfo, [NotNullWhen(true)] out TranslatedExpression? translatedDictionaryProperty)
         {
             if (memberInfo is PropertyInfo propertyInfo)
             {
-                var declaringType = propertyInfo.DeclaringType;
+                var declaringType = propertyInfo.DeclaringType!; // invariant: a property always has a declaring type
                 var declaringTypeDefinition = declaringType.IsConstructedGenericType ? declaringType.GetGenericTypeDefinition() : null;
                 if (declaringTypeDefinition == typeof(Dictionary<,>) || declaringTypeDefinition == typeof(IDictionary<,>))
                 {

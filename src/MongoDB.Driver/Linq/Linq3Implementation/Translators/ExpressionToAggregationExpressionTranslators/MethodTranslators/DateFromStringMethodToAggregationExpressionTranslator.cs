@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using System.Reflection;
 using MongoDB.Bson.Serialization;
@@ -37,7 +39,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 var dateStringAst = dateStringTranslation.Ast;
                 IBsonSerializer resultSerializer = DateTimeSerializer.Instance;
 
-                AstExpression format = null;
+                AstExpression? format = null;
                 if (method.IsOneOf(MqlMethod.DateFromStringWithFormatOverloads))
                 {
                     var formatExpression = arguments[1];
@@ -45,7 +47,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     format = formatTranslation.Ast;
                 }
 
-                AstExpression timezoneAst = null;
+                AstExpression? timezoneAst = null;
                 if (method.IsOneOf(MqlMethod.DateFromStringWithTimezoneOverloads))
                 {
                     var timezoneExpression = arguments[2];
@@ -53,8 +55,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     timezoneAst = timezoneTranslation.Ast;
                 }
 
-                AstExpression onErrorAst = null;
-                AstExpression onNullAst = null;
+                AstExpression? onErrorAst = null;
+                AstExpression? onNullAst = null;
                 if (method.Is(MqlMethod.DateFromStringWithFormatAndTimezoneAndOnErrorAndOnNull))
                 {
                     var onErrorExpression = arguments[3];

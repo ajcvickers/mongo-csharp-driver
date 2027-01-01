@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
@@ -45,7 +47,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                         var ast = AstExpression.SetUnion(collectionTranslation.Ast);
                         var serializerType = typeof(EnumerableInterfaceImplementerSerializer<,>).MakeGenericType(hashSetType, hashSetItemType);
                         var hashSetItemSerializer = ArraySerializerHelper.GetItemSerializer(collectionTranslation.Serializer);
-                        var serializer = (IBsonSerializer)Activator.CreateInstance(serializerType, hashSetItemSerializer);
+                        var serializer = (IBsonSerializer)Activator.CreateInstance(serializerType, hashSetItemSerializer)!; // invariant: Activator.CreateInstance returns null only for Nullable<T>, and this is a closed serializer class
 
                         return new TranslatedExpression(expression, ast, serializer);
                     }

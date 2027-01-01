@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters;
 
@@ -22,8 +24,8 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
     {
         public static TranslatedFilterField Translate(TranslationContext context, IndexExpression expression)
         {
-            var fieldExpression = expression.Object;
-            var method = expression.Indexer.GetMethod;
+            var fieldExpression = expression.Object!; // invariant: an instance indexer access always has an Object; exception: a hand-built access to a static indexed property has none and passes null on, as before
+            var method = expression.Indexer!.GetMethod!; // invariant: the supported IndexExpressions access a readable indexer property; exception: a hand-built Expression.ArrayAccess has no Indexer and throws NullReferenceException here as before
             var arguments = expression.Arguments;
             return GetItemMethodToFilterFieldTranslator.Translate(context, expression, method, fieldExpression, arguments);
         }

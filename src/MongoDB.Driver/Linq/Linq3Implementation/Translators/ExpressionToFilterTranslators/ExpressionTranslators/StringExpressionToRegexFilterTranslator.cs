@@ -13,8 +13,11 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
@@ -100,7 +103,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
                 IsStringLengthComparison(leftExpression) || IsStringCountComparison(leftExpression);
         }
 
-        public static bool TryTranslate(TranslationContext context, Expression expression, out AstFilter filter)
+        public static bool TryTranslate(TranslationContext context, Expression expression, [NotNullWhen(true)] out AstFilter? filter)
         {
             if (CanTranslate(expression))
             {
@@ -120,7 +123,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
         }
 
         // caller is responsible for ensuring constant is on the right
-        public static bool TryTranslateComparisonExpression(TranslationContext context, Expression expression, Expression leftExpression, AstComparisonFilterOperator comparisonOperator, Expression rightExpression, out AstFilter filter)
+        public static bool TryTranslateComparisonExpression(TranslationContext context, Expression expression, Expression leftExpression, AstComparisonFilterOperator comparisonOperator, Expression rightExpression, [NotNullWhen(true)] out AstFilter? filter)
         {
             if (CanTranslateComparisonExpression(context, leftExpression, comparisonOperator, rightExpression))
             {
@@ -226,7 +229,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             return escaped.ToString();
         }
 
-        private static string GetEscapedTrimChars(MethodCallExpression trimExpression)
+        private static string? GetEscapedTrimChars(MethodCallExpression trimExpression)
         {
             var method = trimExpression.Method;
             var arguments = trimExpression.Arguments;
@@ -238,7 +241,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             else
             {
                 var trimCharsExpression = arguments[0];
-                var trimChars = trimCharsExpression.GetConstantValue<char[]>(containingExpression: trimExpression);
+                var trimChars = trimCharsExpression.GetConstantValue<char[]?>(containingExpression: trimExpression);
                 if (trimChars == null || trimChars.Length == 0)
                 {
                     return null;
@@ -340,7 +343,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
         {
             var leftConvertExpression = (UnaryExpression)leftExpression;
             var leftGetCharsExpression = (MethodCallExpression)leftConvertExpression.Operand;
-            var fieldExpression = leftGetCharsExpression.Object;
+            var fieldExpression = leftGetCharsExpression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
             var (field, modifiers) = TranslateField(context, expression, fieldExpression);
 
             var indexExpression = leftGetCharsExpression.Arguments[0];
@@ -367,7 +370,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             if (fieldExpression is MethodCallExpression fieldMethodCallExpression &&
                 fieldMethodCallExpression.Method.IsOneOf(__modifierOverloads))
             {
-                var (field, modifiers) = TranslateField(context, expression, fieldMethodCallExpression.Object);
+                var (field, modifiers) = TranslateField(context, expression, fieldMethodCallExpression.Object!); // invariant: an instance method call always has an Object (it is null only for static calls)
                 modifiers = TranslateModifier(modifiers, fieldMethodCallExpression);
                 return (field, modifiers);
             }
@@ -426,7 +429,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             }
             else
             {
-                objectExpression = expression.Object;
+                objectExpression = expression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
             }
 
             var (field, modifiers) = TranslateField(context, expression, objectExpression);
@@ -484,7 +487,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
         private static AstFilter TranslateStringEqualityComparison(TranslationContext context, Expression expression, Expression leftExpression, AstComparisonFilterOperator comparisonOperator, Expression rightExpression)
         {
             var (field, modifiers) = TranslateField(context, expression, leftExpression);
-            var comparand = rightExpression.GetConstantValue<string>(containingExpression: expression);
+            var comparand = rightExpression.GetConstantValue<string?>(containingExpression: expression);
 
             if (comparisonOperator == AstComparisonFilterOperator.Eq || comparisonOperator == AstComparisonFilterOperator.Ne)
             {
@@ -514,7 +517,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
 
             throw new ExpressionNotSupportedException(expression);
 
-            static bool IsImpossibleMatch(Modifiers modifiers, string comparand)
+            static bool IsImpossibleMatch(Modifiers modifiers, string? comparand)
             {
                 return
                     comparand != null && (
@@ -529,7 +532,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             var method = leftMethodCallExpression.Method;
             var arguments = leftMethodCallExpression.Arguments;
 
-            var fieldExpression = leftMethodCallExpression.Object;
+            var fieldExpression = leftMethodCallExpression.Object!; // invariant: an instance method call always has an Object (it is null only for static calls)
             var (field, modifiers) = TranslateField(context, expression, fieldExpression);
 
             var startIndex = 0;
@@ -567,11 +570,11 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
 
             if (method.IsOneOf(StringMethod.IndexOfAnyOverloads, StringMethod.IndexOfWithCharOverloads))
             {
-                char[] anyOf;
+                char[]? anyOf;
                 if (method.IsOneOf(StringMethod.IndexOfAnyOverloads))
                 {
                     var anyOfExpression = arguments[0];
-                    anyOf = anyOfExpression.GetConstantValue<char[]>(containingExpression: expression);
+                    anyOf = anyOfExpression.GetConstantValue<char[]?>(containingExpression: expression);
                     if (anyOf == null)
                     {
                         throw new ExpressionNotSupportedException(anyOfExpression, because: "anyOf should not be null");
@@ -679,7 +682,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilter
             Expression fieldExpression;
             if (IsStringLengthComparison(leftExpression))
             {
-                fieldExpression = ((MemberExpression)leftExpression).Expression;
+                fieldExpression = ((MemberExpression)leftExpression).Expression!; // invariant: an instance property access always has an Expression (it is null only for static members)
             }
             else if (IsStringCountComparison(leftExpression))
             {

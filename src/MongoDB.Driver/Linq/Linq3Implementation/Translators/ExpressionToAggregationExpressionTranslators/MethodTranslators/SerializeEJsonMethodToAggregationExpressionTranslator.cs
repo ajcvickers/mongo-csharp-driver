@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
@@ -45,7 +47,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             return new TranslatedExpression(expression, ast, outputSerializer);
         }
 
-        private static (AstExpression relaxedAst, AstExpression onErrorAst)
+        private static (AstExpression? relaxedAst, AstExpression? onErrorAst)
             TranslateOptions(
                 TranslationContext context,
                 Expression expression,
@@ -60,15 +62,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             };
         }
 
-        private static (AstExpression relaxedAst, AstExpression onErrorAst)
+        private static (AstExpression? relaxedAst, AstExpression? onErrorAst)
             TranslateOptions(
                 ConstantExpression optionsExpression,
                 IBsonSerializer outputSerializer)
         {
-            var options = (SerializeEJsonOptions)optionsExpression.Value;
+            var options = (SerializeEJsonOptions?)optionsExpression.Value;
 
-            AstExpression relaxedAst = null;
-            AstExpression onErrorAst = null;
+            AstExpression? relaxedAst = null;
+            AstExpression? onErrorAst = null;
             if (options != null)
             {
                 if (options.Relaxed.HasValue)
@@ -86,15 +88,15 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             return (relaxedAst, onErrorAst);
         }
 
-        private static (AstExpression relaxedAst, AstExpression onErrorAst)
+        private static (AstExpression? relaxedAst, AstExpression? onErrorAst)
             TranslateOptions(
                 TranslationContext context,
                 Expression expression,
                 MemberInitExpression optionsExpression,
                 IBsonSerializer outputSerializer)
         {
-            AstExpression relaxedAst = null;
-            TranslatedExpression onErrorTranslation = null;
+            AstExpression? relaxedAst = null;
+            TranslatedExpression? onErrorTranslation = null;
 
             foreach (var binding in optionsExpression.Bindings)
             {

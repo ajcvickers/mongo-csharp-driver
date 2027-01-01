@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions;
@@ -37,7 +39,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 var unitExpression = arguments[1];
                 var unitConstant = unitExpression.GetConstantValue<DateTimeUnit>(expression);
                 AstExpression unit = unitConstant.Unit;
-                AstExpression startOfWeek;
+                AstExpression? startOfWeek;
                 if (unitConstant is WeekWithStartOfWeekDayTimeUnit unitConstantWithStartOfWeek)
                 {
                     startOfWeek = unitConstantWithStartOfWeek.StartOfWeek;
@@ -47,7 +49,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     startOfWeek = null;
                 }
 
-                AstExpression binSize = null;
+                AstExpression? binSize = null;
                 if (method.IsOneOf(DateTimeMethod.TruncateWithBinSize, DateTimeMethod.TruncateWithBinSizeAndTimezone))
                 {
                     var binSizeExpression = arguments[2];
@@ -55,7 +57,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                     binSize = ConvertHelper.RemoveWideningConvert(binSizeTranslation);
                 }
 
-                AstExpression timezone = null;
+                AstExpression? timezone = null;
                 if (method.Is(DateTimeMethod.TruncateWithBinSizeAndTimezone))
                 {
                     var timezoneExpression = arguments[3];

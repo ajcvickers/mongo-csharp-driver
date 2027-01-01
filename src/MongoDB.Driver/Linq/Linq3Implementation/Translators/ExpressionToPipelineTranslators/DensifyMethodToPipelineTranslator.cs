@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq.Expressions;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast;
@@ -43,7 +45,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
                 var rangeExpression = arguments[2];
                 var range = rangeExpression.GetConstantValue<DensifyRange>(expression);
 
-                List<string> partitionByFieldPaths;
+                List<string>? partitionByFieldPaths;
                 var partitionByFieldExpressions = arguments[3];
                 if (partitionByFieldExpressions is NewArrayExpression newArrayExpression)
                 {

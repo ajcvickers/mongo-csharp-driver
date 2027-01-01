@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq.Expressions;
@@ -35,7 +37,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
 
             if (method.IsOneOf(StringMethod.IndexOfAnyOverloads))
             {
-                var (stringVar, stringAst) = TranslateObject(expression.Object);
+                var (stringVar, stringAst) = TranslateObject(expression.Object!); // invariant: an instance method call always has an Object (it is null only for static calls)
                 var anyOf = TranslateAnyOf(arguments);
                 var (startIndexVar, startIndexAst) = TranslateStartIndex(arguments);
                 var (countVar, countAst) = TranslateCount(arguments);
@@ -95,7 +97,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
             string TranslateAnyOf(ReadOnlyCollection<Expression> arguments)
             {
                 var anyOfExpression = arguments[0];
-                var anyOfChars = anyOfExpression.GetConstantValue<char[]>(containingExpression: expression);
+                var anyOfChars = anyOfExpression.GetConstantValue<char[]?>(containingExpression: expression);
                 if (anyOfChars == null)
                 {
                     throw new ExpressionNotSupportedException(anyOfExpression, expression, because: "anyOf should not be null");
@@ -103,7 +105,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 return new string(anyOfChars);
             }
 
-            (AstVarBinding, AstExpression) TranslateStartIndex(ReadOnlyCollection<Expression> arguments)
+            (AstVarBinding?, AstExpression?) TranslateStartIndex(ReadOnlyCollection<Expression> arguments)
             {
                 if (arguments.Count < 2)
                 {
@@ -116,7 +118,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 return AstExpression.UseVarIfNotSimple("startIndex", startIndexTranslation.Ast);
             }
 
-            (AstVarBinding, AstExpression) TranslateCount(ReadOnlyCollection<Expression> arguments)
+            (AstVarBinding?, AstExpression?) TranslateCount(ReadOnlyCollection<Expression> arguments)
             {
                 if (arguments.Count < 3)
                 {
@@ -129,14 +131,14 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToAggreg
                 return AstExpression.UseVarIfNotSimple("count", countTranslation.Ast);
             }
 
-            (AstVarBinding, AstExpression) ComputeEnd(AstExpression startIndexAst, AstExpression countAst)
+            (AstVarBinding?, AstExpression?) ComputeEnd(AstExpression? startIndexAst, AstExpression? countAst)
             {
                 if (countAst == null)
                 {
                     return (null, null);
                 }
 
-                var endAst = AstExpression.Add(startIndexAst, countAst);
+                var endAst = AstExpression.Add(startIndexAst!, countAst); // invariant: the overloads with a count argument (the third) also have a startIndex argument (the second)
                 return AstExpression.UseVarIfNotSimple("end", endAst);
             }
         }

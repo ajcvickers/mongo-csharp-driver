@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#nullable enable
+
 using System.Linq;
 using System.Linq.Expressions;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast;
@@ -25,7 +27,7 @@ namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToPipeli
         {
             if (expression.NodeType == ExpressionType.Constant)
             {
-                var query = (IQueryable)((ConstantExpression)expression).Value;
+                var query = (IQueryable)((ConstantExpression)expression).Value!; // invariant: the constant at the root of a LINQ query is the queryable; exception: a hand-built null source throws NullReferenceException on the next line as before
                 var provider = (IMongoQueryProviderInternal)query.Provider;
                 return TranslatedPipeline.Empty(provider.PipelineInputSerializer);
             }
