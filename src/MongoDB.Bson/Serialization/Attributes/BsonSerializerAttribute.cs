@@ -16,107 +16,106 @@
 using System;
 using System.Reflection;
 
-namespace MongoDB.Bson.Serialization.Attributes
+namespace MongoDB.Bson.Serialization.Attributes;
+
+/// <summary>
+/// Specifies the type of the serializer to use for a class.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface | AttributeTargets.Property | AttributeTargets.Field)]
+public class BsonSerializerAttribute : Attribute, IBsonMemberMapAttribute
 {
+    private Type? _serializerType;
+
     /// <summary>
-    /// Specifies the type of the serializer to use for a class.
+    /// Initializes a new instance of the BsonSerializerAttribute class.
     /// </summary>
-    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface | AttributeTargets.Property | AttributeTargets.Field)]
-    public class BsonSerializerAttribute : Attribute, IBsonMemberMapAttribute
+    public BsonSerializerAttribute()
     {
-        private Type? _serializerType;
+    }
 
-        /// <summary>
-        /// Initializes a new instance of the BsonSerializerAttribute class.
-        /// </summary>
-        public BsonSerializerAttribute()
+    /// <summary>
+    /// Initializes a new instance of the BsonSerializerAttribute class.
+    /// </summary>
+    /// <param name="serializerType">The type of the serializer to use for a class.</param>
+    public BsonSerializerAttribute(Type serializerType)
+    {
+        _serializerType = serializerType;
+    }
+
+    /// <summary>
+    /// Gets or sets the type of the serializer to use for a class.
+    /// </summary>
+    public Type? SerializerType
+    {
+        get { return _serializerType; }
+        set { _serializerType = value; }
+    }
+
+    /// <summary>
+    /// Applies a modification to the member map.
+    /// </summary>
+    /// <param name="memberMap">The member map.</param>
+    public void Apply(BsonMemberMap memberMap)
+    {
+        var serializer = CreateSerializer(memberMap.MemberType, memberMap.SerializationDomain);
+        memberMap.SetSerializer(serializer);
+    }
+
+    /// <summary>
+    /// Creates a serializer for a type based on the serializer type specified by the attribute.
+    /// </summary>
+    /// <param name="type">The type that a serializer should be created for.</param>
+    /// <returns>A serializer for the type.</returns>
+    internal IBsonSerializer CreateSerializer(Type type)
+    {
+        return CreateSerializer(type, BsonSerializationDomain.Default);
+    }
+
+    /// <summary>
+    /// Creates a serializer for a type based on the serializer type specified by the attribute,
+    /// preferring (in order) a (IBsonSerializationDomain) ctor, or parameterless ctor.
+    /// </summary>
+    /// <param name="type">The type that a serializer should be created for.</param>
+    /// <param name="serializationDomain">The serialization domain the new serializer should bind to.</param>
+    /// <returns>A serializer for the type.</returns>
+    internal IBsonSerializer CreateSerializer(Type type, IBsonSerializationDomain serializationDomain)
+    {
+        var typeInfo = type.GetTypeInfo();
+        if (typeInfo.ContainsGenericParameters)
         {
+            var message = "Cannot create a serializer because the type to serialize is an open generic type.";
+            throw new InvalidOperationException(message);
         }
 
-        /// <summary>
-        /// Initializes a new instance of the BsonSerializerAttribute class.
-        /// </summary>
-        /// <param name="serializerType">The type of the serializer to use for a class.</param>
-        public BsonSerializerAttribute(Type serializerType)
+        var serializerType = _serializerType!; // invariant: none (deliberate, unchanged): null when neither the constructor nor SerializerType supplied a serializer type, and GetTypeInfo on the next line still throws ArgumentNullException
+        var serializerTypeInfo = serializerType.GetTypeInfo();
+        if (serializerTypeInfo.ContainsGenericParameters && !typeInfo.IsGenericType)
         {
-            _serializerType = serializerType;
+            var message = "Cannot create a serializer because the serializer type is an open generic type and the type to serialize is not generic.";
+            throw new InvalidOperationException(message);
         }
 
-        /// <summary>
-        /// Gets or sets the type of the serializer to use for a class.
-        /// </summary>
-        public Type? SerializerType
+        Type closedSerializerType;
+        if (serializerTypeInfo.ContainsGenericParameters)
         {
-            get { return _serializerType; }
-            set { _serializerType = value; }
+            var genericArguments = typeInfo.GetGenericArguments();
+            closedSerializerType = serializerType.MakeGenericType(genericArguments);
+        }
+        else
+        {
+            closedSerializerType = serializerType;
         }
 
-        /// <summary>
-        /// Applies a modification to the member map.
-        /// </summary>
-        /// <param name="memberMap">The member map.</param>
-        public void Apply(BsonMemberMap memberMap)
+        var closedSerializerCtorWithDomain = closedSerializerType.GetConstructor(
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
+            binder: null,
+            types: [typeof(IBsonSerializationDomain)],
+            modifiers: null);
+        if (closedSerializerCtorWithDomain != null)
         {
-            var serializer = CreateSerializer(memberMap.MemberType, memberMap.SerializationDomain);
-            memberMap.SetSerializer(serializer);
+            return (IBsonSerializer)closedSerializerCtorWithDomain.Invoke([serializationDomain]);
         }
 
-        /// <summary>
-        /// Creates a serializer for a type based on the serializer type specified by the attribute.
-        /// </summary>
-        /// <param name="type">The type that a serializer should be created for.</param>
-        /// <returns>A serializer for the type.</returns>
-        internal IBsonSerializer CreateSerializer(Type type)
-        {
-            return CreateSerializer(type, BsonSerializationDomain.Default);
-        }
-
-        /// <summary>
-        /// Creates a serializer for a type based on the serializer type specified by the attribute,
-        /// preferring (in order) a (IBsonSerializationDomain) ctor, or parameterless ctor.
-        /// </summary>
-        /// <param name="type">The type that a serializer should be created for.</param>
-        /// <param name="serializationDomain">The serialization domain the new serializer should bind to.</param>
-        /// <returns>A serializer for the type.</returns>
-        internal IBsonSerializer CreateSerializer(Type type, IBsonSerializationDomain serializationDomain)
-        {
-            var typeInfo = type.GetTypeInfo();
-            if (typeInfo.ContainsGenericParameters)
-            {
-                var message = "Cannot create a serializer because the type to serialize is an open generic type.";
-                throw new InvalidOperationException(message);
-            }
-
-            var serializerType = _serializerType!; // invariant: none (deliberate, unchanged): null when neither the constructor nor SerializerType supplied a serializer type, and GetTypeInfo on the next line still throws ArgumentNullException
-            var serializerTypeInfo = serializerType.GetTypeInfo();
-            if (serializerTypeInfo.ContainsGenericParameters && !typeInfo.IsGenericType)
-            {
-                var message = "Cannot create a serializer because the serializer type is an open generic type and the type to serialize is not generic.";
-                throw new InvalidOperationException(message);
-            }
-
-            Type closedSerializerType;
-            if (serializerTypeInfo.ContainsGenericParameters)
-            {
-                var genericArguments = typeInfo.GetGenericArguments();
-                closedSerializerType = serializerType.MakeGenericType(genericArguments);
-            }
-            else
-            {
-                closedSerializerType = serializerType;
-            }
-
-            var closedSerializerCtorWithDomain = closedSerializerType.GetConstructor(
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
-                binder: null,
-                types: [typeof(IBsonSerializationDomain)],
-                modifiers: null);
-            if (closedSerializerCtorWithDomain != null)
-            {
-                return (IBsonSerializer)closedSerializerCtorWithDomain.Invoke([serializationDomain]);
-            }
-
-            return (IBsonSerializer)Activator.CreateInstance(closedSerializerType)!; // invariant: none (deliberate, unchanged): Activator.CreateInstance returns null only for Nullable<T>, so a Nullable<T> serializer type (not a serializer) still returns null here (SetSerializer then throws ArgumentNullException; AttributedSerializationProvider treats it as not handled)
-        }
+        return (IBsonSerializer)Activator.CreateInstance(closedSerializerType)!; // invariant: none (deliberate, unchanged): Activator.CreateInstance returns null only for Nullable<T>, so a Nullable<T> serializer type (not a serializer) still returns null here (SetSerializer then throws ArgumentNullException; AttributedSerializationProvider treats it as not handled)
     }
 }

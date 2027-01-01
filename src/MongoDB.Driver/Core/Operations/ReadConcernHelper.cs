@@ -19,75 +19,74 @@ using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Connections;
 using MongoDB.Driver.Core.Misc;
 
-namespace MongoDB.Driver.Core.Operations
+namespace MongoDB.Driver.Core.Operations;
+
+internal static class ReadConcernHelper
 {
-    internal static class ReadConcernHelper
+    public static BsonDocument? GetReadConcernForCommand(ICoreSession session, ConnectionDescription? connectionDescription, ReadConcern readConcern)
     {
-        public static BsonDocument? GetReadConcernForCommand(ICoreSession session, ConnectionDescription? connectionDescription, ReadConcern readConcern)
-        {
-            return (session.IsInTransaction || session.IsSnapshot) ? null : ToBsonDocument(session, connectionDescription, readConcern);
-        }
-
-        // Write commands do not support readConcern.level; only afterClusterTime is allowed for causal consistency.
-        public static BsonDocument? GetReadConcernForWriteCommand(ICoreSession session, ConnectionDescription? connectionDescription)
-        {
-            if (session.IsInTransaction)
-            {
-                return null;
-            }
-
-            if (AreSessionsSupported(connectionDescription) && session.IsCausallyConsistent && session.OperationTime != null)
-            {
-                return new BsonDocument("afterClusterTime", session.OperationTime);
-            }
-
-            return null;
-        }
-
-        public static BsonDocument? GetReadConcernForFirstCommandInTransaction(ICoreSession session, ConnectionDescription? connectionDescription)
-        {
-            var readConcern = session.CurrentTransaction!.TransactionOptions.ReadConcern!; // invariant: the only caller (CommandWireProtocol) is inside if (IsInTransaction), and CoreSession.StartTransaction, the only product creator of a CoreTransaction, always fills the read concern (GetEffectiveTransactionOptions falls back to ReadConcern.Default)
-            return ToBsonDocument(session, connectionDescription, readConcern);
-        }
-
-        public static BsonDocument? GetReadConcernForSnapshotSession(ICoreSession session, ConnectionDescription? connectionDescription)
-        {
-            if (AreSessionsSupported(connectionDescription) && session.IsSnapshot)
-            {
-                Feature.SnapshotReads.ThrowIfNotSupported(connectionDescription.MaxWireVersion);
-
-                var readConcernDocument = ReadConcern.Snapshot.ToBsonDocument();
-                if (session.SnapshotTime != null)
-                {
-                    readConcernDocument.Add("atClusterTime", session.SnapshotTime);
-                }
-
-                return readConcernDocument;
-            }
-
-            return null;
-        }
-
-        private static BsonDocument? ToBsonDocument(ICoreSession session, ConnectionDescription? connectionDescription, ReadConcern readConcern)
-        {
-            // causal consistency
-            var shouldSendAfterClusterTime = AreSessionsSupported(connectionDescription) && session.IsCausallyConsistent && session.OperationTime != null;
-            var shouldSendReadConcern = !readConcern.IsServerDefault || shouldSendAfterClusterTime;
-
-            if (shouldSendReadConcern)
-            {
-                var readConcernDocument = readConcern.ToBsonDocument();
-                if (shouldSendAfterClusterTime)
-                {
-                    readConcernDocument.Add("afterClusterTime", session.OperationTime!); // invariant: shouldSendAfterClusterTime includes session.OperationTime != null
-                }
-                return readConcernDocument;
-            }
-
-            return null;
-        }
-
-        private static bool AreSessionsSupported([NotNullWhen(true)] ConnectionDescription? connectionDescription) =>
-            connectionDescription?.HelloResult.LogicalSessionTimeout != null || connectionDescription?.ServiceId != null;
+        return (session.IsInTransaction || session.IsSnapshot) ? null : ToBsonDocument(session, connectionDescription, readConcern);
     }
+
+    // Write commands do not support readConcern.level; only afterClusterTime is allowed for causal consistency.
+    public static BsonDocument? GetReadConcernForWriteCommand(ICoreSession session, ConnectionDescription? connectionDescription)
+    {
+        if (session.IsInTransaction)
+        {
+            return null;
+        }
+
+        if (AreSessionsSupported(connectionDescription) && session.IsCausallyConsistent && session.OperationTime != null)
+        {
+            return new BsonDocument("afterClusterTime", session.OperationTime);
+        }
+
+        return null;
+    }
+
+    public static BsonDocument? GetReadConcernForFirstCommandInTransaction(ICoreSession session, ConnectionDescription? connectionDescription)
+    {
+        var readConcern = session.CurrentTransaction!.TransactionOptions.ReadConcern!; // invariant: the only caller (CommandWireProtocol) is inside if (IsInTransaction), and CoreSession.StartTransaction, the only product creator of a CoreTransaction, always fills the read concern (GetEffectiveTransactionOptions falls back to ReadConcern.Default)
+        return ToBsonDocument(session, connectionDescription, readConcern);
+    }
+
+    public static BsonDocument? GetReadConcernForSnapshotSession(ICoreSession session, ConnectionDescription? connectionDescription)
+    {
+        if (AreSessionsSupported(connectionDescription) && session.IsSnapshot)
+        {
+            Feature.SnapshotReads.ThrowIfNotSupported(connectionDescription.MaxWireVersion);
+
+            var readConcernDocument = ReadConcern.Snapshot.ToBsonDocument();
+            if (session.SnapshotTime != null)
+            {
+                readConcernDocument.Add("atClusterTime", session.SnapshotTime);
+            }
+
+            return readConcernDocument;
+        }
+
+        return null;
+    }
+
+    private static BsonDocument? ToBsonDocument(ICoreSession session, ConnectionDescription? connectionDescription, ReadConcern readConcern)
+    {
+        // causal consistency
+        var shouldSendAfterClusterTime = AreSessionsSupported(connectionDescription) && session.IsCausallyConsistent && session.OperationTime != null;
+        var shouldSendReadConcern = !readConcern.IsServerDefault || shouldSendAfterClusterTime;
+
+        if (shouldSendReadConcern)
+        {
+            var readConcernDocument = readConcern.ToBsonDocument();
+            if (shouldSendAfterClusterTime)
+            {
+                readConcernDocument.Add("afterClusterTime", session.OperationTime!); // invariant: shouldSendAfterClusterTime includes session.OperationTime != null
+            }
+            return readConcernDocument;
+        }
+
+        return null;
+    }
+
+    private static bool AreSessionsSupported([NotNullWhen(true)] ConnectionDescription? connectionDescription) =>
+        connectionDescription?.HelloResult.LogicalSessionTimeout != null || connectionDescription?.ServiceId != null;
 }

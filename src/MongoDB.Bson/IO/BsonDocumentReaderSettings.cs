@@ -16,56 +16,55 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 
-namespace MongoDB.Bson.IO
+namespace MongoDB.Bson.IO;
+
+/// <summary>
+/// Represents settings for a BsonDocumentReader.
+/// </summary>
+public class BsonDocumentReaderSettings : BsonReaderSettings
 {
+    private static BsonDocumentReaderSettings? s_defaults = null; // delay creation to pick up the latest default values
+
     /// <summary>
-    /// Represents settings for a BsonDocumentReader.
+    /// Initializes a new instance of the BsonDocumentReaderSettings class.
     /// </summary>
-    public class BsonDocumentReaderSettings : BsonReaderSettings
+    public BsonDocumentReaderSettings()
     {
-        private static BsonDocumentReaderSettings? s_defaults = null; // delay creation to pick up the latest default values
+    }
 
-        /// <summary>
-        /// Initializes a new instance of the BsonDocumentReaderSettings class.
-        /// </summary>
-        public BsonDocumentReaderSettings()
+    /// <summary>
+    /// Gets or sets the default settings for a BsonDocumentReader.
+    /// </summary>
+    [AllowNull] // the getter recreates the defaults when the setter was given null
+    public static BsonDocumentReaderSettings Defaults
+    {
+        get
         {
-        }
-
-        /// <summary>
-        /// Gets or sets the default settings for a BsonDocumentReader.
-        /// </summary>
-        [AllowNull] // the getter recreates the defaults when the setter was given null
-        public static BsonDocumentReaderSettings Defaults
-        {
-            get
+            if (s_defaults == null)
             {
-                if (s_defaults == null)
-                {
-                    s_defaults = new BsonDocumentReaderSettings();
-                }
-                return s_defaults;
+                s_defaults = new BsonDocumentReaderSettings();
             }
-            set { s_defaults = value; }
+            return s_defaults;
         }
+        set { s_defaults = value; }
+    }
 
-        /// <summary>
-        /// Creates a clone of the settings.
-        /// </summary>
-        /// <returns>A clone of the settings.</returns>
-        public new BsonDocumentReaderSettings Clone()
-        {
-            return (BsonDocumentReaderSettings)CloneImplementation();
-        }
+    /// <summary>
+    /// Creates a clone of the settings.
+    /// </summary>
+    /// <returns>A clone of the settings.</returns>
+    public new BsonDocumentReaderSettings Clone()
+    {
+        return (BsonDocumentReaderSettings)CloneImplementation();
+    }
 
-        /// <summary>
-        /// Creates a clone of the settings.
-        /// </summary>
-        /// <returns>A clone of the settings.</returns>
-        protected override BsonReaderSettings CloneImplementation()
-        {
-            var clone = new BsonDocumentReaderSettings();
-            return clone;
-        }
+    /// <summary>
+    /// Creates a clone of the settings.
+    /// </summary>
+    /// <returns>A clone of the settings.</returns>
+    protected override BsonReaderSettings CloneImplementation()
+    {
+        var clone = new BsonDocumentReaderSettings();
+        return clone;
     }
 }

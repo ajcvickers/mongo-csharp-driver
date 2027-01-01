@@ -16,18 +16,17 @@
 using System.Linq.Expressions;
 using MongoDB.Driver.Linq.Linq3Implementation.Ast.Filters;
 
-namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilterTranslators.ExpressionTranslators
-{
-    internal static class ConstantExpressionToFilterTranslator
-    {
-        public static AstFilter Translate(TranslationContext context, ConstantExpression expression)
-        {
-            if (expression.Type == typeof(bool))
-            {
-                return ((bool)expression.Value!) ? AstFilter.MatchesEverything() : AstFilter.MatchesNothing(); // invariant: a ConstantExpression of a non-nullable value type always has a value
-            }
+namespace MongoDB.Driver.Linq.Linq3Implementation.Translators.ExpressionToFilterTranslators.ExpressionTranslators;
 
-            throw new ExpressionNotSupportedException(expression);
+internal static class ConstantExpressionToFilterTranslator
+{
+    public static AstFilter Translate(TranslationContext context, ConstantExpression expression)
+    {
+        if (expression.Type == typeof(bool))
+        {
+            return ((bool)expression.Value!) ? AstFilter.MatchesEverything() : AstFilter.MatchesNothing(); // invariant: a ConstantExpression of a non-nullable value type always has a value
         }
+
+        throw new ExpressionNotSupportedException(expression);
     }
 }

@@ -23,354 +23,353 @@ using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
 
-namespace MongoDB.Driver
+namespace MongoDB.Driver;
+
+internal static class FieldValueSerializerHelper
 {
-    internal static class FieldValueSerializerHelper
+    public static IBsonSerializer GetSerializerForValueType(IBsonSerializer fieldSerializer, IBsonSerializerRegistry serializerRegistry, Type valueType)
     {
-        public static IBsonSerializer GetSerializerForValueType(IBsonSerializer fieldSerializer, IBsonSerializerRegistry serializerRegistry, Type valueType)
+        return GetSerializerForValueType(fieldSerializer, serializerRegistry, valueType, allowScalarValueForArrayField: false);
+    }
+
+    public static IBsonSerializer GetSerializerForValueType(IBsonSerializer fieldSerializer, IBsonSerializerRegistry serializerRegistry, Type valueType, bool allowScalarValueForArrayField)
+    {
+        var fieldType = fieldSerializer.ValueType;
+
+        // these will normally be equal unless we've removed some Convert(s) that the compiler put in
+        if (fieldType == valueType)
         {
-            return GetSerializerForValueType(fieldSerializer, serializerRegistry, valueType, allowScalarValueForArrayField: false);
+            if (fieldSerializer is IDowncastingSerializer downcastingSerializer)
+            {
+                var derivedSerializer = downcastingSerializer.DerivedSerializer;
+                var derivedType = derivedSerializer.ValueType;
+                return ConvertIfPossibleSerializer.Create(valueType, derivedType, derivedSerializer, serializerRegistry);
+            }
+
+            return fieldSerializer;
         }
 
-        public static IBsonSerializer GetSerializerForValueType(IBsonSerializer fieldSerializer, IBsonSerializerRegistry serializerRegistry, Type valueType, bool allowScalarValueForArrayField)
+        // serialize numeric values without converting them
+        if (fieldType.IsNumeric() && valueType.IsNumeric())
         {
-            var fieldType = fieldSerializer.ValueType;
-
-            // these will normally be equal unless we've removed some Convert(s) that the compiler put in
-            if (fieldType == valueType)
+            var valueSerializer = serializerRegistry.GetSerializer(valueType);
+            if (HasStringRepresentation(fieldSerializer))
             {
-                if (fieldSerializer is IDowncastingSerializer downcastingSerializer)
-                {
-                    var derivedSerializer = downcastingSerializer.DerivedSerializer;
-                    var derivedType = derivedSerializer.ValueType;
-                    return ConvertIfPossibleSerializer.Create(valueType, derivedType, derivedSerializer, serializerRegistry);
-                }
-
-                return fieldSerializer;
+                valueSerializer = WithStringRepresentation(valueSerializer);
             }
-
-            // serialize numeric values without converting them
-            if (fieldType.IsNumeric() && valueType.IsNumeric())
-            {
-                var valueSerializer = serializerRegistry.GetSerializer(valueType);
-                if (HasStringRepresentation(fieldSerializer))
-                {
-                    valueSerializer = WithStringRepresentation(valueSerializer);
-                }
-                return valueSerializer;
-            }
-
-            var fieldTypeInfo = fieldType.GetTypeInfo();
-            var fieldSerializerInterfaceType = typeof(IBsonSerializer<>).MakeGenericType(fieldType);
-
-            // synthesize a NullableSerializer using the field serializer
-            if (valueType.IsNullable(out var nonNullableValueType) && nonNullableValueType == fieldType)
-            {
-                var nullableSerializerType = typeof(NullableSerializer<>).MakeGenericType(fieldType);
-                var nullableSerializerConstructor = nullableSerializerType.GetTypeInfo().GetConstructor(new[] { fieldSerializerInterfaceType });
-                return (IBsonSerializer)nullableSerializerConstructor!.Invoke(new object[] { fieldSerializer }); // invariant: the closed generic type declares a public constructor taking exactly this parameter type (NullableSerializer<T>(IBsonSerializer<T>))
-            }
-
-            // synthesize an EnumConvertingSerializer using the field serializer
-            if (fieldTypeInfo.IsEnum)
-            {
-                if (valueType.IsConvertibleToEnum())
-                {
-                    var enumConvertingSerializerType = typeof(EnumConvertingSerializer<,>).MakeGenericType(valueType, fieldType);
-                    var enumConvertingSerializerConstructor = enumConvertingSerializerType.GetTypeInfo().GetConstructor(new[] { fieldSerializerInterfaceType });
-                    return (IBsonSerializer)enumConvertingSerializerConstructor!.Invoke(new object[] { fieldSerializer }); // invariant: the closed generic type declares a public constructor taking exactly this parameter type (EnumConvertingSerializer<TFrom, TTo>(IBsonSerializer<TTo>))
-                }
-
-                if (valueType.IsNullable(out nonNullableValueType) && nonNullableValueType.IsConvertibleToEnum())
-                {
-                    var nonNullableValueSerializerInterfaceType = typeof(IBsonSerializer<>).MakeGenericType(nonNullableValueType);
-                    var enumConvertingSerializerType = typeof(EnumConvertingSerializer<,>).MakeGenericType(nonNullableValueType, fieldType);
-                    var enumConvertingSerializerConstructor = enumConvertingSerializerType.GetTypeInfo().GetConstructor(new[] { fieldSerializerInterfaceType });
-                    var enumConvertingSerializer = enumConvertingSerializerConstructor!.Invoke(new object[] { fieldSerializer }); // invariant: the closed generic type declares a public constructor taking exactly this parameter type (EnumConvertingSerializer<TFrom, TTo>(IBsonSerializer<TTo>))
-                    var nullableSerializerType = typeof(NullableSerializer<>).MakeGenericType(nonNullableValueType);
-                    var nullableSerializerConstructor = nullableSerializerType.GetTypeInfo().GetConstructor(new[] { nonNullableValueSerializerInterfaceType });
-                    return (IBsonSerializer)nullableSerializerConstructor!.Invoke(new object[] { enumConvertingSerializer }); // invariant: the closed generic type declares a public constructor taking exactly this parameter type (NullableSerializer<T>(IBsonSerializer<T>))
-                }
-            }
-
-            // synthesize a NullableEnumConvertingSerializer using the field serializer
-            if (fieldType.IsNullableEnum(out var nonNullableFieldType) && valueType.IsNullable(out nonNullableValueType))
-            {
-                var nonNullableFieldSerializer = ((IChildSerializerConfigurable)fieldSerializer).ChildSerializer;
-                var nonNullableFieldSerializerInterfaceType = typeof(IBsonSerializer<>).MakeGenericType(nonNullableFieldType);
-                var nullableEnumConvertingSerializerType = typeof(NullableEnumConvertingSerializer<,>).MakeGenericType(nonNullableValueType, nonNullableFieldType);
-                var nullableEnumConvertingSerializerConstructor = nullableEnumConvertingSerializerType.GetTypeInfo().GetConstructor(new[] { nonNullableFieldSerializerInterfaceType });
-                return (IBsonSerializer)nullableEnumConvertingSerializerConstructor!.Invoke(new object[] { nonNullableFieldSerializer }); // invariant: the closed generic type declares a public constructor taking exactly this parameter type (NullableEnumConvertingSerializer<TFrom, TTo>(IBsonSerializer<TTo>))
-            }
-
-            // synthesize an IEnumerableSerializer serializer using the item serializer from the field serializer
-            if (
-                fieldType.ImplementsIEnumerable(out var fieldItemType) &&
-                valueType.ImplementsIEnumerable(out var valueItemType) &&
-                fieldItemType == valueItemType &&
-                fieldSerializer is IChildSerializerConfigurable)
-            {
-                var itemSerializer = ((IChildSerializerConfigurable)fieldSerializer).ChildSerializer;
-                var itemSerializerInterfaceType = typeof(IBsonSerializer<>).MakeGenericType(fieldItemType);
-                var ienumerableSerializerType = typeof(IEnumerableSerializer<>).MakeGenericType(fieldItemType);
-                var ienumerableSerializerConstructor = ienumerableSerializerType.GetTypeInfo().GetConstructor(new[] { itemSerializerInterfaceType });
-                return (IBsonSerializer)ienumerableSerializerConstructor!.Invoke(new object[] { itemSerializer }); // invariant: the closed generic type declares a public constructor taking exactly this parameter type (IEnumerableSerializer<TItem>(IBsonSerializer<TItem>))
-            }
-
-            if (allowScalarValueForArrayField)
-            {
-                // if the fieldSerializer is an array serializer try to adapt its itemSerializer for valueType
-                IBsonArraySerializer? arraySerializer;
-                if ((arraySerializer = fieldSerializer as IBsonArraySerializer) != null)
-                {
-                    BsonSerializationInfo? itemSerializationInfo;
-                    if (arraySerializer.TryGetItemSerializationInfo(out itemSerializationInfo))
-                    {
-                        var itemSerializer = itemSerializationInfo.Serializer;
-                        return GetSerializerForValueType(itemSerializer, serializerRegistry, valueType, allowScalarValueForArrayField: false);
-                    }
-                }
-            }
-
-            // if we can't return a value serializer based on the field serializer return a converting serializer
-            return ConvertIfPossibleSerializer.Create(valueType, fieldType, fieldSerializer, serializerRegistry);
+            return valueSerializer;
         }
 
-        private static bool HasStringRepresentation(IBsonSerializer serializer)
+        var fieldTypeInfo = fieldType.GetTypeInfo();
+        var fieldSerializerInterfaceType = typeof(IBsonSerializer<>).MakeGenericType(fieldType);
+
+        // synthesize a NullableSerializer using the field serializer
+        if (valueType.IsNullable(out var nonNullableValueType) && nonNullableValueType == fieldType)
         {
-            var configurableSerializer = serializer as IRepresentationConfigurable;
-            if (configurableSerializer != null)
+            var nullableSerializerType = typeof(NullableSerializer<>).MakeGenericType(fieldType);
+            var nullableSerializerConstructor = nullableSerializerType.GetTypeInfo().GetConstructor(new[] { fieldSerializerInterfaceType });
+            return (IBsonSerializer)nullableSerializerConstructor!.Invoke(new object[] { fieldSerializer }); // invariant: the closed generic type declares a public constructor taking exactly this parameter type (NullableSerializer<T>(IBsonSerializer<T>))
+        }
+
+        // synthesize an EnumConvertingSerializer using the field serializer
+        if (fieldTypeInfo.IsEnum)
+        {
+            if (valueType.IsConvertibleToEnum())
             {
-                return configurableSerializer.Representation == BsonType.String;
+                var enumConvertingSerializerType = typeof(EnumConvertingSerializer<,>).MakeGenericType(valueType, fieldType);
+                var enumConvertingSerializerConstructor = enumConvertingSerializerType.GetTypeInfo().GetConstructor(new[] { fieldSerializerInterfaceType });
+                return (IBsonSerializer)enumConvertingSerializerConstructor!.Invoke(new object[] { fieldSerializer }); // invariant: the closed generic type declares a public constructor taking exactly this parameter type (EnumConvertingSerializer<TFrom, TTo>(IBsonSerializer<TTo>))
+            }
+
+            if (valueType.IsNullable(out nonNullableValueType) && nonNullableValueType.IsConvertibleToEnum())
+            {
+                var nonNullableValueSerializerInterfaceType = typeof(IBsonSerializer<>).MakeGenericType(nonNullableValueType);
+                var enumConvertingSerializerType = typeof(EnumConvertingSerializer<,>).MakeGenericType(nonNullableValueType, fieldType);
+                var enumConvertingSerializerConstructor = enumConvertingSerializerType.GetTypeInfo().GetConstructor(new[] { fieldSerializerInterfaceType });
+                var enumConvertingSerializer = enumConvertingSerializerConstructor!.Invoke(new object[] { fieldSerializer }); // invariant: the closed generic type declares a public constructor taking exactly this parameter type (EnumConvertingSerializer<TFrom, TTo>(IBsonSerializer<TTo>))
+                var nullableSerializerType = typeof(NullableSerializer<>).MakeGenericType(nonNullableValueType);
+                var nullableSerializerConstructor = nullableSerializerType.GetTypeInfo().GetConstructor(new[] { nonNullableValueSerializerInterfaceType });
+                return (IBsonSerializer)nullableSerializerConstructor!.Invoke(new object[] { enumConvertingSerializer }); // invariant: the closed generic type declares a public constructor taking exactly this parameter type (NullableSerializer<T>(IBsonSerializer<T>))
+            }
+        }
+
+        // synthesize a NullableEnumConvertingSerializer using the field serializer
+        if (fieldType.IsNullableEnum(out var nonNullableFieldType) && valueType.IsNullable(out nonNullableValueType))
+        {
+            var nonNullableFieldSerializer = ((IChildSerializerConfigurable)fieldSerializer).ChildSerializer;
+            var nonNullableFieldSerializerInterfaceType = typeof(IBsonSerializer<>).MakeGenericType(nonNullableFieldType);
+            var nullableEnumConvertingSerializerType = typeof(NullableEnumConvertingSerializer<,>).MakeGenericType(nonNullableValueType, nonNullableFieldType);
+            var nullableEnumConvertingSerializerConstructor = nullableEnumConvertingSerializerType.GetTypeInfo().GetConstructor(new[] { nonNullableFieldSerializerInterfaceType });
+            return (IBsonSerializer)nullableEnumConvertingSerializerConstructor!.Invoke(new object[] { nonNullableFieldSerializer }); // invariant: the closed generic type declares a public constructor taking exactly this parameter type (NullableEnumConvertingSerializer<TFrom, TTo>(IBsonSerializer<TTo>))
+        }
+
+        // synthesize an IEnumerableSerializer serializer using the item serializer from the field serializer
+        if (
+            fieldType.ImplementsIEnumerable(out var fieldItemType) &&
+            valueType.ImplementsIEnumerable(out var valueItemType) &&
+            fieldItemType == valueItemType &&
+            fieldSerializer is IChildSerializerConfigurable)
+        {
+            var itemSerializer = ((IChildSerializerConfigurable)fieldSerializer).ChildSerializer;
+            var itemSerializerInterfaceType = typeof(IBsonSerializer<>).MakeGenericType(fieldItemType);
+            var ienumerableSerializerType = typeof(IEnumerableSerializer<>).MakeGenericType(fieldItemType);
+            var ienumerableSerializerConstructor = ienumerableSerializerType.GetTypeInfo().GetConstructor(new[] { itemSerializerInterfaceType });
+            return (IBsonSerializer)ienumerableSerializerConstructor!.Invoke(new object[] { itemSerializer }); // invariant: the closed generic type declares a public constructor taking exactly this parameter type (IEnumerableSerializer<TItem>(IBsonSerializer<TItem>))
+        }
+
+        if (allowScalarValueForArrayField)
+        {
+            // if the fieldSerializer is an array serializer try to adapt its itemSerializer for valueType
+            IBsonArraySerializer? arraySerializer;
+            if ((arraySerializer = fieldSerializer as IBsonArraySerializer) != null)
+            {
+                BsonSerializationInfo? itemSerializationInfo;
+                if (arraySerializer.TryGetItemSerializationInfo(out itemSerializationInfo))
+                {
+                    var itemSerializer = itemSerializationInfo.Serializer;
+                    return GetSerializerForValueType(itemSerializer, serializerRegistry, valueType, allowScalarValueForArrayField: false);
+                }
+            }
+        }
+
+        // if we can't return a value serializer based on the field serializer return a converting serializer
+        return ConvertIfPossibleSerializer.Create(valueType, fieldType, fieldSerializer, serializerRegistry);
+    }
+
+    private static bool HasStringRepresentation(IBsonSerializer serializer)
+    {
+        var configurableSerializer = serializer as IRepresentationConfigurable;
+        if (configurableSerializer != null)
+        {
+            return configurableSerializer.Representation == BsonType.String;
+        }
+        else
+        {
+            return false;
+        }
+    }
+
+    private static IBsonSerializer WithStringRepresentation(IBsonSerializer serializer)
+    {
+        var configurableSerializer = serializer as IRepresentationConfigurable;
+        if (configurableSerializer != null)
+        {
+            return configurableSerializer.WithRepresentation(BsonType.String);
+        }
+        else
+        {
+            return serializer;
+        }
+    }
+
+    private static class ConvertIfPossibleSerializer
+    {
+        public static IBsonSerializer Create(
+            Type valueType,
+            Type fieldType,
+            IBsonSerializer fieldSerializer,
+            IBsonSerializerRegistry serializerRegistry)
+        {
+            var convertIfPossibleSerializerType = typeof(ConvertIfPossibleSerializer<,>).MakeGenericType(valueType, fieldType);
+            var convertIfPossibleSerializerConstructor = convertIfPossibleSerializerType.GetTypeInfo().GetConstructor(new[] { fieldSerializer.GetType(), typeof(IBsonSerializerRegistry) });
+            return (IBsonSerializer)convertIfPossibleSerializerConstructor!.Invoke(new object[] { fieldSerializer, serializerRegistry }); // invariant: fieldType is fieldSerializer.ValueType and every in-repo serializer implements IBsonSerializer<ValueType>, so the binder matches the public (IBsonSerializer<TTo>, IBsonSerializerRegistry) constructor; exception: a third-party serializer whose ValueType disagrees with its IBsonSerializer<T> interface still throws NullReferenceException here, as before
+        }
+    }
+
+    internal class ConvertIfPossibleSerializer<TFrom, TTo> : SerializerBase<TFrom>
+    {
+        private readonly IBsonSerializer<TTo> _serializer;
+        private readonly IBsonSerializerRegistry _serializerRegistry;
+
+        public ConvertIfPossibleSerializer(IBsonSerializer<TTo> serializer, IBsonSerializerRegistry serializerRegistry)
+        {
+            _serializer = serializer;
+            _serializerRegistry = serializerRegistry;
+        }
+
+        public override bool Equals(object? obj)
+        {
+            if (object.ReferenceEquals(obj, null)) { return false; }
+            if (object.ReferenceEquals(this, obj)) { return true; }
+            return
+                base.Equals(obj) &&
+                obj is ConvertIfPossibleSerializer<TFrom, TTo> other &&
+                object.Equals(_serializer, other._serializer) &&
+                object.ReferenceEquals(_serializerRegistry, other._serializerRegistry);
+        }
+
+        public override int GetHashCode() => 0;
+
+        public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, TFrom value)
+        {
+            TTo? convertedValue;
+            if (TryConvertValue(value, out convertedValue))
+            {
+                args.NominalType = typeof(TTo);
+                _serializer.Serialize(context, args, convertedValue!); // invariant: none (deliberate, unchanged): a null value (or a type converter returning null) converts to a null TTo, which is handed to the TTo serializer as before (it writes BSON null for reference and Nullable<T> types)
             }
             else
             {
-                return false;
+                var serializer = _serializerRegistry.GetSerializer<TFrom>();
+                serializer.Serialize(context, args, value);
             }
         }
 
-        private static IBsonSerializer WithStringRepresentation(IBsonSerializer serializer)
+        private bool TryConvertValue(TFrom value, out TTo? convertedValue)
         {
-            var configurableSerializer = serializer as IRepresentationConfigurable;
-            if (configurableSerializer != null)
+            if (object.ReferenceEquals(value, null))
             {
-                return configurableSerializer.WithRepresentation(BsonType.String);
-            }
-            else
-            {
-                return serializer;
-            }
-        }
-
-        private static class ConvertIfPossibleSerializer
-        {
-            public static IBsonSerializer Create(
-                Type valueType,
-                Type fieldType,
-                IBsonSerializer fieldSerializer,
-                IBsonSerializerRegistry serializerRegistry)
-            {
-                var convertIfPossibleSerializerType = typeof(ConvertIfPossibleSerializer<,>).MakeGenericType(valueType, fieldType);
-                var convertIfPossibleSerializerConstructor = convertIfPossibleSerializerType.GetTypeInfo().GetConstructor(new[] { fieldSerializer.GetType(), typeof(IBsonSerializerRegistry) });
-                return (IBsonSerializer)convertIfPossibleSerializerConstructor!.Invoke(new object[] { fieldSerializer, serializerRegistry }); // invariant: fieldType is fieldSerializer.ValueType and every in-repo serializer implements IBsonSerializer<ValueType>, so the binder matches the public (IBsonSerializer<TTo>, IBsonSerializerRegistry) constructor; exception: a third-party serializer whose ValueType disagrees with its IBsonSerializer<T> interface still throws NullReferenceException here, as before
-            }
-        }
-
-        internal class ConvertIfPossibleSerializer<TFrom, TTo> : SerializerBase<TFrom>
-        {
-            private readonly IBsonSerializer<TTo> _serializer;
-            private readonly IBsonSerializerRegistry _serializerRegistry;
-
-            public ConvertIfPossibleSerializer(IBsonSerializer<TTo> serializer, IBsonSerializerRegistry serializerRegistry)
-            {
-                _serializer = serializer;
-                _serializerRegistry = serializerRegistry;
-            }
-
-            public override bool Equals(object? obj)
-            {
-                if (object.ReferenceEquals(obj, null)) { return false; }
-                if (object.ReferenceEquals(this, obj)) { return true; }
-                return
-                    base.Equals(obj) &&
-                    obj is ConvertIfPossibleSerializer<TFrom, TTo> other &&
-                    object.Equals(_serializer, other._serializer) &&
-                    object.ReferenceEquals(_serializerRegistry, other._serializerRegistry);
-            }
-
-            public override int GetHashCode() => 0;
-
-            public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, TFrom value)
-            {
-                TTo? convertedValue;
-                if (TryConvertValue(value, out convertedValue))
-                {
-                    args.NominalType = typeof(TTo);
-                    _serializer.Serialize(context, args, convertedValue!); // invariant: none (deliberate, unchanged): a null value (or a type converter returning null) converts to a null TTo, which is handed to the TTo serializer as before (it writes BSON null for reference and Nullable<T> types)
-                }
-                else
-                {
-                    var serializer = _serializerRegistry.GetSerializer<TFrom>();
-                    serializer.Serialize(context, args, value);
-                }
-            }
-
-            private bool TryConvertValue(TFrom value, out TTo? convertedValue)
-            {
-                if (object.ReferenceEquals(value, null))
-                {
-                    convertedValue = (TTo?)(object?)null;
-                    return true;
-                }
-
-                Type fromType = value.GetType();
-                Type toType = typeof(TTo);
-
-                if (toType.GetTypeInfo().IsAssignableFrom(fromType))
-                {
-                    convertedValue = (TTo)(object)value;
-                    return true;
-                }
-
-                var toConverter = TypeDescriptor.GetConverter(toType);
-                if (toConverter.CanConvertFrom(fromType))
-                {
-                    convertedValue = (TTo?)toConverter.ConvertFrom(value);
-                    return true;
-                }
-
-                var fromConverter = TypeDescriptor.GetConverter(fromType);
-                if (fromConverter.CanConvertTo(toType))
-                {
-                    convertedValue = (TTo?)fromConverter.ConvertTo(value, toType);
-                    return true;
-                }
-
-                try
-                {
-                    convertedValue = (TTo)Convert.ChangeType(value, toType);
-                    return true;
-                }
-                catch { }
-
-                convertedValue = default(TTo);
-                return false;
-            }
-        }
-
-        internal class EnumConvertingSerializer<TFrom, TTo> : SerializerBase<TFrom>
-        {
-            private readonly IBsonSerializer<TTo> _serializer;
-
-            public EnumConvertingSerializer(IBsonSerializer<TTo> serializer)
-            {
-                _serializer = serializer;
-            }
-
-            public override bool Equals(object? obj)
-            {
-                if (object.ReferenceEquals(obj, null)) { return false; }
-                if (object.ReferenceEquals(this, obj)) { return true; }
-                return
-                    base.Equals(obj) &&
-                    obj is EnumConvertingSerializer<TFrom, TTo> other &&
-                    object.Equals(_serializer, other._serializer);
-            }
-
-            public override int GetHashCode() => 0;
-
-            public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, TFrom value)
-            {
-                TTo convertedValue;
-                if (typeof(TFrom) == typeof(string))
-                {
-                    convertedValue = (TTo)Enum.Parse(typeof(TTo), (string)(object)value!); // invariant: none (deliberate, unchanged): a null string value still throws ArgumentNullException from Enum.Parse, as before
-                }
-                else
-                {
-                    convertedValue = (TTo)Enum.ToObject(typeof(TTo), (object)value!); // invariant: none (deliberate, unchanged): TFrom is a numeric type or System.Enum (IsConvertibleToEnum), and a null System.Enum value still throws ArgumentNullException from Enum.ToObject, as before
-                }
-                _serializer.Serialize(context, args, convertedValue);
-            }
-        }
-
-        internal class IEnumerableSerializer<TItem> : SerializerBase<IEnumerable<TItem>?>, IBsonArraySerializer
-        {
-            private readonly IBsonSerializer<TItem> _itemSerializer;
-
-            public IEnumerableSerializer(IBsonSerializer<TItem> itemSerializer)
-            {
-                _itemSerializer = itemSerializer;
-            }
-
-            public override bool Equals(object? obj)
-            {
-                if (object.ReferenceEquals(obj, null)) { return false; }
-                if (object.ReferenceEquals(this, obj)) { return true; }
-                return
-                    base.Equals(obj) &&
-                    obj is IEnumerableSerializer<TItem> other &&
-                    object.Equals(_itemSerializer, other._itemSerializer);
-            }
-
-            public override int GetHashCode() => 0;
-
-            public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, IEnumerable<TItem>? value)
-            {
-                var bsonWriter = context.Writer;
-                if (value == null)
-                {
-                    bsonWriter.WriteNull();
-                }
-                else
-                {
-                    bsonWriter.WriteStartArray();
-                    foreach (var item in value)
-                    {
-                        _itemSerializer.Serialize(context, item);
-                    }
-                    bsonWriter.WriteEndArray();
-                }
-            }
-
-            public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
-            {
-                serializationInfo = new BsonSerializationInfo(null, _itemSerializer, typeof(TItem));
+                convertedValue = (TTo?)(object?)null;
                 return true;
             }
+
+            Type fromType = value.GetType();
+            Type toType = typeof(TTo);
+
+            if (toType.GetTypeInfo().IsAssignableFrom(fromType))
+            {
+                convertedValue = (TTo)(object)value;
+                return true;
+            }
+
+            var toConverter = TypeDescriptor.GetConverter(toType);
+            if (toConverter.CanConvertFrom(fromType))
+            {
+                convertedValue = (TTo?)toConverter.ConvertFrom(value);
+                return true;
+            }
+
+            var fromConverter = TypeDescriptor.GetConverter(fromType);
+            if (fromConverter.CanConvertTo(toType))
+            {
+                convertedValue = (TTo?)fromConverter.ConvertTo(value, toType);
+                return true;
+            }
+
+            try
+            {
+                convertedValue = (TTo)Convert.ChangeType(value, toType);
+                return true;
+            }
+            catch { }
+
+            convertedValue = default(TTo);
+            return false;
+        }
+    }
+
+    internal class EnumConvertingSerializer<TFrom, TTo> : SerializerBase<TFrom>
+    {
+        private readonly IBsonSerializer<TTo> _serializer;
+
+        public EnumConvertingSerializer(IBsonSerializer<TTo> serializer)
+        {
+            _serializer = serializer;
         }
 
-        internal class NullableEnumConvertingSerializer<TFrom, TTo> : SerializerBase<Nullable<TFrom>> where TFrom : struct where TTo : struct
+        public override bool Equals(object? obj)
         {
-            private readonly IBsonSerializer<TTo> _nonNullableEnumSerializer;
+            if (object.ReferenceEquals(obj, null)) { return false; }
+            if (object.ReferenceEquals(this, obj)) { return true; }
+            return
+                base.Equals(obj) &&
+                obj is EnumConvertingSerializer<TFrom, TTo> other &&
+                object.Equals(_serializer, other._serializer);
+        }
 
-            public NullableEnumConvertingSerializer(IBsonSerializer<TTo> nonNullableEnumSerializer)
+        public override int GetHashCode() => 0;
+
+        public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, TFrom value)
+        {
+            TTo convertedValue;
+            if (typeof(TFrom) == typeof(string))
             {
-                _nonNullableEnumSerializer = nonNullableEnumSerializer;
+                convertedValue = (TTo)Enum.Parse(typeof(TTo), (string)(object)value!); // invariant: none (deliberate, unchanged): a null string value still throws ArgumentNullException from Enum.Parse, as before
             }
-
-            public override bool Equals(object? obj)
+            else
             {
-                if (object.ReferenceEquals(obj, null)) { return false; }
-                if (object.ReferenceEquals(this, obj)) { return true; }
-                return
-                    base.Equals(obj) &&
-                    obj is NullableEnumConvertingSerializer<TFrom, TTo> other &&
-                    object.Equals(_nonNullableEnumSerializer, other._nonNullableEnumSerializer);
+                convertedValue = (TTo)Enum.ToObject(typeof(TTo), (object)value!); // invariant: none (deliberate, unchanged): TFrom is a numeric type or System.Enum (IsConvertibleToEnum), and a null System.Enum value still throws ArgumentNullException from Enum.ToObject, as before
             }
+            _serializer.Serialize(context, args, convertedValue);
+        }
+    }
 
-            public override int GetHashCode() => 0;
+    internal class IEnumerableSerializer<TItem> : SerializerBase<IEnumerable<TItem>?>, IBsonArraySerializer
+    {
+        private readonly IBsonSerializer<TItem> _itemSerializer;
 
-            public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, Nullable<TFrom> value)
+        public IEnumerableSerializer(IBsonSerializer<TItem> itemSerializer)
+        {
+            _itemSerializer = itemSerializer;
+        }
+
+        public override bool Equals(object? obj)
+        {
+            if (object.ReferenceEquals(obj, null)) { return false; }
+            if (object.ReferenceEquals(this, obj)) { return true; }
+            return
+                base.Equals(obj) &&
+                obj is IEnumerableSerializer<TItem> other &&
+                object.Equals(_itemSerializer, other._itemSerializer);
+        }
+
+        public override int GetHashCode() => 0;
+
+        public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, IEnumerable<TItem>? value)
+        {
+            var bsonWriter = context.Writer;
+            if (value == null)
             {
-                if (value == null)
+                bsonWriter.WriteNull();
+            }
+            else
+            {
+                bsonWriter.WriteStartArray();
+                foreach (var item in value)
                 {
-                    context.Writer.WriteNull();
+                    _itemSerializer.Serialize(context, item);
                 }
-                else
-                {
-                    _nonNullableEnumSerializer.Serialize(context, args, (TTo)Enum.ToObject(typeof(TTo), (object)value.Value));
-                }
+                bsonWriter.WriteEndArray();
+            }
+        }
+
+        public bool TryGetItemSerializationInfo([NotNullWhen(true)] out BsonSerializationInfo? serializationInfo)
+        {
+            serializationInfo = new BsonSerializationInfo(null, _itemSerializer, typeof(TItem));
+            return true;
+        }
+    }
+
+    internal class NullableEnumConvertingSerializer<TFrom, TTo> : SerializerBase<Nullable<TFrom>> where TFrom : struct where TTo : struct
+    {
+        private readonly IBsonSerializer<TTo> _nonNullableEnumSerializer;
+
+        public NullableEnumConvertingSerializer(IBsonSerializer<TTo> nonNullableEnumSerializer)
+        {
+            _nonNullableEnumSerializer = nonNullableEnumSerializer;
+        }
+
+        public override bool Equals(object? obj)
+        {
+            if (object.ReferenceEquals(obj, null)) { return false; }
+            if (object.ReferenceEquals(this, obj)) { return true; }
+            return
+                base.Equals(obj) &&
+                obj is NullableEnumConvertingSerializer<TFrom, TTo> other &&
+                object.Equals(_nonNullableEnumSerializer, other._nonNullableEnumSerializer);
+        }
+
+        public override int GetHashCode() => 0;
+
+        public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, Nullable<TFrom> value)
+        {
+            if (value == null)
+            {
+                context.Writer.WriteNull();
+            }
+            else
+            {
+                _nonNullableEnumSerializer.Serialize(context, args, (TTo)Enum.ToObject(typeof(TTo), (object)value.Value));
             }
         }
     }

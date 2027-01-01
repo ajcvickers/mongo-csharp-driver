@@ -16,51 +16,50 @@
 using System.Diagnostics.CodeAnalysis;
 using MongoDB.Driver.Core.Misc;
 
-namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors
+namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Visitors;
+
+internal sealed class AstNodeReplacer : AstNodeVisitor
 {
-    internal sealed class AstNodeReplacer : AstNodeVisitor
+    #region static
+    [return: NotNullIfNotNull(nameof(node))]
+    public static AstNode? Replace(AstNode? node, params (AstNode Original, AstNode Replacement)[] mappings)
     {
-        #region static
-        [return: NotNullIfNotNull(nameof(node))]
-        public static AstNode? Replace(AstNode? node, params (AstNode Original, AstNode Replacement)[] mappings)
+        var replacer = new AstNodeReplacer(mappings);
+        return replacer.Visit(node);
+    }
+    #endregion
+
+    private readonly (AstNode Original, AstNode Replacement)[] _mappings;
+
+    public AstNodeReplacer((AstNode Original, AstNode Replacement)[] mappings)
+    {
+        _mappings = Ensure.IsNotNull(mappings, nameof(mappings));
+    }
+
+    [return: NotNullIfNotNull(nameof(node))]
+    public override AstNode? Visit(AstNode? node)
+    {
+        if (TryFindReplacement(_mappings, node, out var replacement))
         {
-            var replacer = new AstNodeReplacer(mappings);
-            return replacer.Visit(node);
+            return replacement;
         }
-        #endregion
 
-        private readonly (AstNode Original, AstNode Replacement)[] _mappings;
+        return base.Visit(node);
 
-        public AstNodeReplacer((AstNode Original, AstNode Replacement)[] mappings)
+        static bool TryFindReplacement((AstNode Original, AstNode Replacement)[] mappings, AstNode? original, [NotNullWhen(true)] out AstNode? replacement)
         {
-            _mappings = Ensure.IsNotNull(mappings, nameof(mappings));
-        }
-
-        [return: NotNullIfNotNull(nameof(node))]
-        public override AstNode? Visit(AstNode? node)
-        {
-            if (TryFindReplacement(_mappings, node, out var replacement))
+            // because the number of mappings is expected to be small a linear search is good enough
+            foreach (var mapping in mappings)
             {
-                return replacement;
-            }
-
-            return base.Visit(node);
-
-            static bool TryFindReplacement((AstNode Original, AstNode Replacement)[] mappings, AstNode? original, [NotNullWhen(true)] out AstNode? replacement)
-            {
-                // because the number of mappings is expected to be small a linear search is good enough
-                foreach (var mapping in mappings)
+                if (mapping.Original == original)
                 {
-                    if (mapping.Original == original)
-                    {
-                        replacement = mapping.Replacement;
-                        return true;
-                    }
+                    replacement = mapping.Replacement;
+                    return true;
                 }
-
-                replacement = null;
-                return false;
             }
+
+            replacement = null;
+            return false;
         }
     }
 }

@@ -15,41 +15,40 @@
 
 using MongoDB.Bson.Serialization;
 
-namespace MongoDB.Driver
+namespace MongoDB.Driver;
+
+internal static class BsonSerializerExtensions
 {
-    internal static class BsonSerializerExtensions
+    public static object? GetDocumentId<TDocument>(this IBsonSerializer<TDocument> serializer, TDocument document)
     {
-        public static object? GetDocumentId<TDocument>(this IBsonSerializer<TDocument> serializer, TDocument document)
+        if (serializer is IBsonIdProvider idProvider &&
+            idProvider.GetDocumentId(document!, out var id, out _, out _)) // invariant: none (deliberate, unchanged): InsertOne guards its document and a null InsertMany element already failed at SetDocumentIdIfMissing, unless a third-party id provider tolerates null there
         {
-            if (serializer is IBsonIdProvider idProvider &&
-                idProvider.GetDocumentId(document!, out var id, out _, out _)) // invariant: none (deliberate, unchanged): InsertOne guards its document and a null InsertMany element already failed at SetDocumentIdIfMissing, unless a third-party id provider tolerates null there
-            {
-                return id;
-            }
-
-            return null;
+            return id;
         }
 
-        public static object? SetDocumentIdIfMissing<TDocument>(this IBsonSerializer<TDocument> serializer, object? container, TDocument document)
+        return null;
+    }
+
+    public static object? SetDocumentIdIfMissing<TDocument>(this IBsonSerializer<TDocument> serializer, object? container, TDocument document)
+    {
+        var idProvider = serializer as IBsonIdProvider;
+        if (idProvider != null)
         {
-            var idProvider = serializer as IBsonIdProvider;
-            if (idProvider != null)
+            object? id;
+            IIdGenerator? idGenerator;
+            if (idProvider.GetDocumentId(document!, out id, out _, out idGenerator)) // invariant: none (deliberate, unchanged): InsertOneModel does not guard its document (BulkWrite, InsertMany and client bulk write pass one through), so null reaches the id provider as before (NullReferenceException)
             {
-                object? id;
-                IIdGenerator? idGenerator;
-                if (idProvider.GetDocumentId(document!, out id, out _, out idGenerator)) // invariant: none (deliberate, unchanged): InsertOneModel does not guard its document (BulkWrite, InsertMany and client bulk write pass one through), so null reaches the id provider as before (NullReferenceException)
+                if (idGenerator != null && idGenerator.IsEmpty(id))
                 {
-                    if (idGenerator != null && idGenerator.IsEmpty(id))
-                    {
-                        id = idGenerator.GenerateId(container, document!); // invariant: GetDocumentId returned true, and the in-repo id providers (BsonDocumentSerializer, class-map serializers with an id member, OfTypeSerializer forwarding to them) throw NullReferenceException for a null document first; exception: a third-party IBsonIdProvider that returns true for a null document passes it on as before
-                        idProvider.SetDocumentId(document!, id); // invariant: GetDocumentId returned true, and the in-repo id providers (BsonDocumentSerializer, class-map serializers with an id member, OfTypeSerializer forwarding to them) throw NullReferenceException for a null document first; exception: a third-party IBsonIdProvider that returns true for a null document passes it on as before
-                    }
+                    id = idGenerator.GenerateId(container, document!); // invariant: GetDocumentId returned true, and the in-repo id providers (BsonDocumentSerializer, class-map serializers with an id member, OfTypeSerializer forwarding to them) throw NullReferenceException for a null document first; exception: a third-party IBsonIdProvider that returns true for a null document passes it on as before
+                    idProvider.SetDocumentId(document!, id); // invariant: GetDocumentId returned true, and the in-repo id providers (BsonDocumentSerializer, class-map serializers with an id member, OfTypeSerializer forwarding to them) throw NullReferenceException for a null document first; exception: a third-party IBsonIdProvider that returns true for a null document passes it on as before
                 }
-
-                return id;
             }
 
-            return null;
+            return id;
         }
+
+        return null;
     }
 }

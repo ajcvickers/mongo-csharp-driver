@@ -17,33 +17,32 @@ using System;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Misc;
 
-namespace MongoDB.Driver
+namespace MongoDB.Driver;
+
+/// <summary>
+/// A server session.
+/// </summary>
+/// <seealso cref="MongoDB.Driver.IServerSession" />
+internal sealed class ServerSession : IServerSession
 {
-    /// <summary>
-    /// A server session.
-    /// </summary>
-    /// <seealso cref="MongoDB.Driver.IServerSession" />
-    internal sealed class ServerSession : IServerSession
-    {
 #pragma warning disable CA2213 // Disposable fields should be disposed
-        private readonly ICoreServerSession _coreServerSession;
+    private readonly ICoreServerSession _coreServerSession;
 #pragma warning restore CA2213 // Disposable fields should be disposed
 
-        public ServerSession(ICoreServerSession coreServerSession)
-        {
-            _coreServerSession = Ensure.IsNotNull(coreServerSession, nameof(coreServerSession));
-        }
+    public ServerSession(ICoreServerSession coreServerSession)
+    {
+        _coreServerSession = Ensure.IsNotNull(coreServerSession, nameof(coreServerSession));
+    }
 
-        /// <inheritdoc />
-        public BsonDocument Id => _coreServerSession.Id!; // invariant: product code only wraps pooled CoreServerSession (Id set in its constructor); only NoCoreSession's NoCoreServerSession has a null Id, reachable only from InternalsVisibleTo tests
+    /// <inheritdoc />
+    public BsonDocument Id => _coreServerSession.Id!; // invariant: product code only wraps pooled CoreServerSession (Id set in its constructor); only NoCoreSession's NoCoreServerSession has a null Id, reachable only from InternalsVisibleTo tests
 
-        /// <inheritdoc />
-        public DateTime? LastUsedAt => _coreServerSession.LastUsedAt;
+    /// <inheritdoc />
+    public DateTime? LastUsedAt => _coreServerSession.LastUsedAt;
 
-        /// <inheritdoc />
-        public void Dispose()
-        {
-            // do nothing (the ServerSession does NOT own the wrapped core server session)
-        }
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        // do nothing (the ServerSession does NOT own the wrapped core server session)
     }
 }

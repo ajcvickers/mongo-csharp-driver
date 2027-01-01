@@ -18,436 +18,435 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace MongoDB.Bson.IO
+namespace MongoDB.Bson.IO;
+
+/// <summary>
+/// An IByteBuffer that is backed by multiple chunks.
+/// </summary>
+public sealed class MultiChunkBuffer : IByteBuffer
 {
+    private int _capacity;
+    private int _chunkIndex;
+    private List<IBsonChunk>? _chunks;
+    private readonly IBsonChunkSource? _chunkSource;
+    private bool _disposed;
+    private bool _isReadOnly;
+    private int _length;
+    private List<int>? _positions;
+
     /// <summary>
-    /// An IByteBuffer that is backed by multiple chunks.
+    /// Initializes a new instance of the <see cref="MultiChunkBuffer"/> class.
     /// </summary>
-    public sealed class MultiChunkBuffer : IByteBuffer
+    /// <param name="chunkSource">The chunk pool.</param>
+    /// <exception cref="System.ArgumentNullException">chunkPool</exception>
+    public MultiChunkBuffer(IBsonChunkSource chunkSource)
     {
-        private int _capacity;
-        private int _chunkIndex;
-        private List<IBsonChunk>? _chunks;
-        private readonly IBsonChunkSource? _chunkSource;
-        private bool _disposed;
-        private bool _isReadOnly;
-        private int _length;
-        private List<int>? _positions;
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="MultiChunkBuffer"/> class.
-        /// </summary>
-        /// <param name="chunkSource">The chunk pool.</param>
-        /// <exception cref="System.ArgumentNullException">chunkPool</exception>
-        public MultiChunkBuffer(IBsonChunkSource chunkSource)
+        if (chunkSource == null)
         {
-            if (chunkSource == null)
-            {
-                throw new ArgumentNullException("chunkSource");
-            }
-
-            _chunks = new List<IBsonChunk>();
-            _chunkSource = chunkSource;
-            _length = 0;
-            _positions = new List<int> { 0 };
+            throw new ArgumentNullException("chunkSource");
         }
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="MultiChunkBuffer"/> class.
-        /// </summary>
-        /// <param name="chunks">The chunks.</param>
-        /// <param name="length">The length.</param>
-        /// <param name="isReadOnly">Whether the buffer is read only.</param>
-        /// <exception cref="System.ArgumentNullException">chunks</exception>
-        public MultiChunkBuffer(IEnumerable<IBsonChunk> chunks, int? length = null, bool isReadOnly = false)
+        _chunks = new List<IBsonChunk>();
+        _chunkSource = chunkSource;
+        _length = 0;
+        _positions = new List<int> { 0 };
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MultiChunkBuffer"/> class.
+    /// </summary>
+    /// <param name="chunks">The chunks.</param>
+    /// <param name="length">The length.</param>
+    /// <param name="isReadOnly">Whether the buffer is read only.</param>
+    /// <exception cref="System.ArgumentNullException">chunks</exception>
+    public MultiChunkBuffer(IEnumerable<IBsonChunk> chunks, int? length = null, bool isReadOnly = false)
+    {
+        if (chunks == null)
         {
-            if (chunks == null)
-            {
-                throw new ArgumentNullException("chunks");
-            }
-            var materializedList = new List<IBsonChunk>(chunks);
+            throw new ArgumentNullException("chunks");
+        }
+        var materializedList = new List<IBsonChunk>(chunks);
 
-            var capacity = 0;
-            var positions = new List<int> { 0 };
-            foreach (var chunk in materializedList)
-            {
-                capacity += chunk.Bytes.Count;
-                positions.Add(capacity);
-            }
-
-            if (length.HasValue && (length.Value < 0 || length.Value > capacity))
-            {
-                throw new ArgumentOutOfRangeException("length");
-            }
-
-            _capacity = capacity;
-            _chunks = materializedList;
-            _isReadOnly = isReadOnly;
-            _length = length ?? capacity;
-            _positions = positions;
+        var capacity = 0;
+        var positions = new List<int> { 0 };
+        foreach (var chunk in materializedList)
+        {
+            capacity += chunk.Bytes.Count;
+            positions.Add(capacity);
         }
 
-        /// <inheritdoc/>
-        public int Capacity
+        if (length.HasValue && (length.Value < 0 || length.Value > capacity))
         {
-            get
-            {
-                ThrowIfDisposed();
-                return _isReadOnly ? _length : _capacity;
-            }
+            throw new ArgumentOutOfRangeException("length");
         }
 
-        /// <summary>
-        /// Gets the chunk source.
-        /// </summary>
-        /// <value>
-        /// The chunk source.
-        /// </value>
-        public IBsonChunkSource? ChunkSource
-        {
-            get { return _chunkSource; }
-        }
+        _capacity = capacity;
+        _chunks = materializedList;
+        _isReadOnly = isReadOnly;
+        _length = length ?? capacity;
+        _positions = positions;
+    }
 
-        /// <inheritdoc/>
-        public bool IsReadOnly
-        {
-            get
-            {
-                ThrowIfDisposed();
-                return _isReadOnly;
-            }
-        }
-
-        /// <inheritdoc/>
-        public int Length
-        {
-            get
-            {
-                ThrowIfDisposed();
-                return _length;
-            }
-            set
-            {
-                ThrowIfDisposed();
-                if (value < 0 || value > _capacity)
-                {
-                    throw new ArgumentOutOfRangeException("value");
-                }
-                EnsureIsWritable();
-
-                _length = value;
-            }
-        }
-
-        /// <inheritdoc/>
-        public ArraySegment<byte> AccessBackingBytes(int position)
+    /// <inheritdoc/>
+    public int Capacity
+    {
+        get
         {
             ThrowIfDisposed();
-            if (position < 0 || position > _length)
-            {
-                throw new ArgumentOutOfRangeException("position");
-            }
+            return _isReadOnly ? _length : _capacity;
+        }
+    }
 
-            var chunkIndex = GetChunkIndex(position);
-            if (chunkIndex < NonNullChunks.Count)
+    /// <summary>
+    /// Gets the chunk source.
+    /// </summary>
+    /// <value>
+    /// The chunk source.
+    /// </value>
+    public IBsonChunkSource? ChunkSource
+    {
+        get { return _chunkSource; }
+    }
+
+    /// <inheritdoc/>
+    public bool IsReadOnly
+    {
+        get
+        {
+            ThrowIfDisposed();
+            return _isReadOnly;
+        }
+    }
+
+    /// <inheritdoc/>
+    public int Length
+    {
+        get
+        {
+            ThrowIfDisposed();
+            return _length;
+        }
+        set
+        {
+            ThrowIfDisposed();
+            if (value < 0 || value > _capacity)
             {
-                var segment = NonNullChunks[chunkIndex].Bytes;
-                var chunkOffset = position - NonNullPositions[chunkIndex];
-                var chunkRemaining = segment.Count - chunkOffset;
-                return new ArraySegment<byte>(NonNullArray(segment), segment.Offset + chunkOffset, chunkRemaining);
+                throw new ArgumentOutOfRangeException("value");
+            }
+            EnsureIsWritable();
+
+            _length = value;
+        }
+    }
+
+    /// <inheritdoc/>
+    public ArraySegment<byte> AccessBackingBytes(int position)
+    {
+        ThrowIfDisposed();
+        if (position < 0 || position > _length)
+        {
+            throw new ArgumentOutOfRangeException("position");
+        }
+
+        var chunkIndex = GetChunkIndex(position);
+        if (chunkIndex < NonNullChunks.Count)
+        {
+            var segment = NonNullChunks[chunkIndex].Bytes;
+            var chunkOffset = position - NonNullPositions[chunkIndex];
+            var chunkRemaining = segment.Count - chunkOffset;
+            return new ArraySegment<byte>(NonNullArray(segment), segment.Offset + chunkOffset, chunkRemaining);
+        }
+        else
+        {
+            if (NonNullChunks.Count > 0)
+            {
+                var segment = NonNullChunks[chunkIndex - 1].Bytes;
+                return new ArraySegment<byte>(NonNullArray(segment), segment.Offset + segment.Count, 0);
             }
             else
             {
-                if (NonNullChunks.Count > 0)
-                {
-                    var segment = NonNullChunks[chunkIndex - 1].Bytes;
-                    return new ArraySegment<byte>(NonNullArray(segment), segment.Offset + segment.Count, 0);
-                }
-                else
-                {
-                    return new ArraySegment<byte>(new byte[0], 0, 0);
-                }
+                return new ArraySegment<byte>(new byte[0], 0, 0);
             }
         }
+    }
 
-        /// <inheritdoc/>
-        public void Clear(int position, int count)
+    /// <inheritdoc/>
+    public void Clear(int position, int count)
+    {
+        ThrowIfDisposed();
+        if (position < 0 || position > _length)
         {
-            ThrowIfDisposed();
-            if (position < 0 || position > _length)
-            {
-                throw new ArgumentOutOfRangeException("position");
-            }
-            if (count < 0 || position + count > _length)
-            {
-                throw new ArgumentOutOfRangeException("count");
-            }
-            EnsureIsWritable();
-
-            var chunkIndex = GetChunkIndex(position);
-            var chunkOffset = position - NonNullPositions[chunkIndex];
-            while (count > 0)
-            {
-                var segment = NonNullChunks[chunkIndex].Bytes;
-                var chunkRemaining = segment.Count - chunkOffset;
-                var partialCount = Math.Min(count, chunkRemaining);
-                Array.Clear(NonNullArray(segment), segment.Offset + chunkOffset, partialCount);
-                chunkIndex += 1;
-                chunkOffset = 0;
-                count -= partialCount;
-            }
+            throw new ArgumentOutOfRangeException("position");
         }
-
-        /// <inheritdoc/>
-        public void Dispose()
+        if (count < 0 || position + count > _length)
         {
-            if (!_disposed)
-            {
-                _disposed = true;
-                foreach (var chunk in NonNullChunks)
-                {
-                    chunk.Dispose();
-                }
-                _chunks = null;
-                _positions = null;
-            }
+            throw new ArgumentOutOfRangeException("count");
         }
+        EnsureIsWritable();
 
-        /// <inheritdoc/>
-        public void EnsureCapacity(int minimumCapacity)
+        var chunkIndex = GetChunkIndex(position);
+        var chunkOffset = position - NonNullPositions[chunkIndex];
+        while (count > 0)
         {
-            if (minimumCapacity < 0)
-            {
-                throw new ArgumentOutOfRangeException("minimumCapacity");
-            }
-            ThrowIfDisposed();
-            EnsureIsWritable();
-
-            if (_capacity < minimumCapacity)
-            {
-                ExpandCapacity(minimumCapacity);
-            }
-        }
-
-        /// <inheritdoc/>
-        public byte GetByte(int position)
-        {
-            ThrowIfDisposed();
-            if (position < 0 || position >= _length)
-            {
-                throw new ArgumentOutOfRangeException("position");
-            }
-
-            var chunkIndex = GetChunkIndex(position);
-            var chunkOffset = position - NonNullPositions[chunkIndex];
             var segment = NonNullChunks[chunkIndex].Bytes;
-            return NonNullArray(segment)[segment.Offset + chunkOffset];
+            var chunkRemaining = segment.Count - chunkOffset;
+            var partialCount = Math.Min(count, chunkRemaining);
+            Array.Clear(NonNullArray(segment), segment.Offset + chunkOffset, partialCount);
+            chunkIndex += 1;
+            chunkOffset = 0;
+            count -= partialCount;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (!_disposed)
+        {
+            _disposed = true;
+            foreach (var chunk in NonNullChunks)
+            {
+                chunk.Dispose();
+            }
+            _chunks = null;
+            _positions = null;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void EnsureCapacity(int minimumCapacity)
+    {
+        if (minimumCapacity < 0)
+        {
+            throw new ArgumentOutOfRangeException("minimumCapacity");
+        }
+        ThrowIfDisposed();
+        EnsureIsWritable();
+
+        if (_capacity < minimumCapacity)
+        {
+            ExpandCapacity(minimumCapacity);
+        }
+    }
+
+    /// <inheritdoc/>
+    public byte GetByte(int position)
+    {
+        ThrowIfDisposed();
+        if (position < 0 || position >= _length)
+        {
+            throw new ArgumentOutOfRangeException("position");
         }
 
-        /// <inheritdoc/>
-        public void GetBytes(int position, byte[] destination, int offset, int count)
-        {
-            ThrowIfDisposed();
-            if (position < 0 || position > _length)
-            {
-                throw new ArgumentOutOfRangeException("position");
-            }
-            if (destination == null)
-            {
-                throw new ArgumentNullException("destination");
-            }
-            if (offset < 0 || offset > destination.Length)
-            {
-                throw new ArgumentOutOfRangeException("offset");
-            }
-            if (count < 0 || position + count > _length || offset + count > destination.Length)
-            {
-                throw new ArgumentOutOfRangeException("count");
-            }
+        var chunkIndex = GetChunkIndex(position);
+        var chunkOffset = position - NonNullPositions[chunkIndex];
+        var segment = NonNullChunks[chunkIndex].Bytes;
+        return NonNullArray(segment)[segment.Offset + chunkOffset];
+    }
 
-            var chunkIndex = GetChunkIndex(position);
-            var chunkOffset = position - NonNullPositions[chunkIndex];
-            while (count > 0)
-            {
-                var segment = NonNullChunks[chunkIndex].Bytes;
-                var chunkRemaining = segment.Count - chunkOffset;
-                var partialCount = Math.Min(count, chunkRemaining);
-                Buffer.BlockCopy(NonNullArray(segment), segment.Offset + chunkOffset, destination, offset, partialCount);
-                chunkIndex += 1;
-                chunkOffset = 0;
-                count -= partialCount;
-                offset += partialCount;
-            }
+    /// <inheritdoc/>
+    public void GetBytes(int position, byte[] destination, int offset, int count)
+    {
+        ThrowIfDisposed();
+        if (position < 0 || position > _length)
+        {
+            throw new ArgumentOutOfRangeException("position");
+        }
+        if (destination == null)
+        {
+            throw new ArgumentNullException("destination");
+        }
+        if (offset < 0 || offset > destination.Length)
+        {
+            throw new ArgumentOutOfRangeException("offset");
+        }
+        if (count < 0 || position + count > _length || offset + count > destination.Length)
+        {
+            throw new ArgumentOutOfRangeException("count");
         }
 
-        /// <inheritdoc/>
-        public IByteBuffer GetSlice(int position, int length)
+        var chunkIndex = GetChunkIndex(position);
+        var chunkOffset = position - NonNullPositions[chunkIndex];
+        while (count > 0)
         {
-            ThrowIfDisposed();
-            if (position < 0 || position > _length)
-            {
-                throw new ArgumentOutOfRangeException("position");
-            }
-            if (length < 0 || position + length > _length)
-            {
-                throw new ArgumentOutOfRangeException("length");
-            }
-            EnsureIsReadOnly();
+            var segment = NonNullChunks[chunkIndex].Bytes;
+            var chunkRemaining = segment.Count - chunkOffset;
+            var partialCount = Math.Min(count, chunkRemaining);
+            Buffer.BlockCopy(NonNullArray(segment), segment.Offset + chunkOffset, destination, offset, partialCount);
+            chunkIndex += 1;
+            chunkOffset = 0;
+            count -= partialCount;
+            offset += partialCount;
+        }
+    }
 
-            if (length == 0)
+    /// <inheritdoc/>
+    public IByteBuffer GetSlice(int position, int length)
+    {
+        ThrowIfDisposed();
+        if (position < 0 || position > _length)
+        {
+            throw new ArgumentOutOfRangeException("position");
+        }
+        if (length < 0 || position + length > _length)
+        {
+            throw new ArgumentOutOfRangeException("length");
+        }
+        EnsureIsReadOnly();
+
+        if (length == 0)
+        {
+            return new ByteArrayBuffer(new byte[0]);
+        }
+
+        var firstChunkIndex = GetChunkIndex(position);
+        var lastChunkIndex = GetChunkIndex(position + length - 1);
+
+        IByteBuffer forkedBuffer;
+        if (firstChunkIndex == lastChunkIndex)
+        {
+            var forkedChunk = NonNullChunks[firstChunkIndex].Fork();
+            forkedBuffer = new SingleChunkBuffer(forkedChunk, forkedChunk.Bytes.Count, isReadOnly: true);
+        }
+        else
+        {
+            var forkedChunks = NonNullChunks.Skip(firstChunkIndex).Take(lastChunkIndex - firstChunkIndex + 1).Select(c => c.Fork());
+            var forkedBufferLength = NonNullPositions[lastChunkIndex + 1] - NonNullPositions[firstChunkIndex];
+            forkedBuffer = new MultiChunkBuffer(forkedChunks, forkedBufferLength, isReadOnly: true);
+        }
+
+        var offset = position - NonNullPositions[firstChunkIndex];
+        return new ByteBufferSlice(forkedBuffer, offset, length);
+    }
+
+    /// <inheritdoc/>
+    public void MakeReadOnly()
+    {
+        ThrowIfDisposed();
+        _isReadOnly = true;
+    }
+
+    /// <inheritdoc/>
+    public void SetByte(int position, byte value)
+    {
+        ThrowIfDisposed();
+        if (position < 0 || position >= _length)
+        {
+            throw new ArgumentOutOfRangeException("position");
+        }
+        EnsureIsWritable();
+
+        var chunkIndex = GetChunkIndex(position);
+        var chunkOffset = position - NonNullPositions[chunkIndex];
+        var segment = NonNullChunks[chunkIndex].Bytes;
+        NonNullArray(segment)[segment.Offset + chunkOffset] = value;
+    }
+
+    /// <inheritdoc/>
+    public void SetBytes(int position, byte[] source, int offset, int count)
+    {
+        ThrowIfDisposed();
+        if (position < 0 || position > _length)
+        {
+            throw new ArgumentOutOfRangeException("position");
+        }
+        if (source == null)
+        {
+            throw new ArgumentNullException("source");
+        }
+        if (offset < 0 || offset > source.Length)
+        {
+            throw new ArgumentOutOfRangeException("offset");
+        }
+        if (count < 0 || position + count > _length || offset + count > source.Length)
+        {
+            throw new ArgumentOutOfRangeException("count");
+        }
+        EnsureIsWritable();
+
+        var chunkIndex = GetChunkIndex(position);
+        var chunkOffset = position - NonNullPositions[chunkIndex];
+        while (count > 0)
+        {
+            var segment = NonNullChunks[chunkIndex].Bytes;
+            var chunkRemaining = segment.Count - chunkOffset;
+            var partialCount = Math.Min(count, chunkRemaining);
+            Buffer.BlockCopy(source, offset, NonNullArray(segment), segment.Offset + chunkOffset, partialCount);
+            chunkIndex += 1;
+            chunkOffset = 0;
+            offset += partialCount;
+            count -= partialCount;
+        }
+    }
+
+    private void EnsureIsReadOnly()
+    {
+        if (!_isReadOnly)
+        {
+            throw new InvalidOperationException("MultiChunkBuffer is not read only.");
+        }
+    }
+
+    private void EnsureIsWritable()
+    {
+        if (_isReadOnly)
+        {
+            throw new InvalidOperationException("MultiChunkBuffer is not writable.");
+        }
+    }
+
+    private void ExpandCapacity(int minimumCapacity)
+    {
+        if (_chunkSource == null)
+        {
+            throw new InvalidOperationException("Capacity cannot be expanded because this buffer was created without specifying a chunk source.");
+        }
+
+        while (_capacity < minimumCapacity)
+        {
+            var chunk = _chunkSource.GetChunk(minimumCapacity);
+            NonNullChunks.Add(chunk);
+            var newCapacity = (long)_capacity + (long)chunk.Bytes.Count;
+            if (newCapacity > int.MaxValue)
             {
-                return new ByteArrayBuffer(new byte[0]);
+                throw new InvalidOperationException("Capacity is limited to 2GB.");
             }
+            _capacity = (int)newCapacity;
+            NonNullPositions.Add(_capacity);
+        }
+    }
 
-            var firstChunkIndex = GetChunkIndex(position);
-            var lastChunkIndex = GetChunkIndex(position + length - 1);
-
-            IByteBuffer forkedBuffer;
-            if (firstChunkIndex == lastChunkIndex)
+    private int GetChunkIndex(int position)
+    {
+        // locality of reference means this loop will only execute once most of the time
+        while (true)
+        {
+            if (_chunkIndex + 1 < NonNullPositions.Count && position >= NonNullPositions[_chunkIndex + 1])
             {
-                var forkedChunk = NonNullChunks[firstChunkIndex].Fork();
-                forkedBuffer = new SingleChunkBuffer(forkedChunk, forkedChunk.Bytes.Count, isReadOnly: true);
+                _chunkIndex++;
+            }
+            else if (position < NonNullPositions[_chunkIndex])
+            {
+                _chunkIndex--;
             }
             else
             {
-                var forkedChunks = NonNullChunks.Skip(firstChunkIndex).Take(lastChunkIndex - firstChunkIndex + 1).Select(c => c.Fork());
-                var forkedBufferLength = NonNullPositions[lastChunkIndex + 1] - NonNullPositions[firstChunkIndex];
-                forkedBuffer = new MultiChunkBuffer(forkedChunks, forkedBufferLength, isReadOnly: true);
-            }
-
-            var offset = position - NonNullPositions[firstChunkIndex];
-            return new ByteBufferSlice(forkedBuffer, offset, length);
-        }
-
-        /// <inheritdoc/>
-        public void MakeReadOnly()
-        {
-            ThrowIfDisposed();
-            _isReadOnly = true;
-        }
-
-        /// <inheritdoc/>
-        public void SetByte(int position, byte value)
-        {
-            ThrowIfDisposed();
-            if (position < 0 || position >= _length)
-            {
-                throw new ArgumentOutOfRangeException("position");
-            }
-            EnsureIsWritable();
-
-            var chunkIndex = GetChunkIndex(position);
-            var chunkOffset = position - NonNullPositions[chunkIndex];
-            var segment = NonNullChunks[chunkIndex].Bytes;
-            NonNullArray(segment)[segment.Offset + chunkOffset] = value;
-        }
-
-        /// <inheritdoc/>
-        public void SetBytes(int position, byte[] source, int offset, int count)
-        {
-            ThrowIfDisposed();
-            if (position < 0 || position > _length)
-            {
-                throw new ArgumentOutOfRangeException("position");
-            }
-            if (source == null)
-            {
-                throw new ArgumentNullException("source");
-            }
-            if (offset < 0 || offset > source.Length)
-            {
-                throw new ArgumentOutOfRangeException("offset");
-            }
-            if (count < 0 || position + count > _length || offset + count > source.Length)
-            {
-                throw new ArgumentOutOfRangeException("count");
-            }
-            EnsureIsWritable();
-
-            var chunkIndex = GetChunkIndex(position);
-            var chunkOffset = position - NonNullPositions[chunkIndex];
-            while (count > 0)
-            {
-                var segment = NonNullChunks[chunkIndex].Bytes;
-                var chunkRemaining = segment.Count - chunkOffset;
-                var partialCount = Math.Min(count, chunkRemaining);
-                Buffer.BlockCopy(source, offset, NonNullArray(segment), segment.Offset + chunkOffset, partialCount);
-                chunkIndex += 1;
-                chunkOffset = 0;
-                offset += partialCount;
-                count -= partialCount;
+                return _chunkIndex;
             }
         }
+    }
 
-        private void EnsureIsReadOnly()
+    private List<IBsonChunk> NonNullChunks => _chunks!; // invariant: _chunks is null only after Dispose() sets _disposed; every member that reaches it (including GetChunkIndex and ExpandCapacity, called only from members that begin with ThrowIfDisposed()) checks _disposed first and Dispose() reads it only while !_disposed, so no path sees null.
+
+    private List<int> NonNullPositions => _positions!; // invariant: same as NonNullChunks; _positions is nulled together with _chunks in Dispose().
+
+    private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: IBsonChunk.Bytes is a segment over a real array (ByteArrayChunk and BsonChunkPool chunks always are); a default segment would already have failed in ArraySegment/Buffer calls before this pass.
+
+    private void ThrowIfDisposed()
+    {
+        if (_disposed)
         {
-            if (!_isReadOnly)
-            {
-                throw new InvalidOperationException("MultiChunkBuffer is not read only.");
-            }
-        }
-
-        private void EnsureIsWritable()
-        {
-            if (_isReadOnly)
-            {
-                throw new InvalidOperationException("MultiChunkBuffer is not writable.");
-            }
-        }
-
-        private void ExpandCapacity(int minimumCapacity)
-        {
-            if (_chunkSource == null)
-            {
-                throw new InvalidOperationException("Capacity cannot be expanded because this buffer was created without specifying a chunk source.");
-            }
-
-            while (_capacity < minimumCapacity)
-            {
-                var chunk = _chunkSource.GetChunk(minimumCapacity);
-                NonNullChunks.Add(chunk);
-                var newCapacity = (long)_capacity + (long)chunk.Bytes.Count;
-                if (newCapacity > int.MaxValue)
-                {
-                    throw new InvalidOperationException("Capacity is limited to 2GB.");
-                }
-                _capacity = (int)newCapacity;
-                NonNullPositions.Add(_capacity);
-            }
-        }
-
-        private int GetChunkIndex(int position)
-        {
-            // locality of reference means this loop will only execute once most of the time
-            while (true)
-            {
-                if (_chunkIndex + 1 < NonNullPositions.Count && position >= NonNullPositions[_chunkIndex + 1])
-                {
-                    _chunkIndex++;
-                }
-                else if (position < NonNullPositions[_chunkIndex])
-                {
-                    _chunkIndex--;
-                }
-                else
-                {
-                    return _chunkIndex;
-                }
-            }
-        }
-
-        private List<IBsonChunk> NonNullChunks => _chunks!; // invariant: _chunks is null only after Dispose() sets _disposed; every member that reaches it (including GetChunkIndex and ExpandCapacity, called only from members that begin with ThrowIfDisposed()) checks _disposed first and Dispose() reads it only while !_disposed, so no path sees null.
-
-        private List<int> NonNullPositions => _positions!; // invariant: same as NonNullChunks; _positions is nulled together with _chunks in Dispose().
-
-        private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: IBsonChunk.Bytes is a segment over a real array (ByteArrayChunk and BsonChunkPool chunks always are); a default segment would already have failed in ArraySegment/Buffer calls before this pass.
-
-        private void ThrowIfDisposed()
-        {
-            if (_disposed)
-            {
-                throw new ObjectDisposedException(GetType().Name);
-            }
+            throw new ObjectDisposedException(GetType().Name);
         }
     }
 }

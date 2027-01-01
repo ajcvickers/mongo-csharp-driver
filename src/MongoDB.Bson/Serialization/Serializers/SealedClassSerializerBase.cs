@@ -15,74 +15,73 @@
 
 using System.Diagnostics.CodeAnalysis;
 
-namespace MongoDB.Bson.Serialization.Serializers
+namespace MongoDB.Bson.Serialization.Serializers;
+
+/// <summary>
+/// Represents an abstract base class for sealed class serializers.
+/// </summary>
+/// <typeparam name="TValue">The type of the value.</typeparam>
+public abstract class SealedClassSerializerBase<TValue> : SerializerBase<TValue> where TValue : class?
 {
     /// <summary>
-    /// Represents an abstract base class for sealed class serializers.
+    /// Deserializes a value.
     /// </summary>
-    /// <typeparam name="TValue">The type of the value.</typeparam>
-    public abstract class SealedClassSerializerBase<TValue> : SerializerBase<TValue> where TValue : class?
+    /// <param name="context">The deserialization context.</param>
+    /// <param name="args">The deserialization args.</param>
+    /// <returns>A deserialized value.</returns>
+    public override TValue Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
     {
-        /// <summary>
-        /// Deserializes a value.
-        /// </summary>
-        /// <param name="context">The deserialization context.</param>
-        /// <param name="args">The deserialization args.</param>
-        /// <returns>A deserialized value.</returns>
-        public override TValue Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
+        var bsonReader = context.Reader;
+        if (bsonReader.GetCurrentBsonType() == BsonType.Null)
         {
-            var bsonReader = context.Reader;
-            if (bsonReader.GetCurrentBsonType() == BsonType.Null)
-            {
-                bsonReader.ReadNull();
-                return null!; // invariant: none (deliberate, unchanged): BSON null deserializes to C# null even when TValue is a non-nullable type argument; TValue carries its own nullability, so only a <TClass?> type argument declares this null to nullable-aware callers.
-            }
-            else
-            {
-                return DeserializeValue(context, args);
-            }
+            bsonReader.ReadNull();
+            return null!; // invariant: none (deliberate, unchanged): BSON null deserializes to C# null even when TValue is a non-nullable type argument; TValue carries its own nullability, so only a <TClass?> type argument declares this null to nullable-aware callers.
         }
+        else
+        {
+            return DeserializeValue(context, args);
+        }
+    }
 
-        /// <summary>
-        /// Serializes a value.
-        /// </summary>
-        /// <param name="context">The serialization context.</param>
-        /// <param name="args">The serialization args.</param>
-        /// <param name="value">The value.</param>
-        public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, TValue value)
+    /// <summary>
+    /// Serializes a value.
+    /// </summary>
+    /// <param name="context">The serialization context.</param>
+    /// <param name="args">The serialization args.</param>
+    /// <param name="value">The value.</param>
+    public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, TValue value)
+    {
+        if (value == null)
         {
-            if (value == null)
-            {
-                var bsonWriter = context.Writer;
-                bsonWriter.WriteNull();
-            }
-            else
-            {
-                SerializeValue(context, args, value);
-            }
+            var bsonWriter = context.Writer;
+            bsonWriter.WriteNull();
         }
+        else
+        {
+            SerializeValue(context, args, value);
+        }
+    }
 
-        /// <summary>
-        /// Deserializes a class.
-        /// </summary>
-        /// <param name="context">The deserialization context.</param>
-        /// <param name="args">The deserialization args.</param>
-        /// <returns>A deserialized value.</returns>
-        [return: NotNull]
-        protected virtual TValue DeserializeValue(BsonDeserializationContext context, BsonDeserializationArgs args)
-        {
-            throw CreateCannotBeDeserializedException();
-        }
+    /// <summary>
+    /// Deserializes a class.
+    /// </summary>
+    /// <param name="context">The deserialization context.</param>
+    /// <param name="args">The deserialization args.</param>
+    /// <returns>A deserialized value.</returns>
+    [return: NotNull]
+    protected virtual TValue DeserializeValue(BsonDeserializationContext context, BsonDeserializationArgs args)
+    {
+        throw CreateCannotBeDeserializedException();
+    }
 
-        /// <summary>
-        /// Serializes a value of type {TValue}.
-        /// </summary>
-        /// <param name="context">The serialization context.</param>
-        /// <param name="args">The serialization args.</param>
-        /// <param name="value">The value.</param>
-        protected virtual void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, [DisallowNull] TValue value)
-        {
-            throw CreateCannotBeSerializedException();
-        }
+    /// <summary>
+    /// Serializes a value of type {TValue}.
+    /// </summary>
+    /// <param name="context">The serialization context.</param>
+    /// <param name="args">The serialization args.</param>
+    /// <param name="value">The value.</param>
+    protected virtual void SerializeValue(BsonSerializationContext context, BsonSerializationArgs args, [DisallowNull] TValue value)
+    {
+        throw CreateCannotBeSerializedException();
     }
 }
