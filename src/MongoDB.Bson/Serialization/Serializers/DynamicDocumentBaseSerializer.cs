@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Dynamic;

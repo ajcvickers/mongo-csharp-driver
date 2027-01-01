@@ -34,7 +34,9 @@ The decision log for annotating the driver for nullable reference types (4.0). I
 | 2e | `Core/Operations` |
 | 2f | `Authentication` |
 | 2g | `Linq3Implementation` except `Ast` and `Translators` |
-| 2h, 2i, 3 | Not started: `Ast`; `Translators`; enable nullable per project |
+| 2h | `Linq3Implementation/Ast` |
+| 2i | `Linq3Implementation/Translators` |
+| 3 | `MongoDB.Shared`, and nullable enabled for all of `src` instead of per file |
 
 ## Reading the moved text
 

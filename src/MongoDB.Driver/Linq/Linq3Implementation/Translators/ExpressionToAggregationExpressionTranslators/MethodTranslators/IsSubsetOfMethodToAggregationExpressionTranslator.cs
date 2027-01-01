@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MongoDB.Bson.Serialization.Serializers;

@@ -19,7 +19,7 @@ Reviewer: `auth-reviewer`.
 
 ## Nullable annotations
 
-Annotated except `Properties/AssemblyInfo.cs`; general rules are in the root `AGENTS.md`. Lasting rules here:
+General rules are in the root `AGENTS.md`. Lasting rules here:
 
 - The mechanism and its steps copy the driver's `ISaslMechanism`/`ISaslStep` shapes exactly, including `[NotNullWhen(true)] out ISaslStep? nextStep`.
 - The session token is `string?` (absent for long-term credentials); access keys are guarded and non-null.

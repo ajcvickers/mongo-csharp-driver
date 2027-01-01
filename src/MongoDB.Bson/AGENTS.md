@@ -15,7 +15,7 @@ The BSON library: object model, binary/JSON I/O, and the serialization framework
 
 ## Nullable annotations
 
-Every file here except `Properties/AssemblyInfo.cs` has `#nullable enable`. General rules are in the root `AGENTS.md`. Lasting rules for BSON:
+General rules are in the root `AGENTS.md`. Lasting rules for BSON:
 
 - **BSON null is C# null only for serializers that declare it.** A serializer whose reference-type value can be null puts that in its type argument (`StringSerializer` is an `IBsonSerializer<string?>`). Derive from `ClassSerializerBase<T?>` or `SealedClassSerializerBase<T?>` for a fixed type; these map BSON null themselves and never call `DeserializeValue`/`SerializeValue` with null.
 - **Caller-chosen type parameters stay bare** (`TValue`, `TItem`, `T`): the caller's type argument carries its own nullability. Don't write `TValue?`.

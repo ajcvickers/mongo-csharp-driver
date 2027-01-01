@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Collections.ObjectModel;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver.GeoJsonObjectModel.Serializers;

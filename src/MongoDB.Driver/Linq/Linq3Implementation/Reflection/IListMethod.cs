@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Reflection;
 using MongoDB.Driver.Linq.Linq3Implementation.Misc;
 

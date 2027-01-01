@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Driver.Core.WireProtocol.Messages.Encoders;

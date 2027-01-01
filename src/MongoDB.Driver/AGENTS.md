@@ -156,7 +156,7 @@ JSON-driven CRUD spec tests in `tests/MongoDB.Driver.Tests/Specifications/crud/`
 
 ## Nullable annotations
 
-Annotated except `Linq/Linq3Implementation/Ast`, `Linq/Linq3Implementation/Translators` and `Properties/AssemblyInfo.cs`. General rules are in the root `AGENTS.md`, serializer rules in `src/MongoDB.Bson/AGENTS.md`. Lasting rules for the driver:
+General rules are in the root `AGENTS.md`, serializer rules in `src/MongoDB.Bson/AGENTS.md`. Lasting rules for the driver:
 
 - **Deciding `?`:** a guard that throws means non-null. A body that tolerates or returns null means `?`. An unguarded input is non-null only when every creator in the repo passes non-null and the value is required.
 - **Options classes:** a reference-type option that is null on a fresh instance with an unguarded setter is `X?`. A getter that is null until set, with a guarded setter, is `[DisallowNull] X?` (for example `ReadConcern` on database and collection settings).

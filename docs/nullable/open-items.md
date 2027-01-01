@@ -1,4 +1,6 @@
-# Open items for passes 2h, 2i and 3
+# Open items
+
+**Passes 2h, 2i and 3 are done (2027-01-01, `decisions/pass-2h-2i-3.md`).** What is left is merging `main`, the "before merge" test runs on live deployments (authentication, Atlas Search, encryption), and the user's review of the choices. The notes below are kept for reference.
 
 Moved verbatim from the `AGENTS.md` files. **Start with the "Pass 2g, for later sub-passes" block**, which consolidates most of it. The older notes are here because they mention the remaining files or were never marked done, so parts of them may be finished.
 

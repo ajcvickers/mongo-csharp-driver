@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 namespace MongoDB.Driver.Encryption
 {
     internal enum LogLevel

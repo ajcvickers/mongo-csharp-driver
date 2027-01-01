@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Text;
 
 namespace MongoDB.Driver.Authentication.ScramSha

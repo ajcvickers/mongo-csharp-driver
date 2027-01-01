@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Net;
 
 namespace MongoDB.Driver.Core.Servers

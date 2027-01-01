@@ -85,7 +85,7 @@ Credential resolution: explicit credentials supplied via `MongoCredential.Create
 
 Wire format: SigV4-signed `sts` service request (hard-coded in `AWSSignatureVersion4.cs` per the MONGODB-AWS spec) embedded in the SASL payload. Region is **derived from the STS host header** — `AWSSignatureVersion4.GetRegion(host)` hard-codes `us-east-1` for the exact host `sts.amazonaws.com`, splits any other host on `.` and takes the segment after the first dot (i.e. `split[1]`, e.g. `sts.us-west-2.amazonaws.com` → `us-west-2`), and falls back to `us-east-1` when no such segment is present. It is **not** parsed from the connection string or fetched from EC2 metadata. **No** speculative auth — `AWSSaslMechanism.CreateSpeculativeAuthenticationStep()` returns `null`; only SCRAM, X.509, and OIDC (with a non-expired cached token) speculate.
 
-Nullable annotations: the project is annotated except `Properties/AssemblyInfo.cs` (Pass 1p; decisions A1-A5, release note and review list in `docs/nullable/decisions/pass-1p-aws.md` and `docs/nullable/release-notes-4.0.md`).
+Nullable annotations: decisions A1-A5, the release note and the review list are in `docs/nullable/decisions/pass-1p-aws.md` and `docs/nullable/release-notes-4.0.md`.
 
 ### External (`External/`)
 

@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization.Conventions;

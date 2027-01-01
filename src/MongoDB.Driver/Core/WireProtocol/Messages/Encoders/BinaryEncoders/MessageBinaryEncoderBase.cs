@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.IO;
 using System.Text;
 using MongoDB.Bson;

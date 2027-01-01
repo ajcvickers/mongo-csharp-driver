@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System;
 
 namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Expressions

@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 namespace MongoDB.Bson.Serialization
 {
     // this interface is public so custom serializers can choose to implement it

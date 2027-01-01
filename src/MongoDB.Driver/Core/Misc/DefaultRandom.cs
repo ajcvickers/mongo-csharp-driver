@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Security.Cryptography;
 
 namespace MongoDB.Driver.Core.Misc;

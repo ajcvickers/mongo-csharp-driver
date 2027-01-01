@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using MongoDB.Driver.Authentication;
 using MongoDB.Driver.Encryption;
 

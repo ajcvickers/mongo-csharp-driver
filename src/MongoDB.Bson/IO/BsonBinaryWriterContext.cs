@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 namespace MongoDB.Bson.IO;
 
 internal struct BsonBinaryWriterContext(ContextType contextType, long startPosition)

@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 

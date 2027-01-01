@@ -20,7 +20,7 @@ namespace MongoDB.Shared
 {
     internal static class SequenceComparer
     {
-        public static bool Equals<TValue>(IEnumerable<TValue> x, IEnumerable<TValue> y)
+        public static bool Equals<TValue>(IEnumerable<TValue>? x, IEnumerable<TValue>? y)
         {
             if (object.ReferenceEquals(x, y))
             {

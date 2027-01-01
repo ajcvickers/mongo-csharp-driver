@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using MongoDB.Driver.Search;
 
 namespace MongoDB.Driver

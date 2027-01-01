@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Threading.Tasks;
 
 namespace MongoDB.Driver.Core.Operations

@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Collections.Generic;
 using MongoDB.Driver.Compression;
 using MongoDB.Shared;

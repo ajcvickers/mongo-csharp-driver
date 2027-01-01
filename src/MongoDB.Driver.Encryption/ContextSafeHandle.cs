@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Runtime.ConstrainedExecution;
 
 namespace MongoDB.Driver.Encryption

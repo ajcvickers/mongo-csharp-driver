@@ -19,7 +19,8 @@ namespace MongoDB.Shared
 {
     internal static class DictionaryComparer
     {
-        public static bool Equals<TKey, TValue>(Dictionary<TKey, TValue> x, Dictionary<TKey, TValue> y)
+        public static bool Equals<TKey, TValue>(Dictionary<TKey, TValue>? x, Dictionary<TKey, TValue>? y)
+            where TKey : notnull
         {
             if (object.ReferenceEquals(x, y))
             {

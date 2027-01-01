@@ -100,7 +100,12 @@ Pattern (new tests): extend `LinqIntegrationTest<TFixture>` with a `MongoCollect
 
 ## Nullable annotations
 
-`Linq3Implementation` `Misc`, `Reflection`, `SerializerFinders`, `Serializers`, `ExtensionMethods` and the root files are annotated (`#nullable enable`, Pass 2g; decisions in `docs/nullable/decisions/pass-2g.md`). `Ast` and `Translators` are still oblivious (Passes 2h and 2i; see `docs/nullable/open-items.md`): do not drop a directive, and expect new warnings there when annotating.
+Decisions are in `docs/nullable/decisions/pass-2g.md` and `pass-2h-2i-3.md`. Lasting rules:
+
+- A translator that accepts a null constant reads it with `GetConstantValue<X?>`; plain `GetConstantValue<X>` hands a null out unflagged.
+- `expression.Object!` and `expression.Expression!` are fine after a check that the method or property is an instance member. Say so in the comment.
+- Optional parts of an `Ast` node are `?` on the constructor, the property, `Update` and the factory method alike.
+- `AstNodeVisitor.Visit` and `VisitAndConvert` return null only for null (`[return: NotNullIfNotNull]`), and overrides must repeat the attribute.
 
 ## Boundaries
 

@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 namespace MongoDB.Driver.Linq.Linq3Implementation.Reflection;
 
 internal static class EnumerableOrQueryableMethod

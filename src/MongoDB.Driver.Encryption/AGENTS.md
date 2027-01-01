@@ -101,7 +101,7 @@ If a required env var is unset for a test you need to run, **stop and tell the u
 
 ## Nullable annotations
 
-Annotated except `Properties/AssemblyInfo.cs`; general rules are in the root `AGENTS.md`. Lasting rules here:
+General rules are in the root `AGENTS.md`. Lasting rules here:
 
 - Options that can be unset take `Optional<X?>` and have `?` getters. `ClientEncryptionOptions.keyVaultClient` is guarded, so it stays non-null (unlike `AutoEncryptionOptions.keyVaultClient`).
 - Key lookups and alternate-key-name updates on `ClientEncryption` return `BsonDocument?` (no matching key).

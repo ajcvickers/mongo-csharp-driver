@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Collections;
 using System.Linq.Expressions;
 using MongoDB.Bson;

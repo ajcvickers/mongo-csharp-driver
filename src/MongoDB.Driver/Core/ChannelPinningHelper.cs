@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Diagnostics.CodeAnalysis;
 using MongoDB.Driver.Core.Bindings;
 using MongoDB.Driver.Core.Clusters;

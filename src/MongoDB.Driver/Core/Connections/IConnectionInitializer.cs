@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Threading.Tasks;
 using MongoDB.Driver.Authentication;
 using MongoDB.Driver.Core.Misc;

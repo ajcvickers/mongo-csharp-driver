@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Diagnostics;
 using MongoDB.Bson;
 using MongoDB.Driver.Core.Servers;

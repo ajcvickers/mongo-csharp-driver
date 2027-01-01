@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Collections.Generic;
 
 namespace MongoDB.Driver.Core.WireProtocol.Messages

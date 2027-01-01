@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using MongoDB.Driver.Core.Connections;
 
 namespace MongoDB.Driver.Core.Configuration;

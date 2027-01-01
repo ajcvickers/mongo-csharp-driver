@@ -15,6 +15,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace MongoDB.Shared
@@ -24,7 +25,7 @@ namespace MongoDB.Shared
         #region static
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static int GetHashCode<T>(T obj) => EqualityComparer<T>.Default.GetHashCode(obj);
+        public static int GetHashCode<T>([DisallowNull] T obj) => EqualityComparer<T>.Default.GetHashCode(obj);
 
         #endregion
 
@@ -73,13 +74,13 @@ namespace MongoDB.Shared
             return this;
         }
 
-        public Hasher Hash(object obj)
+        public Hasher Hash(object? obj)
         {
             _hashCode = 37 * _hashCode + ((obj == null) ? -1 : obj.GetHashCode());
             return this;
         }
 
-        public Hasher HashElements<T>(IEnumerable<T> sequence)
+        public Hasher HashElements<T>(IEnumerable<T>? sequence)
         {
             if (sequence == null)
             {

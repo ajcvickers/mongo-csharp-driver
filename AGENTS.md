@@ -46,10 +46,9 @@ What does **not** count as a break:
 
 ## Nullable reference types
 
-The driver is being annotated incrementally, outside-in from the public surface (4.0 work). Nothing is project-wide yet.
+Nullable is enabled for every project under `src` (`<Nullable>enable</Nullable>` in `src/Directory.Build.props`, 4.0 work) and warnings are errors.
 
-- **Opt-in per file.** Put `#nullable enable` on its own line after the license header (before the `using`s). The annotation unit is the whole file: build with zero warnings on all four target frameworks. Never add `#nullable disable` to a file that has `enable`.
-- **Once annotated, always annotated.** `.github/scripts/check-nullable.sh --base origin/main` runs in CI and fails if a file loses the directive.
+- **No opting out.** Build with zero warnings on all four target frameworks (`net472` has no BCL annotations, so the warnings differ). Never add `#nullable disable`.
 - **`T?` only where `null` is a real, reachable value for callers.** Where behavior and existing guard clauses disagree, the guard clause wins: a parameter that throws `ArgumentNullException` is non-nullable.
 - **Follow BCL precedent** for edge cases: `Equals(object?)`, `IComparable<T>.CompareTo(T?)`, `IEquatable<T>.Equals(T?)`, `IFormatProvider?`, and `[NotNullWhen(true)] string?` on `Try*` input parameters (as `Guid.TryParse`).
 - **`!` needs a reason.** A null-forgiving operator requires a trailing `// invariant: ...` comment on the same line. Prefer restructuring (`is null`, pattern matching) over `!`.
@@ -57,7 +56,7 @@ The driver is being annotated incrementally, outside-in from the public surface 
 - **Signature changes** (not just annotations) are allowed for 4.0 but must be listed in the PR description for the release notes.
 - **Worked example:** `src/MongoDB.Bson/ObjectModel/BsonNull.cs` and `ObjectId.cs`.
 - Test projects stay nullable-disabled for now.
-- **Progress.** Everything is annotated except `Linq3Implementation/Ast` and `Translators` in `MongoDB.Driver`, `MongoDB.Shared` and the `AssemblyInfo.cs` files. Each area's `AGENTS.md` has its lasting rules. Decisions, release notes and open items are in `docs/nullable/`; don't add pass history to an `AGENTS.md`, because those files are loaded into every agent session.
+- Each area's `AGENTS.md` has its lasting rules. Decisions, release notes and open items are in `docs/nullable/`; don't add history to an `AGENTS.md`, because those files are loaded into every agent session.
 
 ## Commands
 - Build: `dotnet build CSharpDriver.sln`

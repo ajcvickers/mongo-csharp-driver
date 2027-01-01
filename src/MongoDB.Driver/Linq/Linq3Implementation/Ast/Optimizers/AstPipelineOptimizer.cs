@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 namespace MongoDB.Driver.Linq.Linq3Implementation.Ast.Optimizers
 {
     internal static class AstPipelineOptimizer

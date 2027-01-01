@@ -13,8 +13,6 @@
  * limitations under the License.
  */
 
-#nullable enable
-
 using System.Reflection;
 
 namespace MongoDB.Bson.Serialization.Conventions

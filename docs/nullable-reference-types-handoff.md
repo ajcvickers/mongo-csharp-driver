@@ -3,6 +3,8 @@
 Self-contained note for an agent picking this branch up (`CSHARP-0000`). Written 2027-01-01 at HEAD `f063f33932` plus this commit.
 The plans are on the branch under `docs/superpowers/` (temporary); the per-pass decisions are in `docs/nullable/`.
 
+**Update 2027-01-01: all passes are done.** Nullable is enabled for the whole of `src` (`src/Directory.Build.props`), and the per-file directives, the guard script and its CI job are gone. Sections 2, 5, 6 and 10 describe the work up to pass 2g. Left: merge `main`, live-deployment tests, and the review of the choices.
+
 ## 1. Goal
 
 Annotate the whole C# driver for nullable reference types for the 4.0 release. Signature changes are allowed but must be listed in the
