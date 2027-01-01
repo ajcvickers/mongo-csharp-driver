@@ -31,11 +31,14 @@ using MongoDB.Bson.Serialization.Conventions;
 using MongoDB.Bson.Serialization.IdGenerators;
 using MongoDB.Bson.Serialization.Options;
 using MongoDB.Bson.Serialization.Serializers;
+using MongoDB.Bson.TestHelpers;
 using Xunit;
 
 namespace MongoDB.Bson.Tests.Serialization
 {
     // Contract tests for the nullable rollout of Serialization/: annotations that encode a deliberate decision must be visible to consumers through reflection.
+    // some of these tests resolve the shared List<object> serializer, so the fixture must replace the ObjectSerializer first
+    [Collection(RegisterObjectSerializerFixture.CollectionName)]
     public class NullableSerializationContractTests
     {
         private static readonly NullabilityInfoContext __context = new NullabilityInfoContext();

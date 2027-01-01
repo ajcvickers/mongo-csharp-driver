@@ -5,7 +5,6 @@ Moved verbatim from the `AGENTS.md` files. **Start with the "Pass 2g, for later 
 Also open, not in the original notes:
 
 - `src/MongoDB.Shared` (`Hasher.cs`, `SequenceComparer.cs`, `DictionaryComparer.cs`, `IsExternalInit.cs`, `NullableAttributes.cs`) is not annotated and no plan covers it. With nullable enabled for the whole project, `Hasher.Hash(object)` alone gives dozens of CS8604 in files that are already annotated. Annotate it before or during Pass 3.
-- `EnumerableSerializerTests.TestOneC`/`TestTwoCs` fail on most full `MongoDB.Bson.Tests` runs on net10.0 (a test-order problem that `NullableClassMapContractTests` triggers). Fix before the PR.
 
 ## MongoDB.Driver
 
