@@ -44,7 +44,7 @@ using Xunit;
 
 namespace MongoDB.Driver.Tests.Core;
 
-// Contract tests for the nullable rollout of the Driver's internal Core/Operations types (Pass 2e): annotations that
+// Contract tests for the nullable rollout of the Driver's internal Core/Operations types: annotations that
 // encode a deliberate decision must be visible through reflection. Every type here is internal (reached through the
 // test project's InternalsVisibleTo, or through BindingFlags.NonPublic for private members). These tests never connect
 // to a server, never execute an operation against a binding that reaches a server, and register nothing globally.
@@ -316,7 +316,7 @@ public class NullableInternalOperationsContractTests
         narrowedSeen.Should().BeEquivalentTo(narrowedResults, $"every narrowed result of {implementer.Name} vs {@interface.Name} should exist");
     }
 
-    // E18: every method Foo declared by the type that has a FooAsync twin (the same parameter types, apart from a trailing
+    // every method Foo declared by the type that has a FooAsync twin (the same parameter types, apart from a trailing
     // CancellationToken of the twin; compared by name, so the twins of generic methods match although each declares its
     // own type parameters) is annotated identically: the parameters carry the same nullability, and the Task<T> element
     // of FooAsync carries Foo's return nullability (the raw flag for a bare type parameter, whose NullabilityInfo state
@@ -444,12 +444,12 @@ public class NullableInternalOperationsContractTests
         throw new InvalidOperationException($"{type.Name} does not implement {interfaceDefinition.Name}");
     }
 
-    // ---- Task 1: operation contracts, clocks, concern/query/retryability helpers and leaf enums ----
+    // ---- operation contracts, clocks, concern/query/retryability helpers and leaf enums ----
 
-    // every type declared in the 15 Task 1 files (IOperation.cs declares the two operation interfaces, IRetryableOperation.cs
+    // every type declared in the 15 source files of this area (IOperation.cs declares the two operation interfaces, IRetryableOperation.cs
     // the four retryable ones, OperationClock.cs both clocks, RetryabilityHelper.cs its nested constants class; the
     // obsolete MapReduceOutputMode is reached by name, so the test needs no CS0618 suppression)
-    private static Type[] Task1Types() => new[]
+    private static Type[] OperationContractTypes() => new[]
     {
         typeof(IReadOperation<>), typeof(IWriteOperation<>), typeof(IExecutableInRetryableReadContext<>),
         typeof(IExecutableInRetryableWriteContext<>), typeof(IRetryableReadOperation<>), typeof(IRetryableWriteOperation<>),
@@ -460,15 +460,15 @@ public class NullableInternalOperationsContractTests
         typeof(UpdateType).Assembly.GetType("MongoDB.Driver.Core.Operations.MapReduceOutputMode", throwOnError: true)
     };
 
-    private static string[] Task1ArityKeyed() => new[] { "QueryHelper.CreateReadPreferenceDocument" };
+    private static string[] OperationContractArityKeyed() => new[] { "QueryHelper.CreateReadPreferenceDocument" };
 
-    // the nullable reference positions: E2, the operation names (the retryable insert/update/delete commands and the
+    // the nullable reference positions: the operation names (the retryable insert/update/delete commands and the
     // command operations created without a name report null), the retryable write concern (null means the server
     // default) and the operation clocks (null until advanced; NoOperationClock never advances; GreaterOperationTime
-    // tolerates and returns null); E6, the read concern helpers (CommandWireProtocol passes the handshake-time null
+    // tolerates and returns null); the read concern helpers (CommandWireProtocol passes the handshake-time null
     // description; each returns null on a path); the write concern helper (a null concern gives no document); the query
     // helper (a null read preference, or one the server needs no document for, gives null); and Equals(object?)
-    private static string[] Task1Nullable() => new[]
+    private static string[] OperationContractNullable() => new[]
     {
         "IReadOperation`1.OperationName", "IWriteOperation`1.OperationName", "IRetryableWriteOperation`1.WriteConcern",
         "IOperationClock.OperationTime", "OperationClock.OperationTime", "OperationClock._operationTime",
@@ -487,13 +487,13 @@ public class NullableInternalOperationsContractTests
     };
 
     [Fact]
-    public void Task1_reflection_sweep()
+    public void OperationContract_reflection_sweep()
     {
-        var nullable = Task1Nullable();
-        nullable.Should().HaveCount(28).And.OnlyHaveUniqueItems(); // E2 10 + E6 11 + WriteConcernHelper 2 + QueryHelper 4 + Equals 1
+        var nullable = OperationContractNullable();
+        nullable.Should().HaveCount(28).And.OnlyHaveUniqueItems(); // operations/clocks 10 + read concern 11 + write concern 2 + query 4 + Equals 1
 
         var failures = new List<string>();
-        var visited = SweepAll(Task1Types(), nullable, failures, Task1ArityKeyed());
+        var visited = SweepAll(OperationContractTypes(), nullable, failures, OperationContractArityKeyed());
 
         failures.Should().BeEmpty();
         nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -506,9 +506,9 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task1_pins()
+    public void OperationContract_pins()
     {
-        // E2: TResult stays bare on every operation interface (raw flag 1, not annotated), Task<TResult> too
+        // TResult stays bare on every operation interface (raw flag 1, not annotated), Task<TResult> too
         foreach (var type in new[] { typeof(IReadOperation<>), typeof(IWriteOperation<>) })
         {
             NullableFlag(Methods(type, "Execute").Single().ReturnParameter, 0).Should().Be(1, $"{type.Name}.Execute returns a bare TResult");
@@ -521,15 +521,15 @@ public class NullableInternalOperationsContractTests
             NullableFlag(Methods(type, "ExecuteAttemptAsync").Single().ReturnParameter, 1).Should().Be(1, $"{type.Name}.ExecuteAttemptAsync returns Task<TResult>");
         }
 
-        // E4: ElementDeserializer<TValue> stays bare (it returns default(TValue) for an absent element; callers that can see
+        // ElementDeserializer<TValue> stays bare (it returns default(TValue) for an absent element; callers that can see
         // that choose a nullable TValue)
         NullableFlag(Methods(typeof(ElementDeserializer<>), "Deserialize").Single().ReturnParameter, 0).Should().Be(1);
 
-        // E2: the 1g BulkUnmixedWriteOperationBase narrows the now-nullable operation name (a legal narrowing)
+        // BulkUnmixedWriteOperationBase narrows the now-nullable operation name (a legal narrowing)
         Property(typeof(IWriteOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
         Property(typeof(BulkUnmixedWriteOperationBase<InsertRequest>), "OperationName").ReadState.Should().Be(NullabilityState.NotNull);
 
-        // E6/E17: the only flow attributes are [NotNullWhen(true)] on the private AreSessionsSupported and the
+        // the only flow attributes are [NotNullWhen(true)] on the private AreSessionsSupported and the
         // null-in/null-out [return: NotNullIfNotNull] on the one-argument CreateReadPreferenceDocument (its only product
         // caller, CommandWireProtocol, passes a non-null read preference into a non-null slot)
         FlowAttributes(Methods(typeof(ReadConcernHelper), "AreSessionsSupported").Single().GetParameters().Single()).Should().Equal("NotNullWhenAttribute(True)");
@@ -549,7 +549,7 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task1_interface_parity()
+    public void OperationContract_interface_parity()
     {
         // the interface is annotated (oblivious positions on both sides would compare equal)
         Property(typeof(IOperationClock), "OperationTime").ReadState.Should().Be(NullabilityState.Nullable);
@@ -560,7 +560,7 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task1_async_twin_parity()
+    public void OperationContract_async_twin_parity()
     {
         AssertAsyncTwinParity(typeof(IReadOperation<>)).Should().Be(1);
         AssertAsyncTwinParity(typeof(IWriteOperation<>)).Should().Be(1);
@@ -604,7 +604,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void ReadConcernHelper_returns_no_document_without_a_connection_description_that_supports_sessions()
     {
-        // E6: CommandWireProtocol passes a null description during the handshake (D2); sessions are then unsupported
+        // CommandWireProtocol passes a null description during the handshake; sessions are then unsupported
         var operationTime = new BsonTimestamp(5, 1);
         var plainSession = new Mock<ICoreSession>();
         var snapshotSession = new Mock<ICoreSession>();
@@ -692,11 +692,11 @@ public class NullableInternalOperationsContractTests
         return new ConnectionDescription(new ConnectionId(serverId), new HelloResult(hello));
     }
 
-    // ---- Task 2: retryable contexts, executors and command-operation bases ----
+    // ---- retryable contexts, executors and command-operation bases ----
 
-    // every type declared in the 9 Task 2 files (RetryableWriteCommandOperationBase.cs also declares the private nested
+    // every type declared in the 9 source files of this area (RetryableWriteCommandOperationBase.cs also declares the private nested
     // CommandArgs, EndTransactionOperation.cs the abort and commit operations; compiler-generated closures are skipped)
-    private static Type[] Task2Types() => new[]
+    private static Type[] CommandBaseTypes() => new[]
     {
         typeof(RetryableReadContext), typeof(RetryableWriteContext), typeof(RetryableReadOperationExecutor),
         typeof(RetryableWriteOperationExecutor), typeof(CommandOperationBase<>), typeof(ReadCommandOperation<>),
@@ -705,17 +705,17 @@ public class NullableInternalOperationsContractTests
         typeof(AbortTransactionOperation), typeof(CommitTransactionOperation)
     };
 
-    // the nullable reference positions: E7, the contexts' channel and channel source fields (null before server
+    // the nullable reference positions: the contexts' channel and channel source fields (null before server
     // selection, after a failed acquisition and after Dispose; the Channel/ChannelSource properties stay non-null), the
     // defaulted random and may-use-secondary criteria, the deprioritized servers (the first attempt passes null) and the
     // executors' UpdateServerList (the server is null when selection failed; the list starts null); the write executor's
     // defaulted criteria, its write concern chain (null means the server default) and the server ShouldRetry receives;
-    // E15, the command operations' encoder settings (EndTransactionOperation passes its never-set settings), the read
+    // the command operations' encoder settings (EndTransactionOperation passes its never-set settings), the read
     // command's two alternative command sources, the optional operation names, the end-transaction recovery token and
-    // settings; E1a/E1c/E2/E3, the retryable write command's comment, write concern (ClientBulkWriteOperation assigns
+    // settings; the retryable write command's comment, write concern (ClientBulkWriteOperation assigns
     // options?.WriteConcern), operation name (the insert/update/delete commands return null), results (unacknowledged
     // writes expect no response) and post-write action, and the private CommandArgs filled after construction
-    private static string[] Task2Nullable() => new[]
+    private static string[] CommandBaseNullable() => new[]
     {
         "RetryableReadContext._channel", "RetryableReadContext._channelSource", "RetryableReadContext..ctor(random)",
         "RetryableReadContext.SelectServer(deprioritizedServers)", "RetryableReadContext.SelectServerAsync(deprioritizedServers)",
@@ -743,9 +743,9 @@ public class NullableInternalOperationsContractTests
         "EndTransactionOperation..ctor(recoveryToken)", "AbortTransactionOperation..ctor(recoveryToken)", "CommitTransactionOperation..ctor(recoveryToken)"
     };
 
-    // nested nullable positions: E3, the Task<BsonDocument?> results of the retryable write command (both ExecuteAsync
+    // nested nullable positions: the Task<BsonDocument?> results of the retryable write command (both ExecuteAsync
     // overloads and ExecuteAttemptAsync)
-    private static readonly string[] s_task2NullableNested =
+    private static readonly string[] s_commandBaseNullableNested =
     {
         "RetryableWriteCommandOperationBase.ExecuteAsync() nested BsonDocument is Nullable",
         "RetryableWriteCommandOperationBase.ExecuteAsync() nested BsonDocument is Nullable",
@@ -753,15 +753,15 @@ public class NullableInternalOperationsContractTests
     };
 
     [Fact]
-    public void Task2_reflection_sweep()
+    public void CommandBase_reflection_sweep()
     {
-        var nullable = Task2Nullable();
+        var nullable = CommandBaseNullable();
         nullable.Should().HaveCount(57).And.OnlyHaveUniqueItems(); // contexts 13, executors 12, command bases 14, retryable write command 12, end transaction 6
 
         var failures = new List<string>();
-        var visited = SweepAll(Task2Types(), nullable, failures);
+        var visited = SweepAll(CommandBaseTypes(), nullable, failures);
 
-        failures.Should().BeEquivalentTo(s_task2NullableNested);
+        failures.Should().BeEquivalentTo(s_commandBaseNullableNested);
         nullable.Should().OnlyContain(key => visited.Contains(key));
         visited.Should().HaveCount(274); // every reference position of the 12 types (independent of the annotations), counted by hand:
         // RetryableReadContext 21, RetryableWriteContext 24, RetryableReadOperationExecutor 15, RetryableWriteOperationExecutor 36,
@@ -770,9 +770,9 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task2_pins()
+    public void CommandBase_pins()
     {
-        // E3: RetryableWriteCommandOperationBase implements IWriteOperation<BsonDocument?> and IRetryableWriteOperation<BsonDocument?>
+        // RetryableWriteCommandOperationBase implements IWriteOperation<BsonDocument?> and IRetryableWriteOperation<BsonDocument?>
         // (and through it IExecutableInRetryableWriteContext<BsonDocument?>): raw flag 2 on the type argument of each InterfaceImpl
         foreach (var @interface in new[] { typeof(IWriteOperation<>), typeof(IRetryableWriteOperation<>), typeof(IExecutableInRetryableWriteContext<>) })
         {
@@ -785,7 +785,7 @@ public class NullableInternalOperationsContractTests
             InterfaceImplNullableFlag(typeof(EndTransactionOperation), @interface, 1).Should().Be(1, $"EndTransactionOperation : {@interface.Name}<BsonDocument>");
         }
 
-        // E3: CommandOperationBase<T>.ExecuteProtocol(Async) return a bare TCommandResult (CommandResponseHandling.Return
+        // CommandOperationBase<T>.ExecuteProtocol(Async) return a bare TCommandResult (CommandResponseHandling.Return
         // always reads the reply), Task<TCommandResult> too
         foreach (var method in Methods(typeof(CommandOperationBase<>), "ExecuteProtocol"))
         {
@@ -797,7 +797,7 @@ public class NullableInternalOperationsContractTests
             NullableFlag(method.ReturnParameter, 1).Should().Be(1, "ExecuteProtocolAsync returns Task<TCommandResult>");
         }
 
-        // and the command operations forward it bare (TResult stays bare on the operation interfaces, E2)
+        // and the command operations forward it bare (TResult stays bare on the operation interfaces)
         foreach (var type in new[] { typeof(ReadCommandOperation<>), typeof(WriteCommandOperation<>) })
         {
             foreach (var method in Methods(type, "Execute"))
@@ -811,7 +811,7 @@ public class NullableInternalOperationsContractTests
             }
         }
 
-        // E7: the contexts' Channel/ChannelSource stay non-null (4 hybrid getter !) and their guarded binding too
+        // the contexts' Channel/ChannelSource stay non-null (the four getters use '!'), and so does their guarded binding
         foreach (var type in new[] { typeof(RetryableReadContext), typeof(RetryableWriteContext) })
         {
             Property(type, "Channel").ReadState.Should().Be(NullabilityState.NotNull);
@@ -824,7 +824,7 @@ public class NullableInternalOperationsContractTests
         Property(typeof(EndTransactionOperation), "WriteConcern").ReadState.Should().Be(NullabilityState.NotNull);
         Property(typeof(IRetryableWriteOperation<>), "WriteConcern").ReadState.Should().Be(NullabilityState.Nullable);
         // no flow attribute anywhere in the 9 files
-        foreach (var type in Task2Types())
+        foreach (var type in CommandBaseTypes())
         {
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
             {
@@ -837,7 +837,7 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task2_interface_parity()
+    public void CommandBase_interface_parity()
     {
         // the interfaces are annotated (oblivious positions on both sides would compare equal)
         Property(typeof(IReadOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
@@ -853,7 +853,7 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task2_async_twin_parity()
+    public void CommandBase_async_twin_parity()
     {
         AssertAsyncTwinParity(typeof(RetryableReadContext)).Should().Be(2); // SelectServer, AcquireChannel
         AssertAsyncTwinParity(typeof(RetryableWriteContext)).Should().Be(2);
@@ -872,7 +872,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void WriteCommandOperation_read_preference_setter_rejects_null()
     {
-        // E1b: the guarded setter stays non-null (guard wins); the default is Primary
+        // the guarded setter stays non-null; the default is Primary
         var operation = new WriteCommandOperation<BsonDocument>(DatabaseNamespace.Admin, new BsonDocument("ping", 1), BsonDocumentSerializer.Instance, messageEncoderSettings: null);
         operation.ReadPreference.Should().Be(ReadPreference.Primary);
         operation.OperationName.Should().BeNull();
@@ -884,7 +884,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void Retryable_contexts_have_no_channel_before_server_selection_and_after_a_failed_selection()
     {
-        // E7, the exception half of the getters' hybrid !: null before selection and after a failed selection, as before
+        // the getters are declared non-null (with '!') but return null before selection and after a failed selection, as before
         var readBinding = new Mock<IReadBinding>();
         readBinding.Setup(b => b.GetReadChannelSource(It.IsAny<OperationContext>(), It.IsAny<IReadOnlyCollection<ServerDescription>>())).Throws(new TimeoutException());
         using var session = NoCoreSession.NewHandle();
@@ -945,7 +945,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void End_transaction_operations_have_no_encoder_settings_and_omit_a_null_recovery_token()
     {
-        // E15: product code never sets MessageEncoderSettings; the short constructors pass a null recovery token
+        // product code never sets MessageEncoderSettings; the short constructors pass a null recovery token
         new CommitTransactionOperation(null, WriteConcern.Acknowledged).MessageEncoderSettings.Should().BeNull();
         new AbortTransactionOperation(WriteConcern.Acknowledged).MessageEncoderSettings.Should().BeNull();
 
@@ -965,7 +965,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void Command_operations_report_their_optional_members_as_null()
     {
-        // E15: a read command created from a command creator has no command document; without a name the operation name is null
+        // a read command created from a command creator has no command document; without a name the operation name is null
         var creator = new Mock<ICommandCreator>();
         var fromCreator = new ReadCommandOperation<BsonDocument>(DatabaseNamespace.Admin, creator.Object, BsonDocumentSerializer.Instance, messageEncoderSettings: null);
         fromCreator.Command.Should().BeNull();
@@ -974,8 +974,8 @@ public class NullableInternalOperationsContractTests
         new ReadCommandOperation<BsonDocument>(DatabaseNamespace.Admin, new BsonDocument("ping", 1), BsonDocumentSerializer.Instance, new MessageEncoderSettings(), "ping")
             .OperationName.Should().Be("ping");
 
-        // E1c/E2: the retryable write commands start with an acknowledged write concern and no comment, and the
-        // insert/update/delete commands report no operation name (the E2 premise of the abstract string? OperationName)
+        // the retryable write commands start with an acknowledged write concern and no comment, and the
+        // insert/update/delete commands report no operation name (hence the abstract OperationName is string?)
         var insert = new RetryableInsertCommandOperation<BsonDocument>(new CollectionNamespace("d", "c"), new BatchableSource<BsonDocument>(new List<BsonDocument>()), BsonDocumentSerializer.Instance, new MessageEncoderSettings());
         insert.WriteConcern.Should().Be(WriteConcern.Acknowledged);
         insert.Comment.Should().BeNull();
@@ -984,16 +984,16 @@ public class NullableInternalOperationsContractTests
         insert.WriteConcern.Should().BeNull();
     }
 
-    // ---- Task 3: cursors, enumerators and adapters ----
+    // ---- cursors, enumerators and adapters ----
 
-    // every type declared in the 6 Task 3 files (compiler-generated closures and async state machines are skipped)
-    private static Type[] Task3Types() => new[]
+    // every type declared in the 6 source files of this area (compiler-generated closures and async state machines are skipped)
+    private static Type[] CursorTypes() => new[]
     {
         typeof(AsyncCursor<>), typeof(AsyncCursorEnumerator<>), typeof(AsyncCursorEnumerableOneTimeAdapter<>),
         typeof(AsyncCursorSourceEnumerableAdapter<>), typeof(AsyncCursorSourceEnumerator<>), typeof(CursorBatchDeserializationHelper)
     };
 
-    // the nullable reference positions: E8, the cursor's batches (the first batch is consumed by the first MoveNext,
+    // the nullable reference positions: the cursor's batches (the first batch is consumed by the first MoveNext,
     // the current batch is null before it and after the last one), its channel source and session (released as soon as
     // the server cursor is closed), its comment (ClientBulkWriteOperation passes none), its post-batch resume token (the
     // short constructor passes none) and its encoder settings (every reader tolerates null), the same inputs of the
@@ -1001,7 +1001,7 @@ public class NullableInternalOperationsContractTests
     // others check a channel out), the enumerators' batch and
     // cursor enumerators (null before the first MoveNext and after the last), the non-generic IEnumerator.Current (the BCL
     // object? shape), and the batch helper's encoder settings (tested for null)
-    private static string[] Task3Nullable() => new[]
+    private static string[] CursorNullable() => new[]
     {
         "AsyncCursor`1._session", "AsyncCursor`1._channelSource", "AsyncCursor`1._comment", "AsyncCursor`1._currentBatch",
         "AsyncCursor`1._firstBatch", "AsyncCursor`1._messageEncoderSettings", "AsyncCursor`1._postBatchResumeToken",
@@ -1019,13 +1019,13 @@ public class NullableInternalOperationsContractTests
     };
 
     [Fact]
-    public void Task3_reflection_sweep()
+    public void Cursor_reflection_sweep()
     {
-        var nullable = Task3Nullable();
+        var nullable = CursorNullable();
         nullable.Should().HaveCount(26).And.OnlyHaveUniqueItems(); // cursor 21, enumerators 4, batch helper 1
 
         var failures = new List<string>();
-        var visited = SweepAll(Task3Types(), nullable, failures);
+        var visited = SweepAll(CursorTypes(), nullable, failures);
 
         failures.Should().BeEmpty();
         nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -1036,7 +1036,7 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task3_pins()
+    public void Cursor_pins()
     {
         // the cursor and enumerator types carry their caller's TDocument: bare on every interface they implement
         foreach (var (type, @interface) in new[]
@@ -1050,7 +1050,7 @@ public class NullableInternalOperationsContractTests
             InterfaceImplNullableFlag(type, @interface, 1).Should().Be(1, $"{type.Name} : {@interface.Name}<TDocument>");
         }
 
-        // E8: AsyncCursor<T>.Current is a non-null IEnumerable<TDocument> (the 1e interface shape, with a pass-through !) and
+        // AsyncCursor<T>.Current is a non-null IEnumerable<TDocument> (as IAsyncCursor<T> declares it; a '!' lets a null batch through) and
         // the enumerators' Current a bare TDocument; the batch helper returns a non-null List<TDocument>
         var current = typeof(AsyncCursor<>).GetProperty("Current");
         NullableFlag(current, 0).Should().Be(1, "AsyncCursor.Current is IEnumerable<TDocument>");
@@ -1061,14 +1061,14 @@ public class NullableInternalOperationsContractTests
         NullableFlag(deserializeBatch.ReturnParameter, 0).Should().Be(1, "DeserializeBatch returns a List<TDocument>");
         NullableFlag(deserializeBatch.ReturnParameter, 1).Should().Be(1, "DeserializeBatch returns a List<TDocument>");
 
-        // the guarded (or, for the channel source, creator-evidenced) cursor inputs stay non-null on both constructors
+        // the guarded cursor inputs (and the channel source, which every creator supplies) stay non-null on both constructors
         foreach (var constructor in typeof(AsyncCursor<>).GetConstructors())
         {
             AssertParameters(constructor, constructor.GetParameters().Any(p => p.Name == "postBatchResumeToken") ? new[] { "comment", "postBatchResumeToken", "messageEncoderSettings" } : new[] { "comment", "messageEncoderSettings" });
         }
 
         // no flow attribute anywhere in the 6 files
-        foreach (var type in Task3Types())
+        foreach (var type in CursorTypes())
         {
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
             {
@@ -1081,9 +1081,9 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task3_interface_parity()
+    public void Cursor_interface_parity()
     {
-        // the 1e cursor interfaces are annotated (oblivious positions on both sides would compare equal)
+        // the cursor interfaces are annotated (oblivious positions on both sides would compare equal)
         Property(typeof(ICursorBatchInfo), "PostBatchResumeToken").ReadState.Should().Be(NullabilityState.Nullable);
         Property(typeof(IAsyncCursor<>), "Current").ReadState.Should().Be(NullabilityState.NotNull);
         Return(Methods(typeof(IAsyncCursor<>), "MoveNextAsync").Single()).ReadState.Should().Be(NullabilityState.NotNull);
@@ -1097,13 +1097,13 @@ public class NullableInternalOperationsContractTests
         // IEnumerable<T>, IAsyncEnumerable<T>). CoreLib does carry nullable metadata; only the non-generic
         // IEnumerator.Current reads Unknown through NullabilityInfoContext, so parity is not asserted through the helper. The
         // compiler checks it against the annotated net6.0+ reference assemblies (CS8766/CS8767 otherwise); the shapes
-        // are pinned by the sweep (object? IEnumerator.Current), by the raw flags in Task3_pins (bare TDocument Current) and
+        // are pinned by the sweep (object? IEnumerator.Current), by the raw flags in Cursor_pins (bare TDocument Current) and
         // by the compiler.
         Property(typeof(AsyncCursorEnumerator<>), "System.Collections.IEnumerator.Current").ReadState.Should().Be(NullabilityState.Nullable);
     }
 
     [Fact]
-    public void Task3_async_twin_parity()
+    public void Cursor_async_twin_parity()
     {
         // Dispose, ExecuteGetMoreCommand, ExecuteKillCursorsCommand, CloseIfNotAlreadyClosedFromDispose, GetNextBatch,
         // KillCursors, FromServerResponse, CloseAfterFirstBatchFailure (MoveNext, Close and CloseIfNotAlreadyClosed take only a CancellationToken on both twins)
@@ -1135,8 +1135,8 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public async Task AsyncCursor_yields_a_closed_server_cursors_first_batch_without_a_channel_request()
     {
-        // E8: with cursor id 0 the constructor releases the channel source and the session, the first batch is all there
-        // is, and Current is null before the first MoveNext and after MoveNext returned false (the pass-through !)
+        // with cursor id 0 the constructor releases the channel source and the session, the first batch is all there
+        // is, and Current is null before the first MoveNext and after MoveNext returned false (although declared non-null)
         foreach (var async in new[] { false, true })
         {
             var channelSource = new Mock<IChannelSource>();
@@ -1226,15 +1226,15 @@ public class NullableInternalOperationsContractTests
         documents.Should().Equal(BsonDocument.Parse("{ a : 1 }"), BsonDocument.Parse("{ b : 2 }"));
     }
 
-    // ---- Task 4: read operations (find, count, distinct, list, map-reduce) ----
+    // ---- read operations (find, count, distinct, list, map-reduce) ----
 
     // the three obsolete map-reduce types are reached by name, so the test needs no CS0618 suppression
     private static Type MapReduceType(string name) =>
         typeof(FindOperation<>).Assembly.GetType("MongoDB.Driver.Core.Operations." + name, throwOnError: true);
 
-    // every type declared in the 12 Task 4 files (DistinctOperation.cs also declares the private nested DistinctResult and
+    // every type declared in the 12 source files of this area (DistinctOperation.cs also declares the private nested DistinctResult and
     // DistinctResultDeserializer; compiler-generated closures and async state machines are skipped)
-    private static Type[] Task4Types() => new[]
+    private static Type[] ReadOperationTypes() => new[]
     {
         typeof(FindOperation<>), typeof(CountOperation), typeof(CountDocumentsOperation), typeof(EstimatedDocumentCountOperation),
         typeof(DistinctOperation<>), Nested(typeof(DistinctOperation<>), "DistinctResult"), Nested(typeof(DistinctOperation<>), "DistinctResultDeserializer"),
@@ -1242,14 +1242,14 @@ public class NullableInternalOperationsContractTests
         MapReduceType("MapReduceOperationBase"), MapReduceType("MapReduceOperation`1"), MapReduceType("MapReduceOutputToCollectionOperation")
     };
 
-    // the nullable reference positions: E1a, the optional settable members and their backing fields (unguarded setters,
+    // the nullable reference positions: the optional settable members and their backing fields (unguarded setters,
     // left null by every constructor; the commands add them only when they are not null, the cursors take a nullable
-    // comment, the count operations forward them into nullable members); E14, the distinct reply's absent atClusterTime
+    // comment, the count operations forward them into nullable members); the distinct reply's absent atClusterTime
     // (only snapshot reads send one) and values (an ArraySerializer result, null for BSON null or a missing element) and
-    // its deserializer's Equals(object?); P3, the encoder settings of the three list operations that do not guard them (they
+    // its deserializer's Equals(object?); the encoder settings of the three list operations that do not guard them (they
     // only forward them into ReadCommandOperation and AsyncCursor, which accept null); and the write concern of the map-reduce
     // output operation (unguarded, no initializer; IRetryableWriteOperation.WriteConcern treats null as the server default)
-    private static string[] Task4Nullable() => new[]
+    private static string[] ReadOperationNullable() => new[]
     {
         "FindOperation`1._collation", "FindOperation`1._comment", "FindOperation`1._filter", "FindOperation`1._hint", "FindOperation`1._let",
         "FindOperation`1._max", "FindOperation`1._min", "FindOperation`1._projection", "FindOperation`1._sort",
@@ -1278,23 +1278,23 @@ public class NullableInternalOperationsContractTests
         "MapReduceOutputToCollectionOperation._writeConcern", "MapReduceOutputToCollectionOperation.WriteConcern"
     };
 
-    // nested nullable position: E4, the map-reduce command operation reads a TResult[]? (ElementDeserializer<TResult[]?> over
+    // nested nullable position: the map-reduce command operation reads a TResult[]? (ElementDeserializer<TResult[]?> over
     // the ArraySerializer, which maps a missing or null results element to null)
-    private static readonly string[] s_task4NullableNested =
+    private static readonly string[] s_readOperationNullableNested =
     {
         "MapReduceOperation`1.CreateOperation() nested TResult[] is Nullable"
     };
 
     [Fact]
-    public void Task4_reflection_sweep()
+    public void ReadOperation_reflection_sweep()
     {
-        var nullable = Task4Nullable();
+        var nullable = ReadOperationNullable();
         nullable.Should().HaveCount(78).And.OnlyHaveUniqueItems(); // find 18, counts 18, distinct 9, lists 21, map-reduce 12
 
         var failures = new List<string>();
-        var visited = SweepAll(Task4Types(), nullable, failures);
+        var visited = SweepAll(ReadOperationTypes(), nullable, failures);
 
-        failures.Should().BeEquivalentTo(s_task4NullableNested);
+        failures.Should().BeEquivalentTo(s_readOperationNullableNested);
         nullable.Should().OnlyContain(key => visited.Contains(key));
         visited.Should().HaveCount(325); // every reference position of the 14 types (independent of the annotations), counted by hand:
         // FindOperation 46 (13 fields, 14 properties, 3 constructor parameters, 16 method positions),
@@ -1304,7 +1304,7 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task4_pins()
+    public void ReadOperation_pins()
     {
         // the read operations carry their caller's TDocument/TValue/TResult: IAsyncCursor<T> (non-null) over a bare T
         foreach (var type in new[] { typeof(FindOperation<>), typeof(DistinctOperation<>), MapReduceType("MapReduceOperation`1") })
@@ -1334,17 +1334,17 @@ public class NullableInternalOperationsContractTests
             InterfaceImplNullableFlag(MapReduceType("MapReduceOutputToCollectionOperation"), @interface, 1).Should().Be(1, $"MapReduceOutputToCollectionOperation : {@interface.Name}<BsonDocument>");
         }
 
-        // E4: MapReduceOperation<TResult> reads its results as TResult[]? (raw flag 2) of a bare TResult (raw flag 1)
+        // MapReduceOperation<TResult> reads its results as TResult[]? (raw flag 2) of a bare TResult (raw flag 1)
         var createOperation = Methods(MapReduceType("MapReduceOperation`1"), "CreateOperation").Single();
         NullableFlag(createOperation.ReturnParameter, 0).Should().Be(1, "CreateOperation returns a ReadCommandOperation");
         NullableFlag(createOperation.ReturnParameter, 1).Should().Be(2, "CreateOperation returns a ReadCommandOperation<TResult[]?>");
         NullableFlag(createOperation.ReturnParameter, 2).Should().Be(1, "CreateOperation returns a ReadCommandOperation<TResult[]?> of a bare TResult");
-        // E14: the distinct reply's values are a TValue[]? of a bare TValue
+        // the distinct reply's values are a TValue[]? of a bare TValue
         var values = Nested(typeof(DistinctOperation<>), "DistinctResult").GetField("Values");
         NullableFlag(values, 0).Should().Be(2, "DistinctResult.Values is a TValue[]?");
         NullableFlag(values, 1).Should().Be(1, "DistinctResult.Values carries a bare TValue");
 
-        // the guarded inputs stay non-null (the three list operations' unguarded encoder settings are P3 nullable)
+        // the guarded inputs stay non-null (the three list operations' unguarded encoder settings are nullable)
         AssertParameters(typeof(FindOperation<>).GetConstructors().Single());
         AssertParameters(typeof(DistinctOperation<>).GetConstructors().Single());
         AssertParameters(typeof(ListDatabasesOperation).GetConstructors().Single(), "messageEncoderSettings");
@@ -1360,7 +1360,7 @@ public class NullableInternalOperationsContractTests
         AssertParameters(MapReduceType("MapReduceOutputToCollectionOperation").GetConstructors().Single());
 
         // no flow attribute anywhere in the 12 files
-        foreach (var type in Task4Types())
+        foreach (var type in ReadOperationTypes())
         {
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
             {
@@ -1373,9 +1373,9 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task4_guarded_read_concern_setters_reject_null()
+    public void ReadOperation_guarded_read_concern_setters_reject_null()
     {
-        // E1b: the six guarded ReadConcern setters stay non-null (guard wins) with their ReadConcern.Default initializer
+        // the six guarded ReadConcern setters stay non-null with their ReadConcern.Default initializer
         var collectionNamespace = new CollectionNamespace("d", "c");
         var settings = new MessageEncoderSettings();
         var mapReduce = Activator.CreateInstance(
@@ -1404,7 +1404,7 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task4_interface_parity()
+    public void ReadOperation_interface_parity()
     {
         // the interfaces are annotated (oblivious positions on both sides would compare equal)
         Property(typeof(IReadOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
@@ -1439,7 +1439,7 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task4_async_twin_parity()
+    public void ReadOperation_async_twin_parity()
     {
         AssertAsyncTwinParity(typeof(FindOperation<>)).Should().Be(2); // Execute (binding), Execute (context)
         AssertAsyncTwinParity(typeof(CountOperation)).Should().Be(2); // Execute (binding), Execute (context)
@@ -1460,7 +1460,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void Read_operations_start_without_their_optional_members_and_omit_them_from_their_commands()
     {
-        // E1a: every optional member starts null and the command adds it only when it is set (the E13 factories run only
+        // every optional member starts null and the command adds it only when it is set (the conditional element factories run only
         // when their condition holds); with a default read concern and a plain session no readConcern is sent either
         using var session = NoCoreSession.NewHandle();
         using var operationContext = new OperationContext(session);
@@ -1495,7 +1495,7 @@ public class NullableInternalOperationsContractTests
         new object[] { distinct.Collation, distinct.Comment, distinct.Filter }.Should().OnlyContain(x => x == null);
         distinct.CreateCommand(operationContext, connectionDescription).Should().Be(new BsonDocument { { "distinct", "c" }, { "key", "x" } });
 
-        // P3: the three list operations that do not guard their encoder settings accept null
+        // the three list operations that do not guard their encoder settings accept null
         var listDatabases = new ListDatabasesOperation(messageEncoderSettings: null);
         new object[] { listDatabases.Comment, listDatabases.Filter, listDatabases.MessageEncoderSettings }.Should().OnlyContain(x => x == null);
         listDatabases.CreateCommand().Should().Be(new BsonDocument("listDatabases", 1));
@@ -1510,7 +1510,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void Map_reduce_operations_start_without_their_optional_members_and_omit_them_from_their_commands()
     {
-        // E1a: the map-reduce scope, finalize function, filter, sort and collation start null and are omitted; the output
+        // the map-reduce scope, finalize function, filter, sort and collation start null and are omitted; the output
         // operation's write concern starts null and a null write concern sends none (the server default)
         using var session = NoCoreSession.NewHandle();
         using var operationContext = new OperationContext(session);
@@ -1533,7 +1533,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void DistinctResultDeserializer_leaves_absent_members_null()
     {
-        // E14, and the exception half of the hybrid values!: a reply without values (or atClusterTime) leaves them null
+        // a reply without values (or atClusterTime) leaves them null (Execute's '!' on Values lets that null through, as before)
         var deserializerType = Nested(typeof(DistinctOperation<>), "DistinctResultDeserializer").MakeGenericType(typeof(int));
         var deserializer = (IBsonSerializer)Activator.CreateInstance(deserializerType, Int32Serializer.Instance);
         object Deserialize(BsonDocument document)
@@ -1556,27 +1556,27 @@ public class NullableInternalOperationsContractTests
         deserializer.Equals(Activator.CreateInstance(deserializerType, Int32Serializer.Instance)).Should().BeTrue();
     }
 
-    // ---- Task 5: aggregation and change streams ----
+    // ---- aggregation and change streams ----
 
-    // every type declared in the 4 Task 5 files (AggregateToCollectionOperation.cs also declares the nested MayUseSecondary,
+    // every type declared in the 4 source files of this area (AggregateToCollectionOperation.cs also declares the nested MayUseSecondary,
     // ChangeStreamOperation.cs the IChangeStreamOperation interface, ChangeStreamCursor.cs the nested ResumeValues; compiler-generated closures and async
     // state machines are skipped)
-    private static Type[] Task5Types() => new[]
+    private static Type[] AggregationTypes() => new[]
     {
         typeof(AggregateOperation<>), typeof(AggregateToCollectionOperation), typeof(AggregateToCollectionOperation.MayUseSecondary),
         typeof(IChangeStreamOperation<>), typeof(ChangeStreamOperation<>), typeof(ChangeStreamCursor<>), typeof(ChangeStreamCursor<>.ResumeValues)
     };
 
-    // the nullable reference positions: E1a, the optional settable members and their backing fields (unguarded setters,
+    // the nullable reference positions: the optional settable members and their backing fields (unguarded setters,
     // left null by every constructor; the commands and the $changeStream stage add them only when they are not null), the
     // collection or database namespace each constructor leaves unset (the change stream's cluster constructor leaves both),
-    // and AggregateToCollectionOperation's read concern, read preference and write concern (unguarded, no initializer); E5,
+    // and AggregateToCollectionOperation's read concern, read preference and write concern (unguarded, no initializer);
     // the read preference of the may-use-secondary criteria (null when no read preference applies; WritableServerSelector
-    // then falls back to the primary) and the effective read preference CreateOperation receives; E19, the change stream's resume
+    // then falls back to the primary) and the effective read preference CreateOperation receives; the change stream's resume
     // values (from the nullable ChangeStreamOptions, reset by the cursor from ResumeValues), the cursor's current batch
     // (null before the first MoveNext and after MoveNext returned false), resume tokens and initial values, and the two
     // initial-value helpers (null unless the first batch was empty or no start point was given)
-    private static string[] Task5Nullable() => new[]
+    private static string[] AggregationNullable() => new[]
     {
         "AggregateOperation`1._collation", "AggregateOperation`1._collectionNamespace", "AggregateOperation`1._comment",
         "AggregateOperation`1._databaseNamespace", "AggregateOperation`1._hint", "AggregateOperation`1._let",
@@ -1608,13 +1608,13 @@ public class NullableInternalOperationsContractTests
     };
 
     [Fact]
-    public void Task5_reflection_sweep()
+    public void Aggregation_reflection_sweep()
     {
-        var nullable = Task5Nullable();
+        var nullable = AggregationNullable();
         nullable.Should().HaveCount(67).And.OnlyHaveUniqueItems(); // aggregate 12, aggregate to collection 20, change stream 19, cursor 16
 
         var failures = new List<string>();
-        var visited = SweepAll(Task5Types(), nullable, failures);
+        var visited = SweepAll(AggregationTypes(), nullable, failures);
 
         failures.Should().BeEmpty();
         nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -1627,7 +1627,7 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task5_pins()
+    public void Aggregation_pins()
     {
         // the aggregate operation carries its caller's TResult: IAsyncCursor<T> (non-null) over a bare T
         InterfaceImplNullableFlag(typeof(AggregateOperation<>), typeof(IReadOperation<>), 1).Should().Be(1, "AggregateOperation : IReadOperation<IAsyncCursor<T>>");
@@ -1645,7 +1645,7 @@ public class NullableInternalOperationsContractTests
             InterfaceImplNullableFlag(typeof(AggregateToCollectionOperation), @interface, 1).Should().Be(1, $"AggregateToCollectionOperation : {@interface.Name}<BsonDocument>");
         }
 
-        // E19: ChangeStreamCursor<T>.Current is a non-null IEnumerable<TDocument> (the 1e interface shape, with a pass-through !)
+        // ChangeStreamCursor<T>.Current is a non-null IEnumerable<TDocument> (as IAsyncCursor<T> declares it; a '!' lets a null batch through)
         var current = typeof(ChangeStreamCursor<>).GetProperty("Current");
         NullableFlag(current, 0).Should().Be(1, "ChangeStreamCursor.Current is IEnumerable<TDocument>");
         NullableFlag(current, 1).Should().Be(1, "ChangeStreamCursor.Current carries a bare TDocument");
@@ -1662,7 +1662,7 @@ public class NullableInternalOperationsContractTests
         AssertParameters(typeof(AggregateToCollectionOperation.MayUseSecondary).GetConstructors().Single(), "readPreference");
 
         // no flow attribute anywhere in the 4 files
-        foreach (var type in Task5Types())
+        foreach (var type in AggregationTypes())
         {
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
             {
@@ -1675,9 +1675,9 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task5_guarded_read_concern_setters_reject_null()
+    public void Aggregation_guarded_read_concern_setters_reject_null()
     {
-        // E1b: the aggregate and change stream read concerns stay non-null (guard wins) with their ReadConcern.Default initializer
+        // the aggregate and change stream read concerns stay non-null with their ReadConcern.Default initializer
         var collectionNamespace = new CollectionNamespace("d", "c");
         var settings = new MessageEncoderSettings();
         foreach (var operation in new object[]
@@ -1704,9 +1704,9 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task5_interface_parity()
+    public void Aggregation_interface_parity()
     {
-        // the interfaces are annotated (oblivious positions on both sides would compare equal); E5: the may-use-secondary
+        // the interfaces are annotated (oblivious positions on both sides would compare equal); the may-use-secondary
         // criteria's read preferences are nullable
         Property(typeof(IReadOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
         Property(typeof(IRetryableWriteOperation<>), "WriteConcern").ReadState.Should().Be(NullabilityState.Nullable);
@@ -1734,7 +1734,7 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task5_async_twin_parity()
+    public void Aggregation_async_twin_parity()
     {
         AssertAsyncTwinParity(typeof(AggregateOperation<>)).Should().Be(2); // Execute (binding), Execute (context)
         AssertAsyncTwinParity(typeof(AggregateToCollectionOperation)).Should().Be(3); // Execute (binding), Execute (context), ExecuteAttempt
@@ -1754,7 +1754,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void AggregateOperation_starts_without_its_optional_members_and_omits_them_from_its_command()
     {
-        // E1a: every optional member starts null and the command adds it only when it is set (the E13 factories run only
+        // every optional member starts null and the command adds it only when it is set (the conditional element factories run only
         // when their condition holds); with a default read concern and a plain session no readConcern is sent either
         using var session = NoCoreSession.NewHandle();
         using var operationContext = new OperationContext(session);
@@ -1791,7 +1791,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public async Task AsyncCursor_FromServerResponse_leaves_absent_members_null()
     {
-        // E14: the cursor reply's postBatchResumeToken and atClusterTime (only for snapshot reads) are optional; the comment
+        // the cursor reply's postBatchResumeToken and atClusterTime (only for snapshot reads) are optional; the comment
         // and the encoder settings are too
         foreach (var async in new[] { false, true })
         {
@@ -1830,7 +1830,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void AggregateToCollectionOperation_starts_without_its_optional_members_and_omits_them_from_its_command()
     {
-        // E1a/E5: the read preference, read and write concerns and the other optional members start null; the command then
+        // the read preference, read and write concerns and the other optional members start null; the command then
         // sends no readConcern and no writeConcern (the server default); the same-database $out stage is simplified
         using var session = NoCoreSession.NewHandle();
         using var operationContext = new OperationContext(session);
@@ -1854,7 +1854,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void MayUseSecondary_without_a_read_preference_makes_WritableServerSelector_fall_back_to_the_primary()
     {
-        // E5: the criteria created for an operation without a read preference have none, WritableServerSelector then
+        // the criteria created for an operation without a read preference have none, WritableServerSelector then
         // selects only writable servers and sets the effective read preference to the primary; with a read preference it
         // selects through it; on a direct connection the selector leaves the effective read preference null
         var clusterId = new ClusterId();
@@ -1881,7 +1881,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void ChangeStreamOperation_starts_without_resume_values_and_omits_them_from_its_change_stream_stage()
     {
-        // E19: the resume values, collation and comment start null and the $changeStream stage adds them only when set; the
+        // the resume values, collation and comment start null and the $changeStream stage adds them only when set; the
         // collection constructor leaves the database namespace null, the cluster constructor both (it watches the cluster
         // through the admin database)
         var collectionNamespace = new CollectionNamespace("d", "c");
@@ -1925,7 +1925,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void ChangeStreamCursor_reports_no_current_batch_and_no_resume_token_until_it_has_seen_a_document()
     {
-        // E19: Current is null before the first MoveNext and after MoveNext returned false (the pass-through !); without a
+        // Current is null before the first MoveNext and after MoveNext returned false (although declared non-null); without a
         // start point or a document the resume token and every resume value are null
         var rawDocument = new RawBsonDocument(new BsonDocument { { "_id", new BsonDocument("t", 1) }, { "x", 1 } }.ToBson());
         var cursor = new Mock<IAsyncCursor<RawBsonDocument>>();
@@ -1972,11 +1972,11 @@ public class NullableInternalOperationsContractTests
         session.Verify(s => s.Dispose(), Times.Once);
     }
 
-    // ---- Task 6: write requests, retryable insert/update/delete commands and find-and-modify ----
+    // ---- write requests, retryable insert/update/delete commands and find-and-modify ----
 
-    // every type declared in the 12 Task 6 files (RetryableDeleteCommandOperation.cs and RetryableUpdateCommandOperation.cs
+    // every type declared in the 12 source files of this area (RetryableDeleteCommandOperation.cs and RetryableUpdateCommandOperation.cs
     // also declare their private nested request serializers; compiler-generated closures and async state machines are skipped)
-    private static Type[] Task6Types() => new[]
+    private static Type[] WriteCommandTypes() => new[]
     {
         typeof(WriteRequest), typeof(InsertRequest), typeof(DeleteRequest), typeof(UpdateRequest),
         typeof(RetryableInsertCommandOperation<>), typeof(RetryableDeleteCommandOperation), Nested(typeof(RetryableDeleteCommandOperation), "DeleteRequestSerializer"),
@@ -1985,14 +1985,14 @@ public class NullableInternalOperationsContractTests
         typeof(FindOneAndDeleteOperation<>), typeof(FindOneAndReplaceOperation<>), typeof(FindOneAndUpdateOperation<>)
     };
 
-    // the nullable reference positions: E11, the optional init members of the delete and update requests (every creator
+    // the nullable reference positions: the optional init members of the delete and update requests (every creator
     // uses the guarded constructor for the filter, update and document; the request serializers write the optional members
-    // only when they are not null); E2, the insert/update/delete commands' null operation name; E1a, the optional settable
+    // only when they are not null); the insert/update/delete commands' null operation name; the optional settable
     // members and their backing fields (unguarded setters, left null by every constructor; the commands add them only when
     // they are not null), the find-and-modify write concern included (no initializer; null means the server default, like
-    // IRetryableWriteOperation.WriteConcern); E4/E16, the value deserializer's Equals(object?). The find-and-modify results
-    // (TResult?) are bare type-parameter positions, which the sweep skips: they are pinned through raw flags in Task6_pins
-    private static string[] Task6Nullable() => new[]
+    // IRetryableWriteOperation.WriteConcern); the value deserializer's Equals(object?). The find-and-modify results
+    // (TResult?) are bare type-parameter positions, which the sweep skips: they are pinned through raw flags in WriteCommand_pins
+    private static string[] WriteCommandNullable() => new[]
     {
         "DeleteRequest.Collation", "DeleteRequest.Hint",
         "UpdateRequest.ArrayFilters", "UpdateRequest.Collation", "UpdateRequest.Hint", "UpdateRequest.Sort",
@@ -2013,13 +2013,13 @@ public class NullableInternalOperationsContractTests
     };
 
     [Fact]
-    public void Task6_reflection_sweep()
+    public void WriteCommand_reflection_sweep()
     {
-        var nullable = Task6Nullable();
+        var nullable = WriteCommandNullable();
         nullable.Should().HaveCount(46).And.OnlyHaveUniqueItems(); // requests 6, retryable commands 7, find-and-modify base 6, deserializer 1, find-one-and-* 26
 
         var failures = new List<string>();
-        var visited = SweepAll(Task6Types(), nullable, failures);
+        var visited = SweepAll(WriteCommandTypes(), nullable, failures);
 
         failures.Should().BeEmpty();
         nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -2034,16 +2034,16 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task6_pins()
+    public void WriteCommand_pins()
     {
-        // E4: FindAndModifyOperationBase<T> implements IWriteOperation<TResult?> and IRetryableWriteOperation<TResult?> (and
+        // FindAndModifyOperationBase<T> implements IWriteOperation<TResult?> and IRetryableWriteOperation<TResult?> (and
         // through it IExecutableInRetryableWriteContext<TResult?>): raw flag 2 on the type argument of each InterfaceImpl
         foreach (var @interface in new[] { typeof(IWriteOperation<>), typeof(IRetryableWriteOperation<>), typeof(IExecutableInRetryableWriteContext<>) })
         {
             InterfaceImplNullableFlag(typeof(FindAndModifyOperationBase<>), @interface, 1).Should().Be(2, $"FindAndModifyOperationBase : {@interface.Name}<TResult?>");
         }
 
-        // E4: its results are TResult? (findAndModify returns value: null when nothing matched), Task<TResult?> too
+        // its results are TResult? (findAndModify returns value: null when nothing matched), Task<TResult?> too
         foreach (var name in new[] { "Execute", "ExecuteAttempt" })
         {
             foreach (var method in Methods(typeof(FindAndModifyOperationBase<>), name))
@@ -2065,11 +2065,11 @@ public class NullableInternalOperationsContractTests
         NullableFlag(typeof(FindAndModifyOperationBase<>).GetProperty("ResultSerializer"), 1).Should().Be(1, "ResultSerializer is IBsonSerializer<TResult>");
         NullableFlag(Methods(typeof(FindAndModifyValueDeserializer<>), "Deserialize").Single().ReturnParameter, 0).Should().Be(1, "FindAndModifyValueDeserializer.Deserialize returns a bare TResult");
 
-        // E2: the insert/update/delete commands report no operation name; findAndModify reports a literal one
+        // the insert/update/delete commands report no operation name; findAndModify reports a literal one
         Property(typeof(FindAndModifyOperationBase<>), "OperationName").ReadState.Should().Be(NullabilityState.NotNull);
 
-        // the guarded inputs stay non-null (no T6 constructor takes an optional argument)
-        foreach (var type in Task6Types())
+        // the guarded inputs stay non-null (no constructor in this area takes an optional argument)
+        foreach (var type in WriteCommandTypes())
         {
             foreach (var constructor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
             {
@@ -2078,7 +2078,7 @@ public class NullableInternalOperationsContractTests
         }
 
         // no flow attribute anywhere in the 12 files
-        foreach (var type in Task6Types())
+        foreach (var type in WriteCommandTypes())
         {
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
             {
@@ -2091,7 +2091,7 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task6_interface_parity()
+    public void WriteCommand_interface_parity()
     {
         // the interfaces are annotated (oblivious positions on both sides would compare equal)
         Property(typeof(IWriteOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
@@ -2107,7 +2107,7 @@ public class NullableInternalOperationsContractTests
             AssertInterfaceParity(type, typeof(IExecutableInRetryableWriteContext<BsonDocument>));
         }
 
-        // E2/E3: the insert/update/delete commands report a null operation name like the interface's (no narrowing)
+        // the insert/update/delete commands report a null operation name like the interface's (no narrowing)
         foreach (var type in new[] { typeof(RetryableInsertCommandOperation<BsonDocument>), typeof(RetryableDeleteCommandOperation), typeof(RetryableUpdateCommandOperation) })
         {
             AssertInterfaceParity(type, typeof(IWriteOperation<BsonDocument>));
@@ -2117,10 +2117,10 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task6_async_twin_parity()
+    public void WriteCommand_async_twin_parity()
     {
         AssertAsyncTwinParity(typeof(FindAndModifyOperationBase<>)).Should().Be(3); // Execute (binding), Execute (context), ExecuteAttempt
-        foreach (var type in Task6Types().Where(t => t != typeof(FindAndModifyOperationBase<>)))
+        foreach (var type in WriteCommandTypes().Where(t => t != typeof(FindAndModifyOperationBase<>)))
         {
             AssertAsyncTwinParity(type).Should().Be(0, type.Name);
         }
@@ -2129,7 +2129,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void Write_requests_start_without_their_optional_members_and_their_serializers_omit_them()
     {
-        // E11: the delete and update requests' optional members start null and the private request serializers write them
+        // the delete and update requests' optional members start null and the private request serializers write them
         // only when they are set (the wire shape of the deletes/updates payload documents)
         var filter = new BsonDocument("x", 1);
         var update = new BsonDocument("$set", new BsonDocument("y", 2));
@@ -2179,7 +2179,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void Retryable_write_commands_report_no_operation_name_and_omit_their_optional_members_from_their_commands()
     {
-        // E2: the insert/update/delete commands report no operation name; E1a/E13: let and bypassDocumentValidation start
+        // the insert/update/delete commands report no operation name; let and bypassDocumentValidation start
         // null, and the commands add them (and txnNumber) only when set; an acknowledged (server default) write concern and
         // a plain session send no writeConcern and no readConcern
         using var session = NoCoreSession.NewHandle();
@@ -2227,8 +2227,8 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void Find_and_modify_operations_start_without_their_optional_members_and_omit_them_from_their_commands()
     {
-        // E1a: the collation, comment, write concern, hint, let, projection, sort and array filters start null and the
-        // findAndModify commands add them only when set (the E13 factories run only when their condition holds); a null
+        // the collation, comment, write concern, hint, let, projection, sort and array filters start null and the
+        // findAndModify commands add them only when set (the conditional element factories run only when their condition holds); a null
         // write concern sends none (the server default)
         using var session = NoCoreSession.NewHandle();
         using var operationContext = new OperationContext(session);
@@ -2299,7 +2299,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void FindAndModifyValueDeserializer_returns_default_when_nothing_matched()
     {
-        // E4: value: null (no document matched, or ReturnDocument.Before of an upsert that inserted) and a missing value both
+        // value: null (no document matched, or ReturnDocument.Before of an upsert that inserted) and a missing value both
         // deserialize to default, the reason for the TResult? results
         var deserializer = new FindAndModifyValueDeserializer<BsonDocument>(BsonDocumentSerializer.Instance);
         BsonDocument Deserialize(BsonDocument reply)
@@ -2316,13 +2316,13 @@ public class NullableInternalOperationsContractTests
         deserializer.Equals(new FindAndModifyValueDeserializer<BsonDocument>(BsonDocumentSerializer.Instance)).Should().BeTrue();
     }
 
-    // ---- Task 7: bulk write results and errors, the bulk operations and client bulk write ----
+    // ---- bulk write results and errors, the bulk operations and client bulk write ----
 
-    // every type declared in the 12 Task 7 files (BulkInsertOperation.cs also declares its private request serializer,
+    // every type declared in the 12 source files of this area (BulkInsertOperation.cs also declares its private request serializer,
     // BulkMixedWriteOperation.cs its private Batch, BatchHelper and BatchHelper.WriteRequestWithIndex,
     // ClientBulkWriteOperation.cs its private BulkWriteRawResult; compiler-generated closures, iterators and async state
     // machines are skipped)
-    private static Type[] Task7Types() => new[]
+    private static Type[] BulkWriteTypes() => new[]
     {
         typeof(BulkWriteOperationError), typeof(BulkWriteConcernError), typeof(BulkWriteOperationUpsert), typeof(MongoBulkWriteOperationException),
         typeof(BulkWriteBatchResult), typeof(BulkWriteBatchResultCombiner), typeof(BulkWriteOperationResultConverter),
@@ -2332,16 +2332,16 @@ public class NullableInternalOperationsContractTests
         typeof(ClientBulkWriteOperation), Nested(typeof(ClientBulkWriteOperation), "BulkWriteRawResult")
     };
 
-    // the nullable reference positions: E10, the optional error details and code name (the replies' errInfo and codeName
+    // the nullable reference positions: the optional error details and code name (the replies' errInfo and codeName
     // are optional), the write concern error of a batch result and of the bulk exception (null unless the reply carried
     // one), the batch result's inputs (no response for an unacknowledged write, no write concern exception, no bulk
-    // exception), the combiner's connection id (the 1g base passes channel?.ConnectionDescription.ConnectionId) and the
-    // converter's write concern result (null for an unacknowledged result); E1a, the optional let/comment members and
-    // backing fields and BulkMixedWriteOperation's defaulted operation name; E14, the private Batch members its single
-    // creator fills after construction (Result after the batch has been yielded); E9, ClientBulkWriteOperation's options
+    // exception), the combiner's connection id (BulkUnmixedWriteOperationBase passes channel?.ConnectionDescription.ConnectionId) and the
+    // converter's write concern result (null for an unacknowledged result); the optional let/comment members and
+    // backing fields and BulkMixedWriteOperation's defaulted operation name; the private Batch members its single
+    // creator fills after construction (Result after the batch has been yielded); ClientBulkWriteOperation's options
     // (every read is options?.), let, its null individual-results cursor and partial result, and the raw result's top-level
-    // exception. BulkMixedWriteOperation.WriteConcern is guarded and stays non-null (Task7_guarded_write_concern_setter...)
-    private static string[] Task7Nullable() => new[]
+    // exception. BulkMixedWriteOperation.WriteConcern is guarded and stays non-null (BulkWrite_guarded_write_concern_setter...)
+    private static string[] BulkWriteNullable() => new[]
     {
         "BulkWriteOperationError._details", "BulkWriteOperationError.Details", "BulkWriteOperationError..ctor(details)",
         "BulkWriteConcernError._codeName", "BulkWriteConcernError._details", "BulkWriteConcernError.CodeName", "BulkWriteConcernError.Details",
@@ -2365,10 +2365,10 @@ public class NullableInternalOperationsContractTests
         "BulkWriteRawResult.TopLevelException"
     };
 
-    // nested nullable positions: the 1g base's CreateBatchOperation returns an IRetryableWriteOperation<BsonDocument?> (the
-    // retryable insert/update/delete commands return null for an unacknowledged write, E3), copied by the three overrides;
-    // E9, ClientBulkWriteOperation's ids map (Dictionary<int, object?>, the 2d ClientBulkWriteOpsCommandMessageSection type)
-    private static readonly string[] s_task7NullableNested =
+    // nested nullable positions: BulkUnmixedWriteOperationBase.CreateBatchOperation returns an IRetryableWriteOperation<BsonDocument?> (the
+    // retryable insert/update/delete commands return null for an unacknowledged write), copied by the three overrides;
+    // ClientBulkWriteOperation's ids map (Dictionary<int, object?>, the ClientBulkWriteOpsCommandMessageSection type)
+    private static readonly string[] s_bulkWriteNullableNested =
     {
         "BulkInsertOperation.CreateBatchOperation() nested BsonDocument is Nullable",
         "BulkDeleteOperation.CreateBatchOperation() nested BsonDocument is Nullable",
@@ -2377,15 +2377,15 @@ public class NullableInternalOperationsContractTests
     };
 
     [Fact]
-    public void Task7_reflection_sweep()
+    public void BulkWrite_reflection_sweep()
     {
-        var nullable = Task7Nullable();
+        var nullable = BulkWriteNullable();
         nullable.Should().HaveCount(47).And.OnlyHaveUniqueItems(); // errors 9, exception 4, batch result 11, combiner 2, converter 2, unmixed 4, mixed 6, Batch 4, client bulk write 5
 
         var failures = new List<string>();
-        var visited = SweepAll(Task7Types(), nullable, failures);
+        var visited = SweepAll(BulkWriteTypes(), nullable, failures);
 
-        failures.Should().BeEquivalentTo(s_task7NullableNested);
+        failures.Should().BeEquivalentTo(s_bulkWriteNullableNested);
         nullable.Should().OnlyContain(key => visited.Contains(key));
         visited.Should().HaveCount(237); // every reference position of the 17 types (independent of the annotations), counted by hand:
         // BulkWriteOperationError 8, BulkWriteConcernError 17 (4 fields, 4 properties, 3 constructors with 2, 3 and 4
@@ -2399,13 +2399,13 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task7_pins()
+    public void BulkWrite_pins()
     {
         // the bulk operations' results are non-null (raw flag 1 on the InterfaceImpl type argument)
         InterfaceImplNullableFlag(typeof(BulkMixedWriteOperation), typeof(IWriteOperation<>), 1).Should().Be(1, "BulkMixedWriteOperation : IWriteOperation<BulkWriteOperationResult>");
         InterfaceImplNullableFlag(typeof(ClientBulkWriteOperation), typeof(IWriteOperation<>), 1).Should().Be(1, "ClientBulkWriteOperation : IWriteOperation<ClientBulkWriteResult>");
 
-        // E3 through the 1g base: CreateBatchOperation returns a non-null IRetryableWriteOperation<BsonDocument?>, and the
+        // through BulkUnmixedWriteOperationBase, CreateBatchOperation returns a non-null IRetryableWriteOperation<BsonDocument?>, and the
         // three overrides copy it
         foreach (var type in new[] { typeof(BulkUnmixedWriteOperationBase<>), typeof(BulkInsertOperation), typeof(BulkDeleteOperation), typeof(BulkUpdateOperation) })
         {
@@ -2414,7 +2414,7 @@ public class NullableInternalOperationsContractTests
             NullableFlag(createBatchOperation.ReturnParameter, 1).Should().Be(2, $"{type.Name}.CreateBatchOperation returns IRetryableWriteOperation<BsonDocument?>");
         }
 
-        // E9: the ids map is the 2d Dictionary<int, object?> (SetDocumentIdIfMissing returns object?)
+        // the ids map is a Dictionary<int, object?> (SetDocumentIdIfMissing returns object?)
         var idsMap = typeof(ClientBulkWriteOperation).GetField("_idsMap", BindingFlags.NonPublic | BindingFlags.Instance);
         NullableFlag(idsMap, 0).Should().Be(1, "_idsMap is a non-null dictionary");
         NullableFlag(idsMap, 1).Should().Be(2, "_idsMap is Dictionary<int, object?>");
@@ -2422,7 +2422,7 @@ public class NullableInternalOperationsContractTests
         // the operation names are literal (a null operation name falls back to "bulkWrite")
         Property(typeof(BulkMixedWriteOperation), "OperationName").ReadState.Should().Be(NullabilityState.NotNull);
         Property(typeof(ClientBulkWriteOperation), "OperationName").ReadState.Should().Be(NullabilityState.NotNull);
-        // E10: the batch result's processed/unprocessed requests, upserts, write errors and index map stay non-null
+        // the batch result's processed/unprocessed requests, upserts, write errors and index map stay non-null
         foreach (var name in new[] { "IndexMap", "ProcessedRequests", "UnprocessedRequests", "Upserts", "WriteErrors" })
         {
             Property(typeof(BulkWriteBatchResult), name).ReadState.Should().Be(NullabilityState.NotNull, $"BulkWriteBatchResult.{name}");
@@ -2437,7 +2437,7 @@ public class NullableInternalOperationsContractTests
             [typeof(BulkMixedWriteOperation)] = new[] { "operationName" },
             [typeof(ClientBulkWriteOperation)] = new[] { "options" }
         };
-        foreach (var type in Task7Types())
+        foreach (var type in BulkWriteTypes())
         {
             foreach (var constructor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
             {
@@ -2457,7 +2457,7 @@ public class NullableInternalOperationsContractTests
         AssertParameters(Methods(typeof(BulkWriteOperationResultConverter), "ToWriteConcernException").Single());
 
         // no flow attribute anywhere in the 12 files
-        foreach (var type in Task7Types())
+        foreach (var type in BulkWriteTypes())
         {
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
             {
@@ -2470,9 +2470,9 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task7_guarded_write_concern_setter_rejects_null()
+    public void BulkWrite_guarded_write_concern_setter_rejects_null()
     {
-        // E1b: BulkMixedWriteOperation.WriteConcern stays non-null (guard wins) with its WriteConcern.Acknowledged default
+        // BulkMixedWriteOperation.WriteConcern stays non-null with its WriteConcern.Acknowledged default
         var operation = new BulkMixedWriteOperation(new CollectionNamespace("d", "c"), new WriteRequest[] { new InsertRequest(new BsonDocument("x", 1)) }, new MessageEncoderSettings());
         var info = Property(typeof(BulkMixedWriteOperation), "WriteConcern");
         info.ReadState.Should().Be(NullabilityState.NotNull);
@@ -2484,7 +2484,7 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task7_interface_parity()
+    public void BulkWrite_interface_parity()
     {
         // the interfaces are annotated (oblivious positions on both sides would compare equal)
         Property(typeof(IWriteOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
@@ -2506,11 +2506,11 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task7_async_twin_parity()
+    public void BulkWrite_async_twin_parity()
     {
         AssertAsyncTwinParity(typeof(BulkMixedWriteOperation)).Should().Be(2); // Execute (binding), ExecuteBatch
         AssertAsyncTwinParity(typeof(ClientBulkWriteOperation)).Should().Be(1); // Execute (binding)
-        foreach (var type in Task7Types().Where(t => t != typeof(BulkMixedWriteOperation) && t != typeof(ClientBulkWriteOperation)))
+        foreach (var type in BulkWriteTypes().Where(t => t != typeof(BulkMixedWriteOperation) && t != typeof(ClientBulkWriteOperation)))
         {
             AssertAsyncTwinParity(type).Should().Be(0, type.Name);
         }
@@ -2519,7 +2519,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void Bulk_write_errors_and_exceptions_leave_their_optional_members_null()
     {
-        // E10: a write error without errInfo and a write concern error without codeName/errInfo; the short constructors
+        // a write error without errInfo and a write concern error without codeName/errInfo; the short constructors
         // pass null for both
         var writeError = new BulkWriteOperationError(2, 11000, "dup", null);
         writeError.Details.Should().BeNull();
@@ -2554,7 +2554,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void BulkWriteBatchResult_without_a_response_or_a_write_concern_error_has_no_write_concern_error()
     {
-        // E10: an unacknowledged batch has no response and no write concern exception
+        // an unacknowledged batch has no response and no write concern exception
         var requests = new WriteRequest[] { new UpdateRequest(UpdateType.Update, new BsonDocument("x", 1), new BsonDocument("$set", new BsonDocument("y", 2))) };
         var indexMap = new IndexMap.RangeBased(0, 0, 1);
         var empty = BulkWriteBatchResult.Create(true, requests, null, indexMap, null);
@@ -2595,7 +2595,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void BulkWriteBatchResultCombiner_accepts_a_null_connection_id_when_there_is_nothing_to_throw()
     {
-        // E10: the 1g base passes channel?.ConnectionDescription.ConnectionId, which is null when no channel was acquired for
+        // BulkUnmixedWriteOperationBase passes channel?.ConnectionDescription.ConnectionId, which is null when no channel was acquired for
         // the last batch (including a failed server selection on retry); the combiner then throws
         // ArgumentNullException("connectionId") (pinned below), so the bulk exception's constructor guards it
         var requests = new WriteRequest[] { new InsertRequest(new BsonDocument("x", 1)) };
@@ -2619,7 +2619,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void BulkWriteOperationResultConverter_returns_no_write_concern_result_for_an_unacknowledged_result()
     {
-        // E10: ToWriteConcernResult returns null for an unacknowledged result, and a legacy getLastError-style response
+        // ToWriteConcernResult returns null for an unacknowledged result, and a legacy getLastError-style response
         // otherwise (the upserted id is added only for an update with an upsert)
         var converter = new BulkWriteOperationResultConverter();
         var update = new UpdateRequest(UpdateType.Update, new BsonDocument("x", 1), new BsonDocument("$set", new BsonDocument("y", 2)));
@@ -2644,7 +2644,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void Bulk_write_operations_start_without_their_optional_members()
     {
-        // E1a: the optional comment and let members start null; a null operation name falls back to "bulkWrite"
+        // the optional comment and let members start null; a null operation name falls back to "bulkWrite"
         var collectionNamespace = new CollectionNamespace("d", "c");
         var settings = new MessageEncoderSettings();
         var mixed = new BulkMixedWriteOperation(collectionNamespace, new WriteRequest[] { new InsertRequest(new BsonDocument("x", 1)) }, settings);
@@ -2655,7 +2655,7 @@ public class NullableInternalOperationsContractTests
         new BulkDeleteOperation(collectionNamespace, new[] { new DeleteRequest(new BsonDocument("x", 1)) }, settings).Let.Should().BeNull();
         new BulkUpdateOperation(collectionNamespace, new[] { new UpdateRequest(UpdateType.Update, new BsonDocument("x", 1), new BsonDocument("$set", new BsonDocument("y", 2))) }, settings).Let.Should().BeNull();
 
-        // the private insert request serializer writes the document as is (bare base, like the T6 request serializers)
+        // the private insert request serializer writes the document as is
         var insertSerializer = (IBsonSerializer<InsertRequest>)Nested(typeof(BulkInsertOperation), "InsertRequestSerializer").GetField("Instance").GetValue(null);
         SerializeRequest(insertSerializer, new InsertRequest(new BsonDocument { { "_id", 1 }, { "x", 2 } })).Should().Be(new BsonDocument { { "_id", 1 }, { "x", 2 } });
     }
@@ -2663,7 +2663,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void ClientBulkWriteOperation_starts_without_a_write_concern_or_comment_and_omits_them_from_its_command()
     {
-        // E9: null options leave the write concern, comment and let null (MongoClient then sets the client's write concern),
+        // null options leave the write concern, comment and let null (MongoClient then sets the client's write concern),
         // and the command adds them (and bypassDocumentValidation, txnNumber) only when set
         using var session = NoCoreSession.NewHandle();
         using var operationContext = new OperationContext(session);
@@ -2698,7 +2698,7 @@ public class NullableInternalOperationsContractTests
             { "let", new BsonDocument("v", 1) }, { "writeConcern", new BsonDocument("w", "majority") }, { "txnNumber", 5L }
         });
 
-        // E9: no cursor in the reply gives no individual-results cursor (the context is not touched on that path)
+        // no cursor in the reply gives no individual-results cursor (the context is not touched on that path)
         var getIndividualResultsCursor = typeof(ClientBulkWriteOperation).GetMethod("GetIndividualResultsCursor", BindingFlags.NonPublic | BindingFlags.Instance);
         getIndividualResultsCursor.Invoke(operation, new object[] { operationContext, null, new BsonDocument("ok", 1) }).Should().BeNull();
     }
@@ -2706,7 +2706,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void ClientBulkWriteOperation_has_no_partial_result_when_nothing_succeeded()
     {
-        // E9: ToClientBulkWriteResult returns null when an ordered write failed on its first model or every model of an
+        // ToClientBulkWriteResult returns null when an ordered write failed on its first model or every model of an
         // unordered write failed; ToFinalResultsOrThrow then throws (there are write errors) with that null partial result
         var models = new BulkWriteModel[] { new BulkWriteInsertOneModel<BsonDocument>("d.c", new BsonDocument("_id", 1)) };
         var renderArgs = new RenderArgs<BsonDocument>(BsonDocumentSerializer.Instance, BsonSerializer.SerializerRegistry);
@@ -2741,11 +2741,11 @@ public class NullableInternalOperationsContractTests
         }
     }
 
-    // ---- Task 8: collection, view, index and search-index admin operations ----
+    // ---- collection, view, index and search-index admin operations ----
 
-    // every type declared in the 13 Task 8 files (compiler-generated closures, local functions and async state machines are
+    // every type declared in the 13 source files of this area (compiler-generated closures, local functions and async state machines are
     // skipped)
-    private static Type[] Task8Types() => new[]
+    private static Type[] AdminTypes() => new[]
     {
         typeof(CompositeWriteOperation<>), typeof(CreateCollectionOperation), typeof(CreateViewOperation), typeof(CreateIndexRequest),
         typeof(CreateIndexesOperation), typeof(CreateSearchIndexRequest), typeof(CreateSearchIndexesOperation), typeof(UpdateSearchIndexOperation),
@@ -2754,20 +2754,20 @@ public class NullableInternalOperationsContractTests
     };
 
     // the 10 admin operations (each implements IWriteOperation<BsonDocument> and IRetryableWriteOperation<BsonDocument>)
-    private static Type[] Task8Operations() => Task8Types().Where(t => t.Name.EndsWith("Operation")).ToArray();
+    private static Type[] AdminOperations() => AdminTypes().Where(t => t.Name.EndsWith("Operation")).ToArray();
 
-    // the nullable reference positions: E1a, the optional settable members and their backing fields (unguarded setters, left
+    // the nullable reference positions: the optional settable members and their backing fields (unguarded setters, left
     // null by every constructor; the commands add them only when they are not null, and a null write concern is the server
-    // default for WriteConcernHelper and the retryable write executor); E12, the search index request's name (null means
+    // default for WriteConcernHelper and the retryable write executor); the search index request's name (null means
     // the server's default name; the request document omits it), the optional index request members, the encrypted fields
     // of the create/drop factories (null means a plain operation, no composite) and their internal copies, the create
     // operation's supported feature (only the encrypted-collection operations require one) and the composite's operation
-    // name (the short constructor passes null); P3/R1, the configurator actions (invoked through ?.) and the encoder
+    // name (the short constructor passes null); the configurator actions (invoked through ?.) and the encoder
     // settings that the create-collection, drop-collection, drop-database and rename constructors (and the drop factory)
-    // do not guard and only forward into the T2 WriteCommandOperation(…, MessageEncoderSettings?). The create factory's
+    // do not guard and only forward into WriteCommandOperation(…, MessageEncoderSettings?). The create factory's
     // settings stay non-null (its encrypted branch forwards them into the guarded CreateIndexesOperation constructor), and
-    // CreateIndexesOperation.WriteConcern is guarded (Task8_guarded_write_concern_setter_rejects_null)
-    private static string[] Task8Nullable() => new[]
+    // CreateIndexesOperation.WriteConcern is guarded (Admin_guarded_write_concern_setter_rejects_null)
+    private static string[] AdminNullable() => new[]
     {
         "CompositeWriteOperation`1.OperationName", "CompositeWriteOperation`1..ctor(operationName)",
         "CreateCollectionOperation.CreateEncryptedCreateCollectionOperationIfConfigured(encryptedFields)",
@@ -2804,13 +2804,13 @@ public class NullableInternalOperationsContractTests
     };
 
     [Fact]
-    public void Task8_reflection_sweep()
+    public void Admin_reflection_sweep()
     {
-        var nullable = Task8Nullable();
+        var nullable = AdminNullable();
         nullable.Should().HaveCount(78).And.OnlyHaveUniqueItems(); // composite 2, create collection 27, view 4, index request 9, indexes 4, search request 2, search create/update 4, drop collection 10, drop database 5, drop index 4, drop search 2, rename 5
 
         var failures = new List<string>();
-        var visited = SweepAll(Task8Types(), nullable, failures);
+        var visited = SweepAll(AdminTypes(), nullable, failures);
 
         failures.Should().BeEmpty();
         nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -2825,12 +2825,12 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task8_pins()
+    public void Admin_pins()
     {
         // the admin operations' results are non-null (raw flag 1 on the type argument of each InterfaceImpl row, the
         // IExecutableInRetryableWriteContext<BsonDocument> row the compiler emits for the inherited interface included)
-        Task8Operations().Should().HaveCount(10);
-        foreach (var type in Task8Operations())
+        AdminOperations().Should().HaveCount(10);
+        foreach (var type in AdminOperations())
         {
             foreach (var @interface in new[] { typeof(IWriteOperation<>), typeof(IRetryableWriteOperation<>), typeof(IExecutableInRetryableWriteContext<>) })
             {
@@ -2844,7 +2844,7 @@ public class NullableInternalOperationsContractTests
         NullableFlag(Methods(typeof(CompositeWriteOperation<>), "ExecuteAsync").Single().ReturnParameter, 1).Should().Be(1, "CompositeWriteOperation.ExecuteAsync returns Task<TResult> of a bare TResult");
 
         // the admin operations report a literal operation name
-        foreach (var type in Task8Operations())
+        foreach (var type in AdminOperations())
         {
             Property(type, "OperationName").ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.OperationName");
         }
@@ -2858,7 +2858,7 @@ public class NullableInternalOperationsContractTests
             [typeof(DropDatabaseOperation)] = new[] { "messageEncoderSettings" },
             [typeof(RenameCollectionOperation)] = new[] { "messageEncoderSettings" }
         };
-        foreach (var type in Task8Types().Where(t => t != typeof(CompositeWriteOperation<>) && t != typeof(CreateCollectionOperation)))
+        foreach (var type in AdminTypes().Where(t => t != typeof(CompositeWriteOperation<>) && t != typeof(CreateCollectionOperation)))
         {
             foreach (var constructor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
             {
@@ -2880,7 +2880,7 @@ public class NullableInternalOperationsContractTests
         AssertParameters(Methods(typeof(DropCollectionOperation), "CreateEncryptedDropCollectionOperationIfConfigured").Single(), "encryptedFields", "messageEncoderSettings", "configureDropCollectionConfigurator");
 
         // no flow attribute anywhere in the 13 files
-        foreach (var type in Task8Types())
+        foreach (var type in AdminTypes())
         {
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)))
             {
@@ -2893,9 +2893,9 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task8_guarded_write_concern_setter_rejects_null()
+    public void Admin_guarded_write_concern_setter_rejects_null()
     {
-        // E1b: CreateIndexesOperation.WriteConcern stays non-null (guard wins) with its WriteConcern.Acknowledged default
+        // CreateIndexesOperation.WriteConcern stays non-null with its WriteConcern.Acknowledged default
         var operation = new CreateIndexesOperation(new CollectionNamespace("d", "c"), new[] { new CreateIndexRequest(new BsonDocument("x", 1)) }, new MessageEncoderSettings());
         var info = Property(typeof(CreateIndexesOperation), "WriteConcern");
         info.ReadState.Should().Be(NullabilityState.NotNull);
@@ -2907,7 +2907,7 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task8_interface_parity()
+    public void Admin_interface_parity()
     {
         // the interfaces are annotated (oblivious positions on both sides would compare equal)
         Property(typeof(IWriteOperation<>), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
@@ -2916,7 +2916,7 @@ public class NullableInternalOperationsContractTests
 
         // the admin operations report a literal operation name (a legal narrowing of the interface's string?) and a nullable
         // write concern like the interface's, except CreateIndexesOperation, whose guarded write concern narrows it
-        foreach (var type in Task8Operations())
+        foreach (var type in AdminOperations())
         {
             AssertInterfaceParityWithNarrowedResults(type, typeof(IWriteOperation<BsonDocument>), "get_OperationName");
             AssertInterfaceParity(type, typeof(IExecutableInRetryableWriteContext<BsonDocument>));
@@ -2937,10 +2937,10 @@ public class NullableInternalOperationsContractTests
     }
 
     [Fact]
-    public void Task8_async_twin_parity()
+    public void Admin_async_twin_parity()
     {
         AssertAsyncTwinParity(typeof(CompositeWriteOperation<>)).Should().Be(1); // Execute (binding)
-        foreach (var type in Task8Operations())
+        foreach (var type in AdminOperations())
         {
             AssertAsyncTwinParity(type).Should().Be(3, type.Name); // Execute (binding), Execute (context), ExecuteAttempt
         }
@@ -2952,7 +2952,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void Search_index_requests_and_operations_omit_a_null_name_and_type_from_their_commands()
     {
-        // E12: a null name means the server's default index name, and a null type the default "search" type; neither is sent
+        // a null name means the server's default index name, and a null type the default "search" type; neither is sent
         using var session = NoCoreSession.NewHandle();
         using var operationContext = new OperationContext(session);
         var connectionDescription = CreateConnectionDescription(supportsSessions: false);
@@ -2987,7 +2987,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void CreateIndexRequest_starts_without_its_optional_members_and_renders_only_the_key_and_the_default_name()
     {
-        // E12: the optional members start null and are rendered only when set (the E13 factories); the name falls back to
+        // the optional members start null and are rendered only when set (by conditional element factories); the name falls back to
         // the additional options' name, then to the name derived from the keys
         var keys = new BsonDocument { { "x", 1 }, { "y", -1 } };
         var request = new CreateIndexRequest(keys);
@@ -3038,7 +3038,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void CreateIndexesOperation_starts_without_its_optional_members_and_omits_them_from_its_command()
     {
-        // E1a: the comment and commit quorum start null and are sent only when set; the guarded write concern defaults to
+        // the comment and commit quorum start null and are sent only when set; the guarded write concern defaults to
         // Acknowledged, the server default, which sends no writeConcern
         using var session = NoCoreSession.NewHandle();
         using var operationContext = new OperationContext(session);
@@ -3065,8 +3065,8 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void Create_collection_and_view_operations_start_without_their_optional_members_and_omit_them_from_their_commands()
     {
-        // E1a/E12: the create-collection factory returns a plain operation without encrypted fields (a null configurator is
-        // tolerated), and a composite (whose operation name is the main operation's) with them; R1: the constructor accepts
+        // the create-collection factory returns a plain operation without encrypted fields (a null configurator is
+        // tolerated), and a composite (whose operation name is the main operation's) with them; the constructor accepts
         // null encoder settings
         using var session = NoCoreSession.NewHandle();
         using var operationContext = new OperationContext(session);
@@ -3116,8 +3116,8 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void Drop_and_rename_operations_start_without_their_optional_members_and_omit_them_from_their_commands()
     {
-        // E1a/E12: the drop-collection factory returns a plain operation without encrypted fields (a null configurator is
-        // tolerated), and a composite with them; R1: the drop-collection, drop-database and rename constructors accept null
+        // the drop-collection factory returns a plain operation without encrypted fields (a null configurator is
+        // tolerated), and a composite with them; the drop-collection, drop-database and rename constructors accept null
         // encoder settings; the optional members start null and are sent only when set
         using var session = NoCoreSession.NewHandle();
         using var operationContext = new OperationContext(session);
@@ -3164,7 +3164,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void Drop_operations_ignore_only_namespace_not_found_errors_and_read_their_code_from_the_reply()
     {
-        // E12: the drop operations' catch returns ex.Result only after ShouldIgnoreException matched it, and the match reads
+        // the drop operations' catch returns ex.Result only after ShouldIgnoreException matched it, and the match reads
         // ex.Code, which dereferences the reply document: an exception without a reply throws before Result is read
         var connectionId = new ConnectionId(new ServerId(new ClusterId(), new DnsEndPoint("localhost", 27017)));
         var notFound = new MongoCommandException(connectionId, "ns not found", new BsonDocument("drop", "c"), new BsonDocument { { "ok", 0 }, { "code", 26 }, { "errmsg", "ns not found" } });
@@ -3185,7 +3185,7 @@ public class NullableInternalOperationsContractTests
     [Fact]
     public void CompositeWriteOperation_returns_its_main_operations_result()
     {
-        // E12: the short constructor leaves the operation name null; the constructor requires exactly one main operation, and
+        // the short constructor leaves the operation name null; the constructor requires exactly one main operation, and
         // Execute/ExecuteAsync run every operation in order and return the main one's result
         using var session = NoCoreSession.NewHandle();
         using var operationContext = new OperationContext(session);

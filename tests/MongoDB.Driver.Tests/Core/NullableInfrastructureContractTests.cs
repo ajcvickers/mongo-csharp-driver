@@ -1569,7 +1569,7 @@ public class NullableInfrastructureContractTests
         traced.TraceCommandsWith(new TraceSource("y")).Should().BeSameAs(traced);
     }
 
-    // Task 4: connection and connection-pool events (Core/Events/Connection*.cs).
+    // Connection and connection-pool events (Core/Events/Connection*.cs).
     private static readonly string[] s_connectionEventTypeNames =
     {
         "ConnectionCheckOutFailedReason", "ConnectionClosedEvent", "ConnectionClosedReason", "ConnectionClosingEvent",
@@ -1750,7 +1750,7 @@ public class NullableInfrastructureContractTests
         new ConnectionReceivingMessageEvent(connectionId, 4, null).OperationId.Should().NotHaveValue();
     }
 
-    // Task 5: cluster, server, command and SDAM events (Core/Events/{Cluster,Command,Server,Sdam}*.cs) and subscribers.
+    // Cluster, server, command and SDAM events (Core/Events/{Cluster,Command,Server,Sdam}*.cs) and subscribers.
     private static readonly string[] s_otherEventTypeNames =
     {
         "ClusterAddedServerEvent", "ClusterAddingServerEvent", "ClusterClosedEvent", "ClusterClosingEvent",

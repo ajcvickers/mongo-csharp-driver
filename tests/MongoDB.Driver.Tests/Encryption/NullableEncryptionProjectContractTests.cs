@@ -30,7 +30,7 @@ using Xunit;
 
 namespace MongoDB.Driver.Tests.Encryption;
 
-// Contract tests for the nullable rollout of the MongoDB.Driver.Encryption project (Pass 1o): annotations that encode
+// Contract tests for the nullable rollout of the MongoDB.Driver.Encryption project: annotations that encode
 // a deliberate decision must be visible to consumers through reflection. These tests never connect to a server, never
 // contact a KMS and register nothing globally.
 public class NullableEncryptionProjectContractTests
@@ -168,7 +168,7 @@ public class NullableEncryptionProjectContractTests
     }
 
     // A reference position is checked directly. An Optional<X> position (a struct) is checked through its type argument X
-    // under the same key, so the allow-list names the O3 Optional<X?> parameters like any other nullable position;
+    // under the same key, so the allow-list names the Optional<X?> parameters like any other nullable position;
     // Optional<value type> positions are skipped.
     private static void CheckPosition(NullabilityInfo info, string key, ICollection<string> visited, ICollection<string> failures, string[] nullable, bool checkWriteState = false)
     {
@@ -246,10 +246,10 @@ public class NullableEncryptionProjectContractTests
             { "local", new Dictionary<string, object> { { "key", new byte[96] } } }
         };
 
-    // ---- Task 1: public options, results, exceptions and ClientEncryptionOptions ----
+    // ---- public options, results, exceptions and ClientEncryptionOptions ----
 
-    // every public type declared in the 12 Task 1 files (EncryptionOptionsExtensions is internal)
-    private static readonly Type[] s_task1Types =
+    // every public type declared in the 12 files (EncryptionOptionsExtensions is internal)
+    private static readonly Type[] s_optionsTypes =
     {
         typeof(EncryptionAlgorithm), typeof(RangeOptions), typeof(PrefixOptions), typeof(SubstringOptions), typeof(SuffixOptions),
         typeof(StringOptions), typeof(EncryptOptions), typeof(DataKeyOptions), typeof(RewrapManyDataKeyOptions),
@@ -257,10 +257,10 @@ public class NullableEncryptionProjectContractTests
         typeof(MongoEncryptionException), typeof(MongoEncryptionCreateCollectionException), typeof(ClientEncryptionOptions)
     };
 
-    // the only nullable positions: the unset-able options (O3: Optional<X?> parameters and their nullable getters), the
+    // the only nullable positions: the unset-able options (Optional<X?> parameters and their nullable getters), the
     // result of a rewrap that matched no key, the encrypted fields of a failed create (null when the options had none) and
-    // the exception message (the 1e exception rule)
-    private static readonly string[] s_task1Nullable =
+    // the exception message (exception messages are nullable everywhere)
+    private static readonly string[] s_optionsNullable =
     {
         "ClientEncryptionOptions..ctor(kmsConnector)", "ClientEncryptionOptions.With(kmsConnector)", "ClientEncryptionOptions.KmsConnector",
         "EncryptOptions..ctor(alternateKeyName)", "EncryptOptions..ctor(queryType)", "EncryptOptions..ctor(rangeOptions)",
@@ -279,21 +279,21 @@ public class NullableEncryptionProjectContractTests
     };
 
     [Fact]
-    public void Task1_public_types_reflection_sweep()
+    public void Options_public_types_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = Sweep(s_task1Types, s_task1Nullable, failures);
+        var visited = Sweep(s_optionsTypes, s_optionsNullable, failures);
 
         failures.Should().BeEmpty();
-        s_task1Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Count(key => s_task1Nullable.Contains(key)).Should().Be(48); // overloads repeat keys (EncryptOptions: 4 constructors, 2 With)
+        s_optionsNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Count(key => s_optionsNullable.Contains(key)).Should().Be(48); // overloads repeat keys (EncryptOptions: 4 constructors, 2 With)
         visited.Should().HaveCount(81); // every reference (or Optional<reference>) position of the 16 public types
     }
 
     [Fact]
-    public void Task1_Optional_reference_option_counts()
+    public void Options_Optional_reference_option_counts()
     {
-        // O3: the Optional<X?> positions per member (public constructors, the private ClientEncryptionOptions constructor, With)
+        // the Optional<X?> positions per member (public constructors, the private ClientEncryptionOptions constructor, With)
         static int Count(MethodBase method) =>
             method.GetParameters().Count(p => IsOptional(p.ParameterType) && !p.ParameterType.GetGenericArguments()[0].IsValueType
                 && s_context.Create(p).GenericTypeArguments[0].ReadState == NullabilityState.Nullable);
@@ -307,7 +307,7 @@ public class NullableEncryptionProjectContractTests
             { "ClientEncryptionOptions", 3 }, { "EncryptOptions", 15 }, { "RangeOptions", 2 }, { "StringOptions", 3 }, { "DataKeyOptions", 6 }, { "RewrapManyDataKeyOptions", 2 }
         });
 
-        // the non-null Optional<X> reference options: guarded (keyVaultClient, keyVaultNamespace, kmsProviders, algorithm, provider) or R1 (tlsOptions)
+        // the non-null Optional<X> reference options: guarded (keyVaultClient, keyVaultNamespace, kmsProviders, algorithm, provider), except tlsOptions
         var with = Methods(typeof(ClientEncryptionOptions), "With").Single();
         foreach (var name in new[] { "keyVaultClient", "keyVaultNamespace", "kmsProviders", "tlsOptions" })
         {
@@ -326,7 +326,7 @@ public class NullableEncryptionProjectContractTests
     }
 
     [Fact]
-    public void Task1_non_public_members()
+    public void Options_non_public_members()
     {
         var cryptExceptionConstructor = typeof(CryptException).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single();
         AssertParameters(cryptExceptionConstructor, "message");
@@ -336,7 +336,7 @@ public class NullableEncryptionProjectContractTests
         GenericArgumentStates(Param(privateConstructor, "kmsConnector")).Should().Equal(NullabilityState.Nullable);
         GenericArgumentStates(Param(privateConstructor, "tlsOptions")).Should().OnlyContain(s => s == NullabilityState.NotNull);
 
-        // R1: the TLS check keeps its early return for a stored explicit null, but the annotation stays non-null
+        // the TLS check keeps its early return for a stored explicit null, but the annotation stays non-null
         var tlsCheck = Method(typeof(ClientEncryptionOptions), "EnsureKmsProvidersTlsSettingsAreValid", typeof(IReadOnlyDictionary<string, SslSettings>));
         AssertParameters(tlsCheck);
         var kmsCheck = Method(typeof(ClientEncryptionOptions), "EnsureKmsProvidersAreValid", typeof(IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>));
@@ -393,7 +393,7 @@ public class NullableEncryptionProjectContractTests
     [Fact]
     public void ClientEncryptionOptions_explicit_null_tlsOptions_is_stored_and_rejected_by_ClientEncryption()
     {
-        // R1: an explicit null is stored (the TLS check returns early) and the controller's guard rejects it when the
+        // an explicit null is stored (the TLS check returns early) and the controller's guard rejects it when the
         // ClientEncryption is created (local KMS provider: no network)
         var subject = new ClientEncryptionOptions(Mock.Of<IMongoClient>(), s_keyVaultNamespace, CreateLocalKmsProviders(), tlsOptions: Optional.Create<IReadOnlyDictionary<string, SslSettings>>(null));
         subject.TlsOptions.Should().BeNull();
@@ -463,7 +463,7 @@ public class NullableEncryptionProjectContractTests
         new CryptException(Library.StatusType.MONGOCRYPT_STATUS_ERROR_CLIENT, 1, null).Message.Should().NotBeNull();
     }
 
-    // ---- Task 2: libmongocrypt P/Invoke layer, safe handles and crypto callbacks ----
+    // ---- libmongocrypt P/Invoke layer, safe handles and crypto callbacks ----
 
     // every reference-typed position (and Optional<reference type> argument) of ALL the members declared by the types,
     // public or not (properties, fields, method and constructor parameters and results; compiler-generated members are
@@ -523,9 +523,9 @@ public class NullableEncryptionProjectContractTests
     private static Type EncryptionType(string name) =>
         typeof(ClientEncryption).Assembly.GetType("MongoDB.Driver.Encryption." + name, throwOnError: true);
 
-    // every type declared in the 18 Task 2 files, including the nested delegate types of Library.Delegates and the private
+    // every type declared in the 18 files, including the nested delegate types of Library.Delegates and the private
     // nested loaders of LibraryLoader
-    private static Type[] Task2Types()
+    private static Type[] NativeLayerTypes()
     {
         var library = EncryptionType("Library");
         var delegates = EncryptionType("Library+Delegates");
@@ -544,29 +544,29 @@ public class NullableEncryptionProjectContractTests
     }
 
     // the only nullable positions of the native layer: the LIBMONGOCRYPT_PATH override (unset by default), dlerror (null
-    // when there is no pending error), the exception message (the 1e exception rule) and Binary.ToString (null for a
-    // binary without data, O6 (a))
-    private static readonly string[] s_task2Nullable =
+    // when there is no pending error), the exception message (exception messages are nullable everywhere) and Binary.ToString (null for a
+    // binary without data)
+    private static readonly string[] s_nativeLayerNullable =
     {
         "LibraryLoader.s_libmongocryptLibPath", "Libdl1.dlerror()", "FunctionNotFoundException..ctor(message)", "Binary.ToString()"
     };
 
     [Fact]
-    public void Task2_native_layer_reflection_sweep()
+    public void NativeLayer_reflection_sweep()
     {
-        var types = Task2Types();
+        var types = NativeLayerTypes();
         types.Should().HaveCount(107); // Library, Delegates, StatusType, LibraryLoader + 78 delegate types + 7 LibraryLoader nested types + 18 types of the other 16 files
 
         var failures = new List<string>();
-        var visited = SweepAll(types, s_task2Nullable, failures);
+        var visited = SweepAll(types, s_nativeLayerNullable, failures);
 
         visited.Should().HaveCount(309); // every reference position of the 107 types (independent of the annotations)
         failures.Should().BeEmpty();
-        s_task2Nullable.Should().OnlyContain(key => visited.Contains(key));
+        s_nativeLayerNullable.Should().OnlyContain(key => visited.Contains(key));
     }
 
     [Fact]
-    public void Task2_native_layer_pins()
+    public void NativeLayer_pins()
     {
         // the marshaller always creates the SafeHandle (a native NULL gives IsInvalid), so handle results are non-null
         var delegates = EncryptionType("Library+Delegates");
@@ -617,23 +617,23 @@ public class NullableEncryptionProjectContractTests
         binary.Length.Should().Be(0);
         binary.Data.Should().Be(IntPtr.Zero);
         binary.ToArray().Should().BeEmpty();
-        binary.ToString().Should().BeNull(); // O6 (a): Marshal.PtrToStringAnsi(IntPtr.Zero) is null
+        binary.ToString().Should().BeNull(); // Marshal.PtrToStringAnsi(IntPtr.Zero) is null
     }
 
-    // ---- Task 3: crypt client, context, options and KMS primitives ----
+    // ---- crypt client, context, options and KMS primitives ----
 
-    // every type declared in the 9 Task 3 files
-    private static Type[] Task3Types() =>
+    // every type declared in the 9 files
+    private static Type[] CryptClientTypes() =>
         new[]
         {
             "CryptClient", "CryptClientFactory", "CryptContext", "CryptContext+StateCode", "CryptOptions", "KmsCredentials", "KmsKeyId",
             "KmsRequest", "KmsRequestCollection", "LibmongocryptExtensionsMethods"
         }.Select(EncryptionType).ToArray();
 
-    // the only nullable positions: the crypt_shared version (null when crypt_shared is not loaded, O6 (a)), the optional
+    // the only nullable positions: the crypt_shared version (null when crypt_shared is not loaded), the optional
     // explicit-encryption inputs (each is null-checked), the end of the KMS request sequence, the optional CryptOptions
     // inputs (each is null-checked by CryptClientFactory.Create) and the optional KmsKeyId inputs
-    private static readonly string[] s_task3Nullable =
+    private static readonly string[] s_cryptClientNullable =
     {
         "CryptClient.CryptSharedLibraryVersion",
         "CryptClient.StartExplicitEncryptionContext(keyId)", "CryptClient.StartExplicitEncryptionContext(keyAltName)",
@@ -648,28 +648,28 @@ public class NullableEncryptionProjectContractTests
     };
 
     // the alternate key name elements are nullable: a blank DataKeyOptions alternate key name is wrapped as null
-    private static readonly string[] s_task3NullableElements =
+    private static readonly string[] s_cryptClientNullableElements =
     {
         "KmsKeyId._alternateKeyNameBytes nested Byte[] is Nullable", "KmsKeyId.AlternateKeyNameBytes nested Byte[] is Nullable",
         "KmsKeyId..ctor(alternateKeyNameBytes) nested Byte[] is Nullable"
     };
 
     [Fact]
-    public void Task3_crypt_client_and_kms_reflection_sweep()
+    public void CryptClient_and_kms_reflection_sweep()
     {
-        var types = Task3Types();
+        var types = CryptClientTypes();
 
         var failures = new List<string>();
-        var visited = SweepAll(types, s_task3Nullable, failures);
+        var visited = SweepAll(types, s_cryptClientNullable, failures);
 
         visited.Should().HaveCount(99); // every reference position of the 10 types (independent of the annotations)
-        failures.Should().BeEquivalentTo(s_task3NullableElements);
-        s_task3Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task3Nullable.Contains(key)).Should().HaveCount(23); // CryptOptions..ctor(schema) is visited twice
+        failures.Should().BeEquivalentTo(s_cryptClientNullableElements);
+        s_cryptClientNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_cryptClientNullable.Contains(key)).Should().HaveCount(23); // CryptOptions..ctor(schema) is visited twice
     }
 
     [Fact]
-    public void Task3_crypt_client_and_kms_pins()
+    public void CryptClient_and_kms_pins()
     {
         Property(typeof(CryptClient), "CryptSharedLibraryVersion").ReadState.Should().Be(NullabilityState.Nullable);
         AssertParameters(
@@ -704,7 +704,7 @@ public class NullableEncryptionProjectContractTests
     {
         using var cryptClient = CreateLocalCryptClient();
 
-        cryptClient.CryptSharedLibraryVersion.Should().BeNull(); // O6 (a): crypt_shared is not configured
+        cryptClient.CryptSharedLibraryVersion.Should().BeNull(); // crypt_shared is not configured
     }
 
     [Fact]
@@ -756,16 +756,16 @@ public class NullableEncryptionProjectContractTests
         context.State.Should().Be(CryptContext.StateCode.MONGOCRYPT_CTX_NEED_KMS);
         using var request = context.GetNextKmsMessageRequest();
         request.Should().NotBeNull();
-        request.Endpoint.Should().NotBeNullOrEmpty(); // O6 (a)
-        request.KmsProvider.Should().Be("aws"); // O6 (a)
+        request.Endpoint.Should().NotBeNullOrEmpty();
+        request.KmsProvider.Should().Be("aws");
         using var message = request.GetMessage();
         message.ToArray().Should().NotBeEmpty();
     }
 
-    // ---- Task 4: controllers, KMS stream factory and mongocryptd factory ----
+    // ---- controllers, KMS stream factory and mongocryptd factory ----
 
-    // every type declared in the 5 Task 4 files (the private NetworkStreamFactory is nested in LibMongoCryptControllerBase)
-    private static Type[] Task4Types() =>
+    // every type declared in the 5 files (the private NetworkStreamFactory is nested in LibMongoCryptControllerBase)
+    private static Type[] ControllerTypes() =>
         new[]
         {
             "LibMongoCryptControllerBase", "LibMongoCryptControllerBase+NetworkStreamFactory", "AutoEncryptionLibMongoCryptController",
@@ -773,12 +773,12 @@ public class NullableEncryptionProjectContractTests
         }.Select(EncryptionType).ToArray();
 
     // the only nullable positions: the optional KMS connector (null connects directly), the database name of the state
-    // machine (decryption and the explicit contexts pass null, O6 (c)), the ProcessStates result (null for a DONE without
-    // READY, O2), ToBsonIfNotNull (O1), the auto controller's optional internal and metadata clients and crypt_shared
-    // version, the explicit controller's key lookups (null for a missing key) and optional options (O4) and blank
+    // machine (decryption and the explicit contexts pass null), the ProcessStates result (null for a DONE without
+    // READY), ToBsonIfNotNull, the auto controller's optional internal and metadata clients and crypt_shared
+    // version, the explicit controller's key lookups (null for a missing key) and optional options and blank
     // alternate key names, the connector result checked by EnsureConnectResult, and the mongocryptd factory's optional
-    // inputs and out values (O1: [NotNullWhen(true)])
-    private static readonly string[] s_task4Nullable =
+    // inputs and out values ([NotNullWhen(true)])
+    private static readonly string[] s_controllerNullable =
     {
         "LibMongoCryptControllerBase..ctor(kmsConnector)",
         "LibMongoCryptControllerBase.ProcessState(databaseName)", "LibMongoCryptControllerBase.ProcessStateAsync(databaseName)",
@@ -806,7 +806,7 @@ public class NullableEncryptionProjectContractTests
     };
 
     // the async twins of the nullable results: Task<byte[]?> and Task<BsonDocument?>
-    private static readonly string[] s_task4NullableElements =
+    private static readonly string[] s_controllerNullableElements =
     {
         "LibMongoCryptControllerBase.ProcessStatesAsync() nested Byte[] is Nullable",
         "ExplicitEncryptionLibMongoCryptController.AddAlternateKeyNameAsync() nested BsonDocument is Nullable",
@@ -816,17 +816,17 @@ public class NullableEncryptionProjectContractTests
     };
 
     [Fact]
-    public void Task4_controllers_and_factories_reflection_sweep()
+    public void Controllers_and_factories_reflection_sweep()
     {
-        var types = Task4Types();
+        var types = ControllerTypes();
 
         var failures = new List<string>();
-        var visited = SweepAll(types, s_task4Nullable, failures);
+        var visited = SweepAll(types, s_controllerNullable, failures);
 
         visited.Should().HaveCount(178); // every reference position of the 6 types (independent of the annotations)
-        failures.Should().BeEquivalentTo(s_task4NullableElements);
-        s_task4Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task4Nullable.Contains(key)).Should().HaveCount(s_task4Nullable.Length);
+        failures.Should().BeEquivalentTo(s_controllerNullableElements);
+        s_controllerNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_controllerNullable.Contains(key)).Should().HaveCount(s_controllerNullable.Length);
     }
 
     // The implementer's members carry the interface's nullability, nested type arguments included (CS8766/CS8767 otherwise).
@@ -861,7 +861,7 @@ public class NullableEncryptionProjectContractTests
     }
 
     [Fact]
-    public void Task4_interface_parity()
+    public void Controllers_interface_parity()
     {
         var autoController = EncryptionType("AutoEncryptionLibMongoCryptController");
         AssertInterfaceParity(autoController, typeof(IAutoEncryptionLibMongoCryptController));
@@ -872,21 +872,21 @@ public class NullableEncryptionProjectContractTests
     }
 
     [Fact]
-    public void Task4_controllers_and_factories_pins()
+    public void Controllers_and_factories_pins()
     {
         var controllerBase = EncryptionType("LibMongoCryptControllerBase");
         var processStates = Methods(controllerBase, "ProcessStates").Single();
-        Return(processStates).ReadState.Should().Be(NullabilityState.Nullable); // O2
+        Return(processStates).ReadState.Should().Be(NullabilityState.Nullable);
         AssertParameters(processStates, "databaseName");
         var processStatesAsync = Methods(controllerBase, "ProcessStatesAsync").Single();
-        GenericArgumentStates(Return(processStatesAsync)).Should().Equal(NullabilityState.Nullable); // O2
+        GenericArgumentStates(Return(processStatesAsync)).Should().Equal(NullabilityState.Nullable);
         AssertParameters(processStatesAsync, "databaseName");
-        AssertParameters(Methods(controllerBase, "ProcessState").Single(), "databaseName"); // O6 (c)
+        AssertParameters(Methods(controllerBase, "ProcessState").Single(), "databaseName");
         AssertParameters(Methods(controllerBase, "ProcessStateAsync").Single(), "databaseName");
         var toBsonIfNotNull = Methods(controllerBase, "ToBsonIfNotNull").Single();
         Return(toBsonIfNotNull).ReadState.Should().Be(NullabilityState.Nullable);
         AssertParameters(toBsonIfNotNull, "value");
-        FlowAttributes(toBsonIfNotNull.ReturnParameter).Should().Equal("NotNullIfNotNullAttribute(value)"); // O1
+        FlowAttributes(toBsonIfNotNull.ReturnParameter).Should().Equal("NotNullIfNotNullAttribute(value)");
         AssertParameters(controllerBase.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single(), "kmsConnector");
         Property(controllerBase, "KeyVaultClient").ReadState.Should().Be(NullabilityState.NotNull);
 
@@ -906,9 +906,9 @@ public class NullableEncryptionProjectContractTests
             GenericArgumentStates(Return(Methods(explicitController, name + "Async").Single())).Should().Equal(new[] { NullabilityState.Nullable }, name + "Async");
         }
 
-        AssertParameters(Methods(explicitController, "CreateDataKey").Single(), "dataKeyOptions"); // O4
+        AssertParameters(Methods(explicitController, "CreateDataKey").Single(), "dataKeyOptions");
         AssertParameters(Methods(explicitController, "CreateDataKeyAsync").Single(), "dataKeyOptions");
-        AssertParameters(Methods(explicitController, "RewrapManyDataKey").Single(), "options"); // O4
+        AssertParameters(Methods(explicitController, "RewrapManyDataKey").Single(), "options");
         AssertParameters(Methods(explicitController, "RewrapManyDataKeyAsync").Single(), "options");
         AssertParameters(explicitController.GetConstructors().Single());
         Return(Methods(explicitController, "DecryptField").Single()).ReadState.Should().Be(NullabilityState.NotNull);
@@ -925,7 +925,7 @@ public class NullableEncryptionProjectContractTests
         AssertParameters(shouldBeSpawned, "path", "args");
         foreach (var parameter in shouldBeSpawned.GetParameters())
         {
-            FlowAttributes(parameter).Should().Equal(new[] { "NotNullWhenAttribute(True)" }, parameter.Name); // O1
+            FlowAttributes(parameter).Should().Equal(new[] { "NotNullWhenAttribute(True)" }, parameter.Name);
         }
 
         AssertParameters(Methods(typeof(MongocryptdFactory), "StartProcess").Single());
@@ -981,18 +981,18 @@ public class NullableEncryptionProjectContractTests
         args.Should().BeNull();
     }
 
-    // ---- Task 5: public facade: ClientEncryption, CsfleSchemaBuilder and the extension registration ----
+    // ---- public facade: ClientEncryption, CsfleSchemaBuilder and the extension registration ----
 
-    // every public type declared in the 3 Task 5 files
-    private static readonly Type[] s_task5Types =
+    // every public type declared in the 3 files
+    private static readonly Type[] s_facadeTypes =
     {
         typeof(ClientEncryption), typeof(CsfleSchemaBuilder), typeof(EncryptedCollectionBuilder<>), typeof(ExtensionManagerExtensions)
     };
 
     // the only nullable positions: the key lookups (null for a missing key; their async twins are below), the optional
-    // data key options, rewrap options and master key (O4) and the optional BSON types of a property (null renders no
+    // data key options, rewrap options and master key and the optional BSON types of a property (null renders no
     // bsonType)
-    private static readonly string[] s_task5Nullable =
+    private static readonly string[] s_facadeNullable =
     {
         "ClientEncryption.AddAlternateKeyName()", "ClientEncryption.GetKey()", "ClientEncryption.GetKeyByAlternateKeyName()",
         "ClientEncryption.RemoveAlternateKeyName()",
@@ -1003,7 +1003,7 @@ public class NullableEncryptionProjectContractTests
     };
 
     // the async twins of the nullable key lookups: Task<BsonDocument?>
-    private static readonly string[] s_task5NullableElements =
+    private static readonly string[] s_facadeNullableElements =
     {
         "ClientEncryption.AddAlternateKeyNameAsync() nested BsonDocument is Nullable",
         "ClientEncryption.GetKeyAsync() nested BsonDocument is Nullable",
@@ -1012,19 +1012,19 @@ public class NullableEncryptionProjectContractTests
     };
 
     [Fact]
-    public void Task5_public_facade_reflection_sweep()
+    public void Facade_public_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = Sweep(s_task5Types, s_task5Nullable, failures);
+        var visited = Sweep(s_facadeTypes, s_facadeNullable, failures);
 
-        failures.Should().BeEquivalentTo(s_task5NullableElements);
-        s_task5Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Count(key => s_task5Nullable.Contains(key)).Should().Be(13); // 4 results, 6 O4 parameters, 3 bsonTypes (2 Property overloads)
+        failures.Should().BeEquivalentTo(s_facadeNullableElements);
+        s_facadeNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Count(key => s_facadeNullable.Contains(key)).Should().Be(13); // 4 results, 6 optional-option parameters, 3 bsonTypes (2 Property overloads)
         visited.Should().HaveCount(91); // every reference position of the 4 public types (independent of the annotations)
     }
 
     [Fact]
-    public void Task5_ClientEncryption_sync_async_pairs_are_annotated_identically()
+    public void Facade_ClientEncryption_sync_async_pairs_are_annotated_identically()
     {
         var methods = typeof(ClientEncryption).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
         var pairs = methods
@@ -1043,7 +1043,7 @@ public class NullableEncryptionProjectContractTests
     }
 
     [Fact]
-    public void Task5_non_public_members()
+    public void Facade_non_public_members()
     {
         var ensureEncryptedData = Methods(typeof(ClientEncryption), "EnsureEncryptedData").Single();
         AssertParameters(ensureEncryptedData, "encryptedValue");
@@ -1073,7 +1073,7 @@ public class NullableEncryptionProjectContractTests
         Return(Methods(builder, "MapCsfleEncryptionAlgorithmToString").Single()).ReadState.Should().Be(NullabilityState.NotNull);
     }
 
-    private class Task5Document
+    private class FacadeDocument
     {
         public string Ssn { get; set; }
     }
@@ -1084,9 +1084,9 @@ public class NullableEncryptionProjectContractTests
         var collectionNamespace = CollectionNamespace.FromFullName("db.people");
         var keyId = Guid.Parse("6f4af470-00d1-401f-ac39-f45902a0c0c8");
 
-        var schema = CsfleSchemaBuilder.Create(b => b.Encrypt<Task5Document>(collectionNamespace, e => e.Property(x => x.Ssn, BsonType.String, EncryptionAlgorithm.AEAD_AES_256_CBC_HMAC_SHA_512_Deterministic, keyId))).Build();
-        var withoutBsonType = CsfleSchemaBuilder.Create(b => b.Encrypt<Task5Document>(collectionNamespace, e => e.Property(x => x.Ssn, bsonTypes: null, algorithm: EncryptionAlgorithm.AEAD_AES_256_CBC_HMAC_SHA_512_Random))).Build();
-        var defaultsOnly = CsfleSchemaBuilder.Create(b => b.Encrypt<Task5Document>(collectionNamespace, e => e.Property("ssn").PatternProperty("^x"))).Build();
+        var schema = CsfleSchemaBuilder.Create(b => b.Encrypt<FacadeDocument>(collectionNamespace, e => e.Property(x => x.Ssn, BsonType.String, EncryptionAlgorithm.AEAD_AES_256_CBC_HMAC_SHA_512_Deterministic, keyId))).Build();
+        var withoutBsonType = CsfleSchemaBuilder.Create(b => b.Encrypt<FacadeDocument>(collectionNamespace, e => e.Property(x => x.Ssn, bsonTypes: null, algorithm: EncryptionAlgorithm.AEAD_AES_256_CBC_HMAC_SHA_512_Random))).Build();
+        var defaultsOnly = CsfleSchemaBuilder.Create(b => b.Encrypt<FacadeDocument>(collectionNamespace, e => e.Property("ssn").PatternProperty("^x"))).Build();
 
         schema.Keys.Should().Equal("db.people");
         schema["db.people"].Should().Be(BsonDocument.Parse("""{ "bsonType" : "object", "properties" : { "Ssn" : { "encrypt" : { "bsonType" : "string", "algorithm" : "AEAD_AES_256_CBC_HMAC_SHA_512-Deterministic", "keyId" : [{ "$binary" : { "base64" : "b0r0cADRQB+sOfRZAqDAyA==", "subType" : "04" } }] } } } }"""));
@@ -1099,8 +1099,8 @@ public class NullableEncryptionProjectContractTests
     {
         var collectionNamespace = CollectionNamespace.FromFullName("db.people");
 
-        Record.Exception(() => CsfleSchemaBuilder.Create(b => b.Encrypt<Task5Document>(collectionNamespace, e => e.EncryptMetadata()))).Should().BeOfType<ArgumentException>();
-        Record.Exception(() => CsfleSchemaBuilder.Create(b => b.Encrypt<Task5Document>(collectionNamespace, e => e.Property(x => x.Ssn, bsonTypes: Array.Empty<BsonType>()))))
+        Record.Exception(() => CsfleSchemaBuilder.Create(b => b.Encrypt<FacadeDocument>(collectionNamespace, e => e.EncryptMetadata()))).Should().BeOfType<ArgumentException>();
+        Record.Exception(() => CsfleSchemaBuilder.Create(b => b.Encrypt<FacadeDocument>(collectionNamespace, e => e.Property(x => x.Ssn, bsonTypes: Array.Empty<BsonType>()))))
             .Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("bsonTypes");
         Record.Exception(() => CsfleSchemaBuilder.Create(_ => { }).Build()).Should().BeOfType<InvalidOperationException>();
     }

@@ -908,7 +908,7 @@ public class NullableIOContractTests
         accelerator.GetElementNameBytes(12345).Should().Equal(Encoding.ASCII.GetBytes("12345"));
     }
 
-    // ---- Task 4: reader/writer bases, settings, bookmarks, contexts ----
+    // ---- Reader/writer bases, settings, bookmarks, contexts ----
 
     private static NullabilityInfo Prop(Type type, string name, BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
     {
@@ -1860,7 +1860,7 @@ public class NullableIOContractTests
         {
             Param(parser, 0).WriteState.Should().Be(NullabilityState.NotNull, parser.Name);
             var exception = Assert.Throws<TargetInvocationException>(() => parser.Invoke(null, new object[] { null }));
-            // Decimal128.Parse(null) throws FormatException (unchanged by the annotation pass); every other parser throws ArgumentNullException
+            // Decimal128.Parse(null) throws FormatException (unchanged by the nullable annotations); every other parser throws ArgumentNullException
             exception.InnerException.Should().BeOfType(parser.Name == "ToDecimal128" ? typeof(FormatException) : typeof(ArgumentNullException), parser.Name);
         }
 

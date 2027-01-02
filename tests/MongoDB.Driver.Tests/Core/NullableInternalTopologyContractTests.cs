@@ -43,7 +43,7 @@ using Xunit;
 namespace MongoDB.Driver.Tests.Core;
 
 // Contract tests for the nullable rollout of the Driver's internal Core/Connections, Core/Servers and Core/Clusters
-// types (Pass 2c): annotations that encode a deliberate decision must be visible through reflection. Every type here
+// types: annotations that encode a deliberate decision must be visible through reflection. Every type here
 // is internal (reached through the test project's InternalsVisibleTo, or through BindingFlags.NonPublic for private
 // members). These tests never connect to a server, never open a socket or a connection, start no thread,
 // dispose every timer they create (HeartbeatDelay),
@@ -240,7 +240,7 @@ public class NullableInternalTopologyContractTests
     // The implementer's members carry the interface's nullability, nested type arguments included (tuple elements of a
     // value-tuple result too) and the flow attributes (CS8764-CS8767/CS8633 otherwise). The widened parameters, keyed
     // "Method(parameter)", are the deliberate exceptions: Nullable on the implementer and NotNull on the interface (a
-    // nullable field-like event implementing a non-null interface event, C7; the compiler accepts the wider parameter).
+    // nullable field-like event implementing a non-null interface event; the compiler accepts the wider parameter).
     private static void AssertInterfaceParity(Type implementer, Type @interface, params string[] widenedParameters)
     {
         var map = implementer.GetInterfaceMap(@interface);
@@ -288,25 +288,25 @@ public class NullableInternalTopologyContractTests
         widenedSeen.Should().BeEquivalentTo(widenedParameters, $"every widened parameter of {implementer.Name} vs {@interface.Name} should exist");
     }
 
-    // ---- Task 1: Core/Connections contracts, client metadata and handshake helpers ----
+    // ---- Core/Connections contracts, client metadata and handshake helpers ----
 
-    // every type declared in the 9 Task 1 files (IConnection.cs also declares IConnectionHandle, and
+    // every type declared in the 9 source files of this area (IConnection.cs also declares IConnectionHandle, and
     // IConnectionInitializer.cs declares ConnectionInitializerContext)
-    private static readonly Type[] s_task1Types =
+    private static readonly Type[] s_connectionTypes =
     {
         typeof(IConnection), typeof(IConnectionHandle), typeof(IConnectionFactory), typeof(IConnectionInitializer),
         typeof(ConnectionInitializerContext), typeof(ConnectionDescriptionExtensions), typeof(KeepAliveValues),
         typeof(ClientMetadata), typeof(ClientDocumentHelper), typeof(HelloHelper), typeof(ConnectionInitializer)
     };
 
-    // the nullable reference positions: C1 (a connection has no description until Open completes, and IsInitialized
-    // accepts that), the message encoder settings (the hello and getLastError protocols pass null; Task 2 Ruling,
-    // review finding I1), the optional authenticator (null without a credential), C9 (no Stable API declared, no topology
-    // version outside streaming hello, ClientMetadata's optional application name and library info), C5 (the
-    // environment-variable helpers), the nullable optional inputs that the ClientDocumentHelper bodies test, and the
+    // the nullable reference positions: the connection description (a connection has none until Open completes, and
+    // IsInitialized accepts that), the message encoder settings (the hello and getLastError protocols pass null),
+    // the optional authenticator (null without a credential), the optional handshake values (no Stable API declared, no
+    // topology version outside streaming hello, ClientMetadata's optional application name and library info), the
+    // environment-variable helpers, the nullable optional inputs that the ClientDocumentHelper bodies test, and the
     // client document itself, which is null when the 512-byte truncation cannot shrink it enough (the hello then
     // carries no "client" element)
-    private static readonly string[] s_task1Nullable =
+    private static readonly string[] s_connectionNullable =
     {
         "IConnection.Description",
         "IConnection.ReceiveMessage(messageEncoderSettings)", "IConnection.ReceiveMessageAsync(messageEncoderSettings)",
@@ -336,21 +336,21 @@ public class NullableInternalTopologyContractTests
         "ConnectionInitializer.CreateInitialHelloCommand(authenticator)", "ConnectionInitializer.CreateAuthenticator()"
     };
 
-    // C5: the cached environment document is null outside FaaS and AI-agent environments
-    private static readonly string[] s_task1NullableNested =
+    // the cached environment document is null outside FaaS and AI-agent environments
+    private static readonly string[] s_connectionNullableNested =
     {
         "ClientDocumentHelper.s_envDocument nested BsonDocument is Nullable"
     };
 
     [Fact]
-    public void Task1_reflection_sweep()
+    public void Connection_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(s_task1Types, s_task1Nullable, failures);
+        var visited = SweepAll(s_connectionTypes, s_connectionNullable, failures);
 
-        failures.Should().BeEquivalentTo(s_task1NullableNested);
-        s_task1Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task1Nullable.Contains(key)).Should().HaveCount(s_task1Nullable.Length + 3); // three CreateClientDocument keys twice
+        failures.Should().BeEquivalentTo(s_connectionNullableNested);
+        s_connectionNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_connectionNullable.Contains(key)).Should().HaveCount(s_connectionNullable.Length + 3); // three CreateClientDocument keys twice
         visited.Should().HaveCount(162); // every reference position of the 11 types (independent of the annotations), counted by hand:
         // IConnection 24, IConnectionHandle 1, IConnectionFactory 4, IConnectionInitializer 14, ConnectionInitializerContext 4,
         // ConnectionDescriptionExtensions 1, KeepAliveValues 1, ClientMetadata 8, ClientDocumentHelper 49 (7 fields, 42 method
@@ -358,9 +358,9 @@ public class NullableInternalTopologyContractTests
     }
 
     [Fact]
-    public void Task1_pins()
+    public void Connection_pins()
     {
-        // C1: no description until Open completes; the other connection members are non-null
+        // no description until Open completes; the other connection members are non-null
         Property(typeof(IConnection), "Description").ReadState.Should().Be(NullabilityState.Nullable);
         foreach (var name in new[] { "ConnectionId", "EndPoint", "Settings" })
         {
@@ -370,7 +370,7 @@ public class NullableInternalTopologyContractTests
         AssertParameters(Methods(typeof(IConnection), "CompleteCommandActivityWithException").Single()); // callers pass the caught exception
         foreach (var name in new[] { "ReceiveMessage", "ReceiveMessageAsync", "SendMessage", "SendMessageAsync" })
         {
-            AssertParameters(Methods(typeof(IConnection), name).Single(), "messageEncoderSettings"); // Task 2 Ruling (I1)
+            AssertParameters(Methods(typeof(IConnection), name).Single(), "messageEncoderSettings"); // the hello and getLastError protocols pass null
         }
 
         Return(Methods(typeof(IConnectionHandle), "Fork").Single()).ReadState.Should().Be(NullabilityState.NotNull);
@@ -387,13 +387,13 @@ public class NullableInternalTopologyContractTests
             (method.ReturnType.IsGenericType ? result.GenericTypeArguments.Single() : result).ReadState.Should().Be(NullabilityState.NotNull, method.Name);
         }
 
-        // C9: ClientMetadata's optional application name and library info; Append is guarded; the client document is
+        // ClientMetadata's optional application name and library info; Append is guarded; the client document is
         // null when the truncation cannot shrink it below 512 bytes
         AssertParameters(typeof(ClientMetadata).GetConstructors().Single(), "applicationName", "libraryInfo");
         AssertParameters(Methods(typeof(ClientMetadata), "Append").Single());
         Return(Methods(typeof(ClientMetadata), "GetClientDocument").Single()).ReadState.Should().Be(NullabilityState.Nullable);
 
-        // C10: the six static fields stay non-null through [MemberNotNull] on Initialize (called by the static constructor);
+        // the six static fields stay non-null through [MemberNotNull] on Initialize (called by the static constructor);
         // six single-member attributes, because the params string[] constructor is not CLS-compliant (CS3016)
         var initialize = Methods(typeof(ClientDocumentHelper), "Initialize").Single();
         initialize.CustomAttributes.Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis")
@@ -407,7 +407,7 @@ public class NullableInternalTopologyContractTests
         }
 
         GenericArgumentStates(Field(typeof(ClientDocumentHelper), "s_envDocument")).Should().Equal(NullabilityState.Nullable);
-        AssertParameters(Methods(typeof(ClientDocumentHelper), "SetEnvironmentVariableProvider").Single()); // test seams (row 80)
+        AssertParameters(Methods(typeof(ClientDocumentHelper), "SetEnvironmentVariableProvider").Single()); // test seams
         AssertParameters(Methods(typeof(ClientDocumentHelper), "SetFileSystemProvider").Single());
 
         // the client document builders: nullable optional inputs, nullable results (the 512-byte truncation)
@@ -428,7 +428,7 @@ public class NullableInternalTopologyContractTests
         Return(removeUntil).ReadState.Should().Be(NullabilityState.Nullable);
         Return(Methods(typeof(ClientDocumentHelper), "GetPlatformString").Single()).ReadState.Should().Be(NullabilityState.NotNull);
 
-        // the C5 environment-variable helpers (GetAgent and GetNormalizedEnvironmentVariable, and the CreateEnvDocument
+        // the environment-variable helpers (GetAgent and GetNormalizedEnvironmentVariable, and the CreateEnvDocument
         // local functions, which the sweep skips); TruncateToUtf8ByteCount is non-null in and out
         Return(Methods(typeof(ClientDocumentHelper), "GetAgent").Single()).ReadState.Should().Be(NullabilityState.Nullable);
         var getNormalized = Methods(typeof(ClientDocumentHelper), "GetNormalizedEnvironmentVariable").Single();
@@ -451,7 +451,7 @@ public class NullableInternalTopologyContractTests
         AssertParameters(localFunctions["TryRemoveElement"]);
         AssertParameters(localFunctions["TryRemoveAllElementsExcept"]);
 
-        // the Try* rule on the private type probe; GetAssemblyVersion stays string (MongoTelemetry stores it in a string field)
+        // the Try* pattern on the private type probe; GetAssemblyVersion stays string (MongoTelemetry stores it in a string field)
         var tryGetType = Methods(typeof(ClientDocumentHelper), "TryGetType").Single();
         AssertParameters(tryGetType, "type");
         FlowAttributes(tryGetType.GetParameters().Single(p => p.Name == "type")).Should().Equal("NotNullWhenAttribute(True)");
@@ -459,7 +459,7 @@ public class NullableInternalTopologyContractTests
         Return(getAssemblyVersion).ReadState.Should().Be(NullabilityState.NotNull);
         AssertParameters(getAssemblyVersion);
 
-        // HelloHelper (C9): no Stable API declared, no topology version outside streaming hello, no authenticator
+        // HelloHelper: no Stable API declared, no topology version outside streaming hello, no authenticator
         // without a credential; the client document may be absent (see GetClientDocument)
         AssertParameters(Methods(typeof(HelloHelper), "CreateCommand").Single(), "serverApi", "topologyVersion");
         AssertParameters(Methods(typeof(HelloHelper), "CreateProtocol").Single(), "serverApi");
@@ -473,7 +473,7 @@ public class NullableInternalTopologyContractTests
 
         Return(Methods(typeof(HelloHelper), "GetResultAsync").Single()).GenericTypeArguments.Single().ReadState.Should().Be(NullabilityState.NotNull);
 
-        // ConnectionInitializer: ServerApi? (C9) and the private IAuthenticator? positions; the collaborators are guarded
+        // ConnectionInitializer: ServerApi? and the private IAuthenticator? positions; the collaborators are guarded
         Field(typeof(ConnectionInitializer), "_serverApi").ReadState.Should().Be(NullabilityState.Nullable);
         AssertParameters(typeof(ConnectionInitializer).GetConstructors().Single(), "serverApi");
         AssertParameters(Methods(typeof(ConnectionInitializer), "CreateGetLastErrorProtocol").Single(), "serverApi");
@@ -487,11 +487,11 @@ public class NullableInternalTopologyContractTests
     }
 
     [Fact]
-    public void Task1_interface_parity()
+    public void Connection_interface_parity()
     {
         AssertInterfaceParity(typeof(ConnectionInitializer), typeof(IConnectionInitializer));
 
-        // C1: the 2b pooled handles already declare ConnectionDescription? (B8), so they now match IConnection
+        // the pooled connection handles declare ConnectionDescription?, so they match IConnection
         var acquiredConnectionType = typeof(ExclusiveConnectionPool).GetNestedType("AcquiredConnection", BindingFlags.NonPublic);
         AssertInterfaceParity(typeof(ExclusiveConnectionPool.PooledConnection), typeof(IConnection));
         AssertInterfaceParity(acquiredConnectionType, typeof(IConnection));
@@ -581,7 +581,7 @@ public class NullableInternalTopologyContractTests
         ClientDocumentHelper.RemoveOptionalFieldsUntilDocumentIsLessThan512Bytes(null).Should().BeNull();
     }
 
-    // ---- Task 2: stream factories, command event helper and BinaryConnection ----
+    // ---- stream factories, command event helper and BinaryConnection ----
 
     private const BindingFlags AllDeclared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
@@ -592,8 +592,8 @@ public class NullableInternalTopologyContractTests
         return nested;
     }
 
-    // every type declared in the 6 Task 2 files, the private nested helpers included
-    private static Type[] Task2Types() => new[]
+    // every type declared in the 6 source files of this area, the private nested helpers included
+    private static Type[] BinaryConnectionTypes() => new[]
     {
         typeof(Socks5Helper), typeof(Socks5ProxyStreamFactory),
         typeof(TcpStreamFactory), Nested(typeof(TcpStreamFactory), "PreferredAddressFamilyComparer"),
@@ -603,13 +603,13 @@ public class NullableInternalTopologyContractTests
         typeof(BinaryConnectionFactory)
     };
 
-    // the nullable reference positions: C1 (no description until Open completes), the state that Open assigns
-    // (stream, initializer context, open task), C2/C9 (no logger factory when logging is not configured, no tracing
+    // the nullable reference positions: the connection description (none until Open completes), the state that Open assigns
+    // (stream, initializer context, open task), the optional handshake and telemetry values (no logger factory when logging is not configured, no tracing
     // options, no Stable API declared), the exceptions WrapExceptionIfRequired does not wrap, the helpers' stopwatches
     // (started by the first helper call, not the constructor), the command state dictionary and activity (created on
     // demand), the optional reply and session id, the BCL IComparer<T> shape, and the message encoder settings that
-    // IConnection now takes as MessageEncoderSettings? (Ruling, review finding I1: the hello and getLastError protocols pass null)
-    private static readonly string[] s_task2Nullable =
+    // IConnection takes as MessageEncoderSettings? (the hello and getLastError protocols pass null)
+    private static readonly string[] s_binaryConnectionNullable =
     {
         "BinaryConnection._connectionInitializerContext", "BinaryConnection._description", "BinaryConnection._openTask", "BinaryConnection._stream",
         "BinaryConnection.Description",
@@ -631,14 +631,15 @@ public class NullableInternalTopologyContractTests
     };
 
     [Fact]
-    public void Task2_reflection_sweep()
+    public void BinaryConnection_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(Task2Types(), s_task2Nullable, failures);
+        var visited = SweepAll(BinaryConnectionTypes(), s_binaryConnectionNullable, failures);
 
         failures.Should().BeEmpty();
-        s_task2Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task2Nullable.Contains(key)).Should().HaveCount(s_task2Nullable.Length + 1); // CompressMessage(messageEncoderSettings) twice
+        s_binaryConnectionNullable.Should().OnlyContain(key => visited.Contains(key));
+        // CompressMessage(messageEncoderSettings) twice
+        visited.Where(key => s_binaryConnectionNullable.Contains(key)).Should().HaveCount(s_binaryConnectionNullable.Length + 1);
         visited.Should().HaveCount(222); // every reference position of the 13 types (independent of the annotations), counted by hand:
         // Socks5Helper 19, Socks5ProxyStreamFactory 8, TcpStreamFactory 20, PreferredAddressFamilyComparer 2, CommandEventHelper 45
         // (3 fields, 42 method positions), CommandState 3, ExpectedResponseType 0, BinaryConnection 77 (14 fields, 4 properties,
@@ -646,9 +647,9 @@ public class NullableInternalTopologyContractTests
     }
 
     [Fact]
-    public void Task2_pins()
+    public void BinaryConnection_pins()
     {
-        // C1 and the state Open assigns; the handshake collaborators are guarded
+        // the connection description and the state Open assigns; the handshake collaborators are guarded
         Property(typeof(BinaryConnection), "Description").ReadState.Should().Be(NullabilityState.Nullable);
         foreach (var name in new[] { "_description", "_stream", "_connectionInitializerContext", "_openTask" })
         {
@@ -666,7 +667,7 @@ public class NullableInternalTopologyContractTests
         s_context.Create(sentMessage).WriteState.Should().Be(NullabilityState.Nullable);
         s_context.Create(sentMessage).ReadState.Should().Be(NullabilityState.NotNull);
 
-        // C2/C9 on the factory
+        // the optional Stable API, logger factory and tracing options of the factory
         AssertParameters(typeof(BinaryConnectionFactory).GetConstructors().Single(), "serverApi", "loggerFactory", "tracingOptions");
         Field(typeof(BinaryConnectionFactory), "_loggerFactory").ReadState.Should().Be(NullabilityState.Nullable);
         Field(typeof(BinaryConnectionFactory), "_tracingOptions").ReadState.Should().Be(NullabilityState.Nullable);
@@ -709,7 +710,7 @@ public class NullableInternalTopologyContractTests
     }
 
     [Fact]
-    public void Task2_interface_parity()
+    public void BinaryConnection_interface_parity()
     {
         AssertInterfaceParity(typeof(BinaryConnection), typeof(IConnection));
         AssertInterfaceParity(typeof(BinaryConnectionFactory), typeof(IConnectionFactory));
@@ -751,7 +752,7 @@ public class NullableInternalTopologyContractTests
     [Fact]
     public void HelloHelper_CreateProtocol_passes_null_message_encoder_settings_to_the_connection()
     {
-        // the source of the null behind IConnection's MessageEncoderSettings? (Ruling, review finding I1): the hello
+        // the source of the null behind IConnection's MessageEncoderSettings?: the hello
         // protocol is built without encoder settings and CommandWireProtocol forwards its field to Send/ReceiveMessage
         var protocol = HelloHelper.CreateProtocol(HelloHelper.CreateCommand(null), null);
 
@@ -774,7 +775,7 @@ public class NullableInternalTopologyContractTests
         new EndPoint[] { v4, v6 }.OrderBy(x => x, comparer).Should().Equal(v6, v4);
     }
 
-    // ---- Task 3: server monitoring (server monitor, round-trip-time monitor, heartbeat delay) ----
+    // ---- server monitoring (server monitor, round-trip-time monitor, heartbeat delay) ----
 
     private static MethodInfo LocalFunction(Type type, string name) =>
         type.GetMethods(AllDeclared).Single(m => m.Name.Contains("g__" + name + "|"));
@@ -782,9 +783,9 @@ public class NullableInternalTopologyContractTests
     private static ServerMonitorSettings CreateServerMonitorSettings() =>
         new ServerMonitorSettings(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10), Timeout.InfiniteTimeSpan);
 
-    // every type declared in the 7 Task 3 files (RoundTripTimeMonitor.cs also declares IRoundTripTimeMonitor), the
+    // every type declared in the 7 source files of this area (RoundTripTimeMonitor.cs also declares IRoundTripTimeMonitor), the
     // private nested ServerMonitor.State included
-    private static Type[] Task3Types() => new[]
+    private static Type[] ServerMonitorTypes() => new[]
     {
         typeof(IServerMonitor), typeof(IServerMonitorFactory), typeof(ServerMonitorSettings), typeof(HeartbeatDelay),
         typeof(IRoundTripTimeMonitor), typeof(RoundTripTimeMonitor),
@@ -792,11 +793,11 @@ public class NullableInternalTopologyContractTests
         typeof(ServerMonitorFactory)
     };
 
-    // the nullable reference positions: C2 (no logger factory or logger when logging is not configured), C9 (no Stable
-    // API declared), C5 (the optional environment-variable provider), the state a monitor assigns after construction
+    // the nullable reference positions: the logger factory and logger (none when logging is not configured), the Stable API
+    // (none declared), the optional environment-variable provider, the state a monitor assigns after construction
     // (the heartbeat connection, the heartbeat delay and the monitor threads), the optional hello result
     // IsUsingStreamingProtocol tests with ?. and the TimerCallback state (the timer is created with a null state)
-    private static readonly string[] s_task3Nullable =
+    private static readonly string[] s_serverMonitorNullable =
     {
         "ServerMonitor._connection", "ServerMonitor._heartbeatDelay", "ServerMonitor._logger", "ServerMonitor._serverApi",
         "ServerMonitor._serverMonitorThread",
@@ -811,14 +812,15 @@ public class NullableInternalTopologyContractTests
     };
 
     [Fact]
-    public void Task3_reflection_sweep()
+    public void ServerMonitor_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(Task3Types(), s_task3Nullable, failures);
+        var visited = SweepAll(ServerMonitorTypes(), s_serverMonitorNullable, failures);
 
         failures.Should().BeEmpty();
-        s_task3Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task3Nullable.Contains(key)).Should().HaveCount(s_task3Nullable.Length + 3); // three ServerMonitor constructor keys twice
+        s_serverMonitorNullable.Should().OnlyContain(key => visited.Contains(key));
+        // three ServerMonitor constructor keys twice
+        visited.Where(key => s_serverMonitorNullable.Contains(key)).Should().HaveCount(s_serverMonitorNullable.Length + 3);
         visited.Should().HaveCount(90); // every reference position of the 9 types (independent of the annotations), counted by hand:
         // IServerMonitor 2 (Description, Lock; the event accessors are compiler-generated), IServerMonitorFactory 3, ServerMonitorSettings 0
         // (value-typed positions; the synthesized record members are compiler-generated), HeartbeatDelay 4, IRoundTripTimeMonitor 0,
@@ -828,9 +830,9 @@ public class NullableInternalTopologyContractTests
     }
 
     [Fact]
-    public void Task3_pins()
+    public void ServerMonitor_pins()
     {
-        // C2/C5/C9 on both ServerMonitor constructors, the RoundTripTimeMonitor constructor and the factory
+        // the optional collaborators of both ServerMonitor constructors, the RoundTripTimeMonitor constructor and the factory
         var serverMonitorConstructors = typeof(ServerMonitor).GetConstructors();
         serverMonitorConstructors.Should().HaveCount(2);
         foreach (var constructor in serverMonitorConstructors)
@@ -855,11 +857,11 @@ public class NullableInternalTopologyContractTests
             Field(typeof(RoundTripTimeMonitor), name).ReadState.Should().Be(NullabilityState.Nullable, name);
         }
 
-        // C8: the current description is never null (the volatile-read idiom stores nothing)
+        // the current description is never null (the volatile-read idiom stores nothing)
         Field(typeof(ServerMonitor), "_currentDescription").ReadState.Should().Be(NullabilityState.NotNull);
         Property(typeof(ServerMonitor), "Description").ReadState.Should().Be(NullabilityState.NotNull);
 
-        // C7: the field-like event (and its backing field) is null until someone subscribes; the interface event stays non-null
+        // the field-like event (and its backing field) is null until someone subscribes; the interface event stays non-null
         s_context.Create(typeof(ServerMonitor).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.Nullable);
         Field(typeof(ServerMonitor), "DescriptionChanged").ReadState.Should().Be(NullabilityState.Nullable);
         s_context.Create(typeof(IServerMonitor).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.NotNull);
@@ -885,7 +887,7 @@ public class NullableInternalTopologyContractTests
     }
 
     [Fact]
-    public void Task3_interface_parity()
+    public void ServerMonitor_interface_parity()
     {
         AssertInterfaceParity(typeof(ServerMonitor), typeof(IServerMonitor), "add_DescriptionChanged(value)", "remove_DescriptionChanged(value)");
         AssertInterfaceParity(typeof(ServerMonitorFactory), typeof(IServerMonitorFactory));
@@ -973,12 +975,12 @@ public class NullableInternalTopologyContractTests
         }
     }
 
-    // ---- Task 4: cluster clock, server contracts, servers and channels ----
+    // ---- cluster clock, server contracts, servers and channels ----
 
-    // every type declared in the 10 Task 4 files (IServer.cs also declares IClusterableServer and ISelectedServer), the
+    // every type declared in the 10 source files of this area (IServer.cs also declares IClusterableServer and ISelectedServer), the
     // private nested Server.State and ServerChannel.ChannelState included (built in a method, not a static initializer,
     // so that a renamed nested type fails only the facts that use it)
-    private static Type[] Task4Types() => new[]
+    private static Type[] ServerTypes() => new[]
     {
         typeof(IClusterClock), typeof(ClusterClock),
         typeof(IServer), typeof(IClusterableServer), typeof(ISelectedServer), typeof(IClusterableServerFactory),
@@ -988,11 +990,11 @@ public class NullableInternalTopologyContractTests
     };
 
     // the nullable reference positions: the cluster time (null until the first AdvanceClusterTime) and the null-tolerant
-    // GreaterClusterTime, C9 (no Stable API declared; no response topology version), C2 (no logger factory when logging is
-    // not configured), the C7 handler's sender, the optional command response IsStaleStateChangeError reads, and the
+    // GreaterClusterTime, the Stable API (none declared), the optional response topology version, the logger factory (none
+    // when logging is not configured), the monitor event handler's sender, the optional command response IsStaleStateChangeError reads, and the
     // IChannel.Command inputs that product callers pass as null (the read preference of killCursors, the command payloads
     // and post-write action of every non-batched command, the encoder settings of endSessions)
-    private static readonly string[] s_task4Nullable =
+    private static readonly string[] s_serverNullable =
     {
         "IClusterClock.ClusterTime", "ClusterClock._clusterTime", "ClusterClock.ClusterTime",
         "ClusterClock.GreaterClusterTime(x)", "ClusterClock.GreaterClusterTime(y)", "ClusterClock.GreaterClusterTime()",
@@ -1011,14 +1013,14 @@ public class NullableInternalTopologyContractTests
     };
 
     [Fact]
-    public void Task4_reflection_sweep()
+    public void Server_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(Task4Types(), s_task4Nullable, failures);
+        var visited = SweepAll(ServerTypes(), s_serverNullable, failures);
 
         failures.Should().BeEmpty();
-        s_task4Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task4Nullable.Contains(key)).Should().HaveCount(s_task4Nullable.Length + 1); // Server.Invalidate(responseTopologyDescription) twice
+        s_serverNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_serverNullable.Contains(key)).Should().HaveCount(s_serverNullable.Length + 1); // Server.Invalidate(responseTopologyDescription) twice
         visited.Should().HaveCount(177); // every reference position of the 14 types (independent of the annotations), counted by hand:
         // IClusterClock 2, ClusterClock 6, IServer 11 (5 properties, 6 method positions; the event accessors are compiler-generated),
         // IClusterableServer 3, ISelectedServer 1, IClusterableServerFactory 4, Server 41 (8 fields, 7 properties, 7 constructor
@@ -1029,7 +1031,7 @@ public class NullableInternalTopologyContractTests
     }
 
     [Fact]
-    public void Task4_pins()
+    public void Server_pins()
     {
         // the cluster time is null until the first AdvanceClusterTime, whose argument is guarded; GreaterClusterTime
         // tolerates either input being null (and returns null only when both are), with no flow attribute (its only
@@ -1043,7 +1045,7 @@ public class NullableInternalTopologyContractTests
         Return(greaterClusterTime).ReadState.Should().Be(NullabilityState.Nullable);
         FlowAttributes(greaterClusterTime.ReturnParameter).Should().BeEmpty();
 
-        // C9: no Stable API declared; the response topology version of Invalidate
+        // no Stable API declared; the response topology version of Invalidate
         Property(typeof(IServer), "ServerApi").ReadState.Should().Be(NullabilityState.Nullable);
         Property(typeof(Server), "ServerApi").ReadState.Should().Be(NullabilityState.Nullable);
         Property(typeof(SelectedServer), "ServerApi").ReadState.Should().Be(NullabilityState.Nullable);
@@ -1062,7 +1064,7 @@ public class NullableInternalTopologyContractTests
         AssertParameters(Methods(typeof(DefaultServer), "Invalidate").Single(), "topologyVersion");
         AssertParameters(Methods(typeof(LoadBalancedServer), "Invalidate").Single(), "topologyVersion");
 
-        // C7: the field-like event (and its backing field) is null until someone subscribes; the interface event and
+        // the field-like event (and its backing field) is null until someone subscribes; the interface event and
         // SelectedServer's forwarding event stay non-null; the monitor handler's sender is object? (EventHandler<T>)
         s_context.Create(typeof(Server).GetEvent("DescriptionChanged")).ReadState.Should().Be(NullabilityState.Nullable);
         Field(typeof(Server), "DescriptionChanged").ReadState.Should().Be(NullabilityState.Nullable);
@@ -1076,12 +1078,12 @@ public class NullableInternalTopologyContractTests
         AssertParameters(Methods(typeof(DefaultServer), "ShouldInvalidateServer").Single(), "invalidatingResponseTopologyVersion");
         AssertParameters(LocalFunction(typeof(DefaultServer), "IsStaleStateChangeError"), "response", "nonStaleResponseTopologyVersion");
 
-        // C8: the current descriptions are never null (the load-balanced volatile-read idiom stores nothing)
+        // the current descriptions are never null (the load-balanced volatile-read idiom stores nothing)
         Field(typeof(DefaultServer), "_currentDescription").ReadState.Should().Be(NullabilityState.NotNull);
         Field(typeof(LoadBalancedServer), "_currentDescription").ReadState.Should().Be(NullabilityState.NotNull);
         Property(typeof(LoadBalancedServer), "Description").ReadState.Should().Be(NullabilityState.NotNull);
 
-        // the exception handlers (2b row 306) and the effective exception are non-null in and out
+        // the exception handlers and the effective exception are non-null in and out
         foreach (var name in new[] { "HandleChannelException", "HandleExceptionOnOpen", "HandleBeforeHandshakeCompletesException", "HandleAfterHandshakeCompletesException", "ShouldClearConnectionPoolForChannelException" })
         {
             AssertParameters(Methods(typeof(Server), name).Single());
@@ -1089,7 +1091,7 @@ public class NullableInternalTopologyContractTests
 
         Return(LocalFunction(typeof(Server), "GetEffectiveException")).ReadState.Should().Be(NullabilityState.NotNull);
 
-        // channels: C6 keeps the connection description non-null; GetChannel(Async) and Fork return non-null channels
+        // channels: the connection description stays non-null; GetChannel(Async) and Fork return non-null channels
         Property(typeof(ServerChannel), "ConnectionDescription").ReadState.Should().Be(NullabilityState.NotNull);
         Property(typeof(ServerChannel), "Connection").ReadState.Should().Be(NullabilityState.NotNull);
         Return(Methods(typeof(ServerChannel), "Fork").Single()).ReadState.Should().Be(NullabilityState.NotNull);
@@ -1104,7 +1106,7 @@ public class NullableInternalTopologyContractTests
             GenericArgumentStates(Return(Methods(type, "GetChannelAsync").Single())).Should().Equal(new[] { NullabilityState.NotNull }, type.Name);
         }
 
-        // C2/C9 on the factory; CreateServer is non-null in and out
+        // the optional Stable API and logger factory of the factory; CreateServer is non-null in and out
         AssertParameters(typeof(ServerFactory).GetConstructors().Single(), "serverApi", "loggerFactory");
         Field(typeof(ServerFactory), "_serverApi").ReadState.Should().Be(NullabilityState.Nullable);
         Field(typeof(ServerFactory), "_loggerFactory").ReadState.Should().Be(NullabilityState.Nullable);
@@ -1114,7 +1116,7 @@ public class NullableInternalTopologyContractTests
     }
 
     [Fact]
-    public void Task4_interface_parity()
+    public void Server_interface_parity()
     {
         AssertInterfaceParity(typeof(Server), typeof(IServer), "add_DescriptionChanged(value)", "remove_DescriptionChanged(value)");
         AssertInterfaceParity(typeof(Server), typeof(IClusterableServer));
@@ -1163,7 +1165,7 @@ public class NullableInternalTopologyContractTests
             server.ServerApi.Should().BeNull();
             server.IsInitialized.Should().BeFalse();
 
-            server.Invalidate("test", null); // no response topology version (C9)
+            server.Invalidate("test", null); // no response topology version
             server.Description.TopologyVersion.Should().BeNull();
             server.Description.ReasonChanged.Should().Be("InvalidatedBecause:test");
         }
@@ -1177,7 +1179,7 @@ public class NullableInternalTopologyContractTests
         {
             loadBalancedServer.Should().BeOfType<LoadBalancedServer>();
             loadBalancedServer.ServerApi.Should().BeNull();
-            loadBalancedServer.Description.Should().NotBeNull(); // C8: the volatile read returns the initial description
+            loadBalancedServer.Description.Should().NotBeNull(); // the volatile read returns the initial description
             loadBalancedServer.Invalidate("test", null); // a no-op in load-balanced mode
         }
         finally
@@ -1209,22 +1211,22 @@ public class NullableInternalTopologyContractTests
         Mock.Get(connection).Verify(c => c.Dispose(), Times.Once);
     }
 
-    // ---- Task 5: DNS monitoring, internal server selectors and cluster extensions ----
+    // ---- DNS monitoring, internal server selectors and cluster extensions ----
 
-    // every type declared in the 10 Task 5 files (IDnsMonitor.cs also declares the DnsMonitorState enum)
-    private static Type[] Task5Types() => new[]
+    // every type declared in the 10 source files of this area (IDnsMonitor.cs also declares the DnsMonitorState enum)
+    private static Type[] DnsAndSelectorTypes() => new[]
     {
         typeof(IClusterFactory), typeof(DnsMonitorState), typeof(IDnsMonitor), typeof(IDnsMonitorFactory), typeof(IDnsMonitoringCluster),
         typeof(DnsMonitor), typeof(DnsMonitorFactory), typeof(IClusterExtensions),
         typeof(DeprioritizedServersServerSelector), typeof(OperationsCountServerSelector), typeof(WritableServerSelector)
     };
 
-    // the nullable reference positions: the unhandled exception (null until the monitor thread fails), C9 (no
-    // srvAllowedHostsSuffix configured, so no SRV parent domain), C2 (no logger factory or logger when logging is not
+    // the nullable reference positions: the unhandled exception (null until the monitor thread fails), the SRV parent domain (none when no
+    // srvAllowedHostsSuffix is configured), the logger factory and logger (none when logging is not
     // configured), the SRV records of a failed lookup (ComputeRescanDelay tests them with ?.), the optional deprioritized
     // servers and the pinned server (none outside a sharded transaction), and the optional may-use-secondary criteria
     // (the parameterless constructor and WritableServerSelector.Instance leave it null)
-    private static readonly string[] s_task5Nullable =
+    private static readonly string[] s_dnsAndSelectorNullable =
     {
         "IDnsMonitor.UnhandledException", "IDnsMonitorFactory.CreateDnsMonitor(srvAllowedHostsSuffix)",
         "DnsMonitor._srvParentDomain", "DnsMonitor._unhandledException", "DnsMonitor.UnhandledException",
@@ -1236,14 +1238,14 @@ public class NullableInternalTopologyContractTests
     };
 
     [Fact]
-    public void Task5_reflection_sweep()
+    public void DnsAndSelector_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(Task5Types(), s_task5Nullable, failures);
+        var visited = SweepAll(DnsAndSelectorTypes(), s_dnsAndSelectorNullable, failures);
 
         failures.Should().BeEmpty();
-        s_task5Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task5Nullable.Contains(key)).Should().HaveCount(s_task5Nullable.Length);
+        s_dnsAndSelectorNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_dnsAndSelectorNullable.Contains(key)).Should().HaveCount(s_dnsAndSelectorNullable.Length);
         visited.Should().HaveCount(81); // every reference position of the 11 types (independent of the annotations), counted by hand:
         // IClusterFactory 1, DnsMonitorState 0, IDnsMonitor 2, IDnsMonitorFactory 5, IDnsMonitoringCluster 2, DnsMonitor 20 (7 fields,
         // 1 property, 7 constructor positions, 5 method positions; the lambda is compiler-generated), DnsMonitorFactory 9,
@@ -1251,7 +1253,7 @@ public class NullableInternalTopologyContractTests
     }
 
     [Fact]
-    public void Task5_pins()
+    public void DnsAndSelector_pins()
     {
         // the unhandled exception is null until the monitor thread fails; Start returns the started thread
         Property(typeof(IDnsMonitor), "UnhandledException").ReadState.Should().Be(NullabilityState.Nullable);
@@ -1260,7 +1262,7 @@ public class NullableInternalTopologyContractTests
         Return(Methods(typeof(IDnsMonitor), "Start").Single()).ReadState.Should().Be(NullabilityState.NotNull);
         Return(Methods(typeof(DnsMonitor), "Start").Single()).ReadState.Should().Be(NullabilityState.NotNull);
 
-        // C9 (srvAllowedHostsSuffix) and C2 (logger factory, logger); the lookup domain and the service are never null
+        // srvAllowedHostsSuffix, the logger factory and the logger are optional; the lookup domain and the service are never null
         foreach (var type in new[] { typeof(IDnsMonitorFactory), typeof(DnsMonitorFactory) })
         {
             var createDnsMonitor = Methods(type, "CreateDnsMonitor").Single();
@@ -1310,7 +1312,7 @@ public class NullableInternalTopologyContractTests
     }
 
     [Fact]
-    public void Task5_interface_parity()
+    public void DnsAndSelector_interface_parity()
     {
         AssertInterfaceParity(typeof(WritableServerSelector), typeof(IServerSelector));
         AssertInterfaceParity(typeof(OperationsCountServerSelector), typeof(IServerSelector));
@@ -1402,12 +1404,12 @@ public class NullableInternalTopologyContractTests
         selectors.Should().HaveCount(4); // the pinned server was returned without selecting
     }
 
-    // ---- Task 6: cluster implementations and the cluster factory ----
+    // ---- cluster implementations and the cluster factory ----
 
-    // every type declared in the 5 Task 6 files, the nested types included (Cluster.ExpirableClusterDescription is
+    // every type declared in the 5 source files of this area, the nested types included (Cluster.ExpirableClusterDescription is
     // internal; the State classes, Cluster.ServerSelectionWaitQueue with its disposer and MultiServerCluster.ElectionInfo
     // are private)
-    private static Type[] Task6Types()
+    private static Type[] ClusterImplementationTypes()
     {
         var waitQueue = Nested(typeof(Cluster), "ServerSelectionWaitQueue");
         return new[]
@@ -1423,14 +1425,14 @@ public class NullableInternalTopologyContractTests
 
     // the two Cluster.SelectServer overloads differ only in their result (the private helper returns null when no
     // connected server matches the selection)
-    private static readonly string[] s_task6ArityKeyed = { "Cluster.SelectServer" };
+    private static readonly string[] s_clusterImplementationArityKeyed = { "Cluster.SelectServer" };
 
-    // the nullable reference positions: C2 (no logger factory when logging is not configured), C9 (optional session
-    // options; no replica set name configured; no DNS monitor factory supplied), the Try* out servers, the private
+    // the nullable reference positions: the logger factory (none when logging is not configured), the session
+    // options, replica set name and DNS monitor factory (all optional), the Try* out servers, the private
     // selection helper's no-match result, the connected-server lists computed on first use, the TimerCallback state (the
-    // timer is created with a null state), the C7 handlers' senders, the state a cluster assigns after construction (the
-    // single or load-balanced server, the DNS monitor thread) and the election id, which a primary may omit (C11)
-    private static readonly string[] s_task6Nullable =
+    // timer is created with a null state), the server event handlers' senders, the state a cluster assigns after construction (the
+    // single or load-balanced server, the DNS monitor thread) and the election id, which a primary may omit
+    private static readonly string[] s_clusterImplementationNullable =
     {
         "Cluster..ctor(loggerFactory)", "Cluster.StartSession(options)", "Cluster.TryGetServer(server)", "Cluster.SelectServer/3()",
         "ExpirableClusterDescription._connectedServers", "ExpirableClusterDescription._connectedServerDescriptions",
@@ -1450,14 +1452,15 @@ public class NullableInternalTopologyContractTests
     };
 
     [Fact]
-    public void Task6_reflection_sweep()
+    public void ClusterImplementation_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(Task6Types(), s_task6Nullable, failures, s_task6ArityKeyed);
+        var visited = SweepAll(ClusterImplementationTypes(), s_clusterImplementationNullable, failures, s_clusterImplementationArityKeyed);
 
         failures.Should().BeEmpty();
-        s_task6Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task6Nullable.Contains(key)).Should().HaveCount(s_task6Nullable.Length + 2); // ElectionInfo.Compare(electionId) and LoadBalancedCluster..ctor(loggerFactory) twice
+        s_clusterImplementationNullable.Should().OnlyContain(key => visited.Contains(key));
+        // ElectionInfo.Compare(electionId) and LoadBalancedCluster..ctor(loggerFactory) twice
+        visited.Where(key => s_clusterImplementationNullable.Contains(key)).Should().HaveCount(s_clusterImplementationNullable.Length + 2);
         visited.Should().HaveCount(210); // every reference position of the 14 types (independent of the annotations), counted by hand:
         // Cluster 55 (6 properties, 12 fields, 32 method positions, 5 constructor positions; the field-like event, the
         // property backing fields and the lambdas are compiler-generated, BeginServerSelection returns a value tuple),
@@ -1468,12 +1471,12 @@ public class NullableInternalTopologyContractTests
     }
 
     [Fact]
-    public void Task6_pins()
+    public void ClusterImplementation_pins()
     {
-        // C4: the supported minimum is a known wire version, so its server version is never null
+        // the supported minimum is a known wire version, so its server version is never null
         Property(typeof(Cluster), "MinSupportedServerVersion").ReadState.Should().Be(NullabilityState.NotNull);
 
-        // C2: no logger factory when logging is not configured (every cluster constructor and the factory)
+        // no logger factory when logging is not configured (every cluster constructor and the factory)
         AssertParameters(typeof(Cluster).GetConstructors(AllDeclared).Single(c => !c.IsStatic), "loggerFactory"); // the protected one
         AssertParameters(typeof(SingleServerCluster).GetConstructors().Single(), "loggerFactory");
         AssertParameters(typeof(MultiServerCluster).GetConstructors().Single(), "loggerFactory", "dnsMonitorFactory");
@@ -1488,13 +1491,13 @@ public class NullableInternalTopologyContractTests
         Field(typeof(ClusterFactory), "_loggerFactory").ReadState.Should().Be(NullabilityState.Nullable);
         Return(Methods(typeof(ClusterFactory), "CreateCluster").Single()).ReadState.Should().Be(NullabilityState.NotNull);
 
-        // C9: optional session options (the IClusterInternal shape), no replica set name configured
+        // optional session options (as declared on IClusterInternal), no replica set name configured
         AssertParameters(Methods(typeof(Cluster), "StartSession").Single(), "options");
         AssertParameters(Methods(typeof(LoadBalancedCluster), "StartSession").Single(), "options");
         Field(typeof(SingleServerCluster), "_replicaSetName").ReadState.Should().Be(NullabilityState.Nullable);
         Field(typeof(MultiServerCluster), "_replicaSetName").ReadState.Should().Be(NullabilityState.Nullable);
 
-        // C7: the field-like events (and their backing fields) are null until someone subscribes; the interface event
+        // the field-like events (and their backing fields) are null until someone subscribes; the interface event
         // stays non-null; the server handlers' sender is object? (EventHandler<T>)
         foreach (var type in new[] { typeof(Cluster), typeof(LoadBalancedCluster) })
         {
@@ -1542,7 +1545,7 @@ public class NullableInternalTopologyContractTests
         Field(typeof(MultiServerCluster), "_dnsMonitorThread").ReadState.Should().Be(NullabilityState.Nullable);
         Field(typeof(LoadBalancedCluster), "_dnsMonitorThread").ReadState.Should().Be(NullabilityState.Nullable);
 
-        // C11: a primary may omit the election id; Compare returns null for a stale primary
+        // a primary may omit the election id; Compare returns null for a stale primary
         var electionInfo = Nested(typeof(MultiServerCluster), "ElectionInfo");
         AssertParameters(electionInfo.GetConstructors().Single(), "electionId");
         Field(electionInfo, "_electionId").ReadState.Should().Be(NullabilityState.Nullable);
@@ -1556,7 +1559,7 @@ public class NullableInternalTopologyContractTests
     }
 
     [Fact]
-    public void Task6_interface_parity()
+    public void ClusterImplementation_interface_parity()
     {
         AssertInterfaceParity(typeof(Cluster), typeof(IClusterInternal), "add_DescriptionChanged(value)", "remove_DescriptionChanged(value)");
         AssertInterfaceParity(typeof(Cluster), typeof(ICluster));

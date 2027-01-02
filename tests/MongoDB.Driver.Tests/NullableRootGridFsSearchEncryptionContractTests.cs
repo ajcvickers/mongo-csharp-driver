@@ -42,8 +42,8 @@ using Xunit;
 
 namespace MongoDB.Driver.Tests;
 
-// Contract tests for the nullable rollout of the MongoDB.Driver GridFS, Atlas Search and Driver encryption types
-// (Pass 1m): annotations that encode a deliberate decision must be visible to consumers through reflection. These
+// Contract tests for the nullable rollout of the MongoDB.Driver GridFS, Atlas Search and Driver encryption types:
+// annotations that encode a deliberate decision must be visible to consumers through reflection. These
 // tests never connect to a server (nothing here constructs a MongoClient with auto encryption) and register
 // nothing globally except the default-registry caches that normal driver use also fills (the registries under test are fresh instances).
 public class NullableRootGridFsSearchEncryptionContractTests
@@ -187,7 +187,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
     private static byte NullableFlag(ParameterInfo parameter, int position) =>
         NullableFlag(parameter.CustomAttributes, parameter.Member, position);
 
-    // ---- Task 1: AutoEncryptionOptions and the Driver encryption types ----
+    // ---- AutoEncryptionOptions and the Driver encryption types ----
 
     private static readonly CollectionNamespace s_keyVaultNamespace = CollectionNamespace.FromFullName("keyvault.datakeys");
 
@@ -197,8 +197,8 @@ public class NullableRootGridFsSearchEncryptionContractTests
             { "local", new Dictionary<string, object> { { "key", new byte[96] } } }
         };
 
-    // the unset-able reference options (M1: Optional<X?>); tlsOptions defaults to an empty dictionary and the only
-    // consumer (LibMongoCryptControllerBase) guards it, so it keeps a non-null type argument (Ruling R1)
+    // the unset-able reference options (Optional<X?>); tlsOptions defaults to an empty dictionary and the only
+    // consumer (LibMongoCryptControllerBase) guards it, so it keeps a non-null type argument
     private static readonly string[] s_autoEncryptionOptionalNullable = { "extraOptions", "keyVaultClient", "schemaMap", "encryptedFieldsMap", "kmsConnector" };
     private static readonly string[] s_autoEncryptionOptionalNotNull = { "keyVaultNamespace", "kmsProviders", "tlsOptions", "bypassAutoEncryption" };
 
@@ -304,7 +304,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         subject.ToString().Should().Be("{ BypassAutoEncryption : False, KmsProviders : { \"local\" : \"<hidden>\" }, KeyVaultNamespace : \"keyvault.datakeys\", TlsOptions : [] }");
         subject.Equals(null).Should().BeFalse();
 
-        // an explicit null is the same as unset for the M1 options
+        // an explicit null is the same as unset for the Optional<X?> options
         var explicitNulls = new AutoEncryptionOptions(
             s_keyVaultNamespace,
             kmsProviders,
@@ -337,7 +337,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
     [Fact]
     public void AutoEncryptionOptions_explicit_null_tls_options_are_stored_unguarded()
     {
-        // unguarded by convention (Ruling R1): the constructor stores an explicit null; the only consumer
+        // unguarded by convention: the constructor stores an explicit null; the only consumer
         // (LibMongoCryptControllerBase, in MongoDB.Driver.Encryption) throws ArgumentNullException("tlsOptions") when the
         // MongoClient creates its auto-encryption controller
         var kmsProviders = CreateKmsProviders();
@@ -486,7 +486,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         AssertParameters(register);
         GenericArgumentStates(Param(register, 1)).Should().Equal(NullabilityState.NotNull);
 
-        // M2: [NotNullWhen(true)] out IKmsProvider? provider
+        // [NotNullWhen(true)] out IKmsProvider? provider
         var tryCreate = Methods(typeof(IKmsProviderRegistry), nameof(IKmsProviderRegistry.TryCreate)).Single();
         AssertParameters(tryCreate, "provider");
         FlowAttributes(tryCreate.GetParameters()[1]).Should().Equal("NotNullWhenAttribute(True)");
@@ -531,7 +531,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         AssertInterfaceParity(typeof(NoopBinaryDocumentFieldCryptor), typeof(IBinaryDocumentFieldDecryptor));
         AssertInterfaceParity(typeof(NoopBinaryDocumentFieldCryptor), typeof(IBinaryCommandFieldEncryptor));
 
-        // consumers annotated in 1j/1l
+        // consumers of the annotated types
         Property(typeof(IExtensionManager), nameof(IExtensionManager.KmsProviders)).ReadState.Should().Be(NullabilityState.NotNull);
         Property(typeof(IExtensionManager), nameof(IExtensionManager.AutoEncryptionProvider)).ReadState.Should().Be(NullabilityState.NotNull);
         Property(typeof(MongoClient), "LibMongoCryptController").ReadState.Should().Be(NullabilityState.Nullable);
@@ -559,9 +559,9 @@ public class NullableRootGridFsSearchEncryptionContractTests
         Record.Exception(() => subject.Register(null)).Should().BeOfType<MongoConfigurationException>();
     }
 
-    // ---- Task 2: Search leaf types (enums, options, results, ranges, query and geo-within definitions) and IMongoSearchIndexManager ----
+    // ---- Search leaf types (enums, options, results, ranges, query and geo-within definitions) and IMongoSearchIndexManager ----
 
-    // every public type declared in the 19 Task 2 files
+    // every public type declared in the 19 search leaf type files
     private static readonly Type[] s_searchLeafTypes =
     {
         typeof(GeoShapeRelation), typeof(MatchCriteria), typeof(SearchAutocompleteTokenOrder), typeof(SearchCountType), typeof(HighlightTextType),
@@ -581,7 +581,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
     {
         "SearchPhraseOptions`1.Score", "SearchPhraseOptions`1.Synonyms",
         "SearchTextOptions`1.Fuzzy", "SearchTextOptions`1.Score", "SearchTextOptions`1.Synonyms",
-        "SearchTrackingOptions.SearchTerms", // read state only: [DisallowNull] (guarded setter, rows 38/42)
+        "SearchTrackingOptions.SearchTerms", // read state only: [DisallowNull] (guarded setter)
         "VectorSearchOperatorOptions`1.Filter",
         "SearchHighlight.Texts", "SearchHighlight..ctor(texts)",
         "SearchMetaResult.Count", "SearchMetaResult.Facet", "SearchMetaResult..ctor(count)", "SearchMetaResult..ctor(facet)",
@@ -616,7 +616,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         }
     }
 
-    // nullable: the allow-list (default: the Task 2 list); nestedNullable: keys whose nested positions are checked by the caller instead
+    // nullable: the allow-list (default: the search leaf type list); nestedNullable: keys whose nested positions are checked by the caller instead
     private static void CheckPosition(NullabilityInfo info, string key, ICollection<string> visited, ICollection<string> failures, bool checkWriteState = false, string[] nullable = null, string[] nestedNullable = null)
     {
         if (info.Type.IsValueType || info.Type.IsGenericParameter)
@@ -744,7 +744,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
     [Fact]
     public void Search_score_details_mirror_ScoreFusionScoreDetails()
     {
-        // row 93: Description non-null (required by the class-map creator), Details nullable ([BsonDefaultValue(null)]) with non-null elements
+        // Description non-null (required by the class-map creator), Details nullable ([BsonDefaultValue(null)]) with non-null elements
         var reference = typeof(ScoreFusionScoreDetails);
         var referenceConstructor = reference.GetConstructors().Single();
         foreach (var type in new[] { typeof(RankFusionScoreDetails), typeof(SearchScoreDetails) })
@@ -866,7 +866,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         searchScore.Description.Should().Be("d");
         searchScore.Details.Should().BeNull();
 
-        // row 93: a missing required description throws; an explicit BSON null is stored as null (unverified whether Atlas sends either)
+        // a missing required description throws; an explicit BSON null is stored as null (unverified whether Atlas sends either)
         Record.Exception(() => DeserializeWithUnregisteredClassMap<RankFusionScoreDetails>("{ value : 1 }")).Should().BeOfType<BsonSerializationException>();
         Record.Exception(() => DeserializeWithUnregisteredClassMap<SearchScoreDetails>("{ value : 1 }")).Should().BeOfType<BsonSerializationException>();
         DeserializeWithUnregisteredClassMap<RankFusionScoreDetails>("{ value : 1, description : null }").Description.Should().BeNull();
@@ -903,9 +903,9 @@ public class NullableRootGridFsSearchEncryptionContractTests
         Record.Exception(() => new MultiSearchQueryDefinition(null)).Should().BeOfType<ArgumentNullException>();
     }
 
-    // ---- Task 3: Search definitions, paths, scores, spans, facets and search options ----
+    // ---- Search definitions, paths, scores, spans, facets and search options ----
 
-    // every public type declared in the 13 Task 3 files
+    // every public type declared in the 13 search definition files
     private static readonly Type[] s_searchDefinitionTypes =
     {
         typeof(SearchDefinition<>), typeof(SearchDefinitionExtensions), typeof(BsonDocumentSearchDefinition<>), typeof(JsonSearchDefinition<>),
@@ -915,19 +915,19 @@ public class NullableRootGridFsSearchEncryptionContractTests
         typeof(SearchHighlightOptions<>), typeof(SearchOptions<>)
     };
 
-    // the only reference-typed public/protected positions that are nullable (keys as in the Task 2 sweep)
+    // the only reference-typed public/protected positions that are nullable (keys as in the search leaf type sweep)
     private static readonly string[] s_searchDefinitionNullable =
     {
-        // U3: null-in/null-out conversions ([return: NotNullIfNotNull])
+        // null-in/null-out conversions ([return: NotNullIfNotNull])
         "SearchDefinition`1.op_Implicit(document)", "SearchDefinition`1.op_Implicit(json)", "SearchDefinition`1.op_Implicit()",
         // optional facet defaults (rendered only when non-null)
         "SearchFacetBuilder`1.Date(default)", "SearchFacetBuilder`1.Number(default)",
-        // plain settable options (1j options shape)
+        // plain settable options
         "SearchOptions`1.CountOptions", "SearchOptions`1.Highlight", "SearchOptions`1.IndexName", "SearchOptions`1.Sort", "SearchOptions`1.Tracking",
         "SearchOptions`1.SearchAfter", "SearchOptions`1.SearchBefore"
     };
 
-    // U1: the one selector whose nested result type argument is nullable (checked separately)
+    // the one selector whose nested result type argument is nullable (checked separately)
     private static readonly string[] s_searchDefinitionNestedNullable = { "SearchHighlightOptions`1..ctor(path)" };
 
     private static bool IsPublicOrProtected(MethodBase method) => method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly;
@@ -995,9 +995,9 @@ public class NullableRootGridFsSearchEncryptionContractTests
     }
 
     [Fact]
-    public void Search_definition_flow_attributes_and_U1_selector()
+    public void Search_definition_flow_attributes_and_object_selector()
     {
-        // U3: the two SearchDefinition<T> conversions are null-in/null-out
+        // the two SearchDefinition<T> conversions are null-in/null-out
         var conversions = Methods(typeof(SearchDefinition<>), "op_Implicit");
         conversions.Should().HaveCount(2);
         foreach (var conversion in conversions)
@@ -1037,7 +1037,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
 
         flowAttributed.Should().BeEquivalentTo("SearchDefinition`1.op_Implicit(document)", "SearchDefinition`1.op_Implicit(json)");
 
-        // U1: exactly one Expression<Func<TDocument, object>> selector in the 13 files, and its result is object?
+        // exactly one Expression<Func<TDocument, object>> selector in the 13 files, and its result is object?
         var objectSelectors = new List<string>();
         foreach (var type in s_searchDefinitionTypes)
         {
@@ -1065,7 +1065,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
     {
         const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 
-        // RenderedFieldDefinition.FieldSerializer is nullable (1k row 96): the internal out parameters carry it
+        // RenderedFieldDefinition.FieldSerializer is nullable: the internal out parameters carry it
         var renderAndGet = typeof(SearchPathDefinition<BsonDocument>).GetMethod("RenderAndGetFieldSerializer", flags);
         Param(renderAndGet, "fieldSerializer").ReadState.Should().Be(NullabilityState.Nullable);
         Return(renderAndGet).ReadState.Should().Be(NullabilityState.NotNull);
@@ -1117,7 +1117,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         options.GetProperty("ReturnStoredSource").PropertyType.Should().Be(typeof(bool));
         options.GetProperty("ScoreDetails").PropertyType.Should().Be(typeof(bool));
 
-        // the 1k Builders<T> properties return the annotated builders (non-null)
+        // the Builders<T> properties return the annotated builders (non-null)
         foreach (var name in new[] { "Search", "SearchPath", "SearchScore", "SearchScoreFunction", "SearchFacet", "SearchSpan" })
         {
             Property(typeof(Builders<BsonDocument>), name).ReadState.Should().Be(NullabilityState.NotNull, name);
@@ -1143,7 +1143,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
     [Fact]
     public void Search_definition_conversions_behavior()
     {
-        // U3: SearchDefinition<T> conversions are null-in/null-out
+        // SearchDefinition<T> conversions are null-in/null-out
         SearchDefinition<SearchDoc> fromJson = (string)null;
         fromJson.Should().BeNull();
         SearchDefinition<SearchDoc> fromDocument = (BsonDocument)null;
@@ -1187,7 +1187,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         Builders<BsonDocument>.SearchPath.Single("a").RenderAndGetFieldSerializer(args, out var stringFieldSerializer).Should().Be(new BsonString("a"));
         stringFieldSerializer.Should().BeNull();
 
-        // facets: an unset default is omitted; the facet name is unguarded but required (row 80): a null name fails when rendered
+        // facets: an unset default is omitted; the facet name is unguarded but required: a null name fails when rendered
         Builders<BsonDocument>.SearchFacet.Number("n", "age", new BsonValue[] { 0, 10 }, @default: null).Render(args)
             .Should().Be(BsonDocument.Parse("{ type : 'number', path : 'age', boundaries : [0, 10] }"));
         Builders<BsonDocument>.SearchFacet.Date("d", "ts", new[] { DateTime.UnixEpoch }, @default: "other").Render(args)["default"].Should().Be(new BsonString("other"));
@@ -1202,7 +1202,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         Builders<BsonDocument>.SearchScore.Boost("rank", 1).Render(args).Should().Be(BsonDocument.Parse("{ boost : { path : 'rank', undefined : 1.0 } }"));
         Builders<BsonDocument>.SearchScoreFunction.Relevance().Render(args).Should().Be(BsonDocument.Parse("{ score : 'relevance' }"));
 
-        // the U1 selector constructor renders the member path
+        // the object? selector constructor renders the member path
         new SearchHighlightOptions<SearchDoc>(x => x.Name).Render(CreateSearchDocRenderArgs()).Should().Be(BsonDocument.Parse("{ path : 'Name' }"));
         Record.Exception(() => new SearchHighlightOptions<BsonDocument>((SearchPathDefinition<BsonDocument>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("path");
         Record.Exception(() => new SearchHighlightOptions<BsonDocument>("p").Path = null).Should().BeOfType<ArgumentNullException>();
@@ -1244,18 +1244,18 @@ public class NullableRootGridFsSearchEncryptionContractTests
             .Document.Should().Be(BsonDocument.Parse("{ $search : { exists : { path : 'x' } } }"));
     }
 
-    // ---- Task 4: Search operator builder ----
+    // ---- Search operator builder ----
 
-    // every public type declared in the 3 Task 4 files
+    // every public type declared in the 3 search operator builder files
     private static readonly Type[] s_searchOperatorTypes =
     {
         typeof(SearchDefinitionBuilder<>), typeof(CompoundSearchDefinitionBuilder<>),
         typeof(EqualsSearchOperatorOptions<>), typeof(InSearchOperatorOptions<>), typeof(RangeSearchOperatorOptions<>)
     };
 
-    // the only reference-typed public positions that are nullable (keys as in the Task 2 sweep; a key covers every overload
+    // the only reference-typed public positions that are nullable (keys as in the search leaf type sweep; a key covers every overload
     // with that parameter name): the optional score modifiers and options, and the null-tolerant non-defaulted Phrase/Text
-    // options and Text synonyms (P3, row 130); the option structs' members (default(struct) leaves them null)
+    // options and Text synonyms; the option structs' members (default(struct) leaves them null)
     private static readonly string[] s_searchOperatorNullable =
     {
         "SearchDefinitionBuilder`1.Autocomplete(score)", "SearchDefinitionBuilder`1.Compound(score)", "SearchDefinitionBuilder`1.EmbeddedDocument(score)",
@@ -1348,7 +1348,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
     public void Search_operator_builder_selectors()
     {
         // the 27 Expression<Func<TDocument, TField>> selectors are bare (TField carries the caller's nullability); the 10
-        // Expression<Func<TDocument, IEnumerable<TField>>> selectors have a nullable result (U2); no object selectors
+        // Expression<Func<TDocument, IEnumerable<TField>>> selectors have a nullable result; no object selectors
         var bare = new List<string>();
         var enumerable = new List<string>();
         var other = new List<string>();
@@ -1378,7 +1378,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         }
 
         bare.Should().HaveCount(27);
-        other.Should().BeEmpty("there are no object (U1) or other fixed-type selectors");
+        other.Should().BeEmpty("there are no object or other fixed-type selectors");
         enumerable.Should().HaveCount(10);
         enumerable.Should().OnlyContain(e => e.EndsWith("IEnumerable`1 Nullable"));
         enumerable.Select(e => e.Split('(')[0]).Should().BeEquivalentTo(
@@ -1386,7 +1386,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
             "SearchDefinitionBuilder`1.In", "SearchDefinitionBuilder`1.In",
             "SearchDefinitionBuilder`1.Range", "SearchDefinitionBuilder`1.Range", "SearchDefinitionBuilder`1.Range", "SearchDefinitionBuilder`1.Range");
 
-        // the FieldDefinition twins keep non-null type arguments (row 115/167: the typed sites forward with path!)
+        // the FieldDefinition twins keep non-null type arguments (the typed sites forward with path!)
         foreach (var name in new[] { "EmbeddedDocument", "HasAncestor" })
         {
             var twin = typeof(SearchDefinitionBuilder<>).GetMethods().Single(m => m.Name == name && !IsSelector(m.GetParameters()[0].ParameterType));
@@ -1518,13 +1518,13 @@ public class NullableRootGridFsSearchEncryptionContractTests
             .Should().Be(BsonDocument.Parse("{ maxEdits : 1 }"));
         search.Text(x => x.Name, "a", fuzzy: new SearchFuzzyOptions { MaxEdits = 1 }).Render(args)["text"]["fuzzy"].Should().Be(BsonDocument.Parse("{ maxEdits : 1 }"));
 
-        // P3: the non-defaulted Text/Phrase options and Text synonyms tolerate null (rendered as not set)
+        // the non-defaulted Text/Phrase options and Text synonyms tolerate null (rendered as not set)
         search.Text(x => x.Name, "a", (SearchTextOptions<OperatorDoc>)null).Render(args).Should().Be(BsonDocument.Parse("{ text : { query : 'a', path : 'Name' } }"));
         search.Text("Name", "a", (string)null).Render(args).Should().Be(BsonDocument.Parse("{ text : { query : 'a', path : 'Name' } }"));
         search.Text("Name", "a", "syn").Render(args).Should().Be(BsonDocument.Parse("{ text : { query : 'a', synonyms : 'syn', path : 'Name' } }"));
         search.Phrase(x => x.Name, "a", (SearchPhraseOptions<OperatorDoc>)null).Render(args).Should().Be(BsonDocument.Parse("{ phrase : { query : 'a', path : 'Name' } }"));
 
-        // U2 selectors render the member path
+        // IEnumerable<TField>? selectors render the member path
         search.Equals(x => x.Tags, "t").Render(args).Should().Be(BsonDocument.Parse("{ equals : { value : 't', path : 'Tags' } }"));
         search.In(x => x.Labels, new[] { "a", "b" }).Render(args).Should().Be(BsonDocument.Parse("{ in : { value : ['a', 'b'], path : 'Labels' } }"));
         search.EmbeddedDocument(x => x.Items, Builders<OperatorItem>.Search.Exists(i => i.A)).Render(args)
@@ -1592,23 +1592,23 @@ public class NullableRootGridFsSearchEncryptionContractTests
         Record.Exception(() => search.VectorSearch("p", null, 1)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("queryVector");
         Record.Exception(() => search.Exists((FieldDefinition<BsonDocument>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("field");
 
-        // Near's GeoJSON origin is unguarded but required (row 80): a null origin fails when rendered
+        // Near's GeoJSON origin is unguarded but required: a null origin fails when rendered
         var near = search.Near("p", (GeoJsonPoint<GeoJson2DGeographicCoordinates>)null, 1.0);
         Record.Exception(() => near.Render(BsonDocumentRenderArgs)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
-        // a null like element (bare TLike) serializes to null and fails in BsonArray.Add when rendered (the hybrid ! in MoreLikeThis)
+        // a null like element (bare TLike) serializes to null and fails in BsonArray.Add when rendered (the ! in MoreLikeThis)
         var likeNull = search.MoreLikeThis(new BsonDocument[] { null });
         Record.Exception(() => likeNull.Render(BsonDocumentRenderArgs)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
         search.MoreLikeThis(new BsonDocument("a", 1)).Render(BsonDocumentRenderArgs).Should().Be(BsonDocument.Parse("{ moreLikeThis : { like : [{ a : 1 }] } }"));
-        // a null clause element is stored and fails when rendered (elements are non-null by convention, row 108)
+        // a null clause element is stored and fails when rendered (elements are non-null by convention)
         var nullClause = search.Compound().Must(new SearchDefinition<BsonDocument>[] { null }).ToSearchDefinition();
         Record.Exception(() => nullClause.Render(BsonDocumentRenderArgs)).Should().BeOfType<NullReferenceException>();
         // a null compound builder: the conversion dereferences it
         Record.Exception(() => { SearchDefinition<BsonDocument> d = (CompoundSearchDefinitionBuilder<BsonDocument>)null; }).Should().BeOfType<NullReferenceException>();
     }
 
-    // ---- Task 5: GridFS options, exceptions, file info and serializers ----
+    // ---- GridFS options, exceptions, file info and serializers ----
 
-    // every public type declared in the 15 Task 5 files (GridFSIdFilter is internal: pinned separately)
+    // every public type declared in the 15 GridFS option, exception, file info and serializer files (GridFSIdFilter is internal: pinned separately)
     private static readonly Type[] s_gridFsLeafTypes =
     {
         typeof(GridFSBucketOptions), typeof(ImmutableGridFSBucketOptions), typeof(GridFSDownloadOptions), typeof(GridFSDownloadByNameOptions),
@@ -1618,9 +1618,9 @@ public class NullableRootGridFsSearchEncryptionContractTests
         typeof(IGridFSFileInfoSerializer<>), typeof(GridFSFileInfoSerializer<>), typeof(GridFSFileInfoSerializer)
     };
 
-    // the only reference-typed public/protected positions that are nullable (keys as in the Task 2 sweep; a key covers every
+    // the only reference-typed public/protected positions that are nullable (keys as in the search leaf type sweep; a key covers every
     // overload with that parameter name): the bucket-option concerns (null means "inherit the database setting"), the
-    // optional upload metadata and the absent file metadata, the optional find sorts, and the 1e exception shapes
+    // optional upload metadata and the absent file metadata, the optional find sorts, and the optional exception arguments
     private static readonly string[] s_gridFsLeafNullable =
     {
         "GridFSBucketOptions.ReadConcern", "GridFSBucketOptions.ReadPreference", "GridFSBucketOptions.WriteConcern",
@@ -1751,7 +1751,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
     [Fact]
     public void GridFS_file_info_serializers_declare_a_nullable_file_info_type_argument()
     {
-        // M3 (row 3 / 1e ChangeStreamDocumentSerializer precedent): BsonDocumentBackedClassSerializer maps BSON null to a null
+        // as with ChangeStreamDocumentSerializer, BsonDocumentBackedClassSerializer maps BSON null to a null
         // file info, so the serializers, and therefore the public interface, carry GridFSFileInfo<TFileId>? (position 1)
         NullableFlag(typeof(GridFSFileInfoSerializer<>).CustomAttributes, typeof(GridFSFileInfoSerializer<>), 1).Should().Be(2, "BsonDocumentBackedClassSerializer<GridFSFileInfo<TFileId>?>");
         NullableFlag(typeof(GridFSFileInfoSerializer).CustomAttributes, typeof(GridFSFileInfoSerializer), 1).Should().Be(2, "BsonDocumentBackedClassSerializer<GridFSFileInfo?>");
@@ -1847,7 +1847,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
     [Fact]
     public void GridFS_exceptions_behavior()
     {
-        // 1e shapes: a null message or inner exception is tolerated (System.Exception supplies its default message)
+        // a null message or inner exception is tolerated (System.Exception supplies its default message)
         new GridFSException(null).Message.Should().NotBeNullOrEmpty();
         new GridFSException("m", null).InnerException.Should().BeNull();
         new GridFSException("m", new InvalidOperationException()).InnerException.Should().BeOfType<InvalidOperationException>();
@@ -1900,7 +1900,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         Record.Exception(() => new GridFSFileInfo(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("backingDocument");
         Record.Exception(() => new GridFSFileInfoSerializer<ObjectId>((IBsonSerializer<ObjectId>)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("idSerializer");
 
-        // M3: the serializers map BSON null to a null file info (and back), which is why their type argument is nullable
+        // the serializers map BSON null to a null file info (and back), which is why their type argument is nullable
         foreach (var fileInfoSerializer in new IBsonSerializer[] { serializer, GridFSFileInfoSerializer.Instance })
         {
             using (var reader = new BsonDocumentReader(new BsonDocument("v", BsonNull.Value)))
@@ -1927,7 +1927,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         Record.Exception(() => createFilter.Invoke(null, new object[] { "_id", null })).InnerException.Should().BeOfType<ArgumentNullException>();
     }
 
-    // ---- Task 6: GridFS streams ----
+    // ---- GridFS streams ----
 
     private static readonly Type[] s_gridFSStreamTypes =
     {
@@ -2012,8 +2012,8 @@ public class NullableRootGridFsSearchEncryptionContractTests
         compared.Count(c => c.StartsWith("DelegatingStream.")).Should().Be(32, "DelegatingStream overrides every Stream member it forwards");
         compared.Should().HaveCount(69, "DelegatingStream 32, GridFSDownloadStreamBase 9, forward-only download 7, seekable download 6, upload 15");
 
-        // the ToString decision (row 203): DelegatingStream.ToString forwards the wrapped stream's object.ToString(), which the
-        // BCL declares string?, so the override is string? (the '!'-free shape)
+        // ToString: DelegatingStream.ToString forwards the wrapped stream's object.ToString(), which the
+        // BCL declares string?, so the override is string? (which needs no '!')
         Return(Method(typeof(DelegatingStream), "ToString", Type.EmptyTypes)).ReadState.Should().Be(NullabilityState.Nullable);
         Param(Method(typeof(DelegatingStream), "Equals", typeof(object)), "obj").ReadState.Should().Be(NullabilityState.Nullable);
         var beginRead = Method(typeof(DelegatingStream), "BeginRead", typeof(byte[]), typeof(int), typeof(int), typeof(AsyncCallback), typeof(object));
@@ -2090,7 +2090,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         var id = typeof(GridFSUploadStream<>).GetProperty("Id");
         NullableFlag(id.CustomAttributes, id, 0).Should().Be(1, "GridFSUploadStream<TFileId>.Id is a bare TFileId");
         Param(typeof(GridFSDownloadStream).GetConstructors().Single(), "wrappedStream").ReadState.Should().Be(NullabilityState.NotNull);
-        typeof(GridFSDownloadStream).GetConstructors().Single().IsPublic.Should().BeTrue("Ruling: the compat download stream constructor is public (the brief said internal)");
+        typeof(GridFSDownloadStream).GetConstructors().Single().IsPublic.Should().BeTrue("the compat download stream constructor is public");
         typeof(GridFSUploadStream).GetConstructors(BindingFlags.Public | BindingFlags.Instance).Should().BeEmpty();
         typeof(DelegatingStream).GetConstructors(BindingFlags.Public | BindingFlags.Instance).Should().BeEmpty();
     }
@@ -2213,7 +2213,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
     [Fact]
     public void GridFS_upload_stream_settings_reads_behavior()
     {
-        // M4: the upload stream falls back to IMongoDatabase.Settings.WriteConcern; product databases have it set
+        // the upload stream falls back to IMongoDatabase.Settings.WriteConcern; product databases have it set
         // (MongoClient.GetDatabase applies the defaults), a third-party IMongoDatabase whose settings were never defaulted passes
         // null on to the guarded setters, which throw as before
         var getCollection = typeof(GridFSForwardOnlyUploadStream<ObjectId>).GetMethod("GetCollection", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -2242,7 +2242,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         Record.Exception(() => createAbortOperation.Invoke(hole, null)).InnerException.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
     }
 
-    // ---- Task 7: GridFS buckets ----
+    // ---- GridFS buckets ----
 
     private static readonly Type[] s_gridFSBucketTypes = { typeof(IGridFSBucket<>), typeof(IGridFSBucket), typeof(GridFSBucket<>), typeof(GridFSBucket) };
 
@@ -2378,15 +2378,15 @@ public class NullableRootGridFsSearchEncryptionContractTests
             Field(bucket, name).ReadState.Should().Be(NullabilityState.NotNull, name);
         }
 
-        // M3: the GridFSFileInfoSerializer<TFileId> (an IBsonSerializer<GridFSFileInfo<TFileId>?>, row 199) is cast once, where the
-        // constructor stores it (rows 135/141 form), because every consumer (the typed RenderArgs and the three FindOperation
+        // the GridFSFileInfoSerializer<TFileId> (an IBsonSerializer<GridFSFileInfo<TFileId>?>) is cast once, where the
+        // constructor stores it, because every consumer (the typed RenderArgs and the three FindOperation
         // constructors) takes an IBsonSerializer<GridFSFileInfo<TFileId>>: the field keeps its non-null type argument
         var fileInfoSerializer = Field(bucket, "_fileInfoSerializer");
         fileInfoSerializer.ReadState.Should().Be(NullabilityState.NotNull);
         fileInfoSerializer.GenericTypeArguments.Single().ReadState.Should().Be(NullabilityState.NotNull);
 
-        // every non-public method: non-null parameters and results, except the nullable read concern fallback (M4: every consumer
-        // is an oblivious FindOperation.ReadConcern) and the nullable MongoClientSettings.TranslationOptions passed through
+        // every non-public method: non-null parameters and results, except the nullable read concern fallback (its consumers
+        // assign it to FindOperation.ReadConcern with '!') and the nullable MongoClientSettings.TranslationOptions passed through
         var nullable = new[]
         {
             "GridFSBucket`1.GetReadConcern()", "GridFSBucket`1.CreateFindOperation(translationOptions)",
@@ -2453,7 +2453,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         Record.Exception(() => bucket.OpenUploadStream(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("filename");
         Record.Exception(() => new GridFSBucket<BsonValue>(database).DownloadAsBytes(null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("id");
 
-        // the find operation renders the filter and the optional sort through the typed RenderArgs (M3 cast); a null sort is omitted
+        // the find operation renders the filter and the optional sort through the typed RenderArgs (with the serializer cast); a null sort is omitted
         var createFindOperation = typeof(GridFSBucket<ObjectId>).GetMethod("CreateFindOperation", BindingFlags.NonPublic | BindingFlags.Instance);
         var filter = Builders<GridFSFileInfo<ObjectId>>.Filter.Eq(x => x.Filename, "f");
         var sorted = (FindOperation<GridFSFileInfo<ObjectId>>)createFindOperation.Invoke(generic, new object[] { filter, new GridFSFindOptions<ObjectId> { Sort = Builders<GridFSFileInfo<ObjectId>>.Sort.Descending(x => x.UploadDateTime) }, null });
@@ -2463,7 +2463,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
         sorted.ResultSerializer.Should().BeOfType<GridFSFileInfoSerializer<ObjectId>>();
         ((FindOperation<GridFSFileInfo<ObjectId>>)createFindOperation.Invoke(generic, new object[] { filter, new GridFSFindOptions<ObjectId>(), null })).Sort.Should().BeNull();
 
-        // the compat bucket wraps its filter and options through GridFSFileInfoSerializer.Instance (M3 cast); null options stay null
+        // the compat bucket wraps its filter and options through GridFSFileInfoSerializer.Instance (the same cast); null options stay null
         var wrapFilter = typeof(GridFSBucket).GetMethod("WrapFilter", BindingFlags.NonPublic | BindingFlags.Instance);
         var wrapFindOptions = typeof(GridFSBucket).GetMethod("WrapFindOptions", BindingFlags.NonPublic | BindingFlags.Instance);
         var wrappedFilter = (FilterDefinition<GridFSFileInfo<ObjectId>>)wrapFilter.Invoke(bucket, new object[] { Builders<GridFSFileInfo>.Filter.Eq(x => x.Filename, "f"), null });
@@ -2477,7 +2477,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
     [Fact]
     public void GridFS_bucket_settings_reads_behavior()
     {
-        // M4: the bucket falls back to IMongoDatabase.Settings for each concern it leaves null; product databases have them set
+        // the bucket falls back to IMongoDatabase.Settings for each concern it leaves null; product databases have them set
         // (MongoClient.GetDatabase applies the defaults), a third-party IMongoDatabase whose settings were never defaulted passes null on
         var getReadConcern = typeof(GridFSBucket<ObjectId>).GetMethod("GetReadConcern", BindingFlags.NonPublic | BindingFlags.Instance);
         var defaulted = CreateGridFSDatabase(new MongoDatabaseSettings { ReadConcern = ReadConcern.Majority, WriteConcern = WriteConcern.WMajority });

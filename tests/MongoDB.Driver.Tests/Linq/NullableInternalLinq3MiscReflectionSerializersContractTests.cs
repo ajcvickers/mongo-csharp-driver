@@ -49,7 +49,7 @@ using TypeExtensions = MongoDB.Driver.Linq.Linq3Implementation.Misc.TypeExtensio
 namespace MongoDB.Driver.Tests.Linq;
 
 // Contract tests for the nullable rollout of the Driver's internal Linq3 Misc, Reflection, Serializers and
-// SerializerFinders types and the Linq3 root files (Pass 2g): annotations that encode a deliberate decision must be
+// SerializerFinders types and the Linq3 root files: annotations that encode a deliberate decision must be
 // visible through reflection. Every type here is internal (reached through the test project's InternalsVisibleTo, or
 // through BindingFlags.NonPublic for private members). These tests never connect to a server, never execute a
 // queryable, register nothing globally (no BsonSerializer.RegisterSerializer, no BsonClassMap.RegisterClassMap) and
@@ -326,7 +326,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         narrowedSeen.Should().BeEquivalentTo(narrowedResults, $"every narrowed result of {implementer.Name} vs {@interface.Name} should exist");
     }
 
-    // G20: every method Foo declared by the type that has a FooAsync twin (the same parameter types, either all of them or
+    // every method Foo declared by the type that has a FooAsync twin (the same parameter types, either all of them or
     // all but a trailing CancellationToken of the twin; compared by name, so the twins of generic methods match although
     // each declares its own type parameters) is annotated identically: the parameters carry the same nullability, and the
     // Task<T> or ValueTask<T> element of FooAsync carries Foo's return nullability, including the element states of a
@@ -570,7 +570,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     [Fact]
     public void Helpers_self_check()
     {
-        // FieldValueSerializerHelper.IEnumerableSerializer<TItem> : SerializerBase<IEnumerable<TItem>?> (1k row 100)
+        // FieldValueSerializerHelper.IEnumerableSerializer<TItem> : SerializerBase<IEnumerable<TItem>?>
         var enumerableSerializer = typeof(FieldValueSerializerHelper).GetNestedType("IEnumerableSerializer`1", BindingFlags.NonPublic);
         enumerableSerializer.Should().NotBeNull();
         BaseTypeNullableFlags(enumerableSerializer).Should().Equal(0, 2, 1);
@@ -580,7 +580,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         LocalFunction(typeof(NameGenerator), "IsValidVarName").ReturnType.Should().Be(typeof(bool));
     }
 
-    // ---- Task 1: the Misc type, method and expression helpers, ExpressionExtensions and ReflectionHelper ----
+    // ---- the Misc type, method and expression helpers, ExpressionExtensions and ReflectionHelper ----
 
     private sealed class OtherDocument
     {
@@ -589,9 +589,9 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
 
     private static Exception SomeLinqOnlyStub() => CustomLinqExtensionMethodHelper.CreateNotSupportedException();
 
-    // every type declared in the 20 Task 1 files, the two private nested visitors of PartialEvaluator included
+    // every type declared in the 20 files, the two private nested visitors of PartialEvaluator included
     // (compiler-generated closures and local-function methods are skipped by the sweep)
-    private static Type[] Task1Types() => new[]
+    private static Type[] ExpressionHelperTypes() => new[]
     {
         typeof(TypeExtensions), typeof(MethodInfoExtensions), typeof(PropertyInfoExtensions), typeof(ConstructorInfoExtensions),
         typeof(MethodCallExpressionExtensions), typeof(LambdaExpressionExtensions), typeof(ExpressionHelper), typeof(BsonTypeExtensions),
@@ -602,19 +602,19 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         typeof(ReflectionHelper)
     };
 
-    private static readonly string[] s_task1ArityKeyed = { "TypeExtensions.IsNullableEnum", "ConstructorInfoExtensions.IsOneOf" };
-    private static readonly string[] s_task1SignatureKeyed = { "TypeExtensions.TryGetGenericInterface", "MethodInfoExtensions.IsOneOf" };
+    private static readonly string[] s_expressionHelperArityKeyed = { "TypeExtensions.IsNullableEnum", "ConstructorInfoExtensions.IsOneOf" };
+    private static readonly string[] s_expressionHelperSignatureKeyed = { "TypeExtensions.TryGetGenericInterface", "MethodInfoExtensions.IsOneOf" };
 
-    // the nullable reference positions: G4, the 24 TypeExtensions and 6 MethodInfoExtensions bool-plus-out helpers and
-    // ExpressionExtensions.IsConvert ([NotNullWhen(true)] out T?; the out is null on the false path); G18,
-    // TypeExtensions.GetDefaultValue (the boxed default, null for a reference type); G1, the MethodInfoExtensions Is/IsOneOf
+    // the nullable reference positions: the 24 TypeExtensions and 6 MethodInfoExtensions bool-plus-out helpers and
+    // ExpressionExtensions.IsConvert ([NotNullWhen(true)] out T?; the out is null on the false path);
+    // TypeExtensions.GetDefaultValue (the boxed default, null for a reference type); the MethodInfoExtensions Is/IsOneOf
     // comparands (TFM-conditional reflection members are null on some target frameworks; Is tests comparand != null);
-    // G14, the ConstructorInfoExtensions receivers and comparands (the bodies only compare with ==; 2i passes the nullable
+    // the ConstructorInfoExtensions receivers and comparands (the bodies only compare with ==; callers pass the nullable
     // NewExpression.Constructor), NameGenerator.GetVarName (IsValidVarName tests name != null) and
-    // CustomLinqExtensionMethodHelper.CreateNotSupportedException (the BCL [CallerMemberName] string? = null shape); G3, the
-    // four ExpressionVisitor.Visit overrides ([return: NotNullIfNotNull], the net6.0+ BCL shape); G7,
+    // CustomLinqExtensionMethodHelper.CreateNotSupportedException (the BCL [CallerMemberName] string? = null shape); the
+    // four ExpressionVisitor.Visit overrides ([return: NotNullIfNotNull], the net6.0+ BCL shape);
     // ExpressionExtensions.Evaluate (ConstantExpression.Value and DynamicInvoke results)
-    private static string[] Task1Nullable() => new[]
+    private static string[] ExpressionHelperNullable() => new[]
     {
         "TypeExtensions.GetDefaultValue()",
         "TypeExtensions.ImplementsDictionaryInterface(keyType)", "TypeExtensions.ImplementsDictionaryInterface(valueType)",
@@ -659,13 +659,13 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     };
 
     [Fact]
-    public void Task1_reflection_sweep()
+    public void ExpressionHelper_reflection_sweep()
     {
-        var nullable = Task1Nullable();
+        var nullable = ExpressionHelperNullable();
         nullable.Should().HaveCount(68).And.OnlyHaveUniqueItems(); // TypeExtensions 25, MethodInfoExtensions 16, ConstructorInfoExtensions 15, the rest 12
 
         var failures = new List<string>();
-        var visited = SweepAll(Task1Types(), nullable, failures, s_task1ArityKeyed, s_task1SignatureKeyed);
+        var visited = SweepAll(ExpressionHelperTypes(), nullable, failures, s_expressionHelperArityKeyed, s_expressionHelperSignatureKeyed);
 
         failures.Should().BeEmpty();
         nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -678,15 +678,16 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     }
 
     [Fact]
-    public void Task1_pins()
+    public void ExpressionHelper_pins()
     {
-        // G19: [NotNullWhen(true)] on every G4 out (24 TypeExtensions, 6 MethodInfoExtensions, ExpressionExtensions.IsConvert
+        // [NotNullWhen(true)] on every bool-plus-out helper's out (24 TypeExtensions, 6 MethodInfoExtensions, ExpressionExtensions.IsConvert
         // and ClrCompatExpressionRewriter's TryUnwrapSpanImplicitCast local function), on NameGenerator's IsValidVarName
-        // local function (a Ruling: GetVarName returns the name it accepted); [MaybeNullWhen(false)] on
-        // TryGetConstantValue (G7: the attribute claims non-null on the true path, but a null constant is handed out there
-        // with true, through the deliberate pass-through `!`); [NotNullIfNotNull] on the four Visit returns (G3); none on
-        // ReferenceEqualityComparer<T>.GetHashCode (a Ruling: the plan's [DisallowNull], the net6.0+ BCL IEqualityComparer<T> shape, warns CS8767 on net472 against the oblivious interface; a plain T is accepted by both)
-        var flowAttributes = AllFlowAttributes(Task1Types());
+        // local function (GetVarName returns the name it accepted); [MaybeNullWhen(false)] on
+        // TryGetConstantValue (the attribute claims non-null on the true path, but a null constant is handed out there
+        // with true, through the deliberate pass-through `!`); [NotNullIfNotNull] on the four Visit returns; none on
+        // ReferenceEqualityComparer<T>.GetHashCode ([DisallowNull], the net6.0+ BCL IEqualityComparer<T> shape, warns CS8767 on net472
+        // against the oblivious interface; a plain T is accepted by both)
+        var flowAttributes = AllFlowAttributes(ExpressionHelperTypes());
         flowAttributes.Count(a => a.EndsWith(": NotNullWhenAttribute(True)")).Should().Be(33);
         flowAttributes.Where(a => a.StartsWith("TypeExtensions.")).Should().HaveCount(24).And.OnlyContain(a => a.EndsWith(": NotNullWhenAttribute(True)"));
         flowAttributes.Where(a => a.StartsWith("MethodInfoExtensions.")).Should().HaveCount(6).And.OnlyContain(a => a.EndsWith(": NotNullWhenAttribute(True)"));
@@ -707,8 +708,8 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         AssertParameters(LocalFunction(typeof(NameGenerator), "IsValidVarName"), "name");
 
         // raw flags for the generic positions (NullabilityInfoContext reads a bare type parameter as Unknown, TFM-variably):
-        // G7, GetConstantValue<TValue> and the TryGetConstantValue out stay bare TValue (caller-chosen, flag 1); G8,
-        // PartialEvaluator's IsConstant<T>/BothAreConstant<T> out T? (flag 2; every caller uses <bool>); G18,
+        // GetConstantValue<TValue> and the TryGetConstantValue out stay bare TValue (caller-chosen, flag 1);
+        // PartialEvaluator's IsConstant<T>/BothAreConstant<T> out T? (flag 2; every caller uses <bool>);
         // GetDefaultValueGeneric<TValue> returns TValue? (flag 2); ReferenceEqualityComparer<T>.Equals(T? x, T? y) (flag 2)
         // (the net6.0+ BCL IEqualityComparer<T> shape) and GetHashCode(T obj) (flag 1)
         NullableFlag(Methods(typeof(ExpressionExtensions), "GetConstantValue").Single().ReturnParameter, 0).Should().Be(1);
@@ -727,19 +728,19 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         NullableFlag(comparerEquals.GetParameters()[1], 0).Should().Be(2);
         NullableFlag(Methods(typeof(ReferenceEqualityComparer<>), "GetHashCode").Single().GetParameters()[0], 0).Should().Be(1);
 
-        // G3: the visitors' entry points and the partial evaluator keep non-null results (through [NotNullIfNotNull])
+        // the visitors' entry points and the partial evaluator keep non-null results (through [NotNullIfNotNull])
         AssertParameters(Methods(typeof(ExpressionReplacer), "Replace").Single());
         Return(Methods(typeof(ExpressionReplacer), "Replace").Single()).ReadState.Should().Be(NullabilityState.NotNull);
         Return(Methods(typeof(PartialEvaluator), "EvaluatePartially").Single()).ReadState.Should().Be(NullabilityState.NotNull);
         Return(Methods(typeof(LinqExpressionPreprocessor), "Preprocess").Single()).ReadState.Should().Be(NullabilityState.NotNull);
         Return(Methods(typeof(ClrCompatExpressionRewriter), "Rewrite").Single()).ReadState.Should().Be(NullabilityState.NotNull);
 
-        // G7: GetCollectionInfoFromQueryable stays non-null in and out (its tuple elements too)
+        // GetCollectionInfoFromQueryable stays non-null in and out (its tuple elements too)
         var getCollectionInfo = Methods(typeof(ExpressionExtensions), "GetCollectionInfoFromQueryable").Single();
         AssertParameters(getCollectionInfo);
         GenericArgumentStates(Return(getCollectionInfo)).Should().Equal(NullabilityState.NotNull, NullabilityState.NotNull);
 
-        // the type and method helpers that stay non-null in and out (row 80 or a guard)
+        // the type and method helpers that stay non-null in and out (they dereference their arguments or guard them)
         Return(Methods(typeof(TypeExtensions), "GetIEnumerableGenericInterface").Single()).ReadState.Should().Be(NullabilityState.NotNull);
         AssertParameters(Methods(typeof(TypeExtensions), "Is").Single());
         AssertParameters(Methods(typeof(PropertyInfoExtensions), "Is").Single());
@@ -751,10 +752,10 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     }
 
     [Fact]
-    public void Task1_interface_parity()
+    public void ExpressionHelper_interface_parity()
     {
         // the BCL IEqualityComparer<T> and IGrouping<TKey, TElement> positions read TFM-variably through
-        // NullabilityInfoContext (2e T3 R3), so the implementations are pinned through the sweep, the raw flags above and
+        // NullabilityInfoContext, so the implementations are pinned through the sweep, the raw flags above and
         // the InterfaceImpl rows: the type argument is the class's own type parameter, not annotated (flag 1)
         InterfaceImplNullableFlag(typeof(ReferenceEqualityComparer<>), typeof(IEqualityComparer<>), 1).Should().Be(1);
         InterfaceImplNullableFlag(typeof(Grouping<,>), typeof(IGrouping<,>), 1).Should().Be(1);
@@ -797,7 +798,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         keyType.Should().BeNull();
         dictionaryValueType.Should().BeNull();
 
-        // G18: the boxed default
+        // the boxed default
         typeof(int).GetDefaultValue().Should().Be(0);
         typeof(string).GetDefaultValue().Should().BeNull();
     }
@@ -832,7 +833,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         var containing = Expression.Constant(0);
         var nullConstant = Expression.Constant(null, typeof(string));
 
-        // G7: the bare-generic hole, pinned as behavior: a null constant is handed out as default(TValue)
+        // the bare-generic hole, pinned as behavior: a null constant is handed out as default(TValue)
         nullConstant.GetConstantValue<string>(containing).Should().BeNull();
         nullConstant.TryGetConstantValue<string>(containing, out var value).Should().BeTrue();
         value.Should().BeNull();
@@ -867,7 +868,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         ExpressionIsReferencedVisitor.IsReferenced(node, replacement).Should().BeFalse();
         new ExpressionIsReferencedVisitor(original).Visit((Expression)null).Should().BeNull();
 
-        // G3/G8: the partial evaluator folds constants and keeps parameters; its visitors return null for null
+        // the partial evaluator folds constants and keeps parameters; its visitors return null for null
         var predicate = Expression.AndAlso(Expression.Constant(true), Expression.Equal(original, Expression.Constant(1)));
         var evaluated = PartialEvaluator.EvaluatePartially(predicate);
         evaluated.NodeType.Should().Be(ExpressionType.Equal);
@@ -917,16 +918,16 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         grouping.Should().Equal(1, 2);
         Record.Exception(() => new Grouping<string, int>("k", null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("elements");
 
-        // G22: no caller; annotated, not deleted
+        // no caller; annotated, not deleted
         ReflectionHelper.GetCollectionElementType(typeof(int[])).Should().Be(typeof(int));
         ReflectionHelper.GetCollectionElementType(typeof(List<string>)).Should().Be(typeof(string));
         Record.Exception(() => ReflectionHelper.GetCollectionElementType(typeof(int))).Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("enumerableType");
     }
 
-    // ---- Task 2: the reflection infrastructure and the framework method families ----
+    // ---- the reflection infrastructure and the framework method families ----
 
-    // every type declared in the 30 Task 2 files (MethodInfoSet.cs declares the interface and the class)
-    private static Type[] Task2Types() => new[]
+    // every type declared in the 30 files (MethodInfoSet.cs declares the interface and the class)
+    private static Type[] FrameworkTypes() => new[]
     {
         typeof(ArrayMethod), typeof(BsonDocumentConstructor), typeof(BsonDocumentMethod), typeof(BsonValueMethod),
         typeof(DateTimeConstructor), typeof(DateTimeMethod), typeof(DictionaryConstructor), typeof(DictionaryMethod),
@@ -938,13 +939,13 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         typeof(ValueTupleMethod)
     };
 
-    // the nullable reference positions: G1, the reflection members that are null on some target framework (StringMethod's
+    // the nullable reference positions: the reflection members that are null on some target framework (StringMethod's
     // 9 #if NET6_0_OR_GREATER fields and the 5 properties that expose them, MathMethod's 3 `= null` fields assigned under
     // #if NET6_0_OR_GREATER and their properties, MemoryExtensionsMethod's 7 FirstOrDefault lookups, their fields and
-    // properties); G22, ReflectionInfo.IndexerSet (GetSetMethod() is null for a get-only indexer; no caller); G4,
-    // RegexMethod.IsIsMatchMethod's outs (null on the false path); P3, the constructor predicates whose bodies test
-    // constructor != null (a Ruling: the plan expected them non-null)
-    private static string[] Task2Nullable() => new[]
+    // properties); ReflectionInfo.IndexerSet (GetSetMethod() is null for a get-only indexer; no caller);
+    // RegexMethod.IsIsMatchMethod's outs (null on the false path); the constructor predicates whose bodies test
+    // constructor != null
+    private static string[] FrameworkNullable() => new[]
     {
         "StringMethod.s_containsWithChar", "StringMethod.s_containsWithCharAndComparisonType",
         "StringMethod.s_containsWithStringAndComparisonType", "StringMethod.s_endsWithWithChar", "StringMethod.s_startsWithWithChar",
@@ -972,15 +973,15 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     };
 
     [Fact]
-    public void Task2_reflection_sweep()
+    public void Framework_reflection_sweep()
     {
-        var nullable = Task2Nullable();
+        var nullable = FrameworkNullable();
         nullable.Should().HaveCount(49).And.OnlyHaveUniqueItems(); // StringMethod 14, MathMethod 6, MemoryExtensionsMethod 21, the rest 8
 
         var failures = new List<string>();
-        var visited = SweepAll(Task2Types(), nullable, failures);
+        var visited = SweepAll(FrameworkTypes(), nullable, failures);
 
-        // G1: the two MethodInfoSet.Create overloads accept sequences with null entries (they filter them out); the only
+        // the two MethodInfoSet.Create overloads accept sequences with null entries (they filter them out); the only
         // nested nullable positions of the 31 types
         failures.Should().BeEquivalentTo(
             "MethodInfoSet.Create(methods) nested MethodInfo is Nullable",
@@ -1028,15 +1029,15 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     }
 
     [Fact]
-    public void Task2_pins()
+    public void Framework_pins()
     {
-        // G19: the only flow attributes of the 31 types are [NotNullWhen(true)] on RegexMethod.IsIsMatchMethod's outs (G4)
-        AllFlowAttributes(Task2Types()).Should().BeEquivalentTo(
+        // the only flow attributes of the 31 types are [NotNullWhen(true)] on RegexMethod.IsIsMatchMethod's outs
+        AllFlowAttributes(FrameworkTypes()).Should().BeEquivalentTo(
             "RegexMethod.IsIsMatchMethod(inputExpression): NotNullWhenAttribute(True)",
             "RegexMethod.IsIsMatchMethod(regex): NotNullWhenAttribute(True)");
         AssertParameters(Methods(typeof(RegexMethod), "IsIsMatchMethod").Single(), "inputExpression", "regex");
 
-        // G1: MethodInfoSet.Create takes sequences of MethodInfo? (the TFM-conditional members go in as null and are
+        // MethodInfoSet.Create takes sequences of MethodInfo? (the TFM-conditional members go in as null and are
         // filtered out); the set itself, the private Create(HashSet<MethodInfo>), Contains and the enumerator stay non-null
         var creates = Methods(typeof(MethodInfoSet), "Create");
         creates.Should().HaveCount(3);
@@ -1055,7 +1056,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         GenericArgumentStates(Param(typeof(MethodInfoSet).GetConstructors().Single(), "methods")).Should().Equal(NullabilityState.NotNull);
         GenericArgumentStates(Return(Methods(typeof(MethodInfoSet), "GetEnumerator").Single(m => m.ReturnType.IsGenericType))).Should().Equal(NullabilityState.NotNull);
 
-        // G2/G22: ReflectionInfo's extractors return non-null members, except IndexerSet (GetSetMethod())
+        // ReflectionInfo's extractors return non-null members, except IndexerSet (GetSetMethod())
         foreach (var name in new[] { "Constructor", "Method", "Property", "IndexerGet", "ExtractPropertyInfoFromLambda" })
         {
             foreach (var method in Methods(typeof(ReflectionInfo), name))
@@ -1076,7 +1077,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     }
 
     [Fact]
-    public void Task2_interface_parity()
+    public void Framework_interface_parity()
     {
         // MethodInfoSet copies IReadOnlyMethodInfoSet's shapes; both carry IEnumerable<MethodInfo> with a non-null type
         // argument on their InterfaceImpl rows (position 0 is the interface itself, flag 0 for an InterfaceImpl row)
@@ -1107,7 +1108,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         many.Should().HaveCount(5);
         many.Contains(MathMethod.Sin).Should().BeTrue();
 
-        // a non-conditional framework constant is non-null on every target framework (the G1 members are not pinned by value)
+        // a non-conditional framework constant is non-null on every target framework (the TFM-conditional members are not pinned by value)
         StringMethod.ContainsWithString.Should().NotBeNull();
         MathMethod.TrigonometricMethods.Contains(MathMethod.Acos).Should().BeTrue();
     }
@@ -1120,7 +1121,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         ReflectionInfo.Constructor((int year, int month, int day) => new DateTime(year, month, day))
             .Should().BeSameAs(typeof(DateTime).GetConstructor(new[] { typeof(int), typeof(int), typeof(int) }));
 
-        // G15: the n!.Value lambda names Nullable<T>.Value (the generic type definition's property)
+        // the n!.Value lambda names Nullable<T>.Value (the generic type definition's property)
         NullableProperty.Value.Should().BeSameAs(typeof(Nullable<>).GetProperty(nameof(Nullable<int>.Value)));
         NullableProperty.HasValue.Should().BeSameAs(typeof(Nullable<>).GetProperty(nameof(Nullable<int>.HasValue)));
         ReflectionInfo.Property((string s) => s.Length).Should().BeSameAs(typeof(string).GetProperty(nameof(string.Length)));
@@ -1128,7 +1129,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         ReflectionInfo.Method((string s) => s.Trim()).Should().BeSameAs(typeof(string).GetMethod(nameof(string.Trim), Type.EmptyTypes));
         ReflectionInfo.IndexerGet((List<int> list, int index) => list[index]).Should().BeSameAs(typeof(List<int>).GetMethod("get_Item"));
 
-        // G22: IndexerSet has no caller; it returns the setter, or null for a get-only indexer
+        // IndexerSet has no caller; it returns the setter, or null for a get-only indexer
         ReflectionInfo.IndexerSet((List<int> list, int index) => list[index]).Should().BeSameAs(typeof(List<int>).GetMethod("set_Item"));
         ReflectionInfo.IndexerSet((string s, int index) => s[index]).Should().BeNull();
     }
@@ -1165,7 +1166,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         var regexParameter = Expression.Parameter(typeof(Regex), "r");
         RegexMethod.IsIsMatchMethod(Expression.Call(regexParameter, RegexMethod.IsMatch, input), out inputExpression, out regex).Should().BeFalse();
 
-        // the two hybrid exceptions, unchanged: a null Regex constant is handed out on the true path (both callers then
+        // two exceptions are unchanged: a null Regex constant is handed out on the true path (both callers then
         // throw ArgumentNullException from the BsonRegularExpression constructor), and a null pattern constant throws
         // ArgumentNullException from the Regex constructor
         var nullRegex = Expression.Call(Expression.Constant(null, typeof(Regex)), RegexMethod.IsMatch, input);
@@ -1178,7 +1179,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     [Fact]
     public void Framework_predicates_accept_null_constructors_and_match_their_members()
     {
-        // P3: the constructor predicates that test constructor != null (the nullable NewExpression.Constructor)
+        // the constructor predicates that test constructor != null (the nullable NewExpression.Constructor)
         HashSetConstructor.IsWithCollectionConstructor(null).Should().BeFalse();
         ListConstructor.IsWithCollectionConstructor(null).Should().BeFalse();
         KeyValuePairConstructor.IsWithKeyAndValueConstructor(null).Should().BeFalse();
@@ -1192,7 +1193,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         DictionaryConstructor.IsWithIEnumerableKeyValuePairConstructor(typeof(Dictionary<string, int>).GetConstructor(new[] { typeof(IEnumerable<KeyValuePair<string, int>>) })).Should().BeTrue();
         DictionaryConstructor.IsWithIEnumerableKeyValuePairConstructor(typeof(Dictionary<string, int>).GetConstructor(Type.EmptyTypes)).Should().BeFalse();
 
-        // G2b: the method predicates read the declaring type of the methods a C# expression tree calls
+        // the method predicates read the declaring type of the methods a C# expression tree calls
         var trim = typeof(string).GetMethod(nameof(string.Trim), Type.EmptyTypes);
         var isNullOrEmpty = typeof(string).GetMethod(nameof(string.IsNullOrEmpty));
         BsonValueMethod.IsGetItemWithIntMethod(BsonValueMethod.GetItemWithInt).Should().BeTrue();
@@ -1213,10 +1214,10 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         IComparableMethod.IsCompareToMethod(trim).Should().BeFalse();
     }
 
-    // ---- Task 3: the LINQ and driver method families and the Misc serialization, projection and symbol helpers ----
+    // ---- the LINQ and driver method families and the Misc serialization, projection and symbol helpers ----
 
-    // every type declared in the 22 Task 3 files (one type per file)
-    private static Type[] Task3Types() => new[]
+    // every type declared in the 22 files (one type per file)
+    private static Type[] LinqMethodTypes() => new[]
     {
         typeof(EnumerableMethod), typeof(EnumerableOrQueryableMethod), typeof(EnumerableProperty), typeof(LinqExtensionsMethod),
         typeof(MongoDBMathMethod), typeof(MongoEnumerableMethod), typeof(MongoQueryableMethod), typeof(MqlMethod),
@@ -1226,16 +1227,16 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         typeof(Symbol), typeof(SymbolTable)
     };
 
-    // the nullable reference positions: G1, the reflection members that are null on some target framework
+    // the nullable reference positions: the reflection members that are null on some target framework
     // (EnumerableMethod.TakeLast and QueryableMethod.TakeLast are assigned under #if NET6_0_OR_GREATER,
     // EnumerableMethod.ReverseWithArray and QueryableMethod.LeftJoin are SingleOrDefault/FirstOrDefault lookups of methods
-    // only newer target frameworks have), their fields and GetReverseWithArrayMethodInfo; G4, the bool-plus-out helpers
+    // only newer target frameworks have), their fields and GetReverseWithArrayMethodInfo; the bool-plus-out helpers
     // ([NotNullWhen(true)] out T?; the outs are null on the false path): EnumerableMethod.IsContainsMethod/IsToArrayMethod,
     // ConvertHelper.IsNullableNumericOrCharConversion, DocumentSerializerHelper.AreMembersRepresentedAsFields,
-    // IBsonSerializerExtensions.IsKeyValuePairSerializer and SymbolTable.TryGetSymbol; G9, MemberSerializationInfo's
-    // one-of fields and ElementPath (null for a named member); G11, SerializationHelper.SerializeValue's value (the
+    // IBsonSerializerExtensions.IsKeyValuePairSerializer and SymbolTable.TryGetSymbol; MemberSerializationInfo's
+    // one-of fields and ElementPath (null for a named member); SerializationHelper.SerializeValue's value (the
     // ConstantExpression overload passes a null constant through)
-    private static string[] Task3Nullable() => new[]
+    private static string[] LinqMethodNullable() => new[]
     {
         "EnumerableMethod.s_reverseWithArray", "EnumerableMethod.s_takeLast", "EnumerableMethod.ReverseWithArray", "EnumerableMethod.TakeLast",
         "EnumerableMethod.GetReverseWithArrayMethodInfo()",
@@ -1252,13 +1253,13 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     };
 
     [Fact]
-    public void Task3_reflection_sweep()
+    public void LinqMethod_reflection_sweep()
     {
-        var nullable = Task3Nullable();
+        var nullable = LinqMethodNullable();
         nullable.Should().HaveCount(24).And.OnlyHaveUniqueItems(); // EnumerableMethod 8, QueryableMethod 4, IBsonSerializerExtensions 4, MemberSerializationInfo 3, the rest 5
 
         var failures = new List<string>();
-        var visited = SweepAll(Task3Types(), nullable, failures);
+        var visited = SweepAll(LinqMethodTypes(), nullable, failures);
 
         failures.Should().BeEmpty();
         nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -1295,10 +1296,10 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     }
 
     [Fact]
-    public void Task3_pins()
+    public void LinqMethod_pins()
     {
-        // G19: the only flow attributes of the 22 types are [NotNullWhen(true)] on the 11 G4 outs
-        AllFlowAttributes(Task3Types()).Should().BeEquivalentTo(
+        // the only flow attributes of the 22 types are [NotNullWhen(true)] on the 11 bool-plus-out helpers' outs
+        AllFlowAttributes(LinqMethodTypes()).Should().BeEquivalentTo(
             "EnumerableMethod.IsContainsMethod(sourceExpression): NotNullWhenAttribute(True)",
             "EnumerableMethod.IsContainsMethod(valueExpression): NotNullWhenAttribute(True)",
             "EnumerableMethod.IsToArrayMethod(sourceExpression): NotNullWhenAttribute(True)",
@@ -1311,7 +1312,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
             "IBsonSerializerExtensions.IsKeyValuePairSerializer(valueSerializer): NotNullWhenAttribute(True)",
             "SymbolTable.TryGetSymbol(symbol): NotNullWhenAttribute(True)");
 
-        // G1: the TFM-conditional members are declared nullable (their values are TFM-specific and not pinned)
+        // the TFM-conditional members are declared nullable (their values are TFM-specific and not pinned)
         Property(typeof(EnumerableMethod), "TakeLast").ReadState.Should().Be(NullabilityState.Nullable);
         Property(typeof(EnumerableMethod), "ReverseWithArray").ReadState.Should().Be(NullabilityState.Nullable);
         Property(typeof(QueryableMethod), "TakeLast").ReadState.Should().Be(NullabilityState.Nullable);
@@ -1319,24 +1320,24 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         Property(typeof(EnumerableMethod), "Contains").ReadState.Should().Be(NullabilityState.NotNull);
 
         // none of the 22 types implements an interface (no parity to pin)
-        Task3Types().SelectMany(t => t.GetInterfaces()).Should().BeEmpty();
+        LinqMethodTypes().SelectMany(t => t.GetInterfaces()).Should().BeEmpty();
 
-        // G11: SerializeValue(serializer, value) accepts a null value; SerializeValues keeps a non-null sequence (row 80:
-        // the foreach throws for null); the ConstantExpression overload is non-null throughout
+        // SerializeValue(serializer, value) accepts a null value; SerializeValues keeps a non-null sequence
+        // (the foreach throws for null); the ConstantExpression overload is non-null throughout
         var serializeValue = Methods(typeof(SerializationHelper), "SerializeValue");
         serializeValue.Should().HaveCount(2);
         AssertParameters(serializeValue.Single(m => m.GetParameters().Length == 2), "value");
         AssertParameters(serializeValue.Single(m => m.GetParameters().Length == 3));
         AssertParameters(Methods(typeof(SerializationHelper), "SerializeValues").Single());
 
-        // G14 (a T3 Ruling): the private local function that matches a constructor parameter receives ParameterInfo.Name,
+        // the private local function that matches a constructor parameter receives ParameterInfo.Name,
         // which is string? on net6.0+ (null only for a compiler-synthesized parameter); its body only compares it
         var matching = LocalFunction(typeof(IBsonSerializerExtensions), "GetMatchingMemberSerializationInfo");
         Param(matching, "constructorParameterName").ReadState.Should().Be(NullabilityState.Nullable);
         Param(matching, "documentSerializer").ReadState.Should().Be(NullabilityState.NotNull);
         Return(matching).ReadState.Should().Be(NullabilityState.NotNull);
 
-        // G9: ElementName stays non-null (it throws for a path info), ElementPath is nullable, both constructors non-null
+        // ElementName stays non-null (it throws for a path info), ElementPath is nullable, both constructors non-null
         Property(typeof(MemberSerializationInfo), "ElementName").ReadState.Should().Be(NullabilityState.NotNull);
         Property(typeof(MemberSerializationInfo), "Serializer").ReadState.Should().Be(NullabilityState.NotNull);
         foreach (var constructor in typeof(MemberSerializationInfo).GetConstructors())
@@ -1344,7 +1345,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
             AssertParameters(constructor);
         }
 
-        // G14: Symbol and SymbolTable are non-null throughout apart from TryGetSymbol's out
+        // Symbol and SymbolTable are non-null throughout apart from TryGetSymbol's out
         foreach (var constructor in typeof(Symbol).GetConstructors().Concat(typeof(SymbolTable).GetConstructors()))
         {
             AssertParameters(constructor);
@@ -1361,7 +1362,6 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     [Fact]
     public void Misc_serialization_helpers_hand_out_null_outs_on_the_false_path()
     {
-        // G9
         var path = new MemberSerializationInfo(new[] { "a", "b" }, StringSerializer.Instance);
         Record.Exception(() => path.ElementName).Should().BeOfType<InvalidOperationException>();
         path.ElementPath.Should().Equal("a", "b");
@@ -1370,13 +1370,12 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         named.ElementPath.Should().BeNull();
         Record.Exception(() => new MemberSerializationInfo((string)null, StringSerializer.Instance)).Should().BeOfType<ArgumentNullException>();
 
-        // G11
         SerializationHelper.SerializeValue(StringSerializer.Instance, null).Should().BeSameAs(BsonNull.Value);
         SerializationHelper.SerializeValue(StringSerializer.Instance, Expression.Constant(null, typeof(string)), Expression.Constant(1)).Should().BeSameAs(BsonNull.Value);
         SerializationHelper.SerializeValues(Int32Serializer.Instance, new[] { 1, 2 }).ToString().Should().Be("[1, 2]");
         Record.Exception(() => SerializationHelper.SerializeValues(Int32Serializer.Instance, null)).Should().BeOfType<NullReferenceException>();
 
-        // G4/G10: AreMembersRepresentedAsFields and the named member info read through its ElementName! hybrid
+        // AreMembersRepresentedAsFields, and the named member info, which is read through ElementName!
         DocumentSerializerHelper.AreMembersRepresentedAsFields(Int32Serializer.Instance, out var documentSerializer).Should().BeFalse();
         documentSerializer.Should().BeNull();
         DocumentSerializerHelper.AreMembersRepresentedAsFields(BsonDocumentSerializer.Instance, out documentSerializer).Should().BeTrue();
@@ -1386,7 +1385,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         memberInfo.ElementPath.Should().BeNull();
         Record.Exception(() => DocumentSerializerHelper.GetMemberSerializationInfo(Expression.Constant(1), Int32Serializer.Instance, "a")).Should().BeOfType<ExpressionNotSupportedException>();
 
-        // G4/G10: IsKeyValuePairSerializer (the KeyValuePairSerializer member infos are named "k" and "v")
+        // IsKeyValuePairSerializer (the KeyValuePairSerializer member infos are named "k" and "v")
         IBsonSerializer keyValuePairSerializer = new KeyValuePairSerializer<string, int>(BsonType.Document);
         keyValuePairSerializer.IsKeyValuePairSerializer(out var keyElementName, out var valueElementName, out var keySerializer, out var valueSerializer).Should().BeTrue();
         keyElementName.Should().Be("k");
@@ -1399,7 +1398,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         keySerializer.Should().BeNull();
         valueSerializer.Should().BeNull();
 
-        // G4: ConvertHelper.IsNullableNumericOrCharConversion
+        // ConvertHelper.IsNullableNumericOrCharConversion
         ConvertHelper.IsNullableNumericOrCharConversion(typeof(int?), typeof(long?), out var sourceUnderlyingType, out var targetUnderlyingType).Should().BeTrue();
         sourceUnderlyingType.Should().Be(typeof(int));
         targetUnderlyingType.Should().Be(typeof(long));
@@ -1407,7 +1406,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         sourceUnderlyingType.Should().BeNull();
         targetUnderlyingType.Should().BeNull();
 
-        // G4/G14: SymbolTable.TryGetSymbol
+        // SymbolTable.TryGetSymbol
         var parameter = Expression.Parameter(typeof(int), "x");
         new SymbolTable().TryGetSymbol(parameter, out var symbol).Should().BeFalse();
         symbol.Should().BeNull();
@@ -1415,7 +1414,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         new SymbolTable(xSymbol).TryGetSymbol(parameter, out symbol).Should().BeTrue();
         symbol.Should().BeSameAs(xSymbol);
 
-        // G2a: ArraySerializerHelper.CreateSerializer builds a closed ArraySerializer<T>
+        // ArraySerializerHelper.CreateSerializer builds a closed ArraySerializer<T>
         var arraySerializer = ArraySerializerHelper.CreateSerializer(Int32Serializer.Instance);
         arraySerializer.Should().BeOfType<ArraySerializer<int>>();
         ArraySerializerHelper.GetItemSerializer(arraySerializer).Should().BeSameAs(Int32Serializer.Instance);
@@ -1424,7 +1423,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     [Fact]
     public void LINQ_method_families_keep_their_dispatch_constants()
     {
-        // G4/G2f: IsContainsMethod and IsToArrayMethod hand out null outs on the false path and the instance-call Object on
+        // IsContainsMethod and IsToArrayMethod hand out null outs on the false path and the instance-call Object on
         // the true path
         var list = Expression.Parameter(typeof(List<int>), "list");
         var trim = Expression.Call(Expression.Parameter(typeof(string), "s"), typeof(string).GetMethod(nameof(string.Trim), Type.EmptyTypes));
@@ -1446,29 +1445,29 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         EnumerableMethod.IsToArrayMethod(toArray, out sourceExpression).Should().BeTrue();
         sourceExpression.Should().BeSameAs(list);
 
-        // G2: EnumerableProperty.IsCountProperty reads the getter of a Count property; the hybrid exception, unchanged:
+        // EnumerableProperty.IsCountProperty reads the getter of a Count property; one exception is unchanged:
         // an int Count property with a non-public getter throws NullReferenceException
         EnumerableProperty.IsCountProperty(Expression.Property(list, nameof(List<int>.Count))).Should().BeTrue();
         EnumerableProperty.IsCountProperty(Expression.Property(Expression.Parameter(typeof(string), "s"), nameof(string.Length))).Should().BeFalse();
         var internalCount = Expression.Property(Expression.Parameter(typeof(DocumentWithInternalCount), "d"), "Count");
         Record.Exception(() => EnumerableProperty.IsCountProperty(internalCount)).Should().BeOfType<NullReferenceException>();
 
-        // G1: the overload sets filter the TFM-conditional members out (their declared states are pinned in Task3_pins)
+        // the overload sets filter the TFM-conditional members out (their declared states are pinned in LinqMethod_pins)
         EnumerableOrQueryableMethod.TakeLastOverloads.Should().NotContainNulls();
         EnumerableOrQueryableMethod.ReverseOverloads.Should().NotContainNulls();
 
-        // G15: the lambdas whose parameter types follow the 1n Densify/LeftJoin shapes still name the same methods
+        // the lambdas whose parameter types follow the Densify/LeftJoin shapes still name the same methods
         MongoQueryableMethod.DensifyWithArrayPartitionByFields.Should().BeSameAs(
             typeof(MongoQueryable).GetMethods().Single(m => m.Name == nameof(MongoQueryable.Densify) && m.GetParameters()[3].ParameterType.IsArray));
         MongoQueryableMethod.LeftJoin.Should().BeSameAs(typeof(MongoQueryable).GetMethods().Single(m => m.Name == nameof(MongoQueryable.LeftJoin)));
         MongoQueryableMethod.LeftJoin.IsGenericMethodDefinition.Should().BeTrue();
     }
 
-    // ---- Task 4: the Serializers ----
+    // ---- the Serializers ----
 
-    // every type declared in the 30 Task 4 files (generic types as their definitions; the private IOrderedEnumerableWrapper
+    // every type declared in the 30 files (generic types as their definitions; the private IOrderedEnumerableWrapper
     // nested in IOrderedEnumerableSerializer<TItem> included)
-    private static Type[] Task4Types() => new[]
+    private static Type[] SerializerTypes() => new[]
     {
         typeof(L3S.IConvertEnumToIntegralTypeSerializer), typeof(L3S.ConvertEnumToIntegralTypeSerializer<,,>), typeof(L3S.ConvertEnumToIntegralTypeSerializer),
         typeof(L3S.IConvertIntegralTypeToEnumSerializer), typeof(L3S.ConvertIntegralTypeToEnumSerializer<,,>), typeof(L3S.ConvertIntegralTypeToEnumSerializer),
@@ -1502,15 +1501,15 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         typeof(L3S.IWrappedValueSerializer), typeof(L3S.WrappedValueSerializer<>), typeof(L3S.WrappedValueSerializer)
     };
 
-    private static readonly string[] s_task4SignatureKeyed = { "ISetWindowFieldsPartitionSerializer`1.Serialize" };
+    private static readonly string[] s_serializerSignatureKeyed = { "ISetWindowFieldsPartitionSerializer`1.Serialize" };
 
     // the nullable reference positions: Equals(object? obj) on the 7 overrides (the annotated IBsonSerializer shape); the
     // [NotNullWhen(true)] out BsonSerializationInfo? copied from IBsonArraySerializer/IBsonDocumentSerializer by the 9
     // TryGet*SerializationInfo implementations (null on IGroupingSerializer's false path, forwarded by UpcastingSerializer)
-    // and StandardSerializers.TryGetSerializer's out (G4); AddItem(object accumulator, object? item) (BSON null items reach
+    // and StandardSerializers.TryGetSerializer's out; AddItem(object accumulator, object? item) (BSON null items reach
     // it); the BCL IOrderedEnumerable<T>.CreateOrderedEnumerable comparer; ISetWindowFieldsPartitionSerializer's untyped
     // IBsonSerializer.Serialize(object? value) and explicit object? IBsonSerializer.Deserialize
-    private static string[] Task4Nullable() => new[]
+    private static string[] SerializerNullable() => new[]
     {
         "ConvertEnumToIntegralTypeSerializer`3.Equals(obj)", "ConvertIntegralTypeToEnumSerializer`3.Equals(obj)", "IEnumerableSerializerBase`2.Equals(obj)",
         "IGroupingSerializer`2.Equals(obj)", "ISetWindowFieldsPartitionSerializer`1.Equals(obj)", "UpcastingSerializer`2.Equals(obj)", "WrappedValueSerializer`1.Equals(obj)",
@@ -1528,16 +1527,16 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     };
 
     [Fact]
-    public void Task4_reflection_sweep()
+    public void Serializer_reflection_sweep()
     {
-        var nullable = Task4Nullable();
+        var nullable = SerializerNullable();
         nullable.Should().HaveCount(22).And.OnlyHaveUniqueItems(); // Equals 7, TryGet* outs 10, AddItem 2, the rest 3
 
         var failures = new List<string>();
-        var visited = SweepAll(Task4Types(), nullable, failures, signatureKeyed: s_task4SignatureKeyed);
+        var visited = SweepAll(SerializerTypes(), nullable, failures, signatureKeyed: s_serializerSignatureKeyed);
 
         // the only nested nullable position of the 63 types: DictionaryValueCollectionSerializer holds its DictionarySerializer
-        // as the IBsonSerializer<Dictionary<TKey, TValue>?> it is (a BSON null dictionary deserializes to null, R2)
+        // as the IBsonSerializer<Dictionary<TKey, TValue>?> it is (a BSON null dictionary deserializes to null)
         failures.Should().BeEquivalentTo("DictionaryValueCollectionSerializer`2._dictionarySerializer nested Dictionary`2 is Nullable");
         nullable.Should().OnlyContain(key => visited.Contains(key));
 
@@ -1608,11 +1607,11 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     }
 
     [Fact]
-    public void Task4_pins()
+    public void Serializer_pins()
     {
-        // G19: the only flow attributes of the 63 types are [NotNullWhen(true)] on the 10 G4 outs (the copied Bson
+        // the only flow attributes of the 63 types are [NotNullWhen(true)] on the 10 outs of the Try* methods (the copied Bson
         // TryGet*SerializationInfo shapes and StandardSerializers.TryGetSerializer)
-        AllFlowAttributes(Task4Types()).Should().BeEquivalentTo(
+        AllFlowAttributes(SerializerTypes()).Should().BeEquivalentTo(
             "DictionaryValueCollectionSerializer`2.TryGetItemSerializationInfo(serializationInfo): NotNullWhenAttribute(True)",
             "IEnumerableSerializerBase`2.TryGetItemSerializationInfo(serializationInfo): NotNullWhenAttribute(True)",
             "IGroupingSerializer`2.TryGetItemSerializationInfo(serializationInfo): NotNullWhenAttribute(True)",
@@ -1624,7 +1623,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
             "WrappedValueSerializer`1.TryGetItemSerializationInfo(serializationInfo): NotNullWhenAttribute(True)",
             "WrappedValueSerializer`1.TryGetMemberSerializationInfo(serializationInfo): NotNullWhenAttribute(True)");
 
-        // G5: the 9 fixed-type serializers whose Deserialize maps BSON null to null declare the nullable value type in their
+        // the 9 fixed-type serializers whose Deserialize maps BSON null to null declare the nullable value type in their
         // base type argument (flags: the base type, then its type arguments depth first; 2 = annotated)
         BaseTypeNullableFlags(typeof(L3S.IEnumerableSerializer<>)).Should().Equal(0, 2, 1, 1); // IEnumerableSerializerBase<IEnumerable<TItem>?, TItem>
         BaseTypeNullableFlags(typeof(L3S.IQueryableSerializer<>)).Should().Equal(0, 2, 1, 1);
@@ -1636,7 +1635,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         BaseTypeNullableFlags(typeof(L3S.DictionarySerializer<,>)).Should().Equal(0, 2, 1, 1, 1, 1); // DictionarySerializerBase<Dictionary<TKey, TValue>?, TKey, TValue>
         BaseTypeNullableFlags(typeof(L3S.DictionaryKeyCollectionSerializer<,>)).Should().Equal(0, 2, 1, 1); // EnumerableSerializerBase<Dictionary<TKey, TValue>.KeyCollection?>
 
-        // G5: caller-chosen generics stay bare, and the fixed types that do not map BSON null stay non-null
+        // caller-chosen generics stay bare, and the fixed types that do not map BSON null stay non-null
         BaseTypeNullableFlags(typeof(L3S.IEnumerableSerializerBase<,>)).Should().Equal(0, 1); // SerializerBase<TEnumerable>
         BaseTypeNullableFlags(typeof(L3S.WrappedValueSerializer<>)).Should().Equal(0, 1);
         BaseTypeNullableFlags(typeof(L3S.KeyValuePairWrappedValueSerializer<,>)).Should().Equal(0, 1);
@@ -1650,18 +1649,18 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         InterfaceImplNullableFlag(typeof(L3S.ISetWindowFieldsPartitionSerializer<>), typeof(MongoDB.Bson.Serialization.IBsonSerializer<>), 1).Should().Be(1);
         InterfaceImplNullableFlag(typeof(L3S.ISetWindowFieldsPartitionSerializer<>), typeof(MongoDB.Bson.Serialization.IBsonSerializer<>), 2).Should().Be(1);
 
-        // G5: IEnumerableSerializerBase's constraint is loosened to IEnumerable<TItem>? so that its subclasses can pass <X?>
+        // IEnumerableSerializerBase's constraint is loosened to IEnumerable<TItem>? so that its subclasses can pass <X?>
         TypeConstraintNullableFlag(typeof(L3S.IEnumerableSerializerBase<,>), "TEnumerable").Should().Be(2);
 
-        // G6: where TKey : notnull on the three dictionary serializers (the BCL Dictionary<TKey, TValue> carries it)
+        // where TKey : notnull on the three dictionary serializers (the BCL Dictionary<TKey, TValue> carries it)
         foreach (var type in new[] { typeof(L3S.DictionarySerializer<,>), typeof(L3S.DictionaryKeyCollectionSerializer<,>), typeof(L3S.DictionaryValueCollectionSerializer<,>) })
         {
             GenericParameterNotNull(type, "TKey").Should().BeTrue(type.Name);
             GenericParameterNotNull(type, "TValue").Should().BeFalse(type.Name);
         }
 
-        // G2a: every Create factory returns the untyped IBsonSerializer (or IWrappedValueSerializer) non-null
-        foreach (var type in Task4Types().Where(t => t.IsAbstract && t.IsSealed && t != typeof(L3S.StandardSerializers)))
+        // every Create factory returns the untyped IBsonSerializer (or IWrappedValueSerializer) non-null
+        foreach (var type in SerializerTypes().Where(t => t.IsAbstract && t.IsSealed && t != typeof(L3S.StandardSerializers)))
         {
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
             {
@@ -1676,7 +1675,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     }
 
     [Fact]
-    public void Task4_interface_parity()
+    public void Serializer_interface_parity()
     {
         // the Bson IBsonArraySerializer/IBsonDocumentSerializer/IBsonSerializer shapes, on every serializer that declares one
         AssertInterfaceParity(typeof(L3S.IEnumerableSerializer<int>), typeof(MongoDB.Bson.Serialization.IBsonArraySerializer));
@@ -1690,7 +1689,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         AssertInterfaceParity(typeof(L3S.WrappedValueSerializer<int>), typeof(MongoDB.Bson.Serialization.IBsonArraySerializer));
         AssertInterfaceParity(typeof(L3S.WrappedValueSerializer<int>), typeof(MongoDB.Bson.Serialization.IBsonDocumentSerializer));
 
-        // the 2g marker interfaces that declare members
+        // the marker interfaces that declare members
         AssertInterfaceParity(typeof(L3S.WrappedValueSerializer<int>), typeof(L3S.IWrappedValueSerializer));
         AssertInterfaceParity(typeof(L3S.KeyValuePairWrappedValueSerializer<string, int>), typeof(L3S.IWrappedValueSerializer));
         AssertInterfaceParity(typeof(L3S.IGroupingSerializer<int, int>), typeof(L3S.IWrappedEnumerableSerializer));
@@ -1737,7 +1736,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     [Fact]
     public void Serializer_factories_build_the_same_closed_types()
     {
-        // G2a: each Create factory closes its generic class with MakeGenericType and Activator.CreateInstance (non-null
+        // each Create factory closes its generic class with MakeGenericType and Activator.CreateInstance (non-null
         // for a class); the closed types are unchanged
         var int32 = Int32Serializer.Instance;
         var str = StringSerializer.Instance;
@@ -1772,7 +1771,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     [Fact]
     public void Serializers_map_BSON_null_as_before()
     {
-        // G5: the <X?> serializers deserialize BSON null to null (IEnumerableSerializerBase's pass-through default! and the
+        // the <X?> serializers deserialize BSON null to null (IEnumerableSerializerBase's pass-through default! and the
         // Bson bases) and read arrays as before
         var enumerableSerializer = L3S.IEnumerableSerializer.Create(Int32Serializer.Instance);
         DeserializeValue(enumerableSerializer, BsonNull.Value).Should().BeNull();
@@ -1784,12 +1783,12 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         DeserializeValue(L3S.HashSetSerializer.Create(Int32Serializer.Instance), BsonNull.Value).Should().BeNull();
         DeserializeValue(L3S.DictionarySerializer.Create(MongoDB.Bson.Serialization.Options.DictionaryRepresentation.Document, StringSerializer.Instance, Int32Serializer.Instance), BsonNull.Value).Should().BeNull();
 
-        // G5 pass-through: ICollectionSerializer.AddItem adds a null item as null
+        // pass-through: ICollectionSerializer.AddItem adds a null item as null
         var collectionSerializer = L3S.ICollectionSerializer.Create(StringSerializer.Instance);
         DeserializeValue(collectionSerializer, BsonNull.Value).Should().BeNull();
         ((ICollection<string>)DeserializeValue(collectionSerializer, new BsonArray { "a", BsonNull.Value })).Should().Equal("a", null);
 
-        // G6: DictionaryKeyCollectionSerializer round-trips the keys; its hybrid exception: a null key throws
+        // DictionaryKeyCollectionSerializer round-trips the keys; one exception is unchanged: a null key throws
         // ArgumentNullException from Dictionary.Add, as before
         var keysSerializer = L3S.DictionaryKeyCollectionSerializer.Create(StringSerializer.Instance, Int32Serializer.Instance);
         var keys = (Dictionary<string, int>.KeyCollection)DeserializeValue(keysSerializer, new BsonArray { "a", "b" });
@@ -1798,19 +1797,19 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         DeserializeValue(keysSerializer, BsonNull.Value).Should().BeNull();
         Record.Exception(() => DeserializeValue(keysSerializer, new BsonArray { "a", BsonNull.Value })).Should().BeOfType<ArgumentNullException>();
 
-        // R2: DictionaryValueCollectionSerializer reads the values of a dictionary in array-of-documents form; its hybrid
-        // exception: a BSON null dictionary throws NullReferenceException, as before
+        // DictionaryValueCollectionSerializer reads the values of a dictionary in array-of-documents form; one
+        // exception is unchanged: a BSON null dictionary throws NullReferenceException, as before
         var valuesSerializer = L3S.DictionaryValueCollectionSerializer.Create(StringSerializer.Instance, Int32Serializer.Instance);
         ((Dictionary<string, int>.ValueCollection)DeserializeValue(valuesSerializer, new BsonArray { new BsonDocument { { "k", "a" }, { "v", 1 } } })).Should().Equal(1);
         Record.Exception(() => DeserializeValue(valuesSerializer, BsonNull.Value)).Should().BeOfType<NullReferenceException>();
         ((MongoDB.Bson.Serialization.IBsonArraySerializer)valuesSerializer).TryGetItemSerializationInfo(out var valuesItemInfo).Should().BeTrue();
         valuesItemInfo.NominalType.Should().Be(typeof(int));
 
-        // G5 pass-through: PolymorphicArraySerializer stores a null item as null
+        // pass-through: PolymorphicArraySerializer stores a null item as null
         var polymorphicSerializer = L3S.PolymorphicArraySerializer.Create(typeof(object), new IBsonSerializer[] { Int32Serializer.Instance, StringSerializer.Instance });
         ((object[])DeserializeValue(polymorphicSerializer, new BsonArray { 1, BsonNull.Value })).Should().Equal(1, null);
 
-        // G5 pass-through: UpcastingSerializer returns the base serializer's null; it forwards TryGet*SerializationInfo
+        // pass-through: UpcastingSerializer returns the base serializer's null; it forwards TryGet*SerializationInfo
         var upcastingSerializer = L3S.UpcastingSerializer.Create(typeof(object), typeof(string), ObjectSerializer.Instance);
         DeserializeValue(upcastingSerializer, BsonNull.Value).Should().BeNull();
         DeserializeValue(upcastingSerializer, "a").Should().Be("a");
@@ -1826,14 +1825,14 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     [Fact]
     public void WrappedValueSerializer_reads_an_empty_document_as_default_and_builds_path_infos()
     {
-        // G5 pass-through: { } deserializes to default (null for a reference type), which MaxAsync/MinAsync return as null
+        // pass-through: { } deserializes to default (null for a reference type), which MaxAsync/MinAsync return as null
         var wrappedString = new L3S.WrappedValueSerializer<string>("_v", new StringSerializer());
         DeserializeDocument(wrappedString, new BsonDocument()).Should().BeNull();
         DeserializeDocument(wrappedString, new BsonDocument("_v", "a")).Should().Be("a");
         DeserializeDocument(new L3S.WrappedValueSerializer<int>("_v", Int32Serializer.Instance), new BsonDocument()).Should().Be(0);
         wrappedString.Equals(null).Should().BeFalse();
 
-        // G4/G10: TryGetMemberSerializationInfo builds a path info from the inner member info's ElementName; false when the
+        // TryGetMemberSerializationInfo builds a path info from the inner member info's ElementName; false when the
         // inner serializer has no such member; TryGetItemSerializationInfo throws, as before
         var wrappedGrouping = new L3S.WrappedValueSerializer<IGrouping<int, int>>("_v", new L3S.IGroupingSerializer<int, int>(Int32Serializer.Instance, Int32Serializer.Instance));
         wrappedGrouping.TryGetMemberSerializationInfo("Key", out var keyInfo).Should().BeTrue();
@@ -1842,7 +1841,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         Record.Exception(() => wrappedGrouping.TryGetItemSerializationInfo(out _)).Should().BeOfType<InvalidOperationException>();
         Record.Exception(() => wrappedString.TryGetMemberSerializationInfo("x", out _)).Should().BeOfType<InvalidOperationException>();
 
-        // G10 hybrid: a nested WrappedValueSerializer returns a path info, whose ElementName getter throws, as before
+        // a nested WrappedValueSerializer returns a path info, whose ElementName getter still throws, as before
         var nested = new L3S.WrappedValueSerializer<IGrouping<int, int>>("_w", wrappedGrouping);
         Record.Exception(() => nested.TryGetMemberSerializationInfo("Key", out _)).Should().BeOfType<InvalidOperationException>();
 
@@ -1853,7 +1852,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     [Fact]
     public void Grouping_partition_and_standard_serializers_behave_as_before()
     {
-        // G4: StandardSerializers.TryGetSerializer hands out null on the false path
+        // StandardSerializers.TryGetSerializer hands out null on the false path
         L3S.StandardSerializers.TryGetSerializer(typeof(object), out var standard).Should().BeFalse();
         standard.Should().BeNull();
         L3S.StandardSerializers.TryGetSerializer(typeof(int), out standard).Should().BeTrue();
@@ -1890,11 +1889,11 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         DeserializeValue(L3S.IOrderedEnumerableSerializer.Create(Int32Serializer.Instance), BsonNull.Value).Should().BeNull();
     }
 
-    // ---- Task 5: the SerializerFinders and the root files (MongoQuery, MongoQueryProvider, the grouping stages) ----
+    // ---- the SerializerFinders and the root files (MongoQuery, MongoQueryProvider, the grouping stages) ----
 
-    // every type declared in the 21 Task 5 files (generic types as their definitions; the SerializerFinderVisitor partials
+    // every type declared in the 21 files (generic types as their definitions; the SerializerFinderVisitor partials
     // are one type; its private MethodCallSerializerDeducers and their MethodKey record struct included)
-    private static Type[] Task5Types()
+    private static Type[] SerializerFinderTypes()
     {
         var deducers = Nested(typeof(L3F.SerializerFinderVisitor), "MethodCallSerializerDeducers");
         return new[]
@@ -1907,15 +1906,15 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         };
     }
 
-    // the nullable reference positions: G12 (the 1n IMongoQueryProviderInternal/IMongoQueryProvider shapes copied by
+    // the nullable reference positions: for the query providers (the IMongoQueryProviderInternal/IMongoQueryProvider shapes copied by
     // MongoQueryProvider; the session and options every constructor takes (LinqProviderAdapter passes a possibly-null
     // implicit session, the Lookup-pipeline provider passes null for both); the collection or database that only one public
-    // constructor sets; the executed query, null until a query executes; MongoQuery.LoggedStages); G13 (the bucket options
-    // the public builders default to null, and the translation options RenderArgs carries); G16 (FindSerializers and the
+    // constructor sets; the executed query, null until a query executes; MongoQuery.LoggedStages); for the grouping stages (the bucket options
+    // the public builders default to null, and the translation options RenderArgs carries); for the SerializerFinders (FindSerializers and the
     // visitor's never-read translation options, the IsKnown family that tolerates a null node, the null-returning helpers,
     // DeduceSerializer's null-tested serializer, the bindings and constructor the callers pass as null, the creator map
     // that is null without a constructor); the deducer lookups that return null for an unsupported method
-    private static string[] Task5Nullable() => new[]
+    private static string[] SerializerFinderNullable() => new[]
     {
         "MongoQuery`2.LoggedStages",
         "MongoQueryProvider._options", "MongoQueryProvider._session", "MongoQueryProvider..ctor(session)", "MongoQueryProvider..ctor(options)",
@@ -1944,13 +1943,13 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     };
 
     [Fact]
-    public void Task5_reflection_sweep()
+    public void SerializerFinder_reflection_sweep()
     {
-        var nullable = Task5Nullable();
-        nullable.Should().HaveCount(54).And.OnlyHaveUniqueItems(); // G12 22, G13 10, G16 20, the deducer lookups 2
+        var nullable = SerializerFinderNullable();
+        nullable.Should().HaveCount(54).And.OnlyHaveUniqueItems(); // query providers and MongoQuery 22, grouping stages 10, serializer finder 20, deducer lookups 2
 
         var failures = new List<string>();
-        var visited = SweepAll(Task5Types(), nullable, failures);
+        var visited = SweepAll(SerializerFinderTypes(), nullable, failures);
 
         failures.Should().BeEmpty();
         nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -1988,11 +1987,11 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     }
 
     [Fact]
-    public void Task5_pins()
+    public void SerializerFinder_pins()
     {
-        // G19: the flow attributes of the 14 types (local functions included, their compiler-generated suffix removed):
-        // [NotNullWhen(true)] on the 7 G4 outs and [NotNullIfNotNull] on the G3 Visit override
-        AllFlowAttributes(Task5Types()).Select(s => Regex.Replace(s, @"\|\d+_\d+", "")).Should().BeEquivalentTo(
+        // the flow attributes of the 14 types (local functions included, their compiler-generated suffix removed):
+        // [NotNullWhen(true)] on the 7 bool-plus-out helpers' outs and [NotNullIfNotNull] on the Visit override
+        AllFlowAttributes(SerializerFinderTypes()).Select(s => Regex.Replace(s, @"\|\d+_\d+", "")).Should().BeEquivalentTo(
             "SerializerMap.IsKnown(serializer): NotNullWhenAttribute(True)",
             "SerializerFinderVisitor.AreAllKnown(nodeSerializers): NotNullWhenAttribute(True)",
             "SerializerFinderVisitor.IsAnyKnown(nodeSerializer): NotNullWhenAttribute(True)",
@@ -2002,7 +2001,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
             "SerializerFinderVisitor.<VisitUnary>g__IsConvertToNullableType(valueType): NotNullWhenAttribute(True)",
             "SerializerFinderVisitor.Visit(return): NotNullIfNotNullAttribute(node)");
 
-        // G16: the local functions the sweep skips: the null-returning helpers and their nullable inputs
+        // the local functions the sweep skips: the null-returning helpers and their nullable inputs
         var visitor = typeof(L3F.SerializerFinderVisitor);
         Return(LocalFunctionOf(visitor, "VisitBinary", "GetResultSerializer")).ReadState.Should().Be(NullabilityState.Nullable);
         Return(LocalFunctionOf(visitor, "VisitMemberInit", "GetResultSerializer")).ReadState.Should().Be(NullabilityState.Nullable);
@@ -2012,18 +2011,18 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         Param(createSerializer, "constructor").ReadState.Should().Be(NullabilityState.Nullable);
         Param(LocalFunction(visitor, "AllItemSerializersAreEqual"), "itemSerializer").ReadState.Should().Be(NullabilityState.Nullable);
         Param(LocalFunction(visitor, "IsConvertToNullableType"), "valueType").ReadState.Should().Be(NullabilityState.Nullable);
-        // Ruling: GetTargetSerializer never returns null (its is-null test is defensive), so it stays non-null
+        // GetTargetSerializer never returns null (its is-null test is defensive), so it stays non-null
         Return(LocalFunction(visitor, "GetTargetSerializer")).ReadState.Should().Be(NullabilityState.NotNull);
         Return(LocalFunction(visitor, "GetConvertSerializer")).ReadState.Should().Be(NullabilityState.NotNull);
 
-        // G1: the deducer registration accepts the TFM-conditional MethodInfo? members (and returns on null)
+        // the deducer registration accepts the TFM-conditional MethodInfo? members (and returns on null)
         var deducers = Nested(visitor, "MethodCallSerializerDeducers");
         Param(LocalFunction(deducers, "RegisterSerializerDeducer"), "method").ReadState.Should().Be(NullabilityState.Nullable);
         var methods = Param(LocalFunction(deducers, "RegisterSerializerDeducers"), "methods");
         methods.ReadState.Should().Be(NullabilityState.NotNull);
         methods.GenericTypeArguments.Single().ReadState.Should().Be(NullabilityState.Nullable);
 
-        // G12: the forwarders copy the 1e/1n IMongoQueryableForwarder<T> Task<T?> results (raw flag 2 on the Task type
+        // the forwarders copy the IMongoQueryableForwarder<T> Task<T?> results (raw flag 2 on the Task type
         // argument; the non-OrDefault forwarders keep a bare T, flag 1)
         foreach (var (name, flag) in new[] { ("FirstOrDefaultAsync", 2), ("SingleOrDefaultAsync", 2), ("FirstAsync", 1), ("SingleAsync", 1) })
         {
@@ -2032,12 +2031,12 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
             NullableFlag(typeof(IMongoQueryableForwarder<>).GetMethod(name).ReturnParameter, 1).Should().Be((byte)flag, name);
         }
 
-        // G12: MongoQuery<TDocument, TOutput> and MongoQueryProvider<TDocument> declare their interfaces with non-null type arguments
+        // MongoQuery<TDocument, TOutput> and MongoQueryProvider<TDocument> declare their interfaces with non-null type arguments
         InterfaceImplNullableFlag(typeof(MongoQuery<,>), typeof(IOrderedQueryable<>), 1).Should().Be(1);
         InterfaceImplNullableFlag(typeof(MongoQuery<,>), typeof(IAsyncCursorSource<>), 1).Should().Be(1);
         InterfaceImplNullableFlag(typeof(MongoQuery<,>), typeof(IMongoQueryableForwarder<>), 1).Should().Be(1);
 
-        // G13: the out serializers of the grouping stages stay non-null (the typed IGroupingSerializer.Create results)
+        // the out serializers of the grouping stages stay non-null (the typed IGroupingSerializer.Create results)
         foreach (var type in new[] { typeof(BucketWithOutputExpressionStageDefinition<,,>), typeof(BucketAutoWithOutputExpressionStageDefinition<,,>), typeof(GroupWithOutputExpressionStageDefinition<,,>) })
         {
             var render = Methods(type, "RenderGroupingStage").Single();
@@ -2051,23 +2050,23 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     }
 
     [Fact]
-    public void Task5_interface_parity()
+    public void SerializerFinder_interface_parity()
     {
-        // G12: MongoQueryProvider copies the 1n IMongoQueryProviderInternal and IMongoQueryProvider shapes
+        // MongoQueryProvider copies the IMongoQueryProviderInternal and IMongoQueryProvider shapes
         AssertInterfaceParity(typeof(MongoQueryProvider<BsonDocument>), typeof(IMongoQueryProviderInternal));
         AssertInterfaceParity(typeof(MongoQueryProvider<BsonDocument>), typeof(IMongoQueryProvider));
         AssertInterfaceParity(typeof(MongoQuery<BsonDocument, BsonDocument>), typeof(IMongoQueryableForwarder<BsonDocument>));
         AssertInterfaceParity(typeof(MongoQuery<BsonDocument, BsonDocument>), typeof(IAsyncCursorSource<BsonDocument>));
         AssertInterfaceParity(typeof(L3F.SerializerMap), typeof(L3F.IReadOnlySerializerMap));
 
-        // G20: the sync/async twins are annotated identically
+        // the sync/async twins are annotated identically
         AssertAsyncTwinParity(typeof(MongoQuery<>)).Should().Be(1); // Execute/ExecuteAsync
         AssertAsyncTwinParity(typeof(MongoQuery<,>)).Should().Be(2); // Execute/ExecuteAsync, ToCursor/ToCursorAsync
         AssertAsyncTwinParity(typeof(MongoQueryProvider)).Should().Be(1); // Execute<TResult>/ExecuteAsync<TResult>
         AssertAsyncTwinParity(typeof(MongoQueryProvider<>)).Should().Be(2); // the Expression and the ExecutableQuery overloads
     }
 
-    private sealed class T5Document
+    private sealed class FinderDocument
     {
         public int Id { get; set; }
         public int A { get; set; }
@@ -2077,14 +2076,14 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         public void Frobnicate() { }
     }
 
-    private sealed class T5Result
+    private sealed class FinderResult
     {
         public int Min { get; set; }
         public int Count { get; set; }
     }
 
     // a Nullable<int> serializer that is not an INullableSerializer, and a dictionary serializer that is not an
-    // IBsonDictionarySerializer (the third-party shapes the SerializerFinder hybrids name)
+    // IBsonDictionarySerializer (the third-party shapes that the SerializerFinder's '!' assumes away)
     private sealed class NotINullableSerializer : SerializerBase<int?>
     {
     }
@@ -2093,12 +2092,12 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     {
     }
 
-    private static MongoDB.Bson.Serialization.IBsonSerializer<T5Document> T5DocumentSerializer()
+    private static MongoDB.Bson.Serialization.IBsonSerializer<FinderDocument> FinderDocumentSerializer()
     {
         // a class map built locally and never registered
-        var classMap = new MongoDB.Bson.Serialization.BsonClassMap<T5Document>(cm => cm.AutoMap());
+        var classMap = new MongoDB.Bson.Serialization.BsonClassMap<FinderDocument>(cm => cm.AutoMap());
         classMap.Freeze();
-        return new MongoDB.Bson.Serialization.BsonClassMapSerializer<T5Document>(classMap);
+        return new MongoDB.Bson.Serialization.BsonClassMapSerializer<FinderDocument>(classMap);
     }
 
     private static L3F.SerializerMap FindSerializers(LambdaExpression lambda, IBsonSerializer parameterSerializer)
@@ -2112,7 +2111,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     [Fact]
     public void Lookup_provider_and_serializer_map_hand_out_null_as_before()
     {
-        // G12: the Lookup-pipeline provider (LookupMethodToPipelineTranslator) has no collection, database, session or options
+        // the Lookup-pipeline provider (LookupMethodToPipelineTranslator) has no collection, database, session or options
         var provider = new MongoQueryProvider<BsonDocument>(MongoDB.Bson.Serialization.BsonSerializer.DefaultSerializationDomain, BsonDocumentSerializer.Instance, session: null, options: null);
         provider.Client.Should().BeNull();
         provider.CollectionNamespace.Should().BeNull();
@@ -2127,7 +2126,7 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         query.LoggedStages.Should().BeNull();
         Record.Exception(() => provider.Execute(Expression.Constant(1))).Should().BeOfType<NotImplementedException>();
 
-        // G16: SerializerMap.IsKnown tolerates a null node and hands out null on the false path
+        // SerializerMap.IsKnown tolerates a null node and hands out null on the false path
         var map = new L3F.SerializerMap();
         map.IsKnown(null, out var serializer).Should().BeFalse();
         serializer.Should().BeNull();
@@ -2143,25 +2142,25 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     [Fact]
     public void SerializerFinder_deduces_serializers_as_before()
     {
-        var documentSerializer = T5DocumentSerializer();
+        var documentSerializer = FinderDocumentSerializer();
 
-        // G16: FindSerializers takes null translation options (as all the SerializerFinder tests do)
-        var add = TestHelpers.MakeLambda((T5Document x) => x.Id + 1);
+        // FindSerializers takes null translation options (as all the SerializerFinder tests do)
+        var add = TestHelpers.MakeLambda((FinderDocument x) => x.Id + 1);
         FindSerializers(add, documentSerializer).GetSerializer(add.Body).Should().BeOfType<Int32Serializer>();
 
-        // G16: the deducer lookup returns null for an unsupported method (and the registered deducer otherwise; neither call
+        // the deducer lookup returns null for an unsupported method (and the registered deducer otherwise; neither call
         // adds to the deducer cache)
         var getSerializerDeducer = Nested(typeof(L3F.SerializerFinderVisitor), "MethodCallSerializerDeducers").GetMethod("GetSerializerDeducer");
-        getSerializerDeducer.Invoke(null, new object[] { typeof(T5Document).GetMethod(nameof(T5Document.Frobnicate)) }).Should().BeNull();
+        getSerializerDeducer.Invoke(null, new object[] { typeof(FinderDocument).GetMethod(nameof(FinderDocument.Frobnicate)) }).Should().BeNull();
         getSerializerDeducer.Invoke(null, new object[] { EnumerableMethod.AllWithPredicate }).Should().NotBeNull();
 
-        // G2: an IndexExpression over an indexer property (Expression.MakeIndex) deduces the dictionary value serializer
+        // an IndexExpression over an indexer property (Expression.MakeIndex) deduces the dictionary value serializer
         var d = Expression.Parameter(typeof(Dictionary<string, int>), "d");
         var index = Expression.Lambda(Expression.MakeIndex(d, typeof(Dictionary<string, int>).GetProperty("Item"), new[] { Expression.Constant("a") }), d);
         var dictionarySerializer = MongoDB.Bson.Serialization.BsonSerializer.LookupSerializer<Dictionary<string, int>>();
         FindSerializers(index, dictionarySerializer).GetSerializer(index.Body).Should().BeOfType<Int32Serializer>();
 
-        // the hybrids' exception halves, as before: a hand-built Expression.ArrayAccess has no Indexer
+        // the places that use '!' still throw as before: a hand-built Expression.ArrayAccess has no Indexer
         var a = Expression.Parameter(typeof(int[]), "a");
         var arrayAccess = Expression.Lambda(Expression.ArrayAccess(a, Expression.Constant(0)), a);
         Record.Exception(() => FindSerializers(arrayAccess, new ArraySerializer<int>())).Should().BeOfType<NullReferenceException>();
@@ -2180,19 +2179,19 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     [Fact]
     public void SerializerFinder_null_AppendStage_constant_throws_as_before()
     {
-        // the stageConstantExpression.Value! hybrid's exception half, as before: an AppendStage call nested in a lambda
+        // stageConstantExpression.Value! still throws as before: an AppendStage call nested in a lambda
         // (for example a Lookup pipeline) whose captured stage is null reaches DeduceAppendStageMethodSerializers as a null
         // constant, which throws NullReferenceException at stageDefinition.Render (no result serializer is given)
-        var q = Expression.Parameter(typeof(IQueryable<T5Document>), "q");
-        var appendStage = MongoQueryableMethod.AppendStage.MakeGenericMethod(typeof(T5Document), typeof(BsonDocument));
+        var q = Expression.Parameter(typeof(IQueryable<FinderDocument>), "q");
+        var appendStage = MongoQueryableMethod.AppendStage.MakeGenericMethod(typeof(FinderDocument), typeof(BsonDocument));
         var call = Expression.Call(
             appendStage,
             q,
-            Expression.Constant(null, typeof(PipelineStageDefinition<T5Document, BsonDocument>)),
+            Expression.Constant(null, typeof(PipelineStageDefinition<FinderDocument, BsonDocument>)),
             Expression.Constant(null, typeof(MongoDB.Bson.Serialization.IBsonSerializer<BsonDocument>)));
         var lambda = Expression.Lambda(call, q);
 
-        var exception = Record.Exception(() => FindSerializers(lambda, new L3S.IQueryableSerializer<T5Document>(T5DocumentSerializer())));
+        var exception = Record.Exception(() => FindSerializers(lambda, new L3S.IQueryableSerializer<FinderDocument>(FinderDocumentSerializer())));
         exception.Should().BeOfType<NullReferenceException>();
         exception.StackTrace.Should().Contain("DeduceAppendStageMethodSerializers");
     }
@@ -2200,18 +2199,18 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
     [Fact]
     public void Grouping_stages_render_with_null_options_as_before()
     {
-        // G13: the public builders pass their null default options and RenderArgs' null translation options through; the
+        // the public builders pass their null default options and RenderArgs' null translation options through; the
         // $bucketAuto key serializer is cast (nullability only) to the non-null IGrouping key type
-        var args = new RenderArgs<T5Document>(T5DocumentSerializer(), MongoDB.Bson.Serialization.BsonSerializer.SerializerRegistry);
-        var bucketAuto = PipelineStageDefinitionBuilder.BucketAuto<T5Document, int, T5Result>(x => x.A, 2, g => new T5Result { Min = g.Key.Min, Count = g.Count() });
+        var args = new RenderArgs<FinderDocument>(FinderDocumentSerializer(), MongoDB.Bson.Serialization.BsonSerializer.SerializerRegistry);
+        var bucketAuto = PipelineStageDefinitionBuilder.BucketAuto<FinderDocument, int, FinderResult>(x => x.A, 2, g => new FinderResult { Min = g.Key.Min, Count = g.Count() });
         var renderedBucketAuto = bucketAuto.Render(args);
         renderedBucketAuto.Documents.First().GetElement(0).Name.Should().Be("$bucketAuto");
-        renderedBucketAuto.OutputSerializer.ValueType.Should().Be(typeof(T5Result));
+        renderedBucketAuto.OutputSerializer.ValueType.Should().Be(typeof(FinderResult));
 
-        var bucket = PipelineStageDefinitionBuilder.Bucket<T5Document, int, T5Result>(x => x.A, new[] { 0, 10 }, g => new T5Result { Min = g.Key, Count = g.Count() });
+        var bucket = PipelineStageDefinitionBuilder.Bucket<FinderDocument, int, FinderResult>(x => x.A, new[] { 0, 10 }, g => new FinderResult { Min = g.Key, Count = g.Count() });
         bucket.Render(args).Documents.First().GetElement(0).Name.Should().Be("$bucket");
 
-        var group = PipelineStageDefinitionBuilder.Group<T5Document, int, T5Result>(x => x.A, g => new T5Result { Min = g.Key, Count = g.Count() });
+        var group = PipelineStageDefinitionBuilder.Group<FinderDocument, int, FinderResult>(x => x.A, g => new FinderResult { Min = g.Key, Count = g.Count() });
         group.Render(args).Documents.First().GetElement(0).Name.Should().Be("$group");
     }
 }

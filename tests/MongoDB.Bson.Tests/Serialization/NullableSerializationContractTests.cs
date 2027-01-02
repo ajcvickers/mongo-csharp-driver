@@ -745,7 +745,7 @@ public class NullableSerializationContractTests
     [Fact]
     public void SerializerBase_TValue_should_carry_its_own_nullability()
     {
-        // decision 1: no 'TValue?' on the generic base; the type argument decides (SerializerBase<string?> vs SerializerBase<string>)
+        // no 'TValue?' on the generic base; the type argument decides (SerializerBase<string?> vs SerializerBase<string>)
         var openType = typeof(SerializerBase<>);
         var deserialize = openType.GetMethods().Single(m => m.Name == "Deserialize");
         var serialize = openType.GetMethods().Single(m => m.Name == "Serialize");
@@ -823,7 +823,7 @@ public class NullableSerializationContractTests
     [Fact]
     public void ClassSerializerBase_should_round_trip_null_without_calling_the_value_hooks()
     {
-        // decision 3: TValue may be nullable (ClassSerializerBase<TClass?>); the base filters null before the hooks, which are non-null
+        // TValue may be nullable (ClassSerializerBase<TClass?>); the base filters null before the hooks, which are non-null
         var openType = typeof(ClassSerializerBase<>);
         GenericParameterNullableFlag(openType).Should().Be(2);
         var deserializeValue = NonPublicMethod(openType, "DeserializeValue");
@@ -1034,7 +1034,7 @@ public class NullableSerializationContractTests
     [MemberData(nameof(ValueTypeScalarSerializerTypes))]
     public void Value_type_scalar_serializers_should_reject_null(Type type)
     {
-        // decision 4: no '?' for value types; pin that BSON null and an untyped C# null are still rejected
+        // no '?' for value types; pin that BSON null and an untyped C# null are still rejected
         var serializer = (IBsonSerializer)Activator.CreateInstance(type);
         if (type == typeof(BooleanSerializer))
         {
@@ -1089,7 +1089,7 @@ public class NullableSerializationContractTests
     [Fact]
     public void Reference_type_scalar_serializers_should_declare_nullable_value_type()
     {
-        // decision 1: these derive from ClassSerializerBase/SealedClassSerializerBase, which map BSON null <-> C# null,
+        // these derive from ClassSerializerBase/SealedClassSerializerBase, which map BSON null <-> C# null,
         // so null is a reachable value and each declares <T?>; the DeserializeValue/SerializeValue hooks stay non-null
         var types = new[]
         {
@@ -1431,7 +1431,7 @@ public class NullableSerializationContractTests
         return member;
     }
 
-    // the TValue-typed members of a generic serializer that keeps a bare type parameter (decision 1): annotated, but not 'T?'
+    // the TValue-typed members of a generic serializer that keeps a bare type parameter: annotated, but not 'T?'
     private static void AssertBareTypeParameter(MethodInfo deserialize, ParameterInfo serializeValue)
     {
         if (deserialize != null)
@@ -1475,7 +1475,7 @@ public class NullableSerializationContractTests
     [Fact]
     public void ObjectSerializer_should_declare_nullable_value_type()
     {
-        // decision 1: ObjectSerializer maps BSON null <-> C# null itself, so it derives from ClassSerializerBase<object?>
+        // ObjectSerializer maps BSON null <-> C# null itself, so it derives from ClassSerializerBase<object?>
         var type = typeof(ObjectSerializer);
         BaseTypeArgumentNullableFlag(type).Should().Be(2);
         ConcreteDeserializeReturnState(type).Should().Be(NullabilityState.Nullable);
@@ -1574,7 +1574,7 @@ public class NullableSerializationContractTests
     [Fact]
     public void Wrapper_serializers_with_unconstrained_type_parameters_should_keep_them_bare()
     {
-        // decision 1: a generic serializer's type argument carries its own nullability (<IFoo?> is legal for these), so the
+        // a generic serializer's type argument carries its own nullability (<IFoo?> is legal for these), so the
         // TValue-typed members are annotated but not 'T?' even where the serializer maps null itself
         AssertBareTypeParameter(OpenMember(typeof(BsonClassMapSerializer<>), "Deserialize", "context", "args") as MethodInfo, OpenMember(typeof(BsonClassMapSerializer<>), "Serialize", "context", "args", "value").GetParameters()[2]);
         AssertBareTypeParameter(OpenMember(typeof(BsonClassMapSerializer<>), "DeserializeClass", "context") as MethodInfo, null);
@@ -1587,7 +1587,7 @@ public class NullableSerializationContractTests
         AssertBareTypeParameter(OpenMember(typeof(ElementAppendingSerializer<>), "Deserialize", "context", "args") as MethodInfo, OpenMember(typeof(ElementAppendingSerializer<>), "Serialize", "context", "args", "value").GetParameters()[2]);
         Property(typeof(UndiscriminatedActualTypeSerializer<object>), "Instance").ReadState.Should().Be(NullabilityState.NotNull);
 
-        // behavior: the null-mapping wrappers round-trip null with a non-null type argument (unchanged, the decision-1 cost)
+        // behavior: the null-mapping wrappers round-trip null with a non-null type argument (unchanged)
         var undiscriminated = UndiscriminatedActualTypeSerializer<object>.Instance;
         undiscriminated.Should().NotBeNull();
         SerializeToValue(undiscriminated, null).Should().Be(BsonNull.Value);
@@ -1605,7 +1605,7 @@ public class NullableSerializationContractTests
         Property(type, "DiscriminatorConvention").ReadState.Should().Be(NullabilityState.NotNull);
         Param(Method(type, "Equals", typeof(object)), 0).WriteState.Should().Be(NullabilityState.Nullable);
         AssertTryGetMemberShape(Method(type, "TryGetMemberSerializationInfo", typeof(string), typeof(BsonSerializationInfo).MakeByRefType()));
-        // same shape as IBsonIdProvider (Task 1)
+        // same shape as IBsonIdProvider
         var getDocumentId = type.GetMethod("GetDocumentId");
         Param(getDocumentId, 0).WriteState.Should().Be(NullabilityState.NotNull);
         Param(getDocumentId, 1).ReadState.Should().Be(NullabilityState.Nullable);
@@ -2029,7 +2029,7 @@ public class NullableSerializationContractTests
     }
 
     // the hooks every enumerable base declares: the base filters null before EnumerateItemsInSerializationOrder and
-    // FinalizeResult always produces a value (decision 3, as ClassSerializerBase's DeserializeValue/SerializeValue)
+    // FinalizeResult always produces a value (as ClassSerializerBase's DeserializeValue/SerializeValue)
     private static void AssertEnumerableHooks(Type openType)
     {
         var enumerate = NonPublicMethod(openType, "EnumerateItemsInSerializationOrder");
@@ -2103,7 +2103,7 @@ public class NullableSerializationContractTests
     [Fact]
     public void Fixed_type_collection_serializers_should_declare_nullable_value_type()
     {
-        // decision 1: these map BSON null <-> C# null for a fixed (non caller-chosen) collection type, so each declares <T?>
+        // these map BSON null <-> C# null for a fixed (non caller-chosen) collection type, so each declares <T?>
         var types = new[]
         {
             typeof(ArraySerializer<int>), typeof(QueueSerializer), typeof(QueueSerializer<int>), typeof(StackSerializer), typeof(StackSerializer<int>),
@@ -2135,7 +2135,7 @@ public class NullableSerializationContractTests
     [Fact]
     public void Caller_chosen_collection_serializers_should_keep_a_bare_type_parameter()
     {
-        // decision 1 / Task 6 ruling: the caller chooses the collection type and may write <List<int>?, int>; the class?
+        // the caller chooses the collection type and may write <List<int>?, int>; the class?
         // constraints are loosened so that the type argument can carry '?'
         foreach (var openType in new[]
         {
@@ -2546,7 +2546,7 @@ public class NullableSerializationContractTests
     [Fact]
     public void TupleSerializers_should_declare_nullable_value_type_with_non_null_item_serializers()
     {
-        // decision 1: SealedClassSerializerBase maps BSON null <-> C# null and the serializer fixes the Tuple<...> type (the caller
+        // SealedClassSerializerBase maps BSON null <-> C# null and the serializer fixes the Tuple<...> type (the caller
         // only chooses the item types), so each declares SealedClassSerializerBase<Tuple<...>?>; items carry their own nullability
         foreach (var type in new[] { typeof(TupleSerializer<string>), typeof(TupleSerializer<int, string>), typeof(TupleSerializer<int, string, int, string, int, string, int, Tuple<string>>) })
         {

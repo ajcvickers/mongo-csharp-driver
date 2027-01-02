@@ -42,7 +42,7 @@ using Xunit;
 namespace MongoDB.Driver.Tests;
 
 // Contract tests for the nullable rollout of the MongoDB.Driver root settings, credential, URL, identity and
-// session types (Pass 1i): annotations that encode a deliberate decision must be visible to consumers through
+// session types: annotations that encode a deliberate decision must be visible to consumers through
 // reflection. These tests never connect to a server and do not change global state.
 public class NullableRootSettingsContractTests
 {
@@ -326,7 +326,7 @@ public class NullableRootSettingsContractTests
     {
         var type = typeof(MongoDBRefSerializer);
         type.BaseType.Should().Be(typeof(ClassSerializerBase<MongoDBRef>));
-        // ClassSerializerBase<TValue> maps BSON null to C# null, so TValue is declared nullable (Bson 1c: StringSerializer : SealedClassSerializerBase<string?>)
+        // ClassSerializerBase<TValue> maps BSON null to C# null, so TValue is declared nullable (like StringSerializer : SealedClassSerializerBase<string?>)
         BaseTypeFlag(type, 1).Should().Be(2, "MongoDBRefSerializer should derive from ClassSerializerBase<MongoDBRef?>");
         Return(Method(type, "Deserialize", typeof(BsonDeserializationContext), typeof(BsonDeserializationArgs))).ReadState.Should().Be(NullabilityState.Nullable);
         Param(Method(type, "Serialize", typeof(BsonSerializationContext), typeof(BsonSerializationArgs), typeof(MongoDBRef)), 2).WriteState.Should().Be(NullabilityState.Nullable);
@@ -1664,7 +1664,7 @@ public class NullableRootSettingsContractTests
         session.GetEffectiveReadPreference(null).Should().Be(ReadPreference.Primary);
         session.GetEffectiveReadPreference(ReadPreference.Secondary).Should().Be(ReadPreference.Secondary);
 
-        // the CurrentTransaction! hybrid exception: a foreign IClientSession claiming a transaction its core session lacks throws as before
+        // where CurrentTransaction! does not hold: a foreign IClientSession claiming a transaction its core session lacks throws as before
         var foreignSession = new Mock<IClientSessionHandle>();
         foreignSession.SetupGet(s => s.IsInTransaction).Returns(true);
         foreignSession.SetupGet(s => s.WrappedCoreSession).Returns(Mock.Of<ICoreSessionHandle>());

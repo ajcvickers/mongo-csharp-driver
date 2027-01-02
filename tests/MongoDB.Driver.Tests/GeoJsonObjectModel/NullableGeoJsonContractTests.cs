@@ -851,7 +851,7 @@ public class NullableGeoJsonContractTests
         return 0;
     }
 
-    // Every T4 serializer derives from ClassSerializerBase<TValue>; generic serializers are closed over
+    // Every coordinate, bounding-box and CRS serializer derives from ClassSerializerBase<TValue>; generic serializers are closed over
     // GeoJson2DGeographicCoordinates (the base-type flag is read on the open definition).
     public static IEnumerable<object[]> CoordinateBoundingBoxAndCrsSerializerTypes() => new[]
     {
@@ -881,13 +881,13 @@ public class NullableGeoJsonContractTests
         AssertClassSerializerWithNullableValueType(serializerType, valueType);
     }
 
-    // Shared by the T4 (coordinate, bounding-box, CRS) and T5 (object, geometry, feature) serializer theories.
+    // Shared by the coordinate, bounding-box, CRS, object, geometry and feature serializer theories.
     private static void AssertClassSerializerWithNullableValueType(Type serializerType, Type valueType)
     {
         var definition = serializerType.IsGenericType ? serializerType.GetGenericTypeDefinition() : serializerType;
         definition.BaseType.GetGenericTypeDefinition().Should().Be(typeof(ClassSerializerBase<>));
         serializerType.BaseType.GenericTypeArguments.Single().Should().Be(valueType);
-        // ClassSerializerBase<TValue> maps BSON null to C# null, so TValue is declared nullable (Bson 1c: StringSerializer : SealedClassSerializerBase<string?>)
+        // ClassSerializerBase<TValue> maps BSON null to C# null, so TValue is declared nullable (like StringSerializer : SealedClassSerializerBase<string?>)
         BaseTypeFlag(definition, 1).Should().Be(2, $"{definition.Name} should derive from ClassSerializerBase<{valueType.Name}?>");
         if (definition.IsGenericTypeDefinition)
         {
@@ -1085,7 +1085,7 @@ public class NullableGeoJsonContractTests
 
     // ---- object, geometry and feature serializers ----
 
-    // Every T5 serializer derives from ClassSerializerBase<TValue> and is closed over GeoJson2DGeographicCoordinates
+    // Every object, geometry and feature serializer derives from ClassSerializerBase<TValue> and is closed over GeoJson2DGeographicCoordinates
     // (the base-type flags are read on the open definition). The last two rows are the discriminator dispatchers.
     public static IEnumerable<object[]> ObjectGeometryAndFeatureSerializerTypes() => new[]
     {

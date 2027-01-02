@@ -513,7 +513,7 @@ public class NullableClassMapContractTests
         Assert.Throws<NullReferenceException>(() => ((IBsonClassMapAttribute)new BsonIgnoreExtraElementsAttribute()).Apply(null)); // unguarded, unchanged
     }
 
-    // ---- Class maps, member maps, creator maps (Task 2) ----
+    // ---- Class maps, member maps, creator maps ----
 
     private const BindingFlags NonPublicInstance = BindingFlags.NonPublic | BindingFlags.Instance;
 
@@ -715,7 +715,7 @@ public class NullableClassMapContractTests
     [Fact]
     public void BsonClassMap_SetExtraElementsMember_should_accept_only_BsonDocument_or_IDictionary_string_object()
     {
-        // the 1c BsonClassMapSerializer invariant: Activator.CreateInstance(extraElementsMemberMap.MemberType) is never asked for a Nullable<T>
+        // the BsonClassMapSerializer invariant: Activator.CreateInstance(extraElementsMemberMap.MemberType) is never asked for a Nullable<T>
         var classMap = new BsonClassMap<MapTarget>(CreateDomain());
         Assert.Throws<InvalidOperationException>(() => classMap.MapExtraElementsMember(c => c.Count));
         Assert.Throws<InvalidOperationException>(() => classMap.MapExtraElementsMember(c => c.Name));
@@ -731,7 +731,7 @@ public class NullableClassMapContractTests
     [Fact]
     public void BsonClassMap_Freeze_should_reject_duplicate_element_names_and_be_idempotent()
     {
-        // the 1c BsonClassMapSerializer invariant: no other member uses the extra elements member's element name
+        // the BsonClassMapSerializer invariant: no other member uses the extra elements member's element name
         var duplicate = new BsonClassMap<MapTarget>(CreateDomain());
         duplicate.MapExtraElementsMember(c => c.Extra);
         duplicate.MapProperty(c => c.Name).SetElementName("Extra");
@@ -977,7 +977,7 @@ public class NullableClassMapContractTests
         Assert.Throws<ArgumentNullException>(() => nameless.SetName("x")).ParamName.Should().Be("name");
     }
 
-    // ---- Domain, registries and providers (Task 3) ----
+    // ---- Domain, registries and providers ----
 
     private const BindingFlags NonPublicStatic = BindingFlags.NonPublic | BindingFlags.Static;
 
@@ -1457,7 +1457,7 @@ public class NullableClassMapContractTests
         SerializerConfigurator.ReconfigureSerializerRecursively(array, _ => replacement).Should().BeOfType<ArraySerializer<string>>();
     }
 
-    // ---- Convention infrastructure and discriminator conventions (Task 5) ----
+    // ---- Convention infrastructure and discriminator conventions ----
 
     [BsonDiscriminator(RootClass = true)]
     public class RootAnimal
@@ -1771,7 +1771,7 @@ public class NullableClassMapContractTests
         Assert.Throws<BsonSerializationException>(() => ActualType(new BsonDocument("_t", "No.Such.Type, NoSuchAssembly"), typeof(object)));
     }
 
-    // ---- Remaining conventions (Task 6) ----
+    // ---- Remaining conventions ----
 
     public enum Color
     {
@@ -2208,7 +2208,7 @@ public class NullableClassMapContractTests
         names.First().Should().Be("Field"); // fields before properties
     }
 
-    // ---- Task 7: attributes ----
+    // ---- Attributes ----
 
     private static MethodInfo DeclaredInstanceMethod(Type type, string name, params Type[] parameterTypes)
     {

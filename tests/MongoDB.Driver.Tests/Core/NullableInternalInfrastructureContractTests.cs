@@ -48,7 +48,7 @@ using TxtRecord = MongoDB.Driver.Core.Misc.TxtRecord;
 
 namespace MongoDB.Driver.Tests.Core;
 
-// Contract tests for the nullable rollout of the Driver's internal infrastructure (Pass 2a: the root internals,
+// Contract tests for the nullable rollout of the Driver's internal infrastructure (the root internals,
 // Support, Compression and Core/Misc): annotations that encode a deliberate decision must be visible through
 // reflection. Every type here is internal (reached through the test project's InternalsVisibleTo, or through
 // BindingFlags.NonPublic for private members). These tests never connect to a server, never query DNS, never
@@ -278,11 +278,11 @@ public class NullableInternalInfrastructureContractTests
         }
     }
 
-    // ---- Task 1: leaf Core/Misc utilities ----
+    // ---- leaf Core/Misc utilities ----
 
-    // every type declared in the 22 Task 1 files (OperatingSystemHelper.cs also declares OperatingSystemPlatform,
+    // every type declared in the 22 source files of this area (OperatingSystemHelper.cs also declares OperatingSystemPlatform,
     // IdGenerator.cs also declares LongIdGenerator<T>, ReadAheadEnumerable.cs nests ReadAheadEnumerator)
-    private static readonly Type[] s_task1Types =
+    private static readonly Type[] s_utilityTypes =
     {
         typeof(IClock), typeof(SystemClock), typeof(Metronome), typeof(IRandom), typeof(DefaultRandom), typeof(ThreadStaticRandom),
         typeof(FisherYatesShuffle), typeof(IdGenerator<>), typeof(LongIdGenerator<>), typeof(InterlockedInt32),
@@ -295,7 +295,7 @@ public class NullableInternalInfrastructureContractTests
     // the nullable reference positions the sweep can see (unconstrained T? positions are pinned through NullableFlag):
     // ContainsNul and TryParse handle null; AppendIf forwards to StringBuilder.Append(string?); the thread-static
     // Random and the cached list start null; IEnumerator.Current is object? (the net6.0+ BCL interface shape)
-    private static readonly string[] s_task1Nullable =
+    private static readonly string[] s_utilityNullable =
     {
         "StringUtilities.ContainsNul(str)", "TimeSpanParser.TryParse(value)", "StringBuilderExtensionMethods.AppendIf(value)",
         "ThreadStaticRandom.s_threadStaticRandom", "CachedEnumerable`1._cached", "ReadAheadEnumerator.System.Collections.IEnumerator.Current",
@@ -304,20 +304,20 @@ public class NullableInternalInfrastructureContractTests
 
     // AppendFormatIf(..., params object?[] args): the elements are nullable (the StringBuilder.AppendFormat twin;
     // ServerDescription passes its nullable fields)
-    private static readonly string[] s_task1NullableNested =
+    private static readonly string[] s_utilityNullableNested =
     {
         "StringBuilderExtensionMethods.AppendFormatIf(args) nested Object is Nullable"
     };
 
     [Fact]
-    public void Task1_reflection_sweep()
+    public void Utility_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(s_task1Types, s_task1Nullable, failures);
+        var visited = SweepAll(s_utilityTypes, s_utilityNullable, failures);
 
-        failures.Should().BeEquivalentTo(s_task1NullableNested);
-        s_task1Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task1Nullable.Contains(key)).Should().HaveCount(s_task1Nullable.Length);
+        failures.Should().BeEquivalentTo(s_utilityNullableNested);
+        s_utilityNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_utilityNullable.Contains(key)).Should().HaveCount(s_utilityNullable.Length);
         visited.Should().HaveCount(42); // every reference position of the 25 types (independent of the annotations), counted by hand:
         // SystemClock 1, Metronome 2, IRandom 2, DefaultRandom 3, ThreadStaticRandom 1, FisherYatesShuffle 1, OperatingSystemHelper 1,
         // OppressiveLanguageConstants 5, StringUtilities 1, StringBuilderExtensionMethods 7, TimeSpanParser 3, CachedEnumerable 5,
@@ -325,7 +325,7 @@ public class NullableInternalInfrastructureContractTests
     }
 
     [Fact]
-    public void Task1_pins()
+    public void Utility_pins()
     {
         var tryParse = Methods(typeof(TimeSpanParser), "TryParse").Single();
         AssertParameters(tryParse, "value");
@@ -344,12 +344,12 @@ public class NullableInternalInfrastructureContractTests
         Field(typeof(ThreadStaticRandom), "s_threadStaticRandom").ReadState.Should().Be(NullabilityState.Nullable);
         AssertParameters(typeof(Metronome).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single());
 
-        // Q3: ToStringComparer<T>.Compare(T? x, T? y), the net6.0+ IComparer<T> shape (raw flag: unconstrained T)
+        // ToStringComparer<T>.Compare(T? x, T? y), the net6.0+ IComparer<T> shape (raw flag: unconstrained T)
         var compare = Methods(typeof(ToStringComparer<>), "Compare").Single();
         NullableFlag(compare.GetParameters()[0], 0).Should().Be(2, "x is T?");
         NullableFlag(compare.GetParameters()[1], 0).Should().Be(2, "y is T?");
 
-        // Q3: the read-ahead enumerator's T? fields and bare T Current
+        // the read-ahead enumerator's T? fields and bare T Current
         var enumerator = typeof(ReadAheadEnumerable<>.ReadAheadEnumerator);
         const BindingFlags instance = BindingFlags.NonPublic | BindingFlags.Instance;
         NullableFlag(enumerator.GetField("_current", instance), 0).Should().Be(2, "_current is T?");
@@ -370,7 +370,7 @@ public class NullableInternalInfrastructureContractTests
     }
 
     [Fact]
-    public void Task1_interface_parity()
+    public void Utility_interface_parity()
     {
         AssertInterfaceParity(typeof(SystemClock), typeof(IClock));
         AssertInterfaceParity(typeof(DefaultRandom), typeof(IRandom));
@@ -452,11 +452,11 @@ public class NullableInternalInfrastructureContractTests
         SystemClock.Instance.UtcNow.Kind.Should().Be(DateTimeKind.Utc);
     }
 
-    // ---- Task 2: Core/Misc helpers read by annotated code ----
+    // ---- Core/Misc helpers read by annotated code ----
 
-    // every type declared in the 10 Task 2 files (WireVersion.cs nests the private WireVersionInfo, EnvironmentVariableProvider.cs,
+    // every type declared in the 10 source files of this area (WireVersion.cs nests the private WireVersionInfo, EnvironmentVariableProvider.cs,
     // FileWrapper.cs and FileSystemProvider.cs also declare their interfaces, IDnsResolver.cs also declares SrvRecord and TxtRecord)
-    private static readonly Type[] s_task2Types =
+    private static readonly Type[] s_helperTypes =
     {
         typeof(ApplicationNameHelper), typeof(IReadOnlyDictionaryExtensions), typeof(ReplacementValidator), typeof(WireVersion),
         typeof(WireVersion).GetNestedType("WireVersionInfo", BindingFlags.NonPublic), typeof(ExceptionMapper),
@@ -466,11 +466,11 @@ public class NullableInternalInfrastructureContractTests
     };
 
     // the nullable reference positions the sweep can see (GetValueOrDefault's TValueResult? return is pinned through NullableFlag):
-    // Q1 ApplicationNameHelper takes and returns string? (every caller stores into a string? slot) and its out message is null
-    // when the name is valid; Q2 IsEquivalentTo/GetValueOrDefault test their dictionaries for null; the replacement validator
+    // ApplicationNameHelper takes and returns string? (every caller stores into a string? slot) and its out message is null
+    // when the name is valid; IsEquivalentTo/GetValueOrDefault test their dictionaries for null; the replacement validator
     // tolerates null (is BsonValue); an unknown wire version has no server version; the mapper returns null when nothing maps
     // and its command is optional; an unset environment variable is null; File.Exists takes [NotNullWhen(true)] string?
-    private static readonly string[] s_task2Nullable =
+    private static readonly string[] s_helperNullable =
     {
         "ApplicationNameHelper.EnsureApplicationNameIsValid()", "ApplicationNameHelper.EnsureApplicationNameIsValid(applicationName)",
         "ApplicationNameHelper.IsApplicationNameValid(applicationName)", "ApplicationNameHelper.IsApplicationNameValid(message)",
@@ -483,14 +483,14 @@ public class NullableInternalInfrastructureContractTests
     };
 
     [Fact]
-    public void Task2_reflection_sweep()
+    public void Helper_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(s_task2Types, s_task2Nullable, failures);
+        var visited = SweepAll(s_helperTypes, s_helperNullable, failures);
 
         failures.Should().BeEmpty();
-        s_task2Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task2Nullable.Contains(key)).Should().HaveCount(s_task2Nullable.Length + 1); // "ExceptionMapper.Map()" is visited twice (both overloads)
+        s_helperNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_helperNullable.Contains(key)).Should().HaveCount(s_helperNullable.Length + 1); // "ExceptionMapper.Map()" is visited twice (both overloads)
         visited.Should().HaveCount(76); // every reference position of the 16 types (independent of the annotations), counted by hand:
         // ApplicationNameHelper 5, IReadOnlyDictionaryExtensions 4, ReplacementValidator 2, WireVersion 6, WireVersionInfo 1,
         // ExceptionMapper 12, IEnvironmentVariableProvider 2, EnvironmentVariableProvider 4, IFile 5, FileWrapper 5,
@@ -498,9 +498,9 @@ public class NullableInternalInfrastructureContractTests
     }
 
     [Fact]
-    public void Task2_pins()
+    public void Helper_pins()
     {
-        // Q1: string? in and out, no [return: NotNullIfNotNull]; the out message is non-null when the name is invalid
+        // string? in and out, no [return: NotNullIfNotNull]; the out message is non-null when the name is invalid
         var ensureApplicationNameIsValid = Methods(typeof(ApplicationNameHelper), "EnsureApplicationNameIsValid").Single();
         AssertParameters(ensureApplicationNameIsValid, "applicationName");
         Return(ensureApplicationNameIsValid).ReadState.Should().Be(NullabilityState.Nullable);
@@ -510,7 +510,7 @@ public class NullableInternalInfrastructureContractTests
         FlowAttributes(isApplicationNameValid.GetParameters().Single(p => p.Name == "message")).Should().Equal("NotNullWhenAttribute(False)");
         FlowAttributes(isApplicationNameValid.GetParameters().Single(p => p.Name == "applicationName")).Should().BeEmpty();
 
-        // Q2: null-tolerant dictionaries; GetValueOrDefault returns TValueResult? (raw flag: unconstrained), not [return: MaybeNull]
+        // null-tolerant dictionaries; GetValueOrDefault returns TValueResult? (raw flag: unconstrained), not [return: MaybeNull]
         AssertParameters(Methods(typeof(IReadOnlyDictionaryExtensions), "IsEquivalentTo").Single(), "x", "y");
         var getValueOrDefault = Methods(typeof(IReadOnlyDictionaryExtensions), "GetValueOrDefault").Single();
         AssertParameters(getValueOrDefault, "dictionary");
@@ -557,7 +557,7 @@ public class NullableInternalInfrastructureContractTests
     }
 
     [Fact]
-    public void Task2_interface_parity()
+    public void Helper_interface_parity()
     {
         AssertInterfaceParity(typeof(EnvironmentVariableProvider), typeof(IEnvironmentVariableProvider));
         AssertInterfaceParity(typeof(FileSystemProvider), typeof(IFileSystemProvider));
@@ -652,21 +652,21 @@ public class NullableInternalInfrastructureContractTests
         new TxtRecord(new List<string> { "a" }).Strings.Should().Equal("a");
     }
 
-    // ---- Task 3: secrets, certificates, streams, Compression and Support ----
+    // ---- secrets, certificates, streams, Compression and Support ----
 
-    // every type declared in the 12 Task 3 files (CompressorSource.cs also declares ICompressorSource; the static local
+    // every type declared in the 12 source files of this area (CompressorSource.cs also declares ICompressorSource; the static local
     // functions X509CertificateUtility.CopyIfNotCertificate2 and StreamExtensionMethods.DisposeStreamCallback compile to
     // "<...>g__..." methods, which the sweep skips, so they are pinned separately)
-    private static readonly Type[] s_task3Types =
+    private static readonly Type[] s_securityAndCompressionTypes =
     {
         typeof(SecureStringHelper), typeof(DecryptedSecureString), typeof(X509CertificateUtility), typeof(StreamExtensionMethods),
         typeof(ICompressor), typeof(NoopCompressor), typeof(SnappyCompressor), typeof(ZlibCompressor), typeof(ZstandardCompressor),
         typeof(CompressorTypeMapper), typeof(ICompressorSource), typeof(CompressorSource), typeof(EndPointExtensions)
     };
 
-    // the nullable reference positions the sweep can see: Q4 ToInsecureString returns "" for a null secure string and the
+    // the nullable reference positions the sweep can see: ToInsecureString returns "" for a null secure string and the
     // certificate helpers return 0/ReferenceEquals/false for null; the decrypted buffers are null until first use
-    private static readonly string[] s_task3Nullable =
+    private static readonly string[] s_securityAndCompressionNullable =
     {
         "SecureStringHelper.ToInsecureString(secureString)", "DecryptedSecureString._chars", "DecryptedSecureString._utf8Bytes",
         "X509CertificateUtility.GetCertificateHashCode(certificate)", "X509CertificateUtility.AreCertificatesEqual(lhs)",
@@ -674,14 +674,14 @@ public class NullableInternalInfrastructureContractTests
     };
 
     [Fact]
-    public void Task3_reflection_sweep()
+    public void SecurityAndCompression_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(s_task3Types, s_task3Nullable, failures);
+        var visited = SweepAll(s_securityAndCompressionTypes, s_securityAndCompressionNullable, failures);
 
         failures.Should().BeEmpty();
-        s_task3Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task3Nullable.Contains(key)).Should().HaveCount(s_task3Nullable.Length);
+        s_securityAndCompressionNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_securityAndCompressionNullable.Contains(key)).Should().HaveCount(s_securityAndCompressionNullable.Length);
 #if NET10_0_OR_GREATER
         const int zlibCompressor = 9; // + the ZLibCompressionOptions field (net10.0+; a CompressionLevel enum field before)
 #else
@@ -694,9 +694,9 @@ public class NullableInternalInfrastructureContractTests
     }
 
     [Fact]
-    public void Task3_pins()
+    public void SecurityAndCompression_pins()
     {
-        // Q4: null in, defined value out
+        // null in, defined value out
         var toInsecureString = Methods(typeof(SecureStringHelper), "ToInsecureString").Single();
         AssertParameters(toInsecureString, "secureString");
         Return(toInsecureString).ReadState.Should().Be(NullabilityState.NotNull);
@@ -760,7 +760,7 @@ public class NullableInternalInfrastructureContractTests
     }
 
     [Fact]
-    public void Task3_interface_parity()
+    public void SecurityAndCompression_interface_parity()
     {
         AssertInterfaceParity(typeof(NoopCompressor), typeof(ICompressor));
         AssertInterfaceParity(typeof(SnappyCompressor), typeof(ICompressor));
@@ -830,21 +830,21 @@ public class NullableInternalInfrastructureContractTests
         Record.Exception(() => StreamExtensionMethods.ReadBytes(null, new byte[1], 0, 1)).Should().BeOfType<ArgumentNullException>();
     }
 
-    // ---- Task 4: root internals ----
+    // ---- root internals ----
 
-    // every type declared in the 5 Task 4 files (ClientSideProjectionSnippetsDeserializer.cs declares the static factory
+    // every type declared in the 5 source files of this area (ClientSideProjectionSnippetsDeserializer.cs declares the static factory
     // and the generic deserializer)
-    private static readonly Type[] s_task4Types =
+    private static readonly Type[] s_rootInternalsTypes =
     {
         typeof(OperationContext), typeof(OperationContextExtensions), typeof(TargetFramework), typeof(AsyncCursorHelper),
         typeof(ClientSideProjectionSnippetsDeserializer), typeof(ClientSideProjectionSnippetsDeserializer<>)
     };
 
     // the nullable reference positions the sweep can see (the unconstrained Task<T?> results are pinned through
-    // NullableFlag): Q5 the OpenTelemetry metadata is null unless the context was created with it, and the operation and
-    // collection names of ForkWithOperationMetadata may be null (Pass 2e E2: IReadOperation/IWriteOperation.OperationName
+    // NullableFlag): the OpenTelemetry metadata is null unless the context was created with it, and the operation and
+    // collection names of ForkWithOperationMetadata may be null (IReadOperation/IWriteOperation.OperationName
     // is string?); the two cancellation token sources are created on first use
-    private static readonly string[] s_task4Nullable =
+    private static readonly string[] s_rootInternalsNullable =
     {
         "OperationContext.OperationName", "OperationContext.DatabaseName", "OperationContext.CollectionName",
         "OperationContext.ForkWithOperationMetadata(operationName)", "OperationContext.ForkWithOperationMetadata(collectionName)",
@@ -853,7 +853,7 @@ public class NullableInternalInfrastructureContractTests
 
     // the snippets are IBsonSerializer.Deserialize results (object?), so the array elements and the projector's
     // parameter elements are nullable
-    private static readonly string[] s_task4NullableNested =
+    private static readonly string[] s_rootInternalsNullableNested =
     {
         "ClientSideProjectionSnippetsDeserializer`1._projector nested Object is Nullable",
         "ClientSideProjectionSnippetsDeserializer`1..ctor(projector) nested Object is Nullable",
@@ -861,14 +861,14 @@ public class NullableInternalInfrastructureContractTests
     };
 
     [Fact]
-    public void Task4_reflection_sweep()
+    public void RootInternals_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(s_task4Types, s_task4Nullable, failures);
+        var visited = SweepAll(s_rootInternalsTypes, s_rootInternalsNullable, failures);
 
-        failures.Should().BeEquivalentTo(s_task4NullableNested);
-        s_task4Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task4Nullable.Contains(key)).Should().HaveCount(s_task4Nullable.Length);
+        failures.Should().BeEquivalentTo(s_rootInternalsNullableNested);
+        s_rootInternalsNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_rootInternalsNullable.Contains(key)).Should().HaveCount(s_rootInternalsNullable.Length);
         visited.Should().HaveCount(46); // every reference position of the 6 types (independent of the annotations), counted by hand:
         // OperationContext 22 (6 properties, 2 fields, 5 constructor parameters, Fork 1, ForkWithOperationMetadata 4, WaitTask 1,
         // WaitTaskAsync 2, WithTimeout 1), OperationContextExtensions 2, TargetFramework 1, AsyncCursorHelper 10,
@@ -876,9 +876,9 @@ public class NullableInternalInfrastructureContractTests
     }
 
     [Fact]
-    public void Task4_pins()
+    public void RootInternals_pins()
     {
-        // OperationContext: guarded constructors, non-null forks and session/root, Q5 metadata
+        // OperationContext: guarded constructors, non-null forks and session/root, optional OpenTelemetry metadata
         foreach (var constructor in typeof(OperationContext).GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
         {
             AssertParameters(constructor);
@@ -904,7 +904,7 @@ public class NullableInternalInfrastructureContractTests
 
         Property(typeof(TargetFramework), "Moniker").ReadState.Should().Be(NullabilityState.NotNull);
 
-        // AsyncCursorHelper: the *OrDefault results are Task<T?> (the 1e rule), the others Task<T>/Task<bool> (raw flag at
+        // AsyncCursorHelper: the *OrDefault results are Task<T?> (as in the public cursor extensions), the others Task<T>/Task<bool> (raw flag at
         // position 1: unconstrained T)
         foreach (var name in new[] { "AnyAsync", "FirstAsync", "FirstOrDefaultAsync", "SingleAsync", "SingleOrDefaultAsync" })
         {
@@ -931,7 +931,7 @@ public class NullableInternalInfrastructureContractTests
     }
 
     [Fact]
-    public void Task4_interface_parity()
+    public void RootInternals_interface_parity()
     {
         // IClientSideProjectionDeserializer is an empty marker interface (no member to compare); the snippets deserializer
         // implements it, as ClientSideProjectionHelper's "is IClientSideProjectionDeserializer" tests require

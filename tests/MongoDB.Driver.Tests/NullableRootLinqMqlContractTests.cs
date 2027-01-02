@@ -34,7 +34,7 @@ using Xunit;
 
 namespace MongoDB.Driver.Tests;
 
-// Contract tests for the nullable rollout of the MongoDB.Driver public LINQ surface and Mql (Pass 1n): annotations
+// Contract tests for the nullable rollout of the MongoDB.Driver public LINQ surface and Mql: annotations
 // that encode a deliberate decision must be visible to consumers through reflection. These tests never connect to a
 // server (queryables are built over Moq collections and databases and are never executed) and register nothing
 // globally except the default-registry caches that normal driver use also fills.
@@ -293,9 +293,9 @@ public class NullableRootLinqMqlContractTests
         public int[] A { get; set; }
     }
 
-    // ---- Task 1: leaf types, query-provider plumbing and the LINQ adapter ----
+    // ---- leaf types, query-provider plumbing and the LINQ adapter ----
 
-    // every public type declared in the 9 Task 1 files (LinqProviderAdapter declares none)
+    // every public type declared in the 9 files (LinqProviderAdapter declares none)
     private static readonly Type[] s_linqLeafTypes =
     {
         typeof(DateTimeUnit), typeof(WindowTimeUnit), typeof(ExponentialMovingAverageWeighting), typeof(ExponentialMovingAverageAlphaWeighting),
@@ -304,7 +304,7 @@ public class NullableRootLinqMqlContractTests
     };
 
     // the only reference-typed positions that are nullable: the logged stages are null until the query executes, and the
-    // exception message (the 1e exception rule: every message parameter is string?; NotSupportedException tolerates null)
+    // exception message (every message parameter is string?; NotSupportedException tolerates null)
     private static readonly string[] s_linqLeafNullable =
     {
         "IMongoQueryProvider.LoggedStages", "IQueryableExtensions.GetLoggedStages()", "ExpressionNotSupportedException..ctor(message)"
@@ -345,7 +345,7 @@ public class NullableRootLinqMqlContractTests
         NullableFlag(results.CustomAttributes, results, 1).Should().Be(1, "the TResult elements are bare");
         var executeAsync = typeof(IMongoQueryProvider).GetMethod(nameof(IMongoQueryProvider.ExecuteAsync));
         NullableFlag(executeAsync.ReturnParameter, 0).Should().Be(1, "the Task is non-null");
-        NullableFlag(executeAsync.ReturnParameter, 1).Should().Be(1, "Task<TResult> is bare (IQueryProvider.Execute<TResult> precedent)");
+        NullableFlag(executeAsync.ReturnParameter, 1).Should().Be(1, "Task<TResult> is bare (like IQueryProvider.Execute<TResult>)");
 
         // public interface and abstract members carry no flow attributes (net472 polyfills are internal)
         foreach (var member in new MethodInfo[]
@@ -402,7 +402,7 @@ public class NullableRootLinqMqlContractTests
     public void IMongoQueryProviderInternal_members()
     {
         var type = typeof(IMongoQueryProviderInternal);
-        // N5: null only for the internal Lookup-pipeline provider, which has neither a collection nor a database
+        // null only for the internal Lookup-pipeline provider, which has neither a collection nor a database
         Property(type, nameof(IMongoQueryProviderInternal.Client)).ReadState.Should().Be(NullabilityState.Nullable);
         // null for database queryables
         Property(type, nameof(IMongoQueryProviderInternal.CollectionNamespace)).ReadState.Should().Be(NullabilityState.Nullable);
@@ -467,7 +467,7 @@ public class NullableRootLinqMqlContractTests
         ((IMongoQueryProviderInternal)databaseQueryable.Provider).CollectionNamespace.Should().BeNull();
         ((IMongoQueryProviderInternal)databaseQueryable.Provider).PipelineInputSerializer.Should().BeSameAs(NoPipelineInputSerializer.Instance);
 
-        // the internal Lookup-pipeline provider (N5 exception): no client, no collection namespace, no translation options
+        // the internal Lookup-pipeline provider is the exception: no client, no collection namespace, no translation options
         var lookupProvider = new MongoQueryProvider<C>(BsonSerializer.DefaultSerializationDomain, BsonSerializer.LookupSerializer<C>(), session: null, options: null);
         lookupProvider.Client.Should().BeNull();
         lookupProvider.CollectionNamespace.Should().BeNull();
@@ -559,7 +559,7 @@ public class NullableRootLinqMqlContractTests
         Record.Exception(() => lookupSerializer.TryGetMemberSerializationInfo("Other", out _)).Should().BeOfType<ArgumentException>();
     }
 
-    // ---- Task 2: scalar LINQ stubs and Mql ----
+    // ---- scalar LINQ stubs and Mql ----
 
     public class D
     {
@@ -573,26 +573,26 @@ public class NullableRootLinqMqlContractTests
         public BsonDocument Doc { get; set; }
     }
 
-    // the 5 Task 2 classes (all LINQ-only stubs)
+    // the 5 classes (all LINQ-only stubs)
     private static readonly Type[] s_scalarStubTypes =
     {
         typeof(Mql), typeof(DateTimeExtensions), typeof(NullableDateTimeExtensions), typeof(StringExtensions), typeof(LinqExtensions)
     };
 
-    // N1: the only nullable reference-typed positions, keyed "Type.Method#arity(parameter)" (a key covers every overload of that arity)
+    // the only nullable reference-typed positions, keyed "Type.Method#arity(parameter)" (a key covers every overload of that arity)
     private static readonly string[] s_scalarStubNullable =
     {
-        // N1 (a) the 1k FilterDefinitionBuilder twins (U2): StringIn/StringNin/AnyStringIn/AnyStringNin x2 each, EncStr* x4
+        // the FilterDefinitionBuilder twins: StringIn/StringNin/AnyStringIn/AnyStringNin x2 each, EncStr* x4
         "StringExtensions.StringIn#2(s)", "StringExtensions.StringNin#2(s)", "StringExtensions.AnyStringIn#2(s)", "StringExtensions.AnyStringNin#2(s)",
         "Mql.EncStrContains#2(input)", "Mql.EncStrEndsWith#2(input)", "Mql.EncStrNormalizedEq#2(input)", "Mql.EncStrStartsWith#2(input)",
-        // N1 (b) the translator omits a null constant, or the XML doc says "can be null"
+        // the translator omits a null constant, or the XML doc says "can be null"
         "DateTimeExtensions.ToString#3(format)", "DateTimeExtensions.ToString#3(timezone)", "DateTimeExtensions.Week#2(timezone)",
         "NullableDateTimeExtensions.ToString#4(format)", "NullableDateTimeExtensions.ToString#4(timezone)", "NullableDateTimeExtensions.ToString#4(onNull)",
-        // N1 (b) the translator's constant branch tolerates a null options (P3) / the serializer finder falls back to the registered serializer
+        // the translator's constant branch tolerates a null options / the serializer finder falls back to the registered serializer
         "Mql.Convert#2(options)", "Mql.Field#3(fieldSerializer)",
-        // the 1j options shape (default null)
+        // an options parameter (default null)
         "Mql.DeserializeEJson#2(options)", "Mql.SerializeEJson#2(options)",
-        // N1 (d) a contract about null input: onNull exists for a null dateString
+        // a contract about null input: onNull exists for a null dateString
         "Mql.DateFromString#5(dateString)"
     };
 
@@ -644,7 +644,7 @@ public class NullableRootLinqMqlContractTests
     [Fact]
     public void Scalar_stubs_and_Mql_generic_positions()
     {
-        // N2: caller-chosen generic results and operands stay bare (raw flag 1); the options' type argument is bare too
+        // caller-chosen generic results and operands stay bare (raw flag 1); the options' type argument is bare too
         foreach (var name in new[] { nameof(Mql.Constant), nameof(Mql.Convert), nameof(Mql.DeserializeEJson), nameof(Mql.SerializeEJson), nameof(Mql.Field) })
         {
             foreach (var method in Methods(typeof(Mql), name))
@@ -655,7 +655,7 @@ public class NullableRootLinqMqlContractTests
         }
 
         var convert = Methods(typeof(Mql), nameof(Mql.Convert)).Single();
-        NullableFlag(convert.GetParameters()[1], 0).Should().Be(2, "ConvertOptions<TTo>? (P3)");
+        NullableFlag(convert.GetParameters()[1], 0).Should().Be(2, "ConvertOptions<TTo>?");
         NullableFlag(convert.GetParameters()[1], 1).Should().Be(1, "the TTo type argument is bare");
         var field = Methods(typeof(Mql), nameof(Mql.Field)).Single();
         NullableFlag(field.GetParameters()[2], 0).Should().Be(2, "IBsonSerializer<TField>? (falls back to the registered serializer)");
@@ -736,7 +736,7 @@ public class NullableRootLinqMqlContractTests
         Render(x => x.Date.ToString("%Y", (string)null)).Should().Be(BsonDocument.Parse("{ $dateToString : { date : '$Date', format : '%Y' } }"));
         Render(x => x.MaybeDate.ToString(null, null, null)).Should().Be(BsonDocument.Parse("{ $dateToString : { date : '$MaybeDate' } }"));
         Render(x => x.MaybeDate.ToString("%Y", "UTC", "none")).Should().Be(BsonDocument.Parse("{ $dateToString : { date : '$MaybeDate', format : '%Y', timezone : 'UTC', onNull : 'none' } }"));
-        // x.Date.ToString(null, null) still binds to the instance DateTime.ToString(string, IFormatProvider) (no CS0121), as at base
+        // x.Date.ToString(null, null) still binds to the instance DateTime.ToString(string, IFormatProvider) (no CS0121), as before
         Expression<Func<D, string>> instance = x => x.Date.ToString(null, null);
         ((MethodCallExpression)instance.Body).Method.DeclaringType.Should().Be(typeof(DateTime));
 
@@ -766,7 +766,7 @@ public class NullableRootLinqMqlContractTests
         Record.Exception(() => Mql.EncStrContains(null, "a")).Should().BeOfType<NotSupportedException>();
     }
 
-    // ---- Task 3: sequence and window LINQ stubs ----
+    // ---- sequence and window LINQ stubs ----
 
     public class W
     {
@@ -782,8 +782,8 @@ public class NullableRootLinqMqlContractTests
         public int Y { get; set; }
     }
 
-    // the only nullable reference-typed positions of the two Task 3 classes: the optional window of the 133 window
-    // functions (the 1j options shape; WindowMethodToAggregationExpressionTranslator.ToAstWindow treats a null window as
+    // the only nullable reference-typed positions of these two classes: the optional window of the 133 window
+    // functions (an options parameter; WindowMethodToAggregationExpressionTranslator.ToAstWindow treats a null window as
     // "no window", which the server reads as the unbounded default)
     private static bool IsWindowParameter(string key) =>
         key.StartsWith("ISetWindowFieldsPartitionExtensions.") && key.EndsWith("(window)");
@@ -807,7 +807,7 @@ public class NullableRootLinqMqlContractTests
         var visited = SweepStubs(types, nullable, failures);
 
         failures.Should().BeEmpty();
-        // N1 (c): MongoEnumerable mirrors System.Linq.Enumerable, so nothing in it is nullable (directive only)
+        // MongoEnumerable mirrors System.Linq.Enumerable, so nothing in it is nullable (directive only)
         visited.Where(k => k.StartsWith("MongoEnumerable.")).Where(nullable.Contains).Should().BeEmpty();
         // exactly the 133 optional windows are nullable (a key can cover several overloads of the same arity)
         visited.Count(nullable.Contains).Should().Be(133);
@@ -839,7 +839,7 @@ public class NullableRootLinqMqlContractTests
     [Fact]
     public void Sequence_and_window_stubs_generic_positions()
     {
-        // N2: the caller-chosen generic results and operands stay bare (raw flag 1); no flow attributes; defaults unchanged
+        // the caller-chosen generic results and operands stay bare (raw flag 1); no flow attributes; defaults unchanged
         var genericResults = new (Type Type, string Name)[]
         {
             (typeof(ISetWindowFieldsPartitionExtensions), "Shift"), (typeof(ISetWindowFieldsPartitionExtensions), "First"),
@@ -962,7 +962,7 @@ public class NullableRootLinqMqlContractTests
         Record.Exception(() => ((ISetWindowFieldsPartition<W>)null).Count()).Should().BeOfType<InvalidOperationException>();
     }
 
-    // ---- Task 4: MongoQueryable ----
+    // ---- MongoQueryable ----
 
     public class Q
     {
@@ -974,8 +974,8 @@ public class NullableRootLinqMqlContractTests
     }
 
     // the only nullable reference-typed positions of MongoQueryable, keyed "MongoQueryable.Method#arity(parameter)" (a key
-    // covers every overload of that arity): the optional serializers (row 70 shape), the Densify partitionByFields shells
-    // (the 1k stage mirror, row 130), the Search/SearchMeta/VectorSearch options (the 1k/1m stage mirror)
+    // covers every overload of that arity): the optional serializers, the Densify partitionByFields shells
+    // (mirroring the stage builder), the Search/SearchMeta/VectorSearch options (mirroring the stage builders)
     private static readonly string[] s_mongoQueryableNullable =
     {
         "MongoQueryable.AppendStage#3(resultSerializer)", "MongoQueryable.As#2(resultSerializer)",
@@ -994,7 +994,7 @@ public class NullableRootLinqMqlContractTests
         var failures = new List<string>();
         var visited = SweepStubs(new[] { typeof(MongoQueryable) }, s_mongoQueryableNullable, failures);
 
-        // U1: the 4 Densify selector results are object? (field x2, the partitionByFields elements x2); nothing else nested is nullable
+        // the 4 Densify selector results are object? (field x2, the partitionByFields elements x2); nothing else nested is nullable
         failures.Should().BeEquivalentTo(new[]
         {
             "MongoQueryable.Densify#4(field) nested Object is Nullable", "MongoQueryable.Densify#4(field) nested Object is Nullable",
@@ -1021,7 +1021,7 @@ public class NullableRootLinqMqlContractTests
     [Fact]
     public void MongoQueryable_generic_positions()
     {
-        // N3: the *OrDefault terminals return Task<TSource?> (the 1e *OrDefault rule), and MaxAsync/MinAsync return
+        // the *OrDefault terminals return Task<TSource?> (the *OrDefault rule), and MaxAsync/MinAsync return
         // Task<TSource?>/Task<TResult?> (the BCL Queryable.Max/Min shape): $group $max/$min over values that are all null or
         // missing yields null (only an empty source throws, in SingleFinalizer); FirstAsync/SingleAsync stay bare
         foreach (var method in MongoQueryableMethods().Where(m => m.Name is "FirstOrDefaultAsync" or "SingleOrDefaultAsync" or "MaxAsync" or "MinAsync"))
@@ -1039,7 +1039,7 @@ public class NullableRootLinqMqlContractTests
             NullableFlag(method.ReturnParameter, 1).Should().Be(1, $"{method.Name} result is bare");
         }
 
-        // N4: LeftJoin's result selector takes TInner? (the .NET 10 Queryable.LeftJoin shape); Expression<Func<TOuter, TInner?, TResult>>
+        // LeftJoin's result selector takes TInner? (the .NET 10 Queryable.LeftJoin shape); Expression<Func<TOuter, TInner?, TResult>>
         var leftJoin = MongoQueryableMethods().Single(m => m.Name == "LeftJoin");
         var resultSelector = leftJoin.GetParameters().Single(p => p.Name == "resultSelector");
         NullableFlag(resultSelector, 0).Should().Be(1);
@@ -1049,7 +1049,7 @@ public class NullableRootLinqMqlContractTests
         NullableFlag(resultSelector, 4).Should().Be(1, "TResult is bare");
         Param(leftJoin, "inner").ReadState.Should().Be(NullabilityState.NotNull);
 
-        // U1: the Densify selector results are object?, and the partitionByFields shells are nullable with non-null elements
+        // the Densify selector results are object?, and the partitionByFields shells are nullable with non-null elements
         var densifies = MongoQueryableMethods().Where(m => m.Name == "Densify").ToArray();
         densifies.Should().HaveCount(2);
         foreach (var densify in densifies)
@@ -1063,7 +1063,7 @@ public class NullableRootLinqMqlContractTests
             Param(densify, "range").ReadState.Should().Be(NullabilityState.NotNull);
         }
 
-        // the optional serializers are IBsonSerializer<TResult>? with a bare TResult (row 70)
+        // the optional serializers are IBsonSerializer<TResult>? with a bare TResult
         foreach (var name in new[] { "AppendStage", "As" })
         {
             var resultSerializer = Methods(typeof(MongoQueryable), name).Single().GetParameters().Single(p => p.Name == "resultSerializer");

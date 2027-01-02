@@ -38,7 +38,7 @@ using Xunit;
 namespace MongoDB.Driver.Tests;
 
 // Contract tests for the nullable rollout of the MongoDB.Driver root options, write models, results, errors and
-// exceptions (Pass 1j): annotations that encode a deliberate decision must be visible to consumers through
+// exceptions: annotations that encode a deliberate decision must be visible to consumers through
 // reflection. These tests never connect to a server; the only global side effect is that
 // BsonClassMap.Freeze may register the object class map in the default registry, which is harmless and repeatable.
 public class NullableRootOptionsContractTests
@@ -871,7 +871,7 @@ public class NullableRootOptionsContractTests
         acknowledged.InsertedCount.Should().Be(1);
         acknowledged.InsertResults.Should().BeSameAs(insertResults);
 
-        // a hand-built acknowledged result that omits them returns null as before (the hybrid invariant's exception)
+        // a hand-built acknowledged result that omits them returns null as before, despite the non-null annotation
         var handBuilt = new ClientBulkWriteResult { Acknowledged = true };
         handBuilt.InsertResults.Should().BeNull();
         handBuilt.UpdateResults.Should().BeNull();

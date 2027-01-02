@@ -38,7 +38,7 @@ using Xunit;
 
 namespace MongoDB.Driver.Tests.Authentication;
 
-// Contract tests for the nullable rollout of the MongoDB.Driver.Authentication.AWS project (Pass 1p): annotations that
+// Contract tests for the nullable rollout of the MongoDB.Driver.Authentication.AWS project: annotations that
 // encode a deliberate decision must be visible to consumers through reflection. These tests never connect to a server,
 // never resolve credentials from the environment (AWSFallbackCredentialsSource is never called) and register nothing
 // globally.
@@ -234,10 +234,10 @@ public class NullableAwsAuthenticationContractTests
         }
     }
 
-    // ---- Task 1: credentials, credential sources, signing, clock/RNG and the KMS provider ----
+    // ---- credentials, credential sources, signing, clock/RNG and the KMS provider ----
 
-    // every type declared in the 9 Task 1 files (SystemClock.cs also declares IClock)
-    private static readonly Type[] s_task1Types =
+    // every type declared in the 9 files (SystemClock.cs also declares IClock)
+    private static readonly Type[] s_credentialsTypes =
     {
         typeof(AWSCredentials), typeof(IAWSCredentialsSource), typeof(AWSInstanceCredentialsSource), typeof(AWSFallbackCredentialsSource),
         typeof(AWSKmsProvider), typeof(AWSSignatureVersion4), typeof(IRandomByteGenerator), typeof(RandomByteGenerator), typeof(SystemClock),
@@ -246,26 +246,26 @@ public class NullableAwsAuthenticationContractTests
 
     // the only nullable positions: the session token (absent for permanent credentials; the SigV4 request then has no
     // X-Amz-Security-Token header)
-    private static readonly string[] s_task1Nullable =
+    private static readonly string[] s_credentialsNullable =
     {
         "AWSCredentials..ctor(sessionToken)", "AWSCredentials.SessionToken",
         "AWSSignatureVersion4.CreateAuthorizationRequest(sessionToken)", "AWSSignatureVersion4.GetRequestHeaders(sessionToken)"
     };
 
     [Fact]
-    public void Task1_reflection_sweep()
+    public void Credentials_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(s_task1Types, s_task1Nullable, failures);
+        var visited = SweepAll(s_credentialsTypes, s_credentialsNullable, failures);
 
         failures.Should().BeEmpty();
-        s_task1Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task1Nullable.Contains(key)).Should().HaveCount(s_task1Nullable.Length);
+        s_credentialsNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_credentialsNullable.Contains(key)).Should().HaveCount(s_credentialsNullable.Length);
         visited.Should().HaveCount(55); // every reference position of the 10 types (independent of the annotations): 6 + 2 + 4 + 5 + 3 + 31 + 1 + 2 + 1 + 0
     }
 
     [Fact]
-    public void Task1_pins()
+    public void Credentials_pins()
     {
         AssertParameters(typeof(AWSCredentials).GetConstructors().Single(), "sessionToken");
         Property(typeof(AWSCredentials), "AccessKeyId").ReadState.Should().Be(NullabilityState.NotNull);
@@ -291,14 +291,14 @@ public class NullableAwsAuthenticationContractTests
         Return(getCredentialsAsync).ReadState.Should().Be(NullabilityState.NotNull);
         GenericArgumentStates(Return(getCredentialsAsync)).Should().Equal(Return(getCredentials).ReadState);
 
-        // the 1m IKmsProvider contract: Task<BsonDocument>, both NotNull
+        // the IKmsProvider contract: Task<BsonDocument>, both NotNull
         var getKmsCredentialsAsync = Methods(typeof(AWSKmsProvider), "GetKmsCredentialsAsync").Single();
         Return(getKmsCredentialsAsync).ReadState.Should().Be(NullabilityState.NotNull);
         GenericArgumentStates(Return(getKmsCredentialsAsync)).Should().Equal(NullabilityState.NotNull);
     }
 
     [Fact]
-    public void Task1_interface_parity()
+    public void Credentials_interface_parity()
     {
         AssertInterfaceParity(typeof(AWSInstanceCredentialsSource), typeof(IAWSCredentialsSource));
         AssertInterfaceParity(typeof(AWSFallbackCredentialsSource), typeof(IAWSCredentialsSource));
@@ -358,16 +358,16 @@ public class NullableAwsAuthenticationContractTests
         SystemClock.Instance.UtcNow.Kind.Should().Be(DateTimeKind.Utc);
     }
 
-    // ---- Task 2: SASL mechanism, steps and registration ----
+    // ---- SASL mechanism, steps and registration ----
 
-    // every type declared in the 4 Task 2 files
-    private static readonly Type[] s_task2Types =
+    // every type declared in the 4 files
+    private static readonly Type[] s_saslTypes =
     {
         typeof(AWSSaslMechanism), typeof(AWSFirstSaslStep), typeof(AWSLastSaslStep), typeof(MongoDB.Driver.Authentication.AWS.ExtensionManagerExtensions)
     };
 
-    // A3 (absent explicit credentials select the fallback chain), the 1g ISaslMechanism/ISaslStep shapes (A1, A4)
-    private static readonly string[] s_task2Nullable =
+    // absent explicit credentials select the fallback chain; the ISaslMechanism/ISaslStep shapes
+    private static readonly string[] s_saslNullable =
     {
         "AWSSaslMechanism.CreateAwsCredentialsFromMongoCredentials(username)", "AWSSaslMechanism.CreateAwsCredentialsFromMongoCredentials(password)",
         "AWSSaslMechanism.CreateAwsCredentialsFromMongoCredentials(properties)", "AWSSaslMechanism.CreateAwsCredentialsFromMongoCredentials()",
@@ -381,27 +381,27 @@ public class NullableAwsAuthenticationContractTests
     };
 
     // the nullable tuple elements of Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> (the sync value-tuple result
-    // is not a sweep position; Task2_pins checks its elements)
-    private static readonly string[] s_task2NullableNested =
+    // is not a sweep position; Sasl_pins checks its elements)
+    private static readonly string[] s_saslNullableNested =
     {
         "AWSFirstSaslStep.ExecuteAsync() nested Byte[] is Nullable", "AWSFirstSaslStep.ExecuteAsync() nested ISaslStep is Nullable",
         "AWSLastSaslStep.ExecuteAsync() nested Byte[] is Nullable", "AWSLastSaslStep.ExecuteAsync() nested ISaslStep is Nullable"
     };
 
     [Fact]
-    public void Task2_reflection_sweep()
+    public void Sasl_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(s_task2Types, s_task2Nullable, failures);
+        var visited = SweepAll(s_saslTypes, s_saslNullable, failures);
 
-        failures.Should().BeEquivalentTo(s_task2NullableNested);
-        s_task2Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task2Nullable.Contains(key)).Should().HaveCount(s_task2Nullable.Length);
+        failures.Should().BeEquivalentTo(s_saslNullableNested);
+        s_saslNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_saslNullable.Contains(key)).Should().HaveCount(s_saslNullable.Length);
         visited.Should().HaveCount(66); // every reference position of the 4 types (independent of the annotations): 33 + 11 + 20 + 2
     }
 
     [Fact]
-    public void Task2_pins()
+    public void Sasl_pins()
     {
         var mechanism = typeof(AWSSaslMechanism);
         foreach (var create in Methods(mechanism, "Create"))
@@ -410,7 +410,7 @@ public class NullableAwsAuthenticationContractTests
             Return(create).ReadState.Should().Be(NullabilityState.NotNull);
         }
 
-        var createAwsCredentials = Methods(mechanism, "CreateAwsCredentialsFromMongoCredentials").Single(); // A3
+        var createAwsCredentials = Methods(mechanism, "CreateAwsCredentialsFromMongoCredentials").Single();
         AssertParameters(createAwsCredentials, "username", "password", "properties");
         Return(createAwsCredentials).ReadState.Should().Be(NullabilityState.Nullable);
         GenericArgumentStates(Param(createAwsCredentials, "properties")).Should().Equal(NullabilityState.NotNull, NullabilityState.NotNull, NullabilityState.NotNull);
@@ -425,9 +425,9 @@ public class NullableAwsAuthenticationContractTests
         Return(Methods(mechanism, "Initialize").Single()).ReadState.Should().Be(NullabilityState.NotNull);
         var tryHandle = Methods(mechanism, "TryHandleAuthenticationException").Single();
         AssertParameters(tryHandle, "nextStep");
-        FlowAttributes(tryHandle.GetParameters().Single(p => p.Name == "nextStep")).Should().Equal("NotNullWhenAttribute(True)"); // A1
+        FlowAttributes(tryHandle.GetParameters().Single(p => p.Name == "nextStep")).Should().Equal("NotNullWhenAttribute(True)");
 
-        // A4: the 1g ISaslStep shapes, sync and async annotated identically
+        // the ISaslStep shapes, sync and async annotated identically
         foreach (var step in new[] { typeof(AWSFirstSaslStep), typeof(AWSLastSaslStep) })
         {
             var execute = Methods(step, "Execute").Single();
@@ -451,7 +451,7 @@ public class NullableAwsAuthenticationContractTests
     }
 
     [Fact]
-    public void Task2_interface_parity()
+    public void Sasl_interface_parity()
     {
         AssertInterfaceParity(typeof(AWSSaslMechanism), typeof(ISaslMechanism));
         AssertInterfaceParity(typeof(AWSFirstSaslStep), typeof(ISaslStep));

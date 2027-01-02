@@ -15,8 +15,7 @@
 
 // NullabilityInfoContext does not exist on net472, so these contract tests are compiled out there;
 // net472 relies on the four-TFM library build (zero warnings) for annotation coverage. The four
-// Core/Events/Diagnostics/PerformanceCounters types compile only on net472, so they are covered by that build and the
-// net472 IL comparison alone.
+// Core/Events/Diagnostics/PerformanceCounters types compile only on net472, so they are covered by that build alone.
 #if NET6_0_OR_GREATER
 using System;
 using System.Collections.Generic;
@@ -43,7 +42,7 @@ using SemaphoreSlimSignalable = MongoDB.Driver.Core.Misc.SemaphoreSlimSignalable
 namespace MongoDB.Driver.Tests.Core;
 
 // Contract tests for the nullable rollout of the Driver's internal Core/Events, Core/Logging and Core/ConnectionPools
-// types (Pass 2b): annotations that encode a deliberate decision must be visible through reflection. Every type here
+// types: annotations that encode a deliberate decision must be visible through reflection. Every type here
 // is internal (reached through the test project's InternalsVisibleTo, or through BindingFlags.NonPublic for private
 // members). These tests never connect to a server, never open a socket, start no thread, register nothing globally
 // and enter every EventContext scope with 'using'.
@@ -272,11 +271,11 @@ public class NullableInternalEventsLoggingPoolsContractTests
         }
     }
 
-    // ---- Task 1: Core/Events internals ----
+    // ---- Core/Events internals ----
 
-    // every type declared in the 7 net6.0+-visible Task 1 files (EventContext nests its 4 disposers); the 4
+    // every type declared in the 7 net6.0+-visible source files of this area (EventContext nests its 4 disposers); the 4
     // PerformanceCounters files are net472-only
-    private static readonly Type[] s_task1Types =
+    private static readonly Type[] s_eventsTypes =
     {
         typeof(IEvent), typeof(EventType), typeof(EventPublisher), typeof(EventAggregator), typeof(EventContext),
         typeof(EventContext.FindOperationDisposer), typeof(EventContext.KillCursorsOperationDisposer),
@@ -284,11 +283,11 @@ public class NullableInternalEventsLoggingPoolsContractTests
         typeof(ClusterEnteredSelectionQueueEvent), typeof(TraceSourceEventHelper)
     };
 
-    // the nullable reference positions (B5: the operation name and the kill-cursors namespace are null outside a scope,
+    // the nullable reference positions (the operation name and the kill-cursors namespace are null outside a scope,
     // the BeginOperation command names and the disposers' operation names accept null, and the internal selection-queue
-    // event carries EventContext.OperationName, the twin of the public ClusterSelectingServerEvent; the 1f
-    // IEventSubscriber shape on EventAggregator.TryGetEventHandler)
-    private static readonly string[] s_task1Nullable =
+    // event carries EventContext.OperationName, the twin of the public ClusterSelectingServerEvent; and
+    // EventAggregator.TryGetEventHandler's out handler is [NotNullWhen(true)], as IEventSubscriber declares it)
+    private static readonly string[] s_eventsNullable =
     {
         "EventAggregator.TryGetEventHandler(handler)",
         "EventContext.KillCursorsCollectionNamespace", "EventContext.OperationName",
@@ -297,8 +296,8 @@ public class NullableInternalEventsLoggingPoolsContractTests
         "ClusterEnteredSelectionQueueEvent.OperationName", "ClusterEnteredSelectionQueueEvent..ctor(operationName)"
     };
 
-    // B2: the publisher's handler cache holds null until an event type is first published; B5: the AsyncLocal slots
-    private static readonly string[] s_task1NullableNested =
+    // the publisher's handler cache holds null until an event type is first published; the AsyncLocal slots
+    private static readonly string[] s_eventsNullableNested =
     {
         "EventPublisher._eventHandlers nested Delegate is Nullable",
         "EventContext.s_killCursorsCollectionNamespace nested CollectionNamespace is Nullable",
@@ -306,30 +305,30 @@ public class NullableInternalEventsLoggingPoolsContractTests
     };
 
     [Fact]
-    public void Task1_reflection_sweep()
+    public void Events_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(s_task1Types, s_task1Nullable, failures);
+        var visited = SweepAll(s_eventsTypes, s_eventsNullable, failures);
 
-        failures.Should().BeEquivalentTo(s_task1NullableNested);
-        s_task1Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task1Nullable.Contains(key)).Should().HaveCount(s_task1Nullable.Length + 1); // BeginOperation(commandName) twice
+        failures.Should().BeEquivalentTo(s_eventsNullableNested);
+        s_eventsNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_eventsNullable.Contains(key)).Should().HaveCount(s_eventsNullable.Length + 1); // BeginOperation(commandName) twice
         visited.Should().HaveCount(40); // every reference position of the 11 types (independent of the annotations), counted by hand:
         // EventPublisher 4, EventAggregator 4, EventContext 10, KillCursorsOperationDisposer 1, OperationIdDisposer 1,
         // OperationNameDisposer 1, ClusterEnteredSelectionQueueEvent 7, TraceSourceEventHelper 12; the other 3 types have none
     }
 
     [Fact]
-    public void Task1_pins()
+    public void Events_pins()
     {
-        // B2: Delegate?[] cache, non-null sentinel and subscriber
+        // Delegate?[] cache, non-null sentinel and subscriber
         Field(typeof(EventPublisher), "_eventHandlers").ElementType.ReadState.Should().Be(NullabilityState.Nullable);
         Field(typeof(EventPublisher), "s_eventHandlerNull").ReadState.Should().Be(NullabilityState.NotNull);
         AssertParameters(typeof(EventPublisher).GetConstructors().Single());
         var publish = Methods(typeof(EventPublisher), "Publish").Single();
         NullableFlag(publish.GetParameters().Single(), 0).Should().Be(1, "Publish<TEvent> takes a bare TEvent (caller-chosen generic)");
 
-        // the 1f IEventSubscriber shape: [NotNullWhen(true)] out Action<TEvent>? handler
+        // the IEventSubscriber shape: [NotNullWhen(true)] out Action<TEvent>? handler
         var tryGetEventHandler = Methods(typeof(EventAggregator), "TryGetEventHandler").Single();
         AssertParameters(tryGetEventHandler, "handler");
         FlowAttributes(tryGetEventHandler.GetParameters().Single()).Should().Equal("NotNullWhenAttribute(True)");
@@ -338,7 +337,7 @@ public class NullableInternalEventsLoggingPoolsContractTests
             AssertParameters(subscribe); // the subscriber is guarded; the handler is guarded by SingleEventSubscriber
         }
 
-        // B5: EventContext
+        // EventContext
         Property(typeof(EventContext), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
         Property(typeof(EventContext), "OperationName").WriteState.Should().Be(NullabilityState.Nullable);
         Property(typeof(EventContext), "KillCursorsCollectionNamespace").ReadState.Should().Be(NullabilityState.Nullable);
@@ -354,20 +353,20 @@ public class NullableInternalEventsLoggingPoolsContractTests
         AssertParameters(typeof(EventContext.OperationNameDisposer).GetConstructors().Single(), "operationName");
         AssertParameters(typeof(EventContext.KillCursorsOperationDisposer).GetConstructors().Single());
 
-        // B5: the internal selection-queue event (its description and selector are non-null by creator evidence, Cluster.cs)
+        // the internal selection-queue event (its description and selector are non-null: Cluster.cs always passes them)
         Property(typeof(ClusterEnteredSelectionQueueEvent), "OperationName").ReadState.Should().Be(NullabilityState.Nullable);
         var queueEventConstructor = typeof(ClusterEnteredSelectionQueueEvent).GetConstructors().Single();
         AssertParameters(queueEventConstructor, "operationName");
         Param(queueEventConstructor, "clusterDescription").ReadState.Should().Be(NullabilityState.NotNull);
 
-        // B7: Format(EndPoint) stays string (the TraceSource subscribers pass it to params object[] helpers)
+        // Format(EndPoint) stays string (the TraceSource subscribers pass it to params object[] helpers)
         var formatEndPoint = Methods(typeof(TraceSourceEventHelper), "Format").Single(m => m.GetParameters().Single().ParameterType == typeof(EndPoint));
         Return(formatEndPoint).ReadState.Should().Be(NullabilityState.NotNull);
         AssertParameters(formatEndPoint);
     }
 
     [Fact]
-    public void Task1_interface_parity()
+    public void Events_interface_parity()
     {
         AssertInterfaceParity(typeof(EventAggregator), typeof(IEventSubscriber));
     }
@@ -475,23 +474,23 @@ public class NullableInternalEventsLoggingPoolsContractTests
         TraceSourceEventHelper.Format(new IPEndPoint(IPAddress.Loopback, 2)).Should().Be("127.0.0.1:2");
     }
 
-    // ---- Task 2: Core/Logging ----
+    // ---- Core/Logging ----
 
-    // every type declared in the 13 Task 2 files (the 6 StructuredLogTemplateProviders partial files declare one class,
+    // every type declared in the 13 source files of this area (the 6 StructuredLogTemplateProviders partial files declare one class,
     // which nests LogTemplateProvider); EventLogger<T> is swept as its generic definition
-    private static readonly Type[] s_task2Types =
+    private static readonly Type[] s_loggingTypes =
     {
         typeof(EventLogFormattingOptions), typeof(LogCategoryHelper), typeof(EventLogger<>), typeof(DriverLoggerExtensions),
         typeof(LoggerFactoryCategoryDecorator), typeof(DriverLoggerFactoryExtensions), typeof(LoggingSettingsExtensions),
         typeof(StructuredLogTemplateProviders), typeof(StructuredLogTemplateProviders.LogTemplateProvider)
     };
 
-    // the nullable reference positions: B1 (every object parameter of the structured-log GetParams overloads and of the
-    // LoggerExtensions helpers: a null host, boxed nullable ids, a null operation name or a null formatted value is
+    // the nullable reference positions: every object parameter of the structured-log GetParams overloads and of the
+    // LoggerExtensions helpers (a null host, boxed nullable ids, a null operation name or a null formatted value is
     // logged as null), the private format helpers (null in, null out) and GetCheckoutFailedReason (unknown reason),
-    // the optional template extractor (B2), B3 (EventLogger collaborators and the exception), B4 (logging extension
-    // receivers and results)
-    private static readonly string[] s_task2Nullable =
+    // the optional template extractor, the EventLogger collaborators and the exception, and the logging extension
+    // receivers and results
+    private static readonly string[] s_loggingNullable =
     {
         "StructuredLogTemplateProviders.GetParams(message)",
         "StructuredLogTemplateProviders.GetParams(arg1)", "StructuredLogTemplateProviders.GetParams(arg2)",
@@ -517,9 +516,9 @@ public class NullableInternalEventsLoggingPoolsContractTests
         "LoggingSettingsExtensions.CreateLogger()", "LoggingSettingsExtensions.CreateLogger(loggingSettings)"
     };
 
-    // B1: the object?[] parameter arrays (results and the EventLogger.Log argument; the private extractor delegates are
-    // pinned by their raw flags in Task2_pins)
-    private static readonly string[] s_task2NullableNested =
+    // the object?[] parameter arrays (results and the EventLogger.Log argument; the private extractor delegates are
+    // pinned by their raw flags in Logging_pins)
+    private static readonly string[] s_loggingNullableNested =
     {
         "StructuredLogTemplateProviders.GetParams() nested Object is Nullable",
         "StructuredLogTemplateProviders.GetParamsOmitNull() nested Object is Nullable",
@@ -528,21 +527,21 @@ public class NullableInternalEventsLoggingPoolsContractTests
     };
 
     [Fact]
-    public void Task2_reflection_sweep()
+    public void Logging_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(s_task2Types, s_task2Nullable, failures);
+        var visited = SweepAll(s_loggingTypes, s_loggingNullable, failures);
 
         // NullabilityInfoContext misreads the type arguments that follow the struct-constrained TEvent in the three private
         // registration delegates (the compiler emits a 0 byte for TEvent; the result is TFM-variable), so their nested
-        // positions are pinned by the raw NullableAttribute bytes in Task2_pins instead
+        // positions are pinned by the raw NullableAttribute bytes in Logging_pins instead
         failures.RemoveAll(f => f.StartsWith("StructuredLogTemplateProviders.AddTemplateProvider(extractor) nested") ||
             f.StartsWith("StructuredLogTemplateProviders.AddTemplateProvider(templateExtractor) nested") ||
             f.StartsWith("StructuredLogTemplateProviders.AddTemplate(extractor) nested"));
-        failures.Distinct().Should().BeEquivalentTo(s_task2NullableNested);
+        failures.Distinct().Should().BeEquivalentTo(s_loggingNullableNested);
         failures.Should().HaveCount(21); // GetParams 16 overloads, GetParamsOmitNull 2, LogTemplateProvider.GetParams 2, Log 1
-        s_task2Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task2Nullable.Contains(key)).Should().HaveCount(95); // 66 GetParams/GetParamsOmitNull object parameters,
+        s_loggingNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_loggingNullable.Contains(key)).Should().HaveCount(95); // 66 GetParams/GetParamsOmitNull object parameters,
         // 7 format-helper positions, 2 LogTemplateProvider, 8 EventLogger, 6 LoggerExtensions, 2 LoggerFactoryExtensions, 4 LoggingSettingsExtensions
         visited.Should().HaveCount(263); // every reference position of the 9 types (independent of the annotations), counted by hand:
         // LogCategoryHelper 10, EventLogger 12, LoggerExtensions 29, LoggerFactoryCategoryDecorator 8, LoggerFactoryExtensions 3,
@@ -551,12 +550,12 @@ public class NullableInternalEventsLoggingPoolsContractTests
     }
 
     [Fact]
-    public void Task2_pins()
+    public void Logging_pins()
     {
-        // B1: every object parameter of the 13 files is object? (69: 66 in the GetParams/GetParamsOmitNull overloads,
+        // every object parameter of the 13 files is object? (69: 66 in the GetParams/GetParamsOmitNull overloads,
         // 3 LoggerExtensions arg1), and every GetParams result is object?[]
         const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
-        var objectParameters = s_task2Types
+        var objectParameters = s_loggingTypes
             .SelectMany(t => t.GetMethods(flags))
             .SelectMany(m => m.GetParameters())
             .Where(p => p.ParameterType == typeof(object))
@@ -574,7 +573,7 @@ public class NullableInternalEventsLoggingPoolsContractTests
             Return(method).ElementType.ReadState.Should().Be(NullabilityState.Nullable, $"{method.Name} returns object?[]");
         }
 
-        // B1: the private extractor delegates are Func<TEvent, EventLogFormattingOptions, object?[]> (raw bytes: Func 1,
+        // the private extractor delegates are Func<TEvent, EventLogFormattingOptions, object?[]> (raw bytes: Func 1,
         // TEvent 0, EventLogFormattingOptions 1, array 1, element 2) and Func<TEvent, EventLogFormattingOptions, TArg, object?[]>
         // (TArg 1 between them); the template extractor is Func<TEvent, LogTemplateProvider, string> (all 1)
         var addTemplateProviders = Methods(typeof(StructuredLogTemplateProviders), "AddTemplateProvider").Where(m => m.GetParameters().Any(p => p.Name == "extractor")).ToArray();
@@ -593,7 +592,7 @@ public class NullableInternalEventsLoggingPoolsContractTests
         var addTemplateExtractor = Methods(typeof(StructuredLogTemplateProviders), "AddTemplate").Single().GetParameters().Single(p => p.Name == "extractor");
         Enumerable.Range(0, 6).Select(i => NullableFlag(addTemplateExtractor, i)).Should().Equal(new byte[] { 1, 0, 1, 1, 1, 2 }, "AddTemplate extractor returns object?[]");
 
-        // B2: the template-provider table has non-null elements; the template extractor is optional
+        // the template-provider table has non-null elements; the template extractor is optional
         Field(typeof(StructuredLogTemplateProviders), "s_eventTemplateProviders").ElementType.ReadState.Should().Be(NullabilityState.NotNull);
         Return(Methods(typeof(StructuredLogTemplateProviders), "GetTemplateProvider").Single()).ReadState.Should().Be(NullabilityState.NotNull);
         var providerConstructor = typeof(StructuredLogTemplateProviders.LogTemplateProvider).GetConstructors().Single();
@@ -601,7 +600,7 @@ public class NullableInternalEventsLoggingPoolsContractTests
         Property(typeof(StructuredLogTemplateProviders.LogTemplateProvider), "TemplateExtractor").ReadState.Should().Be(NullabilityState.Nullable);
         Property(typeof(StructuredLogTemplateProviders.LogTemplateProvider), "ParametersExtractor").ReadState.Should().Be(NullabilityState.NotNull);
 
-        // the private format helpers: null in, null out (row 67: no NotNullIfNotNull, every result lands in an object?[])
+        // the private format helpers: null in, null out (no NotNullIfNotNull: every result lands in an object?[])
         foreach (var name in new[] { "DocumentToString", "FormatException", "FormatCommandException" })
         {
             var helper = Methods(typeof(StructuredLogTemplateProviders), name).Single();
@@ -615,7 +614,7 @@ public class NullableInternalEventsLoggingPoolsContractTests
         Return(truncate).ReadState.Should().Be(NullabilityState.NotNull);
         AssertParameters(truncate);
 
-        // B3: EventLogger<T> collaborators are nullable; Empty is not; LogAndPublish's exception is optional
+        // EventLogger<T> collaborators are nullable; Empty is not; LogAndPublish's exception is optional
         var eventLogger = typeof(EventLogger<>);
         AssertParameters(eventLogger.GetConstructors().Single(), "eventSubscriber", "logger", "eventLogFormattingOptions");
         Field(eventLogger, "_eventPublisher").ReadState.Should().Be(NullabilityState.Nullable);
@@ -633,7 +632,7 @@ public class NullableInternalEventsLoggingPoolsContractTests
         AssertParameters(log, "exception");
         Param(log, "params").ElementType.ReadState.Should().Be(NullabilityState.Nullable);
 
-        // B4: logging extension receivers and results
+        // logging extension receivers and results
         foreach (var name in new[] { "ToInternalLoggerFactory", "CreateLogger" })
         {
             var extension = Methods(typeof(LoggingSettingsExtensions), name).Single();
@@ -652,7 +651,7 @@ public class NullableInternalEventsLoggingPoolsContractTests
             Return(toEventLogger).ReadState.Should().Be(NullabilityState.NotNull);
         }
 
-        // LogDebug/LogTrace dereference the logger; message, format and the ids are non-null; arg1 is object? (B1)
+        // LogDebug/LogTrace dereference the logger; message, format and the ids are non-null; arg1 is object?
         foreach (var method in Methods(typeof(DriverLoggerExtensions), "LogDebug").Concat(Methods(typeof(DriverLoggerExtensions), "LogTrace")))
         {
             AssertParameters(method, method.GetParameters().Any(p => p.Name == "arg1") ? new[] { "arg1" } : Array.Empty<string>());
@@ -740,16 +739,16 @@ public class NullableInternalEventsLoggingPoolsContractTests
         new EventLogFormattingOptions(0).MaxDocumentSize.Should().Be(0);
     }
 
-    // ---- Task 3: Core/ConnectionPools ----
+    // ---- Core/ConnectionPools ----
 
     private static readonly Type s_acquireConnectionHelperType = typeof(ExclusiveConnectionPool).GetNestedType("AcquireConnectionHelper", BindingFlags.NonPublic);
     private static readonly Type s_acquiredConnectionType = typeof(ExclusiveConnectionPool).GetNestedType("AcquiredConnection", BindingFlags.NonPublic);
     private static readonly Type s_serviceStateType = typeof(ServiceStates).GetNestedType("ServiceState", BindingFlags.NonPublic);
 
-    // every type declared in the 8 Task 3 files (the two ExclusiveConnectionPool partial files declare one class, which
+    // every type declared in the 8 source files of this area (the two ExclusiveConnectionPool partial files declare one class, which
     // nests State, PoolState, PooledConnection, ListConnectionHolder, ConnectionCreator and the private
     // AcquireConnectionHelper and AcquiredConnection; ServiceStates nests the private ServiceState)
-    private static readonly Type[] s_task3Types =
+    private static readonly Type[] s_connectionPoolTypes =
     {
         typeof(CheckOutReason), typeof(ICheckOutReasonTracker), typeof(CheckOutReasonCounter),
         typeof(ServiceStates), s_serviceStateType,
@@ -761,13 +760,13 @@ public class NullableInternalEventsLoggingPoolsContractTests
         typeof(ExclusiveConnectionPoolFactory)
     };
 
-    // the nullable reference positions: B8 (a pooled or acquired connection forwards the wrapped connection's
-    // description, which BinaryConnection leaves null until Open completes, and the two private helpers that read
-    // description?.ServiceId), the holder's Acquire (no reusable connection), the connection creator's connection (null
+    // the nullable reference positions: the description that a pooled or acquired connection forwards from the wrapped
+    // connection (BinaryConnection leaves it null until Open completes) and that the two private helpers read as
+    // description?.ServiceId, the holder's Acquire (no reusable connection), the connection creator's connection (null
     // until StartCreating), the maintenance helper's context and thread (null until Start; the thread is null again after
-    // Stop), B4 (the logger factory is null without logging settings) and, since Pass 2c Task 2, the forwarded
+    // Stop), the logger factory (null without logging settings) and the forwarded
     // messageEncoderSettings (IConnection takes MessageEncoderSettings?: the hello and getLastError protocols pass null)
-    private static readonly string[] s_task3Nullable =
+    private static readonly string[] s_connectionPoolNullable =
     {
         "PooledConnection.Description", "AcquiredConnection.Description",
         "PooledConnection.SetEffectiveGenerationIfRequired(description)", "ConnectionCreator.FinishCreating(description)",
@@ -782,29 +781,29 @@ public class NullableInternalEventsLoggingPoolsContractTests
     };
 
     [Fact]
-    public void Task3_reflection_sweep()
+    public void ConnectionPool_reflection_sweep()
     {
         s_acquireConnectionHelperType.Should().NotBeNull();
         s_acquiredConnectionType.Should().NotBeNull();
         s_serviceStateType.Should().NotBeNull();
         var failures = new List<string>();
-        var visited = SweepAll(s_task3Types, s_task3Nullable, failures);
+        var visited = SweepAll(s_connectionPoolTypes, s_connectionPoolNullable, failures);
 
         failures.Should().BeEmpty();
-        s_task3Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task3Nullable.Contains(key)).Should().HaveCount(s_task3Nullable.Length);
+        s_connectionPoolNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_connectionPoolNullable.Contains(key)).Should().HaveCount(s_connectionPoolNullable.Length);
         visited.Should().HaveCount(173); // every reference position of the 19 types (independent of the annotations), counted by hand:
         // ServiceStates 2, IConnectionPool 5, IConnectionExceptionHandler 1, IConnectionPoolFactory 4, MaintenanceHelper 6,
         // MaintenanceExecutingContext 2, ExclusiveConnectionPool 32 (13 fields, 3 properties, 10 in methods, 6 constructor),
         // PoolState 4, AcquireConnectionHelper 14, PooledConnection 32, AcquiredConnection 29, ListConnectionHolder 13,
         // ConnectionCreator 17, ExclusiveConnectionPoolFactory 12; CheckOutReason, ICheckOutReasonTracker,
-        // CheckOutReasonCounter, ServiceState and State have none (the compiler-generated local functions are pinned in Task3_pins)
+        // CheckOutReasonCounter, ServiceState and State have none (the compiler-generated local functions are pinned in ConnectionPool_pins)
     }
 
     [Fact]
-    public void Task3_pins()
+    public void ConnectionPool_pins()
     {
-        // B8: the pooled and acquired connections forward a description that is null before Open completes
+        // the pooled and acquired connections forward a description that is null before Open completes
         Property(typeof(ExclusiveConnectionPool.PooledConnection), "Description").ReadState.Should().Be(NullabilityState.Nullable);
         Property(s_acquiredConnectionType, "Description").ReadState.Should().Be(NullabilityState.Nullable);
         AssertParameters(Methods(typeof(ExclusiveConnectionPool.PooledConnection), "SetEffectiveGenerationIfRequired").Single(), "description");
@@ -813,7 +812,7 @@ public class NullableInternalEventsLoggingPoolsContractTests
         AssertParameters(s_acquiredConnectionType.GetConstructors().Single());
         foreach (var name in new[] { "ReceiveMessage", "ReceiveMessageAsync", "SendMessage", "SendMessageAsync" })
         {
-            // Pass 2c Task 2: the handles forward IConnection's MessageEncoderSettings? (null from the hello and getLastError protocols)
+            // the handles forward IConnection's MessageEncoderSettings? (null from the hello and getLastError protocols)
             AssertParameters(Methods(typeof(ExclusiveConnectionPool.PooledConnection), name).Single(), "messageEncoderSettings");
             AssertParameters(Methods(s_acquiredConnectionType, name).Single(), "messageEncoderSettings");
         }
@@ -846,7 +845,7 @@ public class NullableInternalEventsLoggingPoolsContractTests
         AssertParameters(Methods(typeof(MaintenanceHelper), "RunMaintenance").Single());
         AssertParameters(typeof(MaintenanceHelper).GetConstructors().Single());
 
-        // B4: the factory's logger factory is optional; the other collaborators are guarded
+        // the factory's logger factory is optional; the other collaborators are guarded
         var factoryConstructor = typeof(ExclusiveConnectionPoolFactory).GetConstructors().Single();
         AssertParameters(factoryConstructor, "loggerFactory");
         Field(typeof(ExclusiveConnectionPoolFactory), "_loggerFactory").ReadState.Should().Be(NullabilityState.Nullable);
@@ -862,14 +861,14 @@ public class NullableInternalEventsLoggingPoolsContractTests
     }
 
     [Fact]
-    public void Task3_interface_parity()
+    public void ConnectionPool_interface_parity()
     {
         AssertInterfaceParity(typeof(ExclusiveConnectionPool), typeof(IConnectionPool));
         AssertInterfaceParity(typeof(ExclusiveConnectionPoolFactory), typeof(IConnectionPoolFactory));
         AssertInterfaceParity(typeof(ExclusiveConnectionPool.PooledConnection), typeof(ICheckOutReasonTracker));
         AssertInterfaceParity(s_acquiredConnectionType, typeof(ICheckOutReasonTracker));
 
-        // Pass 2c: IConnection is annotated (C1 Description, Task 2 MessageEncoderSettings?), so the handles are checked against it too
+        // IConnection is annotated (Description, MessageEncoderSettings?), so the handles are checked against it too
         AssertInterfaceParity(typeof(ExclusiveConnectionPool.PooledConnection), typeof(IConnection));
         AssertInterfaceParity(s_acquiredConnectionType, typeof(IConnection));
         AssertInterfaceParity(s_acquiredConnectionType, typeof(IConnectionHandle));
@@ -941,7 +940,7 @@ public class NullableInternalEventsLoggingPoolsContractTests
         {
             Record.Exception(() => new ExclusiveConnectionPool.ConnectionCreator(pool).Dispose()).Should().BeNull();
 
-            // B8: a connection that was never opened has no description (a Moq IConnection stands in for BinaryConnection)
+            // a connection that was never opened has no description (a Moq IConnection stands in for BinaryConnection)
             var connection = new Mock<IConnection>();
             connection.SetupGet(c => c.Description).Returns((ConnectionDescription)null);
             var subject = new ExclusiveConnectionPool.PooledConnection(pool, connection.Object);

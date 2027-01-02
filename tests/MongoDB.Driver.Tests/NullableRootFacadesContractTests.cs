@@ -41,7 +41,7 @@ using Xunit;
 
 namespace MongoDB.Driver.Tests;
 
-// Contract tests for the nullable rollout of the MongoDB.Driver client facades and fluent APIs (Pass 1l):
+// Contract tests for the nullable rollout of the MongoDB.Driver client facades and fluent APIs:
 // annotations that encode a deliberate decision must be visible to consumers through reflection. These tests
 // never connect to a server (constructing settings or a ClusterKey does not connect) and do not register
 // anything in the global serializer registry.
@@ -169,7 +169,7 @@ public class NullableRootFacadesContractTests
     // The nullability of a where-clause constraint type is stored as a NullableAttribute on the GenericParamConstraint
     // metadata row, which System.Reflection does not expose (NullabilityInfoContext does not cover constraints), so it
     // is read with System.Reflection.Metadata. Returns the top-level flag: 1 = not annotated, 2 = annotated (nullable).
-    // Copied from NullableRootDefinitionsContractTests.cs for the fluent constraints of later tasks.
+    // Copied from NullableRootDefinitionsContractTests.cs for the fluent constraints below.
     private static byte ConstraintNullableFlag(MethodInfo method, string typeParameterName)
     {
         using var peReader = new System.Reflection.PortableExecutable.PEReader(System.IO.File.OpenRead(method.Module.Assembly.Location));
@@ -213,7 +213,7 @@ public class NullableRootFacadesContractTests
         return 0;
     }
 
-    // ---- Task 1: client plumbing, leftover settings type and facade helpers ----
+    // ---- Client plumbing, leftover settings type and facade helpers ----
 
     [Fact]
     public void CompressorConfiguration_annotations()
@@ -306,7 +306,7 @@ public class NullableRootFacadesContractTests
         Property(type, "WriteConcern").ReadState.Should().Be(NullabilityState.NotNull);
         Property(type, "SerializationDomain").ReadState.Should().Be(NullabilityState.NotNull);
 
-        // the only implementer (annotated in 1i) must match
+        // the only implementer must match
         AssertInterfaceParity(typeof(MongoClientSettings), type);
     }
 
@@ -344,7 +344,7 @@ public class NullableRootFacadesContractTests
     public void IBulkWriteModelRenderer_parameters_are_non_null()
     {
         // the interface carries whole models (serialization context and model non-null); the optional model parts
-        // (Collation?, Hint?, ArrayFilters?, Sort?) are read by the implementer from the 1j models
+        // (Collation?, Hint?, ArrayFilters?, Sort?) are read by the implementer from the models
         var methods = typeof(IBulkWriteModelRenderer).GetMethods();
         methods.Should().HaveCount(6);
         foreach (var method in methods)
@@ -469,7 +469,7 @@ public class NullableRootFacadesContractTests
         operation.ResultSerializer.Should().BeOfType<ChangeStreamDocumentSerializer<BsonDocument>>();
     }
 
-    // ---- Task 2: session handle, transactions and operation executor ----
+    // ---- Session handle, transactions and operation executor ----
 
     private static NullabilityInfo Field(Type type, string name)
     {
@@ -483,12 +483,12 @@ public class NullableRootFacadesContractTests
     {
         var type = typeof(ClientSessionHandle);
 
-        // the single implementer of the 1i IClientSession/IClientSessionHandle must carry their nullability
+        // the single implementer of IClientSession/IClientSessionHandle must carry their nullability
         AssertInterfaceParity(type, typeof(IClientSession));
         AssertInterfaceParity(type, typeof(IClientSessionHandle));
         AssertInterfaceParity(type, typeof(IClientSessionInternal));
 
-        // forwarded from the nullable 1g ICoreSession values
+        // forwarded from the nullable ICoreSession values
         Property(type, nameof(ClientSessionHandle.ClusterTime)).ReadState.Should().Be(NullabilityState.Nullable);
         Property(type, nameof(ClientSessionHandle.OperationTime)).ReadState.Should().Be(NullabilityState.Nullable);
         Property(type, nameof(ClientSessionHandle.SnapshotTime)).ReadState.Should().Be(NullabilityState.Nullable);
@@ -527,7 +527,7 @@ public class NullableRootFacadesContractTests
     [Fact]
     public void IClientSessionInternal_options_are_nullable()
     {
-        // the 1i IClientSessionExtensions callers pass AbortTransactionOptions?/CommitTransactionOptions?, and the
+        // the IClientSessionExtensions callers pass AbortTransactionOptions?/CommitTransactionOptions?, and the
         // implementation forwards them to ICoreSessionExtensions, which treats null as "no options"
         var methods = typeof(IClientSessionInternal).GetMethods();
         methods.Should().HaveCount(4);
@@ -740,7 +740,7 @@ public class NullableRootFacadesContractTests
         Record.Exception(() => subject.StartImplicitSession()).Should().BeOfType<ObjectDisposedException>();
     }
 
-    // ---- Task 3: find fluent and index manager ----
+    // ---- Find fluent and index manager ----
 
     // The positions of a signature that are not NotNull (Nullable, or Unknown while the file is oblivious): the top
     // level, array elements and generic type arguments, recursively. Value types and bare type parameters are skipped
@@ -909,7 +909,7 @@ public class NullableRootFacadesContractTests
     {
         var type = typeof(IFindFluentExtensions);
 
-        // the only non-NotNull positions are the result types of the four object? sort selectors (U1); every receiver,
+        // the only non-NotNull positions are the result types of the four object? sort selectors; every receiver,
         // projection and selector shell is NotNull (guarded)
         SweepNonNotNullPositions(type).Should().Equal(
             "SortBy(IFindFluent`2,Expression`1) field<0><1>",
@@ -925,7 +925,7 @@ public class NullableRootFacadesContractTests
         objectSelectors.Should().HaveCount(4);
         objectSelectors.Should().OnlyContain(p => s_context.Create(p).GenericTypeArguments[0].GenericTypeArguments[1].ReadState == NullabilityState.Nullable);
 
-        // *OrDefault results are TProjection? (1e; no document is a null result); First/Single keep a bare TProjection
+        // *OrDefault results are TProjection? (no document is a null result); First/Single keep a bare TProjection
         foreach (var name in new[] { "FirstOrDefault", "SingleOrDefault" })
         {
             var method = Methods(type, name).Single();
@@ -1001,7 +1001,7 @@ public class NullableRootFacadesContractTests
     [Fact]
     public void FindFluent_ThenBy_after_the_sort_was_cleared_stores_a_null_sort_and_throws_at_render()
     {
-        // the hybrid '!' in IFindFluentExtensions.ThenBy/ThenByDescending: an ordered find whose sort was cleared still
+        // the '!' in IFindFluentExtensions.ThenBy/ThenByDescending: an ordered find whose sort was cleared still
         // combines a null sort, which throws NullReferenceException when rendered (unchanged)
         var subject = CreateFindFluent(out _);
         var ordered = subject.SortBy(x => x["a"]);
@@ -1148,10 +1148,10 @@ public class NullableRootFacadesContractTests
         captured.Comment.Should().BeNull();
     }
 
-    // ---- Task 4: aggregate fluent ----
+    // ---- Aggregate fluent ----
 
     // The nullable positions of IAggregateFluent<TResult> and AggregateFluentBase<TResult> (identical): the optional or
-    // null-tolerant stage parameters mirrored from PipelineStageDefinitionBuilder (row 130), the optional serializers of
+    // null-tolerant stage parameters mirrored from PipelineStageDefinitionBuilder, the optional serializers of
     // As/OfType, the Merge options (coalesced by the implementation) and the Out time series options. Everything else
     // (stage definitions, filters, sorts, projections, target collections, collection names, properties, results) is NotNull.
     private static readonly string[] s_aggregateFluentNullablePositions =
@@ -1201,7 +1201,7 @@ public class NullableRootFacadesContractTests
         SweepNonNotNullPositions(typeof(IOrderedAggregateFluent<>)).Should().BeEmpty();
     }
 
-    // The where-clause constraints of the Lookup/GraphLookup overloads that constrain the as-field type mirror row 137
+    // The where-clause constraints of the Lookup/GraphLookup overloads that constrain the as-field type mirror PipelineStageDefinitionBuilder
     // (where TAs : IEnumerable<TAsElement>? or IEnumerable<TFrom>?): interface and base agree (CS8633 otherwise) and a
     // nullable as member (List<Other>? Others) binds without CS8631/CS8621.
     [Fact]
@@ -1227,7 +1227,7 @@ public class NullableRootFacadesContractTests
         }
 
         // the other constraints are unchanged: OfType's TNewResult : TResult carries the caller's nullability and the
-        // GeoNear coordinates are non-null by construction (1h)
+        // GeoNear coordinates are non-null by construction
         ConstraintNullableFlag(Methods(typeof(IAggregateFluent<>), "OfType").Single(), "TNewResult").Should().Be(1);
         ConstraintNullableFlag(Methods(typeof(AggregateFluentBase<>), "OfType").Single(), "TNewResult").Should().Be(1);
         var geoNear = Methods(typeof(IAggregateFluentExtensions), "GeoNear").Single(m => m.GetGenericArguments().Length == 3);
@@ -1344,15 +1344,15 @@ public class NullableRootFacadesContractTests
     public void IAggregateFluentExtensions_annotations()
     {
         var type = typeof(IAggregateFluentExtensions);
-        type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly).Should().HaveCount(63); // the plan said 64; the file declares 63
+        type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly).Should().HaveCount(63);
 
         // every receiver, stage input, selector shell, collection, pipeline and the guarded FieldDefinition returnScope
-        // of Search/SearchMeta are NotNull; the listed positions are the mirrored stage options (row 130) and the
-        // selector results (U1/U2)
+        // of Search/SearchMeta are NotNull; the listed positions are the mirrored stage options and the
+        // selector results
         SweepNonNotNullPositions(type).Should().Equal(s_aggregateFluentExtensionsNullablePositions.OrderBy(p => p, StringComparer.Ordinal));
 
-        // U1: 15 object? selectors (Densify field x2 and the 2 partitionByFields element selectors, Lookup x3, SearchMeta
-        // returnScope, SortBy/SortByDescending/ThenBy/ThenByDescending, Unwind x2, VectorSearch); U2: the Search returnScope
+        // 15 object? selectors (Densify field x2 and the 2 partitionByFields element selectors, Lookup x3, SearchMeta
+        // returnScope, SortBy/SortByDescending/ThenBy/ThenByDescending, Unwind x2, VectorSearch). Search returnScope has a nullable IEnumerable<> result.
         static Type SelectorResult(Type expression) => expression.GetGenericArguments()[0].GetGenericArguments().Last();
         static bool IsSelector(Type t) => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(System.Linq.Expressions.Expression<>);
         var parameters = type.GetMethods().SelectMany(m => m.GetParameters()).ToList();
@@ -1375,7 +1375,7 @@ public class NullableRootFacadesContractTests
         enumerableSelectors.Select(p => $"{p.Member.Name}.{p.Name}").Should().Equal("Search.returnScope");
         s_context.Create(enumerableSelectors.Single()).GenericTypeArguments[0].GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.Nullable);
 
-        // *OrDefault results are TResult? (1e; no document is a null result); First/Single keep a bare TResult
+        // *OrDefault results are TResult? (no document is a null result); First/Single keep a bare TResult
         foreach (var name in new[] { "FirstOrDefault", "SingleOrDefault" })
         {
             var method = Methods(type, name).Single();
@@ -1480,7 +1480,7 @@ public class NullableRootFacadesContractTests
 
         // deliberate differences: the Merge options are coalesced by AggregateFluent (mergeOptions ?? new
         // MergeStageOptions), while the stage requires them; the extensions guard returnScope (Ensure.IsNotNull, or the
-        // guarded ExpressionFieldDefinition constructor), while the stage tolerates null (guard wins)
+        // guarded ExpressionFieldDefinition constructor), while the stage tolerates null (the annotation follows the guard)
         differences.Should().BeEquivalentTo(
             "IAggregateFluent`1.Merge(IMongoCollection`1,MergeStageOptions`1,CancellationToken) mergeOptions: Nullable<T> vs stage mergeOptions NotNull<T>",
             "IAggregateFluent`1.MergeAsync(IMongoCollection`1,MergeStageOptions`1,CancellationToken) mergeOptions: Nullable<T> vs stage mergeOptions NotNull<T>",
@@ -1660,11 +1660,11 @@ public class NullableRootFacadesContractTests
         }
     }
 
-    // ---- Task 5: collection contract, abstract base and filtered collections ----
+    // ---- Collection contract, abstract base and filtered collections ----
 
     // The nullable positions of IMongoCollection<TDocument> and MongoCollectionBase<TDocument> (identical): every options
     // parameter, the 74 with "= null" and the 4 non-defaulted DeleteMany/DeleteOne(Async)(filter, DeleteOptions options),
-    // which the shorter overloads call with null and the base coalesces (P3). Sessions, filters, updates, pipelines,
+    // which the shorter overloads call with null and the base coalesces. Sessions, filters, updates, pipelines,
     // fields, map/reduce functions, write models (shell and elements), properties, factories and results are NotNull.
     private static string[] CollectionOptionsPositions(Type type) =>
         type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
@@ -1690,7 +1690,7 @@ public class NullableRootFacadesContractTests
             methods.Should().HaveCount(86, type.Name);
             type.GetProperties().Select(p => p.Name).Should().BeEquivalentTo("CollectionNamespace", "Database", "DocumentSerializer", "Indexes", "SearchIndexes", "Settings");
 
-            // sessions are NotNull (P5): every implementation guards and a session-less overload exists
+            // sessions are NotNull: every implementation guards and a session-less overload exists
             var sessions = methods.SelectMany(m => m.GetParameters()).Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
             sessions.Should().HaveCount(38, type.Name);
             sessions.Should().OnlyContain(p => p.Name == "session" && s_context.Create(p).ReadState == NullabilityState.NotNull);
@@ -1700,7 +1700,7 @@ public class NullableRootFacadesContractTests
             nonDefaulted.Select(p => $"{p.Member.Name}({p.ParameterType.Name})").Should().BeEquivalentTo(
                 "DeleteMany(DeleteOptions)", "DeleteManyAsync(DeleteOptions)", "DeleteOne(DeleteOptions)", "DeleteOneAsync(DeleteOptions)");
 
-            // FindOneAndDelete/Replace/Update(Async) return TProjection? and Task<TProjection?> (P1: no document matched)
+            // FindOneAndDelete/Replace/Update(Async) return TProjection? and Task<TProjection?> (no document matched)
             var findOneAnd = methods.Where(m => m.Name.StartsWith("FindOneAnd")).ToList();
             findOneAnd.Should().HaveCount(12, type.Name);
             foreach (var method in findOneAnd)
@@ -1983,7 +1983,7 @@ public class NullableRootFacadesContractTests
     [InlineData(true)]
     public void Filtered_collection_FindOneAnd_returns_null_when_no_document_matched(bool async)
     {
-        // P1: the wrapped collection returns null (the server replied value: null) and the filtered collection passes it on
+        // the wrapped collection returns null (the server replied value: null) and the filtered collection passes it on
         var (mockDerived, subject) = CreateOfTypeCollection<OfTypeMongoCollectionTests.A, OfTypeMongoCollectionTests.B>(new BsonDocument("_t", "B"));
         FilterDefinition<OfTypeMongoCollectionTests.B> filter = "{ PropB : 1 }";
         UpdateDefinition<OfTypeMongoCollectionTests.B> update = "{ $set : { PropB : 2 } }";
@@ -2030,7 +2030,7 @@ public class NullableRootFacadesContractTests
         exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("value");
     }
 
-    // ---- Task 6: collection implementation ----
+    // ---- Collection implementation ----
 
     private static Type IndexManagerType => typeof(MongoCollectionImpl<>).GetNestedType("MongoIndexManager", BindingFlags.NonPublic);
 
@@ -2083,7 +2083,7 @@ public class NullableRootFacadesContractTests
         var type = typeof(MongoCollectionImpl<>);
 
         // every override carries its MongoCollectionBase definition's nullability (CS8764/CS8765 otherwise): options ?,
-        // sessions and definitions NotNull, the FindOneAnd* results TProjection?/Task<TProjection?> (P1)
+        // sessions and definitions NotNull, the FindOneAnd* results TProjection?/Task<TProjection?>
         var overrides = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => m.GetBaseDefinition() != m).ToList();
         overrides.Where(m => !m.IsSpecialName).Should().HaveCount(54);
         OverrideShapeMismatches(type).Should().BeEmpty();
@@ -2109,7 +2109,7 @@ public class NullableRootFacadesContractTests
             Field(type, name).ReadState.Should().Be(NullabilityState.NotNull, name);
         }
 
-        // P4: the [DisallowNull] X? settings are read in place (one commented '!' where a non-null value is required),
+        // the [DisallowNull] X? settings are read in place (one commented '!' where a non-null value is required),
         // not through new private accessors
         type.GetProperties(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .Select(p => p.Name).Should().NotContain(new[] { "ReadConcern", "ReadPreference", "WriteConcern" });
@@ -2126,8 +2126,8 @@ public class NullableRootFacadesContractTests
 
         // the helpers that coalesce, test or forward a null options object take X? options; the ones whose callers
         // coalesce first (aggregate, map-reduce, FindOneAndUpdate) take NotNull options; explicitReadPreference is null
-        // for the 4-argument overloads; RenderArrayFilters is null-in/null-out (the 1j ArrayFilters is nullable); the
-        // operation name is the Pass 2e string? IReadOperation/IWriteOperation.OperationName
+        // for the 4-argument overloads; RenderArrayFilters is null-in/null-out (ArrayFilters is nullable); the
+        // operation name is the string? IReadOperation/IWriteOperation.OperationName
         SweepDeclaredNonNotNullPositions(type, BindingFlags.NonPublic).Should().Equal(
             "CreateBulkWriteOperation(IClientSessionHandle,IReadOnlyList`1,BulkWriteOptions) options",
             "CreateChangeStreamOperation(PipelineDefinition`2,ChangeStreamOptions) options",
@@ -2167,8 +2167,8 @@ public class NullableRootFacadesContractTests
         options.Should().HaveCount(16).And.OnlyContain(p => s_context.Create(p).ReadState == NullabilityState.Nullable);
         SweepDeclaredNonNotNullPositions(IndexManagerType, BindingFlags.Public).Should().Equal(options.Select(p => $"{Signature((MethodInfo)p.Member)} options").OrderBy(p => p, StringComparer.Ordinal));
 
-        // MongoSearchIndexManager implements the still-oblivious IMongoSearchIndexManager (1m): a null name is the
-        // server's default index name (CreateSearchIndexModel.Name, row 87) and a null indexName lists every index
+        // MongoSearchIndexManager implements IMongoSearchIndexManager: a null name is the
+        // server's default index name (CreateSearchIndexModel.Name) and a null indexName lists every index
         var search = SearchIndexManagerType;
         AssertParameters(search.GetConstructors().Single());
         SweepDeclaredNonNotNullPositions(search, BindingFlags.Public | BindingFlags.NonPublic).Should().Equal(
@@ -2186,7 +2186,7 @@ public class NullableRootFacadesContractTests
     [Fact]
     public void FindAndModifyValueDeserializer_returns_default_when_the_reply_value_is_null_or_missing()
     {
-        // the P1 evidence: findAndModify replies { value : null } when no document matched (or for ReturnDocument.Before
+        // findAndModify replies { value : null } when no document matched (or for ReturnDocument.Before
         // on an upsert that inserted), and the value deserializer then returns default
         var documentDeserializer = new FindAndModifyValueDeserializer<BsonDocument>(BsonDocumentSerializer.Instance);
         DeserializeReply(documentDeserializer, "{ ok : 1, value : null }").Should().BeNull();
@@ -2302,7 +2302,7 @@ public class NullableRootFacadesContractTests
         var changeStream = (ChangeStreamOperation<ChangeStreamDocument<BsonDocument>>)executor.GetReadCall<IChangeStreamCursor<ChangeStreamDocument<BsonDocument>>>().Operation;
         changeStream.ReadConcern.Should().Be(ReadConcern.Majority);
 
-        // the exception of the hybrid '!': a settings subclass whose Clone override drops the values is defaulted by
+        // where the '!' does not hold: a settings subclass whose Clone override drops the values is defaulted by
         // GetCollection, but With* then create a collection with a null read concern, which the change stream operation
         // rejects (ArgumentNullException from its guarded setter), as before
         var dropping = collection.Database.GetCollection<BsonDocument>("baz", new ValueDroppingCollectionSettings());
@@ -2345,7 +2345,7 @@ public class NullableRootFacadesContractTests
         ((UpdateRequest)requests[3]).ArrayFilters.Should().BeNull();
     }
 
-    // ---- Task 7: collection extension methods ----
+    // ---- Collection extension methods ----
 
     public sealed class ExtensionsDocument
     {
@@ -2362,11 +2362,11 @@ public class NullableRootFacadesContractTests
     {
         var type = typeof(IMongoCollectionExtensions);
         var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
-        methods.Should().HaveCount(108); // the plan said 109 (it counted the class declaration line)
+        methods.Should().HaveCount(108);
         var parameters = methods.SelectMany(m => m.GetParameters()).ToList();
 
-        // options: the 100 "= null" (98 options + the 2 AsQueryable aggregateOptions; the plan's 101 counted an "== null") and the 4 non-defaulted
-        // DeleteMany/DeleteOne(Async)(filter, DeleteOptions options), which forward null to the nullable interface parameter (P3)
+        // options: the 100 "= null" (98 options + the 2 AsQueryable aggregateOptions) and the 4 non-defaulted
+        // DeleteMany/DeleteOne(Async)(filter, DeleteOptions options), which forward null to the nullable interface parameter
         var options = parameters.Where(p => p.Name == "options" || p.Name == "aggregateOptions").ToList();
         options.Should().HaveCount(104);
         options.Count(p => p.HasDefaultValue).Should().Be(100);
@@ -2374,7 +2374,7 @@ public class NullableRootFacadesContractTests
         options.Where(p => !p.HasDefaultValue).Select(p => $"{p.Member.Name}({p.ParameterType.Name})").Should().BeEquivalentTo(
             "DeleteMany(DeleteOptions)", "DeleteManyAsync(DeleteOptions)", "DeleteOne(DeleteOptions)", "DeleteOneAsync(DeleteOptions)");
 
-        // U2: the 8 DistinctMany(Async) Expression<Func<TDocument, IEnumerable<TItem>?>> selectors
+        // the 8 DistinctMany(Async) Expression<Func<TDocument, IEnumerable<TItem>?>> selectors
         var distinctManySelectors = parameters.Where(p => p.Member.Name.StartsWith("DistinctMany") && p.Name == "field" && IsExpression(p.ParameterType)).ToList();
         distinctManySelectors.Should().HaveCount(8);
 
@@ -2391,7 +2391,7 @@ public class NullableRootFacadesContractTests
         otherSelectors.Should().OnlyContain(p => (p.Name == "filter" && p.ParameterType.GetGenericArguments()[0].GetGenericArguments()[1] == typeof(bool))
             || (p.Name == "field" && p.Member.Name.StartsWith("Distinct") && p.ParameterType.GetGenericArguments()[0].GetGenericArguments()[1].IsGenericParameter));
 
-        // receivers and sessions are NotNull (P5: the 52 public sessions are guarded; session-less overloads exist)
+        // receivers and sessions are NotNull (the 52 public sessions are guarded; session-less overloads exist)
         methods.Should().OnlyContain(m => m.GetParameters()[0].Name == "collection" && s_context.Create(m.GetParameters()[0]).ReadState == NullabilityState.NotNull);
         var sessions = parameters.Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
         sessions.Should().HaveCount(52);
@@ -2400,7 +2400,7 @@ public class NullableRootFacadesContractTests
         filters.Should().HaveCount(100);
         filters.Should().OnlyContain(p => s_context.Create(p).ReadState == NullabilityState.NotNull);
 
-        // P1: the 36 FindOneAndDelete/Replace/Update(Async) results are TProjection?/TDocument? and Task<…?> (no document matched)
+        // the 36 FindOneAndDelete/Replace/Update(Async) results are TProjection?/TDocument? and Task<…?> (no document matched)
         var findOneAnd = methods.Where(m => m.Name.StartsWith("FindOneAnd")).ToList();
         findOneAnd.Should().HaveCount(36);
         foreach (var method in findOneAnd)
@@ -2417,7 +2417,7 @@ public class NullableRootFacadesContractTests
         replacements.Select(p => p.Name).Distinct().Should().Equal("replacement");
         replacements.Should().HaveCount(16).And.OnlyContain(p => NullableFlag(p, 0) == 1);
 
-        // the private helpers take the null session of the session-less overloads (P5) and the optional options
+        // the private helpers take the null session of the session-less overloads and the optional options
         var findHelper = Methods(type, "FindHelper").Single();
         AssertParameters(findHelper, "session", "options");
         Return(findHelper).ReadState.Should().Be(NullabilityState.NotNull);
@@ -2495,7 +2495,7 @@ public class NullableRootFacadesContractTests
     [InlineData(true)]
     public void IMongoCollectionExtensions_FindOneAnd_returns_null_when_no_document_matched(bool async)
     {
-        // P1: the collection returns null (the server replied value: null) and the extension methods pass it on
+        // the collection returns null (the server replied value: null) and the extension methods pass it on
         var mockCollection = CreateExtensionsMockCollection();
         var collection = mockCollection.Object;
         var replacement = new ExtensionsDocument();
@@ -2534,7 +2534,7 @@ public class NullableRootFacadesContractTests
     [InlineData(true)]
     public void IMongoCollectionExtensions_DeleteMany_and_DeleteOne_forward_null_options(bool async)
     {
-        // P3: the non-defaulted DeleteOptions parameter accepts null and forwards it to the nullable interface parameter
+        // the non-defaulted DeleteOptions parameter accepts null and forwards it to the nullable interface parameter
         var mockCollection = CreateExtensionsMockCollection();
         var collection = mockCollection.Object;
         if (async)
@@ -2553,7 +2553,7 @@ public class NullableRootFacadesContractTests
         }
     }
 
-    // ---- Task 8: database and client facades ----
+    // ---- Database and client facades ----
 
     // The declared public methods' parameters with the given names (the allow-list of a facade's nullable positions).
     private static List<ParameterInfo> NamedParameters(Type type, params string[] names) =>
@@ -2587,7 +2587,7 @@ public class NullableRootFacadesContractTests
         {
             // the nullable positions: every options parameter (32 with "= null" and the 4 non-defaulted
             // DropCollection(Async)(…, DropCollectionOptions options), which the shorter overloads call with null and the body
-            // tolerates: P3), the 4 RunCommand(Async) readPreference (null means the session's or primary) and the
+            // tolerates), the 4 RunCommand(Async) readPreference (null means the session's or primary) and the
             // GetCollection settings (null means the database defaults)
             var options = NamedParameters(type, "options");
             options.Should().HaveCount(36, type.Name);
@@ -2602,7 +2602,7 @@ public class NullableRootFacadesContractTests
             settings.Should().ContainSingle(type.Name);
             SweepNonNotNullPositions(type).Should().Equal(Positions(options.Concat(readPreferences).Concat(settings)), type.Name);
 
-            // sessions are NotNull (P5: guarded; a session-less overload exists for each)
+            // sessions are NotNull (guarded; a session-less overload exists for each)
             var sessions = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).SelectMany(m => m.GetParameters()).Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
             sessions.Should().HaveCount(22, type.Name);
             sessions.Should().OnlyContain(p => p.Name == "session" && s_context.Create(p).ReadState == NullabilityState.NotNull);
@@ -2643,7 +2643,7 @@ public class NullableRootFacadesContractTests
         // CreateCollection passes null, CoercedFrom results and (by reflection, for a CreateCollectionOptions<TDocument>)
         // the caller's options; the other factories coalesce or test null; explicitReadPreference is null for the
         // 4-argument overloads; collectionName is null for database-level operations; the effective encrypted fields
-        // are null for an unencrypted collection; the operation name is the Pass 2e string? OperationName. The aggregate
+        // are null for an unencrypted collection; the operation name is the string? OperationName. The aggregate
         // factories receive coalesced options (NotNull).
         SweepDeclaredNonNotNullPositions(type, BindingFlags.NonPublic).Should().Equal(
             "CreateChangeStreamOperation(PipelineDefinition`2,ChangeStreamOptions) options",
@@ -2675,7 +2675,7 @@ public class NullableRootFacadesContractTests
             s_context.Create(method.GetParameters().Single(p => p.Name == "options")).ReadState.Should().Be(NullabilityState.Nullable, name);
         }
 
-        // P4: the [DisallowNull] X? settings are read in place (one commented '!' where a non-null value is required),
+        // the [DisallowNull] X? settings are read in place (one commented '!' where a non-null value is required),
         // not through new private accessors
         type.GetProperties(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .Select(p => p.Name).Should().NotContain(new[] { "ReadConcern", "ReadPreference", "WriteConcern" });
@@ -2695,7 +2695,7 @@ public class NullableRootFacadesContractTests
         var sessions = methods.SelectMany(m => m.GetParameters()).Where(p => p.ParameterType == typeof(IClientSessionHandle)).ToList();
         sessions.Should().HaveCount(4).And.OnlyContain(p => p.Name == "session" && s_context.Create(p).ReadState == NullabilityState.NotNull);
 
-        // the private helper takes the null session of the session-less AsQueryable (P5 internal plumbing)
+        // the private helper takes the null session of the session-less AsQueryable (internal plumbing)
         var helper = Methods(type, "AsQueryableHelper").Single();
         AssertParameters(helper, "session", "aggregateOptions");
         Return(helper).ReadState.Should().Be(NullabilityState.NotNull);
@@ -2708,7 +2708,7 @@ public class NullableRootFacadesContractTests
         {
             // the nullable positions: every options parameter (the 10 with "= null" and the 8 non-defaulted
             // ListDatabaseNames(Async)/ListDatabases(Async)(…, options), which the shorter overloads call with null and
-            // the bodies tolerate: P3) and the GetDatabase settings (null means the client defaults)
+            // the bodies tolerate) and the GetDatabase settings (null means the client defaults)
             var options = NamedParameters(type, "options");
             options.Should().HaveCount(18, type.Name);
             options.Where(p => !p.HasDefaultValue).Select(p => p.Member.Name).Should().BeEquivalentTo(
@@ -2758,7 +2758,7 @@ public class NullableRootFacadesContractTests
             "CreateClientBulkWriteOperation(IReadOnlyList`1,ClientBulkWriteOptions) options",
             "CreateListDatabasesOperation(ListDatabasesOptions) options",
             "CreateListDatabasesOptionsFromListDatabaseNamesOptions(ListDatabaseNamesOptions) options",
-            "CreateOperationContext(IClientSessionHandle,Nullable`1,String,CancellationToken) operationName", // the Pass 2e string? OperationName
+            "CreateOperationContext(IClientSessionHandle,Nullable`1,String,CancellationToken) operationName", // the string? OperationName
             "StartSession(ClientSessionOptions) options");
     }
 
@@ -2783,7 +2783,7 @@ public class NullableRootFacadesContractTests
     public void MongoClient_constructors_settings_and_GetDatabase_behavior()
     {
         Record.Exception(() => new MongoClient((MongoClientSettings)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("settings");
-        Record.Exception(() => new MongoClient((MongoUrl)null)).Should().BeOfType<NullReferenceException>(); // MongoClientSettings.FromUrl(null), as before (1i)
+        Record.Exception(() => new MongoClient((MongoUrl)null)).Should().BeOfType<NullReferenceException>(); // MongoClientSettings.FromUrl(null), as before
         Record.Exception(() => new MongoClient((string)null)).Should().BeOfType<ArgumentNullException>();
 
         using var client = CreateMongoClient(out _);

@@ -49,7 +49,7 @@ using SspiNativeMethods = MongoDB.Driver.Authentication.Gssapi.Sspi.NativeMethod
 
 namespace MongoDB.Driver.Tests.Authentication;
 
-// Contract tests for the nullable rollout of the Driver's internal Authentication types (Pass 2f): annotations that
+// Contract tests for the nullable rollout of the Driver's internal Authentication types: annotations that
 // encode a deliberate decision must be visible through reflection. Every type here is internal (reached through the
 // test project's InternalsVisibleTo, or through BindingFlags.NonPublic for private members). These tests never connect
 // to a server, never open a socket (HTTP requests are answered by a fake HttpMessageHandler or a fake IHttpClientWrapper),
@@ -327,7 +327,7 @@ public class NullableInternalAuthenticationContractTests
         narrowedSeen.Should().BeEquivalentTo(narrowedResults, $"every narrowed result of {implementer.Name} vs {@interface.Name} should exist");
     }
 
-    // F20: every method Foo declared by the type that has a FooAsync twin (the same parameter types, either all of them or
+    // every method Foo declared by the type that has a FooAsync twin (the same parameter types, either all of them or
     // all but a trailing CancellationToken of the twin; compared by name, so the twins of generic methods match although
     // each declares its own type parameters) is annotated identically: the parameters carry the same nullability, and the
     // Task<T> or ValueTask<T> element of FooAsync carries Foo's return nullability, including the element states of a
@@ -472,26 +472,26 @@ public class NullableInternalAuthenticationContractTests
         return new ConnectionDescription(connectionId, new HelloResult(hello ?? new BsonDocument { { "ok", 1 }, { "maxWireVersion", WireVersion.Server70 } }));
     }
 
-    // ---- Task 1: the root authenticator framework and helpers ----
+    // ---- the root authenticator framework and helpers ----
 
-    // every type declared in the 11 Task 1 files (none declares a nested type; compiler-generated closures are skipped)
-    private static Type[] Task1Types() => new[]
+    // every type declared in the 11 files (none declares a nested type; compiler-generated closures are skipped)
+    private static Type[] AuthenticatorTypes() => new[]
     {
         typeof(IAuthenticator), typeof(IAuthenticatorFactory), typeof(AuthenticatorFactory), typeof(AuthenticationHelper),
         typeof(UsernamePasswordCredential), typeof(SaslPrepHelper), typeof(SaslMapParser), typeof(SaslAuthenticator),
         typeof(SaslMechanismRegistry), typeof(DefaultAuthenticator), typeof(MongoDBX509Authenticator)
     };
 
-    // the nullable reference positions: F6, AuthenticationHelper returns early without an authenticator (the 2c
-    // ConnectionInitializerContext.Authenticator is null without a credential); F5, SaslAuthenticator.TryCreate stores
+    // the nullable reference positions: AuthenticationHelper returns early without an authenticator (the
+    // ConnectionInitializerContext.Authenticator is null without a credential); SaslAuthenticator.TryCreate stores
     // the evidence (null without a password), the mechanism properties (null from DefaultAuthenticator) and the server
-    // API (null without a Stable API) into the all-nullable 1g SaslContext or the wire protocol, its Try* out, the
+    // API (null without a Stable API) into the all-nullable SaslContext or the wire protocol, its Try* out, the
     // speculative step (null until CustomizeInitialHelloCommand, and for every mechanism that does not speculate) and
-    // the speculative reply and step of TryUseSpeculativeAuthentication; F4, the registry's Try* out; F7,
+    // the speculative reply and step of TryUseSpeculativeAuthentication; the registry's Try* out;
     // DefaultAuthenticator's evidence, server API and the speculative authenticator (null until
-    // CustomizeInitialHelloCommand); F8, the X.509 username (optional: the server uses the certificate subject) and
+    // CustomizeInitialHelloCommand); the X.509 username (optional: the server uses the certificate subject) and
     // server API
-    private static string[] Task1Nullable() => new[]
+    private static string[] AuthenticatorNullable() => new[]
     {
         "AuthenticationHelper.Authenticate(authenticator)", "AuthenticationHelper.AuthenticateAsync(authenticator)",
         "SaslAuthenticator.TryCreate(identityEvidence)", "SaslAuthenticator.TryCreate(mechanismProperties)",
@@ -506,13 +506,13 @@ public class NullableInternalAuthenticationContractTests
     };
 
     [Fact]
-    public void Task1_reflection_sweep()
+    public void Authenticator_reflection_sweep()
     {
-        var nullable = Task1Nullable();
-        nullable.Should().HaveCount(21).And.OnlyHaveUniqueItems(); // F6 2 + F5 9 + F4 1 + F7 5 + F8 4
+        var nullable = AuthenticatorNullable();
+        nullable.Should().HaveCount(21).And.OnlyHaveUniqueItems(); // helper 2 + SaslAuthenticator 9 + registry 1 + default authenticator 5 + X.509 authenticator 4
 
         var failures = new List<string>();
-        var visited = SweepAll(Task1Types(), nullable, failures);
+        var visited = SweepAll(AuthenticatorTypes(), nullable, failures);
 
         failures.Should().BeEmpty();
         nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -523,22 +523,22 @@ public class NullableInternalAuthenticationContractTests
     }
 
     [Fact]
-    public void Task1_pins()
+    public void Authenticator_pins()
     {
-        // F19: the three [NotNullWhen(true)] of Task 1, and no other flow attribute in the 11 files
+        // the three [NotNullWhen(true)] of these types, and no other flow attribute in the 11 files
         FlowAttributes(Methods(typeof(SaslMechanismRegistry), "TryCreate").Single().GetParameters().Single(p => p.Name == "mechanism")).Should().Equal("NotNullWhenAttribute(True)");
         FlowAttributes(Methods(typeof(SaslAuthenticator), "TryCreate").Single().GetParameters().Single(p => p.Name == "authenticator")).Should().Equal("NotNullWhenAttribute(True)");
         var tryUseSpeculativeAuthentication = Methods(typeof(SaslAuthenticator), "TryUseSpeculativeAuthentication").Single();
         FlowAttributes(tryUseSpeculativeAuthentication.GetParameters().Single(p => p.Name == "result")).Should().Equal("NotNullWhenAttribute(True)");
         FlowAttributes(tryUseSpeculativeAuthentication.GetParameters().Single(p => p.Name == "step")).Should().BeEmpty("the continue step can be null although the reply is used");
         const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
-        var flowAttributeCount = Task1Types()
+        var flowAttributeCount = AuthenticatorTypes()
             .SelectMany(t => t.GetMethods(flags).Cast<MethodBase>().Concat(t.GetConstructors(flags)))
             .SelectMany(m => m.GetParameters().Concat(m is MethodInfo mi ? new[] { mi.ReturnParameter } : Array.Empty<ParameterInfo>()))
             .Sum(p => FlowAttributes(p).Length);
         flowAttributeCount.Should().Be(3);
 
-        // F5/F7/F8: the guarded or creator-evidenced inputs stay non-null
+        // the guarded or creator-evidenced inputs stay non-null
         AssertParameters(Methods(typeof(SaslAuthenticator), "TryCreate").Single(), "identityEvidence", "mechanismProperties", "serverApi", "authenticator");
         AssertParameters(typeof(SaslAuthenticator).GetConstructors(flags).Single(), "serverApi");
         AssertParameters(typeof(DefaultAuthenticator).GetConstructors(flags).Single(), "identityEvidence", "serverApi");
@@ -547,14 +547,14 @@ public class NullableInternalAuthenticationContractTests
         AssertParameters(typeof(AuthenticatorFactory).GetConstructors(flags).Single());
         Return(Methods(typeof(IAuthenticatorFactory), "Create").Single()).ReadState.Should().Be(NullabilityState.NotNull);
 
-        // F6: MongoPasswordDigest stays non-null (its only caller, ScramSha1Algorithm.Hi, passes the guarded credential)
+        // MongoPasswordDigest stays non-null (its only caller, ScramSha1Algorithm.Hi, passes the guarded credential)
         foreach (var method in Methods(typeof(AuthenticationHelper), "MongoPasswordDigest"))
         {
             AssertParameters(method);
             Return(method).ReadState.Should().Be(NullabilityState.NotNull);
         }
 
-        // F9: the root helpers are non-null in and out
+        // the root helpers are non-null in and out
         Property(typeof(UsernamePasswordCredential), "Username").ReadState.Should().Be(NullabilityState.NotNull);
         Property(typeof(UsernamePasswordCredential), "SaslPreppedPassword").ReadState.Should().Be(NullabilityState.NotNull);
         Return(Methods(typeof(SaslPrepHelper), "SaslPrepStored").Single()).ReadState.Should().Be(NullabilityState.NotNull);
@@ -564,7 +564,7 @@ public class NullableInternalAuthenticationContractTests
     }
 
     [Fact]
-    public void Task1_interface_parity()
+    public void Authenticator_interface_parity()
     {
         // the interfaces are annotated (oblivious positions on both sides would compare equal)
         Property(typeof(IAuthenticator), "Name").ReadState.Should().Be(NullabilityState.NotNull);
@@ -583,7 +583,7 @@ public class NullableInternalAuthenticationContractTests
     }
 
     [Fact]
-    public void Task1_async_twin_parity()
+    public void Authenticator_async_twin_parity()
     {
         AssertAsyncTwinParity(typeof(IAuthenticator)).Should().Be(1);
         AssertAsyncTwinParity(typeof(SaslAuthenticator)).Should().Be(1);
@@ -592,7 +592,7 @@ public class NullableInternalAuthenticationContractTests
         AssertAsyncTwinParity(typeof(AuthenticationHelper)).Should().Be(1);
 
         // the helper's tuple-element and same-parameter-list (trailing CancellationToken on both twins) matching, on the
-        // annotated 1g ISaslStep: Execute(SaslConversation?, byte[]?, CancellationToken) returns
+        // annotated ISaslStep: Execute(SaslConversation?, byte[]?, CancellationToken) returns
         // (byte[]? BytesToSendToServer, ISaslStep? NextStep) and ExecuteAsync returns a Task of the same tuple
         AssertAsyncTwinParity(typeof(ISaslStep)).Should().Be(1);
         GenericArgumentStates(Return(Methods(typeof(ISaslStep), "Execute").Single())).Should().Equal(NullabilityState.Nullable, NullabilityState.Nullable);
@@ -631,7 +631,7 @@ public class NullableInternalAuthenticationContractTests
         registry.TryCreate(new SaslContext { Mechanism = "X" }, out var mechanism).Should().BeFalse();
         mechanism.Should().BeNull();
 
-        // F4 hybrid: a SaslContext without a Mechanism throws ArgumentNullException from ConcurrentDictionary, as before
+        // a SaslContext without a Mechanism still throws ArgumentNullException from ConcurrentDictionary, as before
         var exception = Record.Exception(() => registry.TryCreate(new SaslContext(), out _));
         exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("key");
 
@@ -659,7 +659,7 @@ public class NullableInternalAuthenticationContractTests
     {
         using var operationContext = CreateOperationContext();
 
-        // F5: a mechanism that does not speculate leaves the hello unchanged and the continue step null
+        // a mechanism that does not speculate leaves the hello unchanged and the continue step null
         var nonSpeculative = new Mock<ISaslMechanism>();
         nonSpeculative.Setup(m => m.CreateSpeculativeAuthenticationStep()).Returns((ISaslStep)null);
         var hello = new BsonDocument("hello", 1);
@@ -683,7 +683,7 @@ public class NullableInternalAuthenticationContractTests
             { "speculativeAuthenticate", new BsonDocument { { "saslStart", 1 }, { "mechanism", "M" }, { "payload", new BsonBinaryData(new byte[] { 1, 2 }) }, { "db", "db" } } }
         });
 
-        // F5 hybrid: a speculative step returning null bytes throws ArgumentNullException from BsonDocument.Add, as before
+        // a speculative step returning null bytes still throws ArgumentNullException from BsonDocument.Add, as before
         var nullBytesStep = new Mock<ISaslStep>();
         nullBytesStep.Setup(s => s.Execute(null, null, It.IsAny<CancellationToken>())).Returns(((byte[])null, (ISaslStep)null));
         speculative.Setup(m => m.CreateSpeculativeAuthenticationStep()).Returns(nullBytesStep.Object);
@@ -734,13 +734,13 @@ public class NullableInternalAuthenticationContractTests
         hello["speculativeAuthenticate"]["mechanism"].Should().Be(new BsonString("SCRAM-SHA-256"));
         hello["speculativeAuthenticate"]["db"].Should().Be(new BsonString("admin"));
 
-        // F7: GetOrCreateAuthenticator returns the speculative authenticator only when it exists and the reply speculated
+        // GetOrCreateAuthenticator returns the speculative authenticator only when it exists and the reply speculated
         var speculativeAuthenticator = speculativeAuthenticatorField.GetValue(authenticator);
         speculativeAuthenticator.Should().BeOfType<SaslAuthenticator>();
         getOrCreate.Invoke(authenticator, new object[] { connection, speculativeHello }).Should().BeSameAs(speculativeAuthenticator);
         getOrCreate.Invoke(authenticator, new object[] { connection, plainHello }).Should().NotBeSameAs(speculativeAuthenticator);
 
-        // F7: a null evidence (a connection string without a password) flows unchanged into the SCRAM factory, which
+        // a null evidence (a connection string without a password) flows unchanged into the SCRAM factory, which
         // rejects it with NotSupportedException, as before
         var withoutPassword = new DefaultAuthenticator(identity, null, endPoints, serverApi: null);
         Record.Exception(() => withoutPassword.CustomizeInitialHelloCommand(operationContext, new BsonDocument("hello", 1))).Should().BeOfType<NotSupportedException>();
@@ -757,14 +757,14 @@ public class NullableInternalAuthenticationContractTests
         hello = new MongoDBX509Authenticator("CN=client", null).CustomizeInitialHelloCommand(operationContext, new BsonDocument("hello", 1));
         hello["speculativeAuthenticate"].Should().Be(new BsonDocument { { "authenticate", 1 }, { "mechanism", "MONGODB-X509" }, { "user", "CN=client" } });
 
-        // pre-existing (1i): an empty username is rejected
+        // existing behavior: an empty username is rejected
         Record.Exception(() => new MongoDBX509Authenticator("", null)).Should().BeOfType<ArgumentException>();
     }
 
     [Fact]
     public void UsernamePasswordCredential_rejects_a_missing_username()
     {
-        // the F3 hybrid wording of Task 2 relies on this: a username-less identity throws ArgumentNullException("username")
+        // the SCRAM and PLAIN factory tests rely on this: a username-less identity throws ArgumentNullException("username")
         Record.Exception(() => new UsernamePasswordCredential("admin", null, "fake")).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("username");
         Record.Exception(() => new UsernamePasswordCredential("admin", "u", (System.Security.SecureString)null)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("password");
 
@@ -774,7 +774,7 @@ public class NullableInternalAuthenticationContractTests
         SecureStringHelper.ToInsecureString(credential.SaslPreppedPassword).Should().Be("fake");
     }
 
-    // ---- Task 2: SCRAM-SHA-1/256 and PLAIN ----
+    // ---- SCRAM-SHA-1/256 and PLAIN ----
 
     private static SaslConversation CreateSaslConversation()
     {
@@ -782,27 +782,27 @@ public class NullableInternalAuthenticationContractTests
         return new SaslConversation(new ConnectionId(new ServerId(new ClusterId(), endPoint)), endPoint);
     }
 
-    // every type declared in the 10 Task 2 files (ScramCache.cs declares ScramCache, ScramCacheKey and ScramCacheEntry;
+    // every type declared in the 10 files (ScramCache.cs declares ScramCache, ScramCacheKey and ScramCacheEntry;
     // none declares a nested type)
-    private static Type[] Task2Types() => new[]
+    private static Type[] ScramTypes() => new[]
     {
         typeof(IScramShaAlgorithm), typeof(ScramSha1Algorithm), typeof(ScramSha256Algorithm), typeof(ScramCache),
         typeof(ScramCacheKey), typeof(ScramCacheEntry), typeof(ScramShaFirstSaslStep), typeof(ScramShaSecondSaslStep),
         typeof(ScramShaLastSaslStep), typeof(ScramShaSaslMechanism), typeof(PlainSaslStep), typeof(PlainSaslMechanism)
     };
 
-    // the 4 ISaslStep implementers of Task 2
-    private static Type[] Task2Steps() => new[]
+    // the 4 ISaslStep implementers of this section
+    private static Type[] ScramSteps() => new[]
     {
         typeof(ScramShaFirstSaslStep), typeof(ScramShaSecondSaslStep), typeof(ScramShaLastSaslStep), typeof(PlainSaslStep)
     };
 
-    // the nullable reference positions: F10, the cache key and entry (null until the first Add), the cache's Try* out,
-    // Equals(object?) and the private SecureString comparison (P3: it returns false for a null); F1, the 4 steps copy
-    // the 1g ISaslStep inputs (null on the speculative first step); F2, both mechanisms copy the 1g speculative step
+    // the nullable reference positions: the cache key and entry (null until the first Add), the cache's Try* out,
+    // Equals(object?) and the private SecureString comparison (it returns false for a null); the 4 steps copy
+    // the ISaslStep inputs (null on the speculative first step); both mechanisms copy the speculative step
     // and Try* out, and SCRAM's Initialize is widened (its own CreateSpeculativeAuthenticationStep passes null, null);
-    // F11, the PLAIN NUL check (StringUtilities.ContainsNul accepts null; MongoCredential passes the string? username)
-    private static string[] Task2Nullable() => new[]
+    // the PLAIN NUL check (StringUtilities.ContainsNul accepts null; MongoCredential passes the string? username)
+    private static string[] ScramNullable() => new[]
     {
         "ScramCache._cacheKey", "ScramCache._cachedEntry", "ScramCache.TryGet(entry)",
         "ScramCacheKey.Equals[Object](obj)", "ScramCacheKey.Equals[SecureString,SecureString](x)", "ScramCacheKey.Equals[SecureString,SecureString](y)",
@@ -821,17 +821,17 @@ public class NullableInternalAuthenticationContractTests
     };
 
     [Fact]
-    public void Task2_reflection_sweep()
+    public void Scram_reflection_sweep()
     {
-        var nullable = Task2Nullable();
-        nullable.Should().HaveCount(30).And.OnlyHaveUniqueItems(); // F10 6 + F1 16 + F2 6 + F11 2
+        var nullable = ScramNullable();
+        nullable.Should().HaveCount(30).And.OnlyHaveUniqueItems(); // cache and key 6 + the 4 SASL steps 16 + the 2 mechanisms 6 + NUL check 2
 
         var failures = new List<string>();
-        var visited = SweepAll(Task2Types(), nullable, failures, signatureKeyed: new[] { "ScramCacheKey.Equals" });
+        var visited = SweepAll(ScramTypes(), nullable, failures, signatureKeyed: new[] { "ScramCacheKey.Equals" });
 
         // the only nested nullable positions: the Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> elements of the
-        // 4 ExecuteAsync results (the 1g ISaslStep shape; the Execute tuples are value types, compared by Task2_interface_parity)
-        failures.Should().BeEquivalentTo(Task2Steps().SelectMany(t => new[] { $"{t.Name}.ExecuteAsync() nested Byte[] is Nullable", $"{t.Name}.ExecuteAsync() nested ISaslStep is Nullable" }));
+        // 4 ExecuteAsync results (the ISaslStep shape; the Execute tuples are value types, compared by Scram_interface_parity)
+        failures.Should().BeEquivalentTo(ScramSteps().SelectMany(t => new[] { $"{t.Name}.ExecuteAsync() nested Byte[] is Nullable", $"{t.Name}.ExecuteAsync() nested ISaslStep is Nullable" }));
         nullable.Should().OnlyContain(key => visited.Contains(key));
         visited.Should().HaveCount(161); // every reference position of the 12 types (independent of the annotations), counted by hand:
         // IScramShaAlgorithm 9, ScramSha1Algorithm 9, ScramSha256Algorithm 12, ScramCache 6, ScramCacheKey 9, ScramCacheEntry 6,
@@ -840,14 +840,14 @@ public class NullableInternalAuthenticationContractTests
     }
 
     [Fact]
-    public void Task2_pins()
+    public void Scram_pins()
     {
-        // F19: the three [NotNullWhen(true)] of Task 2, and no other flow attribute in the 10 files
+        // the three [NotNullWhen(true)] of these types, and no other flow attribute in the 10 files
         FlowAttributes(Methods(typeof(ScramShaSaslMechanism), "TryHandleAuthenticationException").Single().GetParameters().Single(p => p.Name == "nextStep")).Should().Equal("NotNullWhenAttribute(True)");
         FlowAttributes(Methods(typeof(PlainSaslMechanism), "TryHandleAuthenticationException").Single().GetParameters().Single(p => p.Name == "nextStep")).Should().Equal("NotNullWhenAttribute(True)");
         FlowAttributes(Methods(typeof(ScramCache), "TryGet").Single().GetParameters().Single(p => p.Name == "entry")).Should().Equal("NotNullWhenAttribute(True)");
         const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
-        var flowAttributeCount = Task2Types()
+        var flowAttributeCount = ScramTypes()
             .SelectMany(t => t.GetMethods(flags).Cast<MethodBase>().Concat(t.GetConstructors(flags)))
             .SelectMany(m => m.GetParameters().Concat(m is MethodInfo mi ? new[] { mi.ReturnParameter } : Array.Empty<ParameterInfo>()))
             .Sum(p => FlowAttributes(p).Length);
@@ -866,7 +866,7 @@ public class NullableInternalAuthenticationContractTests
         AssertParameters(Methods(typeof(ScramCache), "Add").Single());
         AssertParameters(typeof(ScramCacheKey).GetConstructors(flags).Single());
         AssertParameters(typeof(ScramCacheEntry).GetConstructors(flags).Single());
-        foreach (var step in Task2Steps())
+        foreach (var step in ScramSteps())
         {
             AssertParameters(step.GetConstructors(flags).Single());
         }
@@ -879,7 +879,7 @@ public class NullableInternalAuthenticationContractTests
     }
 
     [Fact]
-    public void Task2_interface_parity()
+    public void Scram_interface_parity()
     {
         // the interfaces are annotated (oblivious positions on both sides would compare equal)
         var execute = Methods(typeof(ISaslStep), "Execute").Single();
@@ -892,12 +892,12 @@ public class NullableInternalAuthenticationContractTests
         Param(Methods(typeof(IScramShaAlgorithm), "Hi").Single(), "credentials").ReadState.Should().Be(NullabilityState.NotNull);
         Param(Methods(typeof(IScramShaAlgorithm), "Hmac").Single(), "key").ReadState.Should().Be(NullabilityState.NotNull);
 
-        foreach (var step in Task2Steps())
+        foreach (var step in ScramSteps())
         {
             AssertInterfaceParity(step, typeof(ISaslStep));
         }
 
-        // F2: SCRAM's Initialize accepts the null, null of its own CreateSpeculativeAuthenticationStep (wider than the interface)
+        // SCRAM's Initialize accepts the null, null of its own CreateSpeculativeAuthenticationStep (wider than the interface)
         AssertInterfaceParity(typeof(ScramShaSaslMechanism), typeof(ISaslMechanism), "Initialize(conversation)", "Initialize(description)");
         AssertInterfaceParity(typeof(PlainSaslMechanism), typeof(ISaslMechanism));
         AssertInterfaceParity(typeof(ScramSha1Algorithm), typeof(IScramShaAlgorithm));
@@ -905,9 +905,9 @@ public class NullableInternalAuthenticationContractTests
     }
 
     [Fact]
-    public void Task2_async_twin_parity()
+    public void Scram_async_twin_parity()
     {
-        foreach (var step in Task2Steps())
+        foreach (var step in ScramSteps())
         {
             AssertAsyncTwinParity(step).Should().Be(1, step.Name);
         }
@@ -927,7 +927,7 @@ public class NullableInternalAuthenticationContractTests
         var mechanism = ScramShaSaslMechanism.CreateScramSha256Mechanism(context, random.Object);
         using var conversation = CreateSaslConversation();
 
-        // F2: SCRAM speculates, and the first step ignores its inputs (SaslAuthenticator passes null, null speculatively)
+        // SCRAM speculates, and the first step ignores its inputs (SaslAuthenticator passes null, null speculatively)
         var firstStep = mechanism.CreateSpeculativeAuthenticationStep();
         firstStep.Should().BeOfType<ScramShaFirstSaslStep>();
         mechanism.Initialize(null, null).Should().BeOfType<ScramShaFirstSaslStep>();
@@ -952,8 +952,8 @@ public class NullableInternalAuthenticationContractTests
         var wrongNonce = Record.Exception(() => secondStep.Execute(conversation, wrongServerFirst, CancellationToken.None));
         wrongNonce.Should().BeOfType<MongoAuthenticationException>().Which.Message.Should().Be("Server sent an invalid nonce.");
 
-        // F1 hybrid exception halves: null bytes throw ArgumentNullException from Encoding.GetString, and a null
-        // conversation throws NullReferenceException on an invalid nonce, as before
+        // null arguments still throw: null bytes give ArgumentNullException from Encoding.GetString, and a null
+        // conversation gives NullReferenceException on an invalid nonce, as before
         Record.Exception(() => secondStep.Execute(conversation, null, CancellationToken.None)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("bytes");
         Record.Exception(() => secondStep.Execute(null, wrongServerFirst, CancellationToken.None)).Should().BeOfType<NullReferenceException>();
     }
@@ -968,7 +968,7 @@ public class NullableInternalAuthenticationContractTests
         mechanism.TryHandleAuthenticationException(exception, mechanism.Initialize(conversation, CreateConnectionDescription()), conversation, CreateConnectionDescription(), out var nextStep).Should().BeFalse();
         nextStep.Should().BeNull();
 
-        // F3 exception halves: without an identity the factory throws NullReferenceException, and a username-less identity
+        // without an identity the factory still throws NullReferenceException, and a username-less identity
         // throws ArgumentNullException("username") from UsernamePasswordCredential, as before; no password: NotSupportedException
         Record.Exception(() => ScramShaSaslMechanism.CreateScramSha256Mechanism(new SaslContext { Mechanism = "SCRAM-SHA-256", IdentityEvidence = new PasswordEvidence("fake") }))
             .Should().BeOfType<NullReferenceException>();
@@ -1002,7 +1002,7 @@ public class NullableInternalAuthenticationContractTests
         key.Equals(null).Should().BeFalse();
         key.Equals(key).Should().BeTrue();
 
-        // P3: the private SecureString comparison accepts null
+        // the private SecureString comparison accepts null
         var equalsSecureStrings = typeof(ScramCacheKey).GetMethod("Equals", BindingFlags.NonPublic | BindingFlags.Instance, new[] { typeof(System.Security.SecureString), typeof(System.Security.SecureString) });
         equalsSecureStrings.Invoke(key, new object[] { SecureStringHelper.ToSecureString("fake"), null }).Should().Be(false);
         equalsSecureStrings.Invoke(key, new object[] { null, null }).Should().Be(true);
@@ -1030,8 +1030,8 @@ public class NullableInternalAuthenticationContractTests
             ((MongoAuthenticationException)exception).ConnectionId.Should().BeSameAs(conversation.ConnectionId);
         }
 
-        // F1 hybrid exception halves: null bytes throw ArgumentNullException from Encoding.GetString, and a null
-        // conversation throws NullReferenceException only on an invalid signature, as before
+        // null arguments still throw: null bytes give ArgumentNullException from Encoding.GetString, and a null
+        // conversation gives NullReferenceException only on an invalid signature, as before
         Record.Exception(() => step.Execute(conversation, null, CancellationToken.None)).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("bytes");
         Record.Exception(() => step.Execute(null, Encoding.UTF8.GetBytes("v=" + Convert.ToBase64String(new byte[32])), CancellationToken.None)).Should().BeOfType<NullReferenceException>();
         step.Execute(null, Encoding.UTF8.GetBytes(serverFinalMessage), CancellationToken.None).NextStep.Should().BeNull();
@@ -1040,7 +1040,7 @@ public class NullableInternalAuthenticationContractTests
     [Fact]
     public void PlainSaslMechanism_rejects_NUL_characters_and_does_not_speculate()
     {
-        // F11: null is accepted (no NUL), a NUL in either value is rejected with the spec message (DRIVERS-3599)
+        // null is accepted (no NUL), a NUL in either value is rejected with the spec message (DRIVERS-3599)
         PlainSaslMechanism.EnsureNoNulCharacters(null, null);
         PlainSaslMechanism.EnsureNoNulCharacters("u", "fake");
         Record.Exception(() => PlainSaslMechanism.EnsureNoNulCharacters("a\0b", "p")).Should().BeOfType<ArgumentException>()
@@ -1061,7 +1061,7 @@ public class NullableInternalAuthenticationContractTests
         mechanism.TryHandleAuthenticationException(new MongoAuthenticationException(conversation.ConnectionId, "fake"), step, conversation, description, out var nextStep).Should().BeFalse();
         nextStep.Should().BeNull();
 
-        // F3 exception halves: without an identity the factory throws NullReferenceException, and a username-less identity
+        // without an identity the factory still throws NullReferenceException, and a username-less identity
         // throws ArgumentNullException("username") from UsernamePasswordCredential, as before; a NUL is rejected first
         Record.Exception(() => PlainSaslMechanism.Create(new SaslContext { Mechanism = "PLAIN", IdentityEvidence = new PasswordEvidence("fake") }))
             .Should().BeOfType<NullReferenceException>();
@@ -1071,7 +1071,7 @@ public class NullableInternalAuthenticationContractTests
             .Should().BeOfType<ArgumentException>();
     }
 
-    // ---- Task 3: OIDC and the External cloud credential providers ----
+    // ---- OIDC and the External cloud credential providers ----
 
     private static readonly EndPoint[] s_oidcEndPoints = { new DnsEndPoint("localhost", 27017) };
 
@@ -1101,10 +1101,10 @@ public class NullableInternalAuthenticationContractTests
             Task.FromResult(new HttpResponseMessage(_statusCode) { Content = new StringContent(_body), RequestMessage = request });
     }
 
-    // every type declared in the 19 Task 3 files, including the two private nested HTTP helpers (HttpClientWrapper.cs also
+    // every type declared in the 19 files, including the two private nested HTTP helpers (HttpClientWrapper.cs also
     // declares IHttpClientWrapper, CacheableCredentialsProvider.cs ICredentialsCache<T>, the two provider files their
     // credentials, OidcCallbackAdapter.cs IOidcCallbackAdapter and OidcCallbackAdapterFactory.cs IOidcCallbackAdapterFactory)
-    private static Type[] Task3Types() => new[]
+    private static Type[] OidcTypes() => new[]
     {
         typeof(IExternalCredentials), typeof(IExternalAuthenticationCredentialsProvider<>), typeof(IHttpClientWrapper), typeof(HttpClientWrapper),
         typeof(ICredentialsCache<>), typeof(CacheableCredentialsProvider<>), typeof(AzureCredentials), typeof(AzureAuthenticationCredentialsProvider),
@@ -1116,17 +1116,17 @@ public class NullableInternalAuthenticationContractTests
         typeof(OidcSaslMechanism)
     };
 
-    // the 2 ISaslStep implementers of Task 3
-    private static Type[] Task3Steps() => new[] { typeof(OidcCachedCredentialsSaslStep), typeof(OidcObtainCredentialsSaslStep) };
+    // the 2 ISaslStep implementers of this section
+    private static Type[] OidcSteps() => new[] { typeof(OidcCachedCredentialsSaslStep), typeof(OidcObtainCredentialsSaslStep) };
 
-    // the nullable reference positions: F12, OidcConfiguration's principal name (the identity's optional username) and the
+    // the nullable reference positions: OidcConfiguration's principal name (the identity's optional username) and the
     // three mechanism properties (each null unless present; ValidateOptions requires exactly one of ENVIRONMENT and
-    // OIDC_CALLBACK), Equals(object?), the FileOidcCallback default path (only k8s passes one); F13, the adapter's cached
+    // OIDC_CALLBACK), Equals(object?), the FileOidcCallback default path (only k8s passes one); the adapter's cached
     // credentials (null until the first callback response, and after an invalidation), InvalidateCachedCredentials(null)
-    // (invalidate whatever is cached), the step's used credentials (null until PreparePayload), the two steps copy the 1g
-    // ISaslStep inputs (both ignore them), the obtain step's principal name; F2, the mechanism copies the 1g speculative step
-    // and Try* out. The generic CacheableCredentialsProvider<TCredentials> positions are pinned by raw flags in Task3_pins.
-    private static string[] Task3Nullable() => new[]
+    // (invalidate whatever is cached), the step's used credentials (null until PreparePayload), the two steps copy the
+    // ISaslStep inputs (both ignore them), the obtain step's principal name; the mechanism copies the speculative step
+    // and Try* out. The generic CacheableCredentialsProvider<TCredentials> positions are pinned by raw flags in Oidc_pins.
+    private static string[] OidcNullable() => new[]
     {
         "OidcConfiguration..ctor(principalName)", "OidcConfiguration.Callback", "OidcConfiguration.Environment",
         "OidcConfiguration.PrincipalName", "OidcConfiguration.TokenResource", "OidcConfiguration.Equals(obj)",
@@ -1143,17 +1143,17 @@ public class NullableInternalAuthenticationContractTests
     };
 
     [Fact]
-    public void Task3_reflection_sweep()
+    public void Oidc_reflection_sweep()
     {
-        var nullable = Task3Nullable();
-        nullable.Should().HaveCount(25).And.OnlyHaveUniqueItems(); // F12 7 + F13 16 + F2 2
+        var nullable = OidcNullable();
+        nullable.Should().HaveCount(25).And.OnlyHaveUniqueItems(); // OIDC configuration and file callback 7 + callback adapter and steps 16 + mechanism 2
 
         var failures = new List<string>();
-        var visited = SweepAll(Task3Types(), nullable, failures, arityKeyed: new[] { "OidcSaslMechanism.Create" }, signatureKeyed: new[] { "HttpRequestOidcCallback.ProcessHttpResponse" });
+        var visited = SweepAll(OidcTypes(), nullable, failures, arityKeyed: new[] { "OidcSaslMechanism.Create" }, signatureKeyed: new[] { "HttpRequestOidcCallback.ProcessHttpResponse" });
 
         // the only nested nullable positions: the Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> elements of the
-        // 2 ExecuteAsync results (the 1g ISaslStep shape; the value-tuple and ValueTask results are pinned in Task3_pins)
-        failures.Should().BeEquivalentTo(Task3Steps().SelectMany(t => new[] { $"{t.Name}.ExecuteAsync() nested Byte[] is Nullable", $"{t.Name}.ExecuteAsync() nested ISaslStep is Nullable" }));
+        // 2 ExecuteAsync results (the ISaslStep shape; the value-tuple and ValueTask results are pinned in Oidc_pins)
+        failures.Should().BeEquivalentTo(OidcSteps().SelectMany(t => new[] { $"{t.Name}.ExecuteAsync() nested Byte[] is Nullable", $"{t.Name}.ExecuteAsync() nested ISaslStep is Nullable" }));
         nullable.Should().OnlyContain(key => visited.Contains(key));
         visited.Should().HaveCount(170); // every reference position of the 27 types (independent of the annotations), counted by hand:
         // IExternalCredentials 0, IExternalAuthenticationCredentialsProvider 1, IHttpClientWrapper 3, HttpClientWrapper 6,
@@ -1167,21 +1167,21 @@ public class NullableInternalAuthenticationContractTests
     }
 
     [Fact]
-    public void Task3_pins()
+    public void Oidc_pins()
     {
         const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-        // F19: the two [NotNullWhen(true)] of Task 3, and no other flow attribute in the 19 files
+        // the two [NotNullWhen(true)] of these types, and no other flow attribute in the 19 files
         FlowAttributes(Methods(typeof(OidcSaslMechanism), "TryHandleAuthenticationException").Single().GetParameters().Single(p => p.Name == "nextStep")).Should().Equal("NotNullWhenAttribute(True)");
         var isValidCache = Methods(typeof(CacheableCredentialsProvider<>), "IsValidCache").Single();
         FlowAttributes(isValidCache.GetParameters().Single()).Should().Equal("NotNullWhenAttribute(True)");
-        var flowAttributeCount = Task3Types()
+        var flowAttributeCount = OidcTypes()
             .SelectMany(t => t.GetMethods(flags).Cast<MethodBase>().Concat(t.GetConstructors(flags)))
             .SelectMany(m => m.GetParameters().Concat(m is MethodInfo mi ? new[] { mi.ReturnParameter } : Array.Empty<ParameterInfo>()))
             .Sum(p => FlowAttributes(p).Length);
         flowAttributeCount.Should().Be(2);
 
-        // F14 (raw flags: 1 not annotated, 2 annotated): the cache and its accessor are TCredentials? (default until a
+        // raw flags (1 not annotated, 2 annotated): the cache and its accessor are TCredentials? (default until a
         // credential with an expiration is fetched), as is IsValidCache's parameter; every provider returns a bare TCredentials
         NullableFlag(typeof(CacheableCredentialsProvider<>).GetField("_cachedCredentials", flags), 0).Should().Be(2);
         NullableFlag(typeof(CacheableCredentialsProvider<>).GetProperty("Credentials", flags), 0).Should().Be(2);
@@ -1199,7 +1199,7 @@ public class NullableInternalAuthenticationContractTests
         InterfaceImplNullableFlag(typeof(CacheableCredentialsProvider<>), typeof(IExternalAuthenticationCredentialsProvider<>), 1).Should().Be(1);
         InterfaceImplNullableFlag(typeof(CacheableCredentialsProvider<>), typeof(ICredentialsCache<>), 1).Should().Be(1);
 
-        // the value-type results the sweep skips: GetCredentialsAsync's ValueTask<OidcCredentials> (F13: both twins throw on a
+        // the value-type results the sweep skips: GetCredentialsAsync's ValueTask<OidcCredentials> (both twins throw on a
         // null callback response), PreparePayload's (byte[], ISaslStep?) (a payload or a throw; never a next step), and the
         // HTTP request parameters of the OIDC callbacks
         foreach (var type in new[] { typeof(IOidcCallbackAdapter), typeof(OidcCallbackAdapter) })
@@ -1215,13 +1215,13 @@ public class NullableInternalAuthenticationContractTests
             GenericArgumentStates(Return(Methods(type, "GetHttpRequestParams").Single())).Should().Equal(new[] { NullabilityState.NotNull, NullabilityState.NotNull }, type.Name);
         }
 
-        // Ruling: PreparePayload throws InvalidOperationException for a null credential (a guard), and every caller passes a
+        // PreparePayload throws InvalidOperationException for a null credential (a guard), and every caller passes a
         // non-null one, so its parameter stays non-null (pinned by behavior in OidcSaslMechanism_speculates_only_with_cached_credentials_and_replays_only_a_cached_step)
         AssertParameters(preparePayload);
     }
 
     [Fact]
-    public void Task3_interface_parity()
+    public void Oidc_interface_parity()
     {
         // the interfaces are annotated (oblivious positions on both sides would compare equal)
         Return(Methods(typeof(IOidcCallback), "GetOidcAccessToken").Single()).ReadState.Should().Be(NullabilityState.NotNull);
@@ -1234,7 +1234,7 @@ public class NullableInternalAuthenticationContractTests
         Return(Methods(typeof(ISaslMechanism), "CreateSpeculativeAuthenticationStep").Single()).ReadState.Should().Be(NullabilityState.Nullable);
         GenericArgumentStates(Return(Methods(typeof(ISaslStep), "Execute").Single())).Should().Equal(NullabilityState.Nullable, NullabilityState.Nullable);
 
-        foreach (var step in Task3Steps())
+        foreach (var step in OidcSteps())
         {
             AssertInterfaceParity(step, typeof(ISaslStep));
         }
@@ -1248,7 +1248,7 @@ public class NullableInternalAuthenticationContractTests
         AssertInterfaceParity(typeof(AzureCredentials), typeof(IExternalCredentials));
         AssertInterfaceParity(typeof(GcpCredentials), typeof(IExternalCredentials));
 
-        // the TCredentials results of the generic interface are compared through the raw flags of Task3_pins
+        // the TCredentials results of the generic interface are compared through the raw flags of Oidc_pins
         AssertInterfaceParity(typeof(AzureAuthenticationCredentialsProvider), typeof(IExternalAuthenticationCredentialsProvider<AzureCredentials>));
         AssertInterfaceParity(typeof(GcpAuthenticationCredentialsProvider), typeof(IExternalAuthenticationCredentialsProvider<GcpCredentials>));
         AssertInterfaceParity(typeof(CacheableCredentialsProvider<AzureCredentials>), typeof(IExternalAuthenticationCredentialsProvider<AzureCredentials>));
@@ -1256,9 +1256,9 @@ public class NullableInternalAuthenticationContractTests
     }
 
     [Fact]
-    public void Task3_async_twin_parity()
+    public void Oidc_async_twin_parity()
     {
-        foreach (var step in Task3Steps())
+        foreach (var step in OidcSteps())
         {
             AssertAsyncTwinParity(step).Should().Be(1, step.Name);
         }
@@ -1276,7 +1276,7 @@ public class NullableInternalAuthenticationContractTests
     [Fact]
     public void OidcConfiguration_leaves_absent_properties_null_and_validates_the_combination()
     {
-        // F12: each property is null unless present
+        // each property is null unless present
         var test = CreateOidcConfiguration(null, ("ENVIRONMENT", "test"));
         test.Environment.Should().Be("test");
         test.PrincipalName.Should().BeNull();
@@ -1291,7 +1291,7 @@ public class NullableInternalAuthenticationContractTests
         withCallback.Callback.Should().BeSameAs(callback);
         withCallback.PrincipalName.Should().Be("fake-user");
 
-        // the premises of the three real '!' in OidcCallbackAdapterCachingFactory.CreateCallbackAdapter: neither (or both) of
+        // the premises of the three '!' in OidcCallbackAdapterCachingFactory.CreateCallbackAdapter: neither (or both) of
         // ENVIRONMENT and OIDC_CALLBACK, an empty or unknown ENVIRONMENT, and azure/gcp without TOKEN_RESOURCE are rejected
         Record.Exception(() => CreateOidcConfiguration(null)).Should().BeOfType<MongoConfigurationException>();
         Record.Exception(() => CreateOidcConfiguration(null, ("ENVIRONMENT", "test"), ("OIDC_CALLBACK", callback))).Should().BeOfType<MongoConfigurationException>();
@@ -1310,7 +1310,7 @@ public class NullableInternalAuthenticationContractTests
         var callback = CreateOidcCallback(() => new OidcAccessToken($"fake-token-{++calls}", TimeSpan.FromMinutes(10)));
         using var adapter = new OidcCallbackAdapter(callback.Object, clock);
 
-        // F13: nothing is cached before the first callback response
+        // nothing is cached before the first callback response
         adapter.CachedCredentials.Should().BeNull();
         var credentials = adapter.GetCredentials(parameters, CancellationToken.None);
         credentials.AccessToken.Should().Be("fake-token-1");
@@ -1358,7 +1358,7 @@ public class NullableInternalAuthenticationContractTests
         var fileSystem = new Mock<IFileSystemProvider>();
         fileSystem.Setup(f => f.File).Returns(file.Object);
 
-        // F12 hybrid: without a set variable or a default path (the test environment), the constructor throws ArgumentNullException
+        // without a set variable or a default path (the test environment), the constructor throws ArgumentNullException
         Record.Exception(() => FileOidcCallback.CreateFromEnvironmentVariable(noVariables.Object, fileSystem.Object, new[] { "OIDC_TOKEN_FILE" }))
             .Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("filePath");
 
@@ -1383,7 +1383,7 @@ public class NullableInternalAuthenticationContractTests
         var wrappedCallback = typeof(OidcCallbackAdapter).GetField("_wrappedCallback", BindingFlags.NonPublic | BindingFlags.Instance);
         var tokenResource = typeof(AzureOidcCallback).GetField("_tokenResource", BindingFlags.NonPublic | BindingFlags.Instance);
 
-        // the three real '!': azure and gcp receive the validated TOKEN_RESOURCE, and the adapter wraps a non-null callback
+        // the three '!': azure and gcp receive the validated TOKEN_RESOURCE, and the adapter wraps a non-null callback
         using var azure = (OidcCallbackAdapter)factory.Get(CreateOidcConfiguration(null, ("ENVIRONMENT", "azure"), ("TOKEN_RESOURCE", "fake-resource")));
         tokenResource.GetValue(wrappedCallback.GetValue(azure).Should().BeOfType<AzureOidcCallback>().Subject).Should().Be("fake-resource");
         factory.Get(CreateOidcConfiguration(null, ("ENVIRONMENT", "azure"), ("TOKEN_RESOURCE", "fake-resource"))).Should().BeSameAs(azure);
@@ -1395,7 +1395,7 @@ public class NullableInternalAuthenticationContractTests
         using var user = (OidcCallbackAdapter)factory.Get(CreateOidcConfiguration(null, ("OIDC_CALLBACK", callback)));
         wrappedCallback.GetValue(user).Should().BeSameAs(callback);
 
-        // the FileOidcCallback hybrid through the factory: the test environment without OIDC_TOKEN_FILE throws ArgumentNullException
+        // the FileOidcCallback through the factory: the test environment without OIDC_TOKEN_FILE still throws ArgumentNullException
         Record.Exception(() => factory.Get(CreateOidcConfiguration(null, ("ENVIRONMENT", "test")))).Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("filePath");
     }
 
@@ -1414,7 +1414,7 @@ public class NullableInternalAuthenticationContractTests
         var mechanism = OidcSaslMechanism.Create(new SaslContext { Mechanism = "MONGODB-OIDC", ClusterEndPoints = s_oidcEndPoints, Identity = new MongoOidcIdentity(), MechanismProperties = properties }, factory.Object);
         mechanism.Configuration.PrincipalName.Should().BeNull();
 
-        // F2/F13: no cached credentials, no speculative step; the obtain step sends { jwt: token } and ends the conversation
+        // no cached credentials, no speculative step; the obtain step sends { jwt: token } and ends the conversation
         mechanism.CreateSpeculativeAuthenticationStep().Should().BeNull();
         var obtainStep = mechanism.Initialize(conversation, description).Should().BeOfType<OidcObtainCredentialsSaslStep>().Subject;
         obtainStep.UsedCredentials.Should().BeNull();
@@ -1453,12 +1453,12 @@ public class NullableInternalAuthenticationContractTests
         mechanism.OnReAuthenticationRequired();
         adapter.CachedCredentials.Should().BeNull();
 
-        // Ruling: PreparePayload rejects a null credential with InvalidOperationException (no caller passes one)
+        // PreparePayload rejects a null credential with InvalidOperationException (no caller passes one)
         var preparePayload = typeof(OidcSaslStep).GetMethod("PreparePayload", BindingFlags.NonPublic | BindingFlags.Instance);
         Record.Exception(() => preparePayload.Invoke(cachedStep, new object[] { null })).InnerException.Should().BeOfType<InvalidOperationException>()
             .Which.Message.Should().Be("OIDC credentials have not been provided.");
 
-        // F3 exception halves: without an identity the factory throws NullReferenceException, and without end points or mechanism
+        // without an identity the factory still throws NullReferenceException, and without end points or mechanism
         // properties (only a registry caller can omit them) the OidcConfiguration guards throw ArgumentNullException, as before
         Record.Exception(() => OidcSaslMechanism.Create(new SaslContext { Mechanism = "MONGODB-OIDC", ClusterEndPoints = s_oidcEndPoints, MechanismProperties = properties }, factory.Object))
             .Should().BeOfType<NullReferenceException>();
@@ -1495,7 +1495,7 @@ public class NullableInternalAuthenticationContractTests
         var subject = new CacheableCredentialsProvider<AzureCredentials>(provider.Object);
         var isValidCache = typeof(CacheableCredentialsProvider<AzureCredentials>).GetMethod("IsValidCache", BindingFlags.NonPublic | BindingFlags.Instance);
 
-        // F14: nothing is cached until a credential with an expiration is fetched; IsValidCache is false for null
+        // nothing is cached until a credential with an expiration is fetched; IsValidCache is false for null
         subject.Credentials.Should().BeNull();
         isValidCache.Invoke(subject, new object[] { null }).Should().Be(false);
         subject.CreateCredentialsFromExternalSource().Should().BeSameAs(expiring);
@@ -1572,12 +1572,12 @@ public class NullableInternalAuthenticationContractTests
         }
     }
 
-    // ---- Task 4: the Windows SSPI interop and ISecurityContext ----
+    // ---- the Windows SSPI interop and ISecurityContext ----
 
-    // every type declared in the 18 Task 4 files (the SSPI files are not behind an #if, so their types exist on every target
+    // every type declared in the 18 files (the SSPI files are not behind an #if, so their types exist on every target
     // framework). No test constructs SspiSecurityContext (its static constructor calls EnumerateSecurityPackages) or calls
     // any other DllImport: the behavior pins below use only managed code and Marshal.AllocHGlobal/Copy/FreeHGlobal.
-    private static Type[] Task4Types() => new[]
+    private static Type[] SspiTypes() => new[]
     {
         typeof(ISecurityContext), typeof(AuthIdentity), typeof(AuthIdentityFlag), typeof(DataRepresentation), typeof(EncryptQualityOfProtection),
         typeof(SspiNativeMethods), typeof(QueryContextAttributes), typeof(SecurityBuffer), typeof(SecurityBufferDescriptor), typeof(SecurityBufferType),
@@ -1585,13 +1585,13 @@ public class NullableInternalAuthenticationContractTests
         typeof(SspiPackage), typeof(SspiSecurityContext), typeof(SspiSecurityCredential)
     };
 
-    // the nullable reference positions: F16, ISecurityContext.Next (the first call passes no challenge; SSPI returns null for
-    // an empty output token) copied by SspiSecurityContext, the SecurityBuffer(byte[], SecurityBufferType) array (P3: tested
-    // for null), ToByteArray (its single-buffer branch returns null for an empty buffer); F17, the AcquireCredentialsHandle
+    // the nullable reference positions: ISecurityContext.Next (the first call passes no challenge; SSPI returns null for
+    // an empty output token) copied by SspiSecurityContext, the SecurityBuffer(byte[], SecurityBufferType) array (tested
+    // for null), ToByteArray (its single-buffer branch returns null for an empty buffer); the AcquireCredentialsHandle
     // principal (both call sites pass null), the marshaled AuthIdentity and SecurityPackageInfo strings (assigned null, or read
     // from native memory), the AuthIdentity and Acquire username and password (both tested), the context's credential
     // (nulled by Dispose)
-    private static string[] Task4Nullable() => new[]
+    private static string[] SspiNullable() => new[]
     {
         "ISecurityContext.Next()", "ISecurityContext.Next(challenge)",
         "SecurityBuffer..ctor/2(bytes)", "SecurityBufferDescriptor.ToByteArray()",
@@ -1603,13 +1603,13 @@ public class NullableInternalAuthenticationContractTests
     };
 
     [Fact]
-    public void Task4_reflection_sweep()
+    public void Sspi_reflection_sweep()
     {
-        var nullable = Task4Nullable();
-        nullable.Should().HaveCount(16).And.OnlyHaveUniqueItems(); // F16 6 + F17 10
+        var nullable = SspiNullable();
+        nullable.Should().HaveCount(16).And.OnlyHaveUniqueItems(); // the challenge and buffer positions 6 + the principal, identity and credential positions 10
 
         var failures = new List<string>();
-        var visited = SweepAll(Task4Types(), nullable, failures, arityKeyed: new[] { "SecurityBuffer..ctor" });
+        var visited = SweepAll(SspiTypes(), nullable, failures, arityKeyed: new[] { "SecurityBuffer..ctor" });
 
         failures.Should().BeEmpty();
         nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -1621,18 +1621,18 @@ public class NullableInternalAuthenticationContractTests
     }
 
     [Fact]
-    public void Task4_pins()
+    public void Sspi_pins()
     {
         const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-        // F19: no flow attribute in the 18 files
-        var flowAttributeCount = Task4Types()
+        // no flow attribute in the 18 files
+        var flowAttributeCount = SspiTypes()
             .SelectMany(t => t.GetMethods(flags).Cast<MethodBase>().Concat(t.GetConstructors(flags)))
             .SelectMany(m => m.GetParameters().Concat(m is MethodInfo mi ? new[] { mi.ReturnParameter } : Array.Empty<ParameterInfo>()))
             .Sum(p => FlowAttributes(p).Length);
         flowAttributeCount.Should().Be(0);
 
-        // F16: DecryptMessage and EncryptMessage stay non-null in and out (their descriptors hold several buffers, and
+        // DecryptMessage and EncryptMessage stay non-null in and out (their descriptors hold several buffers, and
         // ToByteArray's multi-buffer branch always allocates); the one-argument SecurityBuffer constructor dereferences its array
         foreach (var type in new[] { typeof(ISecurityContext), typeof(SspiSecurityContext) })
         {
@@ -1645,7 +1645,7 @@ public class NullableInternalAuthenticationContractTests
         AssertParameters(typeof(SecurityBuffer).GetConstructor(new[] { typeof(byte[]) }));
         AssertParameters(typeof(SecurityBuffer).GetConstructor(new[] { typeof(byte[]), typeof(SecurityBufferType) }), "bytes");
 
-        // F17: only the principal of the two AcquireCredentialsHandle declarations is nullable; the context's service principal
+        // only the principal of the two AcquireCredentialsHandle declarations is nullable; the context's service principal
         // name and credential parameter stay non-null (SecurityContextFactory passes a built name and a just-acquired credential)
         foreach (var acquire in Methods(typeof(SspiNativeMethods), "AcquireCredentialsHandle"))
         {
@@ -1657,7 +1657,7 @@ public class NullableInternalAuthenticationContractTests
     }
 
     [Fact]
-    public void Task4_interface_parity()
+    public void Sspi_interface_parity()
     {
         // the interface is annotated (oblivious positions on both sides would compare equal)
         Return(Methods(typeof(ISecurityContext), "Next").Single()).ReadState.Should().Be(NullabilityState.Nullable);
@@ -1671,7 +1671,7 @@ public class NullableInternalAuthenticationContractTests
     [Fact]
     public void SecurityBuffer_accepts_a_null_or_empty_array_only_with_a_buffer_type()
     {
-        // F16 P3: a null or empty array gives an empty buffer without allocating
+        // a null or empty array gives an empty buffer without allocating
         foreach (var bytes in new[] { null, Array.Empty<byte>() })
         {
             var empty = new SecurityBuffer(bytes, SecurityBufferType.Data);
@@ -1700,7 +1700,7 @@ public class NullableInternalAuthenticationContractTests
     [Fact]
     public void AuthIdentity_stores_only_a_non_empty_username_and_password_and_zero_frees_the_password()
     {
-        // F17: both inputs are optional; an empty username is stored as null (the net472 username! reads only a non-empty one)
+        // both inputs are optional; an empty username is stored as null (on net472, username! only reads a non-empty one)
         foreach (var username in new[] { null, "" })
         {
             using var identity = new AuthIdentity(username, null);
@@ -1725,7 +1725,7 @@ public class NullableInternalAuthenticationContractTests
     [Fact]
     public void SecurityBufferDescriptor_ToByteArray_returns_null_only_for_an_empty_single_buffer()
     {
-        // F16: the multi-buffer branch (DecryptMessage, EncryptMessage) always allocates
+        // the multi-buffer branch (DecryptMessage, EncryptMessage) always allocates
         var buffers = new[] { new SecurityBuffer(new byte[] { 1, 2 }, SecurityBufferType.Data), new SecurityBuffer(new byte[] { 3 }, SecurityBufferType.Stream) };
         var descriptor = new SecurityBufferDescriptor(buffers);
         try
@@ -1768,7 +1768,7 @@ public class NullableInternalAuthenticationContractTests
         Record.Exception(() => new SecurityBufferDescriptor((SecurityBuffer[])null)).Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("buffers");
     }
 
-    // ---- Task 5: the libgssapi interop and the GSSAPI mechanism ----
+    // ---- the libgssapi interop and the GSSAPI mechanism ----
 
     private static object PrivateField(object instance, string name) =>
         instance.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(instance);
@@ -1777,13 +1777,13 @@ public class NullableInternalAuthenticationContractTests
     {
     }
 
-    // every type declared in the 15 Task 5 files (GssEnums.cs declares GssCode, GssCredentialUsage, GssFlags and GssStatus;
+    // every type declared in the 15 files (GssEnums.cs declares GssCode, GssCredentialUsage, GssFlags and GssStatus;
     // none declares a nested type; the libgssapi files are not behind an #if, so their types exist on every target
     // framework). No test calls a libgssapi DllImport: the behavior pins below construct only the managed buffers
     // (Marshal.AllocHGlobal/StringToHGlobalAnsi/FreeHGlobal), the mechanism and the second and third steps (over a fake
     // ISecurityContext); they never construct GssapiSecurityContext, GssapiSecurityCredential or GssapiServicePrincipalName,
     // never call SecurityContextFactory and never execute GssapiFirstSaslStep (it acquires a native credential).
-    private static Type[] Task5Types() => new[]
+    private static Type[] GssapiTypes() => new[]
     {
         typeof(GssCode), typeof(GssCredentialUsage), typeof(GssFlags), typeof(GssStatus), typeof(Oid), typeof(GssInputBuffer),
         typeof(GssOutputBuffer), typeof(GssapiSafeHandle), typeof(LibgssapiNativeMethods), typeof(Gss), typeof(GssapiServicePrincipalName),
@@ -1791,20 +1791,20 @@ public class NullableInternalAuthenticationContractTests
         typeof(GssapiInitializeSaslStep), typeof(GssapiNegotiateSaslStep), typeof(GssapiSaslMechanism)
     };
 
-    // the 3 ISaslStep implementers of Task 5
-    private static Type[] Task5Steps() => new[]
+    // the 3 ISaslStep implementers of this section
+    private static Type[] GssapiSteps() => new[]
     {
         typeof(GssapiFirstSaslStep), typeof(GssapiInitializeSaslStep), typeof(GssapiNegotiateSaslStep)
     };
 
-    // the nullable reference positions: F15, the realm, the username (the authorization id) and the password through the
+    // the nullable reference positions: the realm, the username (the authorization id) and the password through the
     // mechanism, the steps and SecurityContextFactory (a GSSAPI credential may carry no password, the realm is optional,
     // and the third step and SSPI's AuthIdentity test the authorization id for null), the realm of
     // GssapiServicePrincipalName.Create (tested with string.IsNullOrEmpty) and the password of GssapiSecurityCredential.Acquire
-    // (tested for null; the one-argument overload passes null); F2, the mechanism copies the 1g speculative step and Try*
-    // out; F1, the 3 steps copy the 1g ISaslStep inputs; F16, GssapiSecurityContext.Next copies the ISecurityContext
+    // (tested for null; the one-argument overload passes null); the mechanism copies the speculative step and Try*
+    // out; the 3 steps copy the ISaslStep inputs; GssapiSecurityContext.Next copies the ISecurityContext
     // challenge (the first step passes null), and GssInputBuffer(byte[]) tests its array for null
-    private static string[] Task5Nullable() => new[]
+    private static string[] GssapiNullable() => new[]
     {
         "GssapiSaslMechanism._password", "GssapiSaslMechanism._username", "GssapiSaslMechanism.Realm",
         "GssapiSaslMechanism..ctor(realm)", "GssapiSaslMechanism..ctor(username)", "GssapiSaslMechanism..ctor(password)",
@@ -1826,17 +1826,17 @@ public class NullableInternalAuthenticationContractTests
     };
 
     [Fact]
-    public void Task5_reflection_sweep()
+    public void Gssapi_reflection_sweep()
     {
-        var nullable = Task5Nullable();
-        nullable.Should().HaveCount(37).And.OnlyHaveUniqueItems(); // F15 21 + F2 2 + F16 2 + F1 12
+        var nullable = GssapiNullable();
+        nullable.Should().HaveCount(37).And.OnlyHaveUniqueItems(); // realm, username, password 21 + mechanism 2 + Next and GssInputBuffer 2 + SASL steps 12
 
         var failures = new List<string>();
-        var visited = SweepAll(Task5Types(), nullable, failures, arityKeyed: new[] { "GssapiSecurityCredential.Acquire" });
+        var visited = SweepAll(GssapiTypes(), nullable, failures, arityKeyed: new[] { "GssapiSecurityCredential.Acquire" });
 
         // the only nested nullable positions: the Task<(byte[]? BytesToSendToServer, ISaslStep? NextStep)> elements of the
-        // 3 ExecuteAsync results (the 1g ISaslStep shape; the Execute tuples are value types, compared by Task5_interface_parity)
-        failures.Should().BeEquivalentTo(Task5Steps().SelectMany(t => new[] { $"{t.Name}.ExecuteAsync() nested Byte[] is Nullable", $"{t.Name}.ExecuteAsync() nested ISaslStep is Nullable" }));
+        // 3 ExecuteAsync results (the ISaslStep shape; the Execute tuples are value types, compared by Gssapi_interface_parity)
+        failures.Should().BeEquivalentTo(GssapiSteps().SelectMany(t => new[] { $"{t.Name}.ExecuteAsync() nested Byte[] is Nullable", $"{t.Name}.ExecuteAsync() nested ISaslStep is Nullable" }));
         nullable.Should().OnlyContain(key => visited.Contains(key));
         visited.Should().HaveCount(107); // every reference position of the 18 types (independent of the annotations), counted by hand:
         // the 4 enums 0, Oid 1 (Create's array), GssInputBuffer 2, GssOutputBuffer 1, GssapiSafeHandle 0, NativeMethods 16 (the
@@ -1846,19 +1846,19 @@ public class NullableInternalAuthenticationContractTests
     }
 
     [Fact]
-    public void Task5_pins()
+    public void Gssapi_pins()
     {
         const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-        // F19: the one [NotNullWhen(true)] of Task 5, and no other flow attribute in the 15 files
+        // the one [NotNullWhen(true)] of these types, and no other flow attribute in the 15 files
         FlowAttributes(Methods(typeof(GssapiSaslMechanism), "TryHandleAuthenticationException").Single().GetParameters().Single(p => p.Name == "nextStep")).Should().Equal("NotNullWhenAttribute(True)");
-        var flowAttributeCount = Task5Types()
+        var flowAttributeCount = GssapiTypes()
             .SelectMany(t => t.GetMethods(flags).Cast<MethodBase>().Concat(t.GetConstructors(flags)))
             .SelectMany(m => m.GetParameters().Concat(m is MethodInfo mi ? new[] { mi.ReturnParameter } : Array.Empty<ParameterInfo>()))
             .Sum(p => FlowAttributes(p).Length);
         flowAttributeCount.Should().Be(1);
 
-        // F15: the service name and the host name stay non-null (the default service name or a SERVICE_NAME value; the host is
+        // the service name and the host name stay non-null (the default service name or a SERVICE_NAME value; the host is
         // checked with string.IsNullOrEmpty before the first step is created); the realm, username and password are optional
         AssertParameters(Methods(typeof(GssapiSaslMechanism), "Create").Single());
         Return(Methods(typeof(GssapiSaslMechanism), "Create").Single()).ReadState.Should().Be(NullabilityState.NotNull);
@@ -1871,8 +1871,8 @@ public class NullableInternalAuthenticationContractTests
         AssertParameters(initializeSecurityContext, "realm", "authorizationId", "password");
         Return(initializeSecurityContext).ReadState.Should().Be(NullabilityState.NotNull);
 
-        // F18: the libgssapi helpers: the realm is optional; the credential's username is required (GssInputBuffer(string)
-        // dereferences it: SecurityContextFactory's authorizationId! hybrid); the native out handles and the buffers' results
+        // the libgssapi helpers: the realm is optional; the credential's username is required (GssInputBuffer(string)
+        // dereferences it: SecurityContextFactory passes authorizationId!); the native out handles and the buffers' results
         // stay non-null (the marshaler always creates the out handle; ToByteArray always allocates)
         AssertParameters(Methods(typeof(GssapiServicePrincipalName), "Create").Single(), "realm");
         AssertParameters(Methods(typeof(GssapiSecurityCredential), "Acquire").Single(m => m.GetParameters().Length == 2), "password");
@@ -1896,7 +1896,7 @@ public class NullableInternalAuthenticationContractTests
     }
 
     [Fact]
-    public void Task5_interface_parity()
+    public void Gssapi_interface_parity()
     {
         // the interfaces are annotated (oblivious positions on both sides would compare equal)
         var execute = Methods(typeof(ISaslStep), "Execute").Single();
@@ -1910,21 +1910,21 @@ public class NullableInternalAuthenticationContractTests
         Param(Methods(typeof(ISecurityContext), "DecryptMessage").Single(), "encryptedBytes").ReadState.Should().Be(NullabilityState.NotNull);
         Return(Methods(typeof(ISecurityContext), "EncryptMessage").Single()).ReadState.Should().Be(NullabilityState.NotNull);
 
-        foreach (var step in Task5Steps())
+        foreach (var step in GssapiSteps())
         {
             AssertInterfaceParity(step, typeof(ISaslStep));
         }
 
         AssertInterfaceParity(typeof(GssapiSaslMechanism), typeof(ISaslMechanism));
 
-        // F16: libgssapi's Next always returns the output token (GssOutputBuffer.ToByteArray allocates), narrower than the interface
+        // libgssapi's Next always returns the output token (GssOutputBuffer.ToByteArray allocates), narrower than the interface
         AssertInterfaceParityWithNarrowedResults(typeof(GssapiSecurityContext), typeof(ISecurityContext), "Next");
     }
 
     [Fact]
-    public void Task5_async_twin_parity()
+    public void Gssapi_async_twin_parity()
     {
-        foreach (var step in Task5Steps())
+        foreach (var step in GssapiSteps())
         {
             AssertAsyncTwinParity(step).Should().Be(1, step.Name);
         }
@@ -1933,7 +1933,7 @@ public class NullableInternalAuthenticationContractTests
     [Fact]
     public void GssapiSaslMechanism_reads_the_optional_properties_and_does_not_speculate()
     {
-        // F15: without properties the defaults apply; the mechanism neither speculates nor handles exceptions (F2)
+        // without properties the defaults apply; the mechanism neither speculates nor handles exceptions
         var mechanism = GssapiSaslMechanism.Create(new SaslContext { Mechanism = "GSSAPI", Identity = new MongoExternalIdentity("u"), MechanismProperties = null });
         mechanism.ServiceName.Should().Be("mongodb");
         mechanism.Realm.Should().BeNull();
@@ -1965,7 +1965,7 @@ public class NullableInternalAuthenticationContractTests
         Record.Exception(() => GssapiSaslMechanism.Create(Context("OTHER", "x"))).Should().BeOfType<ArgumentException>().Which.ParamName.Should().Be("properties");
         Record.Exception(() => GssapiSaslMechanism.Create(new SaslContext { Mechanism = "PLAIN", Identity = new MongoExternalIdentity("u") })).Should().BeOfType<InvalidOperationException>();
 
-        // F3 exception half: without an identity the factory throws NullReferenceException, as before; F15: a username-less
+        // without an identity the factory still throws NullReferenceException, as before; a username-less
         // identity is accepted (the username is optional all the way down to SecurityContextFactory)
         Record.Exception(() => GssapiSaslMechanism.Create(new SaslContext { Mechanism = "GSSAPI" })).Should().BeOfType<NullReferenceException>();
         PrivateField(GssapiSaslMechanism.Create(new SaslContext { Mechanism = "GSSAPI", Identity = new MongoX509Identity(null) }), "_username").Should().BeNull();
@@ -1974,7 +1974,7 @@ public class NullableInternalAuthenticationContractTests
     [Fact]
     public void GssapiSaslMechanism_Initialize_requires_a_host_name_and_only_stores_it_in_the_first_step()
     {
-        // F15/F21: an end point without a host name (GetHostAndPort returns a null host) throws before any DNS or native call,
+        // an end point without a host name (GetHostAndPort returns a null host) throws before any DNS or native call,
         // with the unchanged message
         var mechanism = new GssapiSaslMechanism("mongodb", false, null, null, null);
         var serverEndPoint = new DnsEndPoint("localhost", 27017);
@@ -2017,8 +2017,8 @@ public class NullableInternalAuthenticationContractTests
         context.SetupGet(c => c.IsInitialized).Returns(false);
         var step = new GssapiInitializeSaslStep(context.Object, "u");
 
-        // F16: a null token from the context is sent as an empty payload; null server bytes are passed on unchanged (F1:
-        // the context's Next accepts null), and the step repeats until the context is initialized
+        // a null token from the context is sent as an empty payload; null server bytes are passed on unchanged
+        // (the context's Next accepts null), and the step repeats until the context is initialized
         var (bytes, next) = step.Execute(conversation, serverBytes, CancellationToken.None);
         bytes.Should().BeEmpty();
         next.Should().BeOfType<GssapiInitializeSaslStep>();
@@ -2030,8 +2030,8 @@ public class NullableInternalAuthenticationContractTests
         negotiateStep.Should().BeOfType<GssapiNegotiateSaslStep>();
         PrivateField(negotiateStep, "_authorizationId").Should().Be("u");
 
-        // a GssapiException becomes a MongoAuthenticationException; F1 hybrid exception half: with a null conversation the
-        // catch block throws NullReferenceException instead, as before
+        // a GssapiException becomes a MongoAuthenticationException; with a null conversation the
+        // catch block still throws NullReferenceException instead, as before
         var failure = new LibgssapiException("fake");
         context.Setup(c => c.Next(serverBytes)).Throws(failure);
         var exception = Record.Exception(() => step.Execute(conversation, serverBytes, CancellationToken.None));
@@ -2064,12 +2064,12 @@ public class NullableInternalAuthenticationContractTests
         plainTexts[0].Should().Equal(1, 0, 0, 0, (byte)'u');
         plainTexts[1].Should().Equal(1, 0, 0, 0);
 
-        // F1 hybrid exception half: null server bytes reach DecryptMessage unchanged, as before
+        // null server bytes reach DecryptMessage unchanged, as before
         new GssapiNegotiateSaslStep(context.Object, "u").Execute(conversation, null, CancellationToken.None);
         decrypted.Last().Should().BeNull();
 
         // a GssapiException becomes a MongoAuthenticationException; with a null conversation the catch blocks throw
-        // NullReferenceException instead, as before (F1 hybrid exception halves)
+        // NullReferenceException instead, as before
         var failure = new LibgssapiException("fake");
         context.Setup(c => c.EncryptMessage(It.IsAny<byte[]>())).Throws(failure);
         var step = new GssapiNegotiateSaslStep(context.Object, "u");
@@ -2087,7 +2087,7 @@ public class NullableInternalAuthenticationContractTests
     [Fact]
     public void GssInputBuffer_and_GssOutputBuffer_handle_empty_buffers_without_native_calls()
     {
-        // F16: a null array gives an empty input buffer that disposes cleanly
+        // a null array gives an empty input buffer that disposes cleanly
         var empty = new GssInputBuffer((byte[])null);
         PrivateField(empty, "_length").Should().Be((nuint)0);
         PrivateField(empty, "_value").Should().Be(IntPtr.Zero);
@@ -2105,8 +2105,8 @@ public class NullableInternalAuthenticationContractTests
         text.Dispose();
         PrivateField(text, "_value").Should().Be(IntPtr.Zero);
 
-        // F15: the string constructor dereferences its input, so a null username reaching GssapiSecurityCredential.Acquire
-        // throws NullReferenceException (SecurityContextFactory's authorizationId! hybrid), as before
+        // the string constructor dereferences its input, so a null username reaching GssapiSecurityCredential.Acquire
+        // still throws NullReferenceException (SecurityContextFactory passes authorizationId!), as before
         Record.Exception(() => new GssInputBuffer((string)null)).Should().BeOfType<NullReferenceException>();
 
         // an output buffer that libgssapi never filled reads as an empty (non-null) array and releases nothing

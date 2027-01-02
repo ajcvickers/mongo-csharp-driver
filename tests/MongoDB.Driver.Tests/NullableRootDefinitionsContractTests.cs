@@ -34,7 +34,7 @@ using Xunit;
 
 namespace MongoDB.Driver.Tests;
 
-// Contract tests for the nullable rollout of the MongoDB.Driver root definitions and builders (Pass 1k):
+// Contract tests for the nullable rollout of the MongoDB.Driver root definitions and builders:
 // annotations that encode a deliberate decision must be visible to consumers through reflection. These tests
 // never connect to a server and do not register anything in the global serializer registry (class-map
 // serializers are built directly; BsonClassMap.Freeze may register the object class map, which is harmless
@@ -214,7 +214,7 @@ public class NullableRootDefinitionsContractTests
         args.WithNewDocumentType(Int32Serializer.Instance).DocumentSerializer.Should().BeSameAs(Int32Serializer.Instance);
         args.GetSerializer<int>().Should().NotBeNull();
 
-        // default(struct) does not count (decision row 80): its reference members read null
+        // default(struct) does not count: its reference members read null
         var defaultArgs = default(RenderArgs<BsonDocument>);
         defaultArgs.DocumentSerializer.Should().BeNull();
         defaultArgs.SerializerRegistry.Should().BeNull();
@@ -406,7 +406,7 @@ public class NullableRootDefinitionsContractTests
     public void FieldValueSerializerHelper_IEnumerableSerializer_maps_null_to_bson_null()
     {
         var type = typeof(FieldValueSerializerHelper.IEnumerableSerializer<int>);
-        BaseTypeFlag(type, 1).Should().Be(2, "SerializerBase<IEnumerable<TItem>?> (row 3: null serializes as BSON null)");
+        BaseTypeFlag(type, 1).Should().Be(2, "SerializerBase<IEnumerable<TItem>?> (null serializes as BSON null)");
         Param(Constructor(type, typeof(IBsonSerializer<int>)), 0).ReadState.Should().Be(NullabilityState.NotNull);
         Param(Method(type, "Serialize", typeof(BsonSerializationContext), typeof(BsonSerializationArgs), typeof(IEnumerable<int>)), 2).ReadState.Should().Be(NullabilityState.Nullable);
         Param(Method(type, "Equals", typeof(object)), 0).ReadState.Should().Be(NullabilityState.Nullable);
@@ -609,7 +609,7 @@ public class NullableRootDefinitionsContractTests
         AssertThrowsArgumentNull("resultSerializer", () => new RenderedCommand<BsonDocument>(new BsonDocument(), null));
     }
 
-    // ---- Task 2: definition base types ----
+    // ---- Definition base types ----
 
     // Sweeps every public/protected constructor, method (including operators) and property declared on the
     // (open generic) type: each parameter and return whose type is neither a value type nor a bare type
@@ -1033,7 +1033,7 @@ public class NullableRootDefinitionsContractTests
         PipelineDefinition<BsonDocument, BsonDocument> fromStageList = new List<IPipelineStageDefinition> { new BsonDocumentPipelineStageDefinition<BsonDocument, BsonDocument>(limit) };
         fromStageList.Should().BeOfType<PipelineStagePipelineDefinition<BsonDocument, BsonDocument>>();
 
-        // the optional output serializer is returned as is (row 77); render falls back to the registry
+        // the optional output serializer is returned as is; render falls back to the registry
         var bsonDocumentStages = new BsonDocumentStagePipelineDefinition<BsonDocument, BsonDocument>(new[] { limit });
         bsonDocumentStages.OutputSerializer.Should().BeNull();
         bsonDocumentStages.Render(args).OutputSerializer.Should().NotBeNull();
@@ -1068,7 +1068,7 @@ public class NullableRootDefinitionsContractTests
         AssertThrowsArgumentNull("obj", () => WriteModel<BsonDocument>.FromCore(new UpdateRequest(UpdateType.Unknown, obj, new BsonDocumentWrapper(null)) { IsMulti = true }));
     }
 
-    // ---- Task 3: Builders entry point and the sort, index-keys and set-fields builders ----
+    // ---- Builders entry point and the sort, index-keys and set-fields builders ----
 
     private static bool IsObjectSelector(Type type) =>
         type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Expression<>) &&
@@ -1076,7 +1076,7 @@ public class NullableRootDefinitionsContractTests
         func.GetGenericArguments()[1] == typeof(object);
 
     // Every public Expression<Func<TDocument, object>> parameter declared on the type is a non-null expression whose
-    // selector result is object? (decision row 89: only the member path is rendered, the value is never evaluated).
+    // selector result is object? (only the member path is rendered, the value is never evaluated).
     // `object` is not a type parameter, so its state is assertable. Returns the number of selectors checked.
     private static int AssertObjectSelectors(Type type)
     {
@@ -1213,7 +1213,7 @@ public class NullableRootDefinitionsContractTests
         AssertThrowsArgumentNull("expression", () => Builders<BsonDocument>.SetFields.Set((Expression<Func<BsonDocument, int>>)null, 1));
     }
 
-    // ---- Task 4: filter definition builder ----
+    // ---- Filter definition builder ----
 
     private static bool IsSelector(Type type, Func<Type, bool> isResult) =>
         type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Expression<>) &&
@@ -1221,7 +1221,7 @@ public class NullableRootDefinitionsContractTests
         isResult(func.GetGenericArguments()[1]);
 
     // Every public selector parameter whose result type matches is a non-null expression with a nullable result
-    // (decision U2: fixed reference result types, like the object? selectors of row 89). Returns the count.
+    // (fixed reference result types, like the object? selectors). Returns the count.
     private static int AssertNullableResultSelectors(Type type, Func<Type, bool> isResult)
     {
         var count = 0;
@@ -1243,7 +1243,7 @@ public class NullableRootDefinitionsContractTests
     // Walks the nested type arguments and array elements of every public parameter and return declared on the type
     // (AssertTypedSweep covers the top level): every nested node that is neither a value type nor a bare type
     // parameter must be NotNull, except the result of an Expression<Func<..., TResult>> selector, which must be
-    // Nullable (decisions U1/U2). This pins, for example, the string type argument of FieldDefinition<TDocument, string>
+    // Nullable. This pins, for example, the string type argument of FieldDefinition<TDocument, string>
     // and the element type of IEnumerable<string>? selector results. Returns the number of NotNull nodes checked.
     private static int AssertNestedTypeArguments(Type type)
     {
@@ -1301,7 +1301,7 @@ public class NullableRootDefinitionsContractTests
         AssertObjectSelectors(type).Should().Be(24);
         AssertNullableResultSelectors(type, t => t == typeof(string)).Should().Be(8);
         AssertNullableResultSelectors(type, IsEnumerable).Should().Be(15);
-        // nested type arguments: the string/IEnumerable<string> argument of the typed twins (row 115), the string element of the
+        // nested type arguments: the string/IEnumerable<string> argument of the typed twins, the string element of the
         // IEnumerable<string>? selector results, the Func of every selector and the reference elements of the shells are NotNull
         AssertNestedTypeArguments(type).Should().Be(NestedFilterCount);
 
@@ -1437,7 +1437,7 @@ public class NullableRootDefinitionsContractTests
     [Fact]
     public void FilterDefinitionBuilder_StringIn_null_elements_throw_at_render()
     {
-        // extends the 1j pin (a null string value): a null element takes the same BsonString conversion (decision U4: unchanged)
+        // extends the pin for a null string value: a null element takes the same BsonString conversion (unchanged)
         var args = BsonDocumentArgs();
         var filter = Builders<BsonDocument>.Filter;
         var stringInWithNullElement = filter.StringIn("f", "a", null);
@@ -1453,9 +1453,9 @@ public class NullableRootDefinitionsContractTests
         AssertThrowsArgumentNull("values", () => filter.AnyStringNin("f", (StringOrRegularExpression[])null));
     }
 
-    // ---- Task 5: update definition builder ----
+    // ---- Update definition builder ----
 
-    private const int NestedFilterCount = 110; // counted at Task 4 HEAD (76cb27e454), unchanged
+    private const int NestedFilterCount = 110;
     private const int NestedUpdateExtensionsCount = 23; // 22 selector Funcs + the PullFilter predicate Func
     private const int NestedUpdateBuilderCount = 25; // the same 23 + the two Combine elements
 
@@ -1516,7 +1516,7 @@ public class NullableRootDefinitionsContractTests
         update.AddToSet(x => x.Values, 1).Render(docArgs).Should().Be(BsonDocument.Parse("{ $addToSet : { Values : 1 } }"));
         update.Pull(x => x.Values, 1).Render(docArgs).Should().Be(BsonDocument.Parse("{ $pull : { Values : 1 } }"));
 
-        // the object? selectors (U1) and IEnumerable<TItem>? selectors (U2) render member paths
+        // the object? selectors and IEnumerable<TItem>? selectors render member paths
         update.Unset(x => x.Name).Render(docArgs).Should().Be(BsonDocument.Parse("{ $unset : { n : 1 } }"));
         update.CurrentDate(x => x.Name).Render(docArgs).Should().Be(BsonDocument.Parse("{ $currentDate : { n : true } }"));
         update.PopFirst(x => x.Values).Render(docArgs).Should().Be(BsonDocument.Parse("{ $pop : { Values : -1 } }"));
@@ -1586,7 +1586,7 @@ public class NullableRootDefinitionsContractTests
         Record.Exception(() => update.Combine(update.Pipeline(pipeline), update.Set("b", 1))).Should().BeOfType<InvalidOperationException>();
     }
 
-    // ---- Task 6: projection definition builder ----
+    // ---- Projection definition builder ----
 
     private const int NestedProjectionExtensionsCount = 16; // 15 selector Funcs + the ElemMatch predicate Func
     private const int NestedProjectionBuilderCount = 19; // 16 selector Funcs (incl. 8 generic Meta*) + the ElemMatch predicate Func + the two Combine elements
@@ -1631,7 +1631,7 @@ public class NullableRootDefinitionsContractTests
         var findArgs = docArgs with { RenderForFind = true };
         var projection = Builders<Doc>.Projection;
 
-        // the object? selectors (U1) render member paths, including over a nullable member
+        // the object? selectors render member paths, including over a nullable member
         projection.Include(x => x.Name).Render(docArgs).Should().Be(BsonDocument.Parse("{ n : 1 }"));
         projection.Exclude(x => x.Name).Render(docArgs).Should().Be(BsonDocument.Parse("{ n : 0 }"));
         projection.Include(x => x.Name).Exclude("_id").Render(docArgs).Should().Be(BsonDocument.Parse("{ n : 1, _id : 0 }"));
@@ -1684,7 +1684,7 @@ public class NullableRootDefinitionsContractTests
         var args = BsonDocumentArgs();
         var projection = Builders<BsonDocument>.Projection;
 
-        // ElemMatch: the IEnumerable<TItem>? selectors (U2) render member paths; a field without a field serializer falls back to the registry
+        // ElemMatch: the IEnumerable<TItem>? selectors render member paths; a field without a field serializer falls back to the registry
         Builders<Doc>.Projection.ElemMatch(x => x.Values, v => v > 1).Render(DocArgs())["Values"].AsBsonDocument.Names.Should().Equal("$elemMatch");
         Builders<Doc>.Projection.ElemMatch(x => x.Values, (FilterDefinition<int>)"{ $gt : 1 }").Render(DocArgs()).Should().Be(BsonDocument.Parse("{ Values : { $elemMatch : { $gt : 1 } } }"));
         projection.ElemMatch<BsonDocument>("a", "{ b : 1 }").Render(args).Should().Be(BsonDocument.Parse("{ a : { $elemMatch : { b : 1 } } }"));
@@ -1715,7 +1715,7 @@ public class NullableRootDefinitionsContractTests
         AssertThrowsArgumentNull("projections", () => projection.Combine((IEnumerable<ProjectionDefinition<BsonDocument>>)null));
     }
 
-    // ---- Task 7: pipeline stage and pipeline definition builders ----
+    // ---- Pipeline stage and pipeline definition builders ----
 
     // nested NotNull nodes: 40 selector Funcs, 2 Expression elements (Densify), 18 BsonDocument and 3 BsonValue type arguments,
     // 6 pipeline, 4 facet and 3 field elements, 4 string map keys, 6 ISetWindowFieldsPartition, 3 IGrouping and 1 AggregateBucketAutoResultId
@@ -1825,7 +1825,7 @@ public class NullableRootDefinitionsContractTests
     {
         var type = typeof(PipelineStageDefinitionBuilder);
         AssertTypedSweep(type, s_stageBuilderNullable);
-        AssertObjectSelectors(type).Should().Be(7); // Densify x2, Lookup x3, Unwind x2 (U1)
+        AssertObjectSelectors(type).Should().Be(7); // Densify x2, Lookup x3, Unwind x2
         AssertDensifyElementSelectors(type); // + the 2 element selectors of the Densify partitionByFields shells
         // nested type arguments and elements: the shell elements (facets, fields, pipelines, the tuple pipelines), the
         // string keys of the pipeline/weight maps, the fixed type arguments and every selector Func are NotNull
@@ -1856,11 +1856,11 @@ public class NullableRootDefinitionsContractTests
     {
         var type = typeof(PipelineDefinitionBuilder);
         AssertTypedSweep(type, PipelineBuilderNullable());
-        AssertObjectSelectors(type).Should().Be(7); // Densify x2, Lookup x3, Unwind x2 (U1)
-        AssertDensifyElementSelectors(type); // + the 2 element selectors (9 in all, the plan's count)
+        AssertObjectSelectors(type).Should().Be(7); // Densify x2, Lookup x3, Unwind x2
+        AssertDensifyElementSelectors(type); // + the 2 element selectors (9 in all)
         AssertNestedTypeArguments(type).Should().Be(NestedPipelineBuilderCount);
 
-        // the public pipeline classes store an optional output (or input) serializer and return it as is (row 106)
+        // the public pipeline classes store an optional output (or input) serializer and return it as is
         AssertTypedSweep(typeof(AppendedStagePipelineDefinition<,,>), ".ctor(PipelineDefinition`2,PipelineStageDefinition`2,IBsonSerializer`1).outputSerializer", "OutputSerializer");
         AssertTypedSweep(typeof(EmptyPipelineDefinition<>), ".ctor(IBsonSerializer`1).inputSerializer", "OutputSerializer");
         AssertTypedSweep(typeof(PrependedStagePipelineDefinition<,,>), ".ctor(PipelineStageDefinition`2,PipelineDefinition`2,IBsonSerializer`1).outputSerializer", "OutputSerializer");
@@ -1974,7 +1974,7 @@ public class NullableRootDefinitionsContractTests
     public void Lookup_and_GraphLookup_TAs_constraints_are_nullable()
     {
         // where TAs : IEnumerable<TAsElement>? (or IEnumerable<TFrom>?): a nullable as member (List<Other>? Others)
-        // binds without CS8631/CS8621, as before the pass. Annotation-only: the as selector or field is only rendered
+        // binds without CS8631/CS8621, as before the annotations. Annotation-only: the as selector or field is only rendered
         // as a field name, so behavior is unchanged (pinned by the GraphLookup/Lookup renders in
         // PipelineStageDefinitionBuilder_optional_options_behavior).
         foreach (var type in new[] { typeof(PipelineStageDefinitionBuilder), typeof(PipelineDefinitionBuilder) })

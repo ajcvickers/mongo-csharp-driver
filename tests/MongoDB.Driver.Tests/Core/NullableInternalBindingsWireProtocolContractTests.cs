@@ -41,8 +41,8 @@ using Xunit;
 
 namespace MongoDB.Driver.Tests.Core;
 
-// Contract tests for the nullable rollout of the Driver's internal Core/Bindings and Core/WireProtocol types
-// (Pass 2d): annotations that encode a deliberate decision must be visible through reflection. Every type here is
+// Contract tests for the nullable rollout of the Driver's internal Core/Bindings and Core/WireProtocol types:
+// annotations that encode a deliberate decision must be visible through reflection. Every type here is
 // internal (reached through the test project's InternalsVisibleTo, or through BindingFlags.NonPublic for private
 // members). These tests never connect to a server, never open a socket, a connection or a channel, and register
 // nothing globally.
@@ -296,11 +296,11 @@ public class NullableInternalBindingsWireProtocolContractTests
         return nested;
     }
 
-    // ---- Task 1: wire message model and encoder contracts ----
+    // ---- wire message model and encoder contracts ----
 
-    // every type declared in the 17 Task 1 files (CommandMessageSection.cs declares PayloadType and the eight section
+    // every type declared in the 17 source files of this area (CommandMessageSection.cs declares PayloadType and the eight section
     // types; MessageEncoderSettings.cs also declares MessageEncoderSettingsName)
-    private static Type[] Task1Types() => new[]
+    private static Type[] WireMessageTypes() => new[]
     {
         typeof(CommandResponseHandling), typeof(CursorBatch<>), typeof(MongoDBMessage), typeof(CommandMessage),
         typeof(PayloadType), typeof(CommandMessageSection), typeof(Type0CommandMessageSection), typeof(Type0CommandMessageSection<>),
@@ -311,11 +311,11 @@ public class NullableInternalBindingsWireProtocolContractTests
         typeof(MessageEncoderSettingsName), typeof(MessageEncoderSettings), typeof(Opcode), typeof(OpMsgFlags)
     };
 
-    // the nullable reference positions (D6): a type-0 section carries a database namespace and a session id only on
+    // the nullable reference positions: a type-0 section carries a database namespace and a session id only on
     // requests (replies and the decrypted reply have neither); most request creators set no post-write action; the read
     // side of a compressed message has no original message stream; a cursor batch has a post-batch resume token only
     // for change streams; default(CommandMessageDisposer) has no message
-    private static readonly string[] s_task1Nullable =
+    private static readonly string[] s_wireMessageNullable =
     {
         "CursorBatch`1._postBatchResumeToken", "CursorBatch`1.PostBatchResumeToken", "CursorBatch`1..ctor(postBatchResumeToken)",
         "Type0CommandMessageSection.DatabaseNamespace", "Type0CommandMessageSection.SessionId",
@@ -326,9 +326,9 @@ public class NullableInternalBindingsWireProtocolContractTests
         "CommandMessageDisposer._message", "CommandMessageDisposer..ctor(message)"
     };
 
-    // nested nullable positions: the client bulk write ids map stores SetDocumentIdIfMissing's object? result (D6), and
-    // the message encoder settings values are object? (D7)
-    private static readonly string[] s_task1NullableNested =
+    // nested nullable positions: the client bulk write ids map stores SetDocumentIdIfMissing's object? result, and
+    // the message encoder settings values are object?
+    private static readonly string[] s_wireMessageNullableNested =
     {
         "ClientBulkWriteOpsCommandMessageSection.IdsMap nested Object is Nullable",
         "ClientBulkWriteOpsCommandMessageSection..ctor(idsMap) nested Object is Nullable",
@@ -337,14 +337,14 @@ public class NullableInternalBindingsWireProtocolContractTests
     };
 
     [Fact]
-    public void Task1_reflection_sweep()
+    public void WireMessage_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(Task1Types(), s_task1Nullable, failures);
+        var visited = SweepAll(WireMessageTypes(), s_wireMessageNullable, failures);
 
-        failures.Should().BeEquivalentTo(s_task1NullableNested);
-        s_task1Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task1Nullable.Contains(key)).Should().HaveCount(s_task1Nullable.Length);
+        failures.Should().BeEquivalentTo(s_wireMessageNullableNested);
+        s_wireMessageNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_wireMessageNullable.Contains(key)).Should().HaveCount(s_wireMessageNullable.Length);
         visited.Should().HaveCount(91); // every reference position of the 25 types (independent of the annotations), counted by hand:
         // CursorBatch 7, MongoDBMessage 2, CommandMessage 6, Type0CommandMessageSection 8, Type0CommandMessageSection`1 4,
         // BatchableCommandMessageSection 2, Type1CommandMessageSection 8, Type1CommandMessageSection`1 7,
@@ -355,9 +355,9 @@ public class NullableInternalBindingsWireProtocolContractTests
     }
 
     [Fact]
-    public void Task1_pins()
+    public void WireMessage_pins()
     {
-        // D6: the type-0 section's database namespace and session id are optional on both constructors; the document and
+        // the type-0 section's database namespace and session id are optional on both constructors; the document and
         // its serializer are guarded
         foreach (var type in new[] { typeof(Type0CommandMessageSection), typeof(Type0CommandMessageSection<>) })
         {
@@ -369,7 +369,7 @@ public class NullableInternalBindingsWireProtocolContractTests
         Property(typeof(Type0CommandMessageSection), "Document").ReadState.Should().Be(NullabilityState.NotNull);
         Property(typeof(Type0CommandMessageSection), "DocumentSerializer").ReadState.Should().Be(NullabilityState.NotNull);
 
-        // D10: TDocument stays unconstrained and Document bare (raw flag: not annotated, no '?')
+        // TDocument stays unconstrained and Document bare (raw flag: not annotated, no '?')
         var type0Document = typeof(Type0CommandMessageSection<>).GetProperty("Document", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
         NullableFlag(type0Document, 0).Should().Be(1);
         typeof(Type0CommandMessageSection<>).GetGenericArguments().Single().GenericParameterAttributes.Should().Be(GenericParameterAttributes.None);
@@ -382,11 +382,11 @@ public class NullableInternalBindingsWireProtocolContractTests
         type1Parameter.GenericParameterAttributes.Should().Be(GenericParameterAttributes.ReferenceTypeConstraint);
         NullableFlag(type1Parameter.CustomAttributes, type1Parameter, 0).Should().Be(1);
 
-        // D6: the client bulk write ids map values are object? (SetDocumentIdIfMissing's result)
+        // the client bulk write ids map values are object? (SetDocumentIdIfMissing's result)
         GenericArgumentStates(Property(typeof(ClientBulkWriteOpsCommandMessageSection), "IdsMap")).Should().Equal(NullabilityState.NotNull, NullabilityState.Nullable);
         GenericArgumentStates(Param(typeof(ClientBulkWriteOpsCommandMessageSection).GetConstructors().Single(), "idsMap")).Should().Equal(NullabilityState.NotNull, NullabilityState.Nullable);
 
-        // D6: the post-write action (read with ?.Invoke by the encoder), the compressed message's original stream (null on
+        // the post-write action (read with ?.Invoke by the encoder), the compressed message's original stream (null on
         // the read side), the post-batch resume token and the disposer's message
         Property(typeof(RequestCommandMessage), "PostWriteAction").ReadState.Should().Be(NullabilityState.Nullable);
         Property(typeof(RequestCommandMessage), "PostWriteAction").WriteState.Should().Be(NullabilityState.Nullable);
@@ -412,7 +412,7 @@ public class NullableInternalBindingsWireProtocolContractTests
         Return(Methods(typeof(IEncodableMessage), "GetEncoder").Single()).ReadState.Should().Be(NullabilityState.NotNull);
         AssertParameters(Methods(typeof(ICommandMessageSectionFormatter<>), "FormatSection").Single());
 
-        // D7: the settings values are object?; Add<T> and GetOrDefault<T> stay unconstrained with bare T (raw flags)
+        // the settings values are object?; Add<T> and GetOrDefault<T> stay unconstrained with bare T (raw flags)
         GenericArgumentStates(Field(typeof(MessageEncoderSettings), "_settings")).Should().Equal(NullabilityState.NotNull, NullabilityState.Nullable);
         GenericArgumentStates(Return(Methods(typeof(MessageEncoderSettings), "GetEnumerator").Single(m => m.IsPublic)))
             .Should().Equal(NullabilityState.NotNull, NullabilityState.NotNull, NullabilityState.Nullable);
@@ -431,7 +431,7 @@ public class NullableInternalBindingsWireProtocolContractTests
     }
 
     [Fact]
-    public void Task1_interface_parity()
+    public void WireMessage_interface_parity()
     {
         AssertInterfaceParity(typeof(MongoDBMessage), typeof(IEncodableMessage));
         AssertInterfaceParity(typeof(CommandMessage), typeof(IEncodableMessage));
@@ -495,11 +495,11 @@ public class NullableInternalBindingsWireProtocolContractTests
         clone.Should().ContainSingle().Which.Should().Be(new KeyValuePair<string, object>("k", null));
     }
 
-    // ---- Task 2: binary encoders, section formatters and CSFLE field cryptors ----
+    // ---- binary encoders, section formatters and CSFLE field cryptors ----
 
-    // every type declared in the 9 Task 2 files (CommandMessageBinaryEncoder.cs also declares the private nested
+    // every type declared in the 9 source files of this area (CommandMessageBinaryEncoder.cs also declares the private nested
     // PostProcessor)
-    private static Type[] Task2Types() => new[]
+    private static Type[] BinaryEncoderTypes() => new[]
     {
         typeof(MessageBinaryEncoderBase), typeof(Type0SectionFormatter), typeof(Type1SectionFormatter),
         typeof(ClientBulkWriteOpsSectionFormatter), typeof(CommandMessageBinaryEncoder),
@@ -507,11 +507,11 @@ public class NullableInternalBindingsWireProtocolContractTests
         typeof(BinaryMessageEncoderFactory), typeof(CommandMessageFieldEncryptor), typeof(CommandMessageFieldDecryptor)
     };
 
-    // the nullable reference positions: D8, the encoder settings (every reader tests them for null; the handshake,
+    // the nullable reference positions: the encoder settings (every reader tests them for null; the handshake,
     // heartbeat and getLastError protocols pass none) and the factory's compressor source (null on the send path and in
-    // the CSFLE encryptor); D9, the formatter state that Dispose nulls (_nsInfoMemoryStream, _nsInfoWriter) or that
+    // the CSFLE encryptor); the formatter state that Dispose nulls (_nsInfoMemoryStream, _nsInfoWriter) or that
     // FormatSection assigns (_serializerRegistry, _idsMap), and the optional model parts that the Write* helpers test
-    private static readonly string[] s_task2Nullable =
+    private static readonly string[] s_binaryEncoderNullable =
     {
         "MessageBinaryEncoderBase._encoderSettings", "MessageBinaryEncoderBase..ctor(encoderSettings)",
         "CommandMessageBinaryEncoder..ctor(encoderSettings)",
@@ -524,21 +524,21 @@ public class NullableInternalBindingsWireProtocolContractTests
         "ClientBulkWriteOpsSectionFormatter.WriteHint(hint)", "ClientBulkWriteOpsSectionFormatter.WriteSort(sortDefinition)"
     };
 
-    // nested nullable position: the formatter's ids map stores SetDocumentIdIfMissing's object? result (D6)
-    private static readonly string[] s_task2NullableNested =
+    // nested nullable position: the formatter's ids map stores SetDocumentIdIfMissing's object? result
+    private static readonly string[] s_binaryEncoderNullableNested =
     {
         "ClientBulkWriteOpsSectionFormatter._idsMap nested Object is Nullable"
     };
 
     [Fact]
-    public void Task2_reflection_sweep()
+    public void BinaryEncoder_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(Task2Types(), s_task2Nullable, failures);
+        var visited = SweepAll(BinaryEncoderTypes(), s_binaryEncoderNullable, failures);
 
-        failures.Should().BeEquivalentTo(s_task2NullableNested);
-        s_task2Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task2Nullable.Contains(key)).Should().HaveCount(s_task2Nullable.Length);
+        failures.Should().BeEquivalentTo(s_binaryEncoderNullableNested);
+        s_binaryEncoderNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_binaryEncoderNullable.Contains(key)).Should().HaveCount(s_binaryEncoderNullable.Length);
         visited.Should().HaveCount(137); // every reference position of the 10 types (independent of the annotations), counted by hand:
         // MessageBinaryEncoderBase 7, Type0SectionFormatter 2, Type1SectionFormatter 2, ClientBulkWriteOpsSectionFormatter 43
         // (the two WriteUpdate overloads share their keys), CommandMessageBinaryEncoder 23, PostProcessor 4,
@@ -547,9 +547,9 @@ public class NullableInternalBindingsWireProtocolContractTests
     }
 
     [Fact]
-    public void Task2_pins()
+    public void BinaryEncoder_pins()
     {
-        // D8: the encoder settings are optional on every encoder and on the factory; the stream is guarded, and so is the
+        // the encoder settings are optional on every encoder and on the factory; the stream is guarded, and so is the
         // compressed encoder's compressor source, while the factory's source is optional (null on the send path and in the
         // CSFLE encryptor, which only request the command encoder)
         AssertParameters(typeof(MessageBinaryEncoderBase).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single(), "encoderSettings");
@@ -569,7 +569,7 @@ public class NullableInternalBindingsWireProtocolContractTests
             AssertParameters(Methods(type, "WriteMessage").Single());
         }
 
-        // D9: Dispose nulls the nsInfo stream and writer; FormatSection assigns the serializer registry and the ids map,
+        // Dispose nulls the nsInfo stream and writer; FormatSection assigns the serializer registry and the ids map,
         // which the IBulkWriteModelRenderer callbacks (invoked by model.Render from inside FormatSection) read
         foreach (var name in new[] { "_nsInfoMemoryStream", "_nsInfoWriter", "_serializerRegistry", "_idsMap" })
         {
@@ -578,7 +578,7 @@ public class NullableInternalBindingsWireProtocolContractTests
 
         GenericArgumentStates(Field(typeof(ClientBulkWriteOpsSectionFormatter), "_idsMap")).Should().Equal(NullabilityState.NotNull, NullabilityState.Nullable);
 
-        // D9 (P3): the four Write* helpers test the optional model part they write
+        // the four Write* helpers test the optional model part they write
         AssertParameters(Methods(typeof(ClientBulkWriteOpsSectionFormatter), "WriteHint").Single(), "hint");
         AssertParameters(Methods(typeof(ClientBulkWriteOpsSectionFormatter), "WriteCollation").Single(), "collation");
         AssertParameters(Methods(typeof(ClientBulkWriteOpsSectionFormatter), "WriteSort").Single(), "sortDefinition");
@@ -596,7 +596,7 @@ public class NullableInternalBindingsWireProtocolContractTests
     }
 
     [Fact]
-    public void Task2_interface_parity()
+    public void BinaryEncoder_interface_parity()
     {
         AssertInterfaceParity(typeof(CommandMessageBinaryEncoder), typeof(IMessageEncoder));
         AssertInterfaceParity(typeof(CompressedMessageBinaryEncoder), typeof(IMessageEncoder));
@@ -640,7 +640,7 @@ public class NullableInternalBindingsWireProtocolContractTests
         section.Document.Equals(document).Should().BeTrue();
         stream.Position.Should().Be(stream.Length);
 
-        // D8: a factory without a compressor source cannot create the compressed encoder (the null-source creators only
+        // a factory without a compressor source cannot create the compressed encoder (the null-source creators only
         // request the command encoder)
         var exception = Record.Exception(() => new BinaryMessageEncoderFactory(stream, null).GetCompressedMessageEncoder());
         exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("compressorSource");
@@ -692,23 +692,23 @@ public class NullableInternalBindingsWireProtocolContractTests
         documentFieldDecryptor.Verify(d => d.DecryptFieldsAsync(It.Is<byte[]>(b => b.SequenceEqual(encryptedBytes)), CancellationToken.None), Times.Once);
     }
 
-    // ---- Task 3: command wire protocol and channel contracts ----
+    // ---- command wire protocol and channel contracts ----
 
-    // every type declared in the 3 Task 3 files (IWireProtocol.cs declares the non-generic and the generic interface,
+    // every type declared in the 3 source files of this area (IWireProtocol.cs declares the non-generic and the generic interface,
     // IChannel.cs also declares IChannelHandle)
-    private static Type[] Task3Types() => new[]
+    private static Type[] WireProtocolTypes() => new[]
     {
         typeof(IWireProtocol), typeof(IWireProtocol<>), typeof(CommandWireProtocol<>), typeof(IChannel), typeof(IChannelHandle)
     };
 
-    // the nullable reference positions: D1, the IChannel.Command inputs that product callers pass as null (the read
+    // the nullable reference positions: the IChannel.Command inputs that product callers pass as null (the read
     // preference of killCursors, the command payloads and post-write action of every non-batched command, the encoder
-    // settings of endSessions); D4, the protocol's optional collaborators (no encoder settings and no Stable API on the
+    // settings of endSessions); the protocol's optional collaborators (no encoder settings and no Stable API on the
     // handshake, heartbeat, getLastError and authentication protocols; no cluster clock, read preference, payloads or
     // post-write action from the short constructors) and the streamable state's connection id (null before the first
-    // execution); D2, the connection description (null during the handshake inside Open) carried by the private helpers;
+    // execution); the connection description (null during the handshake inside Open) carried by the private helpers;
     // the request message of the send helpers (null on the moreToCome path)
-    private static readonly string[] s_task3Nullable =
+    private static readonly string[] s_wireProtocolNullable =
     {
         "IChannel.Command(readPreference)", "IChannel.Command(commandPayloads)", "IChannel.Command(postWriteAction)",
         "IChannel.Command(messageEncoderSettings)",
@@ -728,14 +728,14 @@ public class NullableInternalBindingsWireProtocolContractTests
     };
 
     [Fact]
-    public void Task3_reflection_sweep()
+    public void WireProtocol_reflection_sweep()
     {
         var failures = new List<string>();
-        var visited = SweepAll(Task3Types(), s_task3Nullable, failures, arityKeyed: new[] { "CommandWireProtocol`1..ctor" });
+        var visited = SweepAll(WireProtocolTypes(), s_wireProtocolNullable, failures, arityKeyed: new[] { "CommandWireProtocol`1..ctor" });
 
         failures.Should().BeEmpty();
-        s_task3Nullable.Should().OnlyContain(key => visited.Contains(key));
-        visited.Where(key => s_task3Nullable.Contains(key)).Should().HaveCount(s_task3Nullable.Length);
+        s_wireProtocolNullable.Should().OnlyContain(key => visited.Contains(key));
+        visited.Where(key => s_wireProtocolNullable.Contains(key)).Should().HaveCount(s_wireProtocolNullable.Length);
         visited.Should().HaveCount(106); // every reference position of the 5 types (independent of the annotations), counted by hand:
         // IWireProtocol 5, IWireProtocol`1 5 (the bare TResult result is skipped), IChannel 19 (2 properties, 8 + 9 method
         // positions), IChannelHandle 1, CommandWireProtocol`1 76 (13 fields, 20 constructor positions, 43 method positions;
@@ -743,9 +743,9 @@ public class NullableInternalBindingsWireProtocolContractTests
     }
 
     [Fact]
-    public void Task3_pins()
+    public void WireProtocol_pins()
     {
-        // D3: the command result is nullable, because CommandResponseHandling.NoResponseExpected (unacknowledged writes)
+        // the command result is nullable, because CommandResponseHandling.NoResponseExpected (unacknowledged writes)
         // returns default; bare type parameters, so the raw flag (2: annotated with '?'), position 1 for Task<T?>
         foreach (var type in new[] { typeof(IWireProtocol<>), typeof(CommandWireProtocol<>) })
         {
@@ -765,8 +765,8 @@ public class NullableInternalBindingsWireProtocolContractTests
         NullableFlag(Methods(typeof(ServerChannel), "ExecuteProtocol").Single().ReturnParameter, 0).Should().Be(2);
         NullableFlag(Methods(typeof(ServerChannel), "ExecuteProtocolAsync").Single().ReturnParameter, 1).Should().Be(2);
 
-        // D1: IChannel.Command(Async) take the same four optional inputs as ServerChannel; C6 keeps the connection
-        // description non-null (channels wrap opened connections)
+        // IChannel.Command(Async) take the same four optional inputs as ServerChannel; the connection
+        // description stays non-null (channels wrap opened connections)
         foreach (var name in new[] { "Command", "CommandAsync" })
         {
             AssertParameters(Methods(typeof(IChannel), name).Single(), "readPreference", "commandPayloads", "postWriteAction", "messageEncoderSettings");
@@ -776,7 +776,7 @@ public class NullableInternalBindingsWireProtocolContractTests
         Property(typeof(IChannel), "Connection").ReadState.Should().Be(NullabilityState.NotNull);
         Return(Methods(typeof(IChannelHandle), "Fork").Single()).ReadState.Should().Be(NullabilityState.NotNull);
 
-        // D4: the optional collaborators on the three constructors; session, namespace, command and serializer are guarded
+        // the optional collaborators on the three constructors; session, namespace, command and serializer are guarded
         var constructors = typeof(CommandWireProtocol<>).GetConstructors();
         AssertParameters(constructors.Single(c => c.GetParameters().Length == 6), "messageEncoderSettings", "serverApi");
         AssertParameters(constructors.Single(c => c.GetParameters().Length == 7), "messageEncoderSettings", "serverApi");
@@ -791,7 +791,7 @@ public class NullableInternalBindingsWireProtocolContractTests
             Field(typeof(CommandWireProtocol<>), name).ReadState.Should().Be(NullabilityState.NotNull, name);
         }
 
-        // D2: the private helpers carry the (possibly null) connection description; the send helpers take the (possibly
+        // the private helpers carry the (possibly null) connection description; the send helpers take the (possibly
         // null) request message; Execute(Async) take non-null inputs
         foreach (var name in new[] { "AddErrorLabelIfRequired", "CreateCommandMessage", "CreateSections", "CreateType0Section" })
         {
@@ -810,7 +810,7 @@ public class NullableInternalBindingsWireProtocolContractTests
     }
 
     [Fact]
-    public void Task3_interface_parity()
+    public void WireProtocol_interface_parity()
     {
         AssertInterfaceParity(typeof(CommandWireProtocol<BsonDocument>), typeof(IWireProtocol<BsonDocument>));
         AssertInterfaceParity(typeof(ServerChannel), typeof(IChannelHandle));
@@ -821,7 +821,7 @@ public class NullableInternalBindingsWireProtocolContractTests
     [Fact]
     public async Task CommandWireProtocol_without_settings_or_server_api_runs_on_a_connection_without_a_description()
     {
-        // D2/D4: the handshake shape (HelloHelper.CreateProtocol, getLastError, authentication): no encoder settings, no
+        // the handshake shape (HelloHelper.CreateProtocol, getLastError, authentication): no encoder settings, no
         // Stable API, NoCoreSession, and a connection whose description is still null (Open has not assigned it)
         var sent = new List<RequestCommandMessage>();
         var connection = CreateConnectionWithoutDescription(sent);
@@ -852,7 +852,7 @@ public class NullableInternalBindingsWireProtocolContractTests
     [Fact]
     public async Task CommandWireProtocol_returns_null_without_receiving_when_no_response_is_expected()
     {
-        // D3: CommandResponseHandling.NoResponseExpected (unacknowledged writes) sends with moreToCome and returns default
+        // CommandResponseHandling.NoResponseExpected (unacknowledged writes) sends with moreToCome and returns default
         var sent = new List<RequestCommandMessage>();
         var connection = CreateConnectionWithoutDescription(sent);
         using var operationContext = new OperationContext(NoCoreSession.NewHandle());
@@ -897,11 +897,11 @@ public class NullableInternalBindingsWireProtocolContractTests
         return new ResponseCommandMessage(responseTo + 1, responseTo, new[] { new Type0CommandMessageSection<RawBsonDocument>(document, RawBsonDocumentSerializer.Instance) }, moreToCome: false);
     }
 
-    // ---- Task 4: channel sources, bindings and binding handles ----
+    // ---- channel sources, bindings and binding handles ----
 
-    // every type declared in the 14 Task 4 files (IBinding.cs declares the eight binding interfaces and
+    // every type declared in the 14 source files of this area (IBinding.cs declares the eight binding interfaces and
     // IMayUseSecondaryCriteria, IChannelSource.cs also declares IChannelSourceHandle)
-    private static Type[] Task4Types() => new[]
+    private static Type[] BindingTypes() => new[]
     {
         typeof(IBinding), typeof(IReadBinding), typeof(IWriteBinding), typeof(IReadWriteBinding), typeof(IReadBindingHandle),
         typeof(IWriteBindingHandle), typeof(IReadWriteBindingHandle), typeof(IMayUseSecondaryCriteria), typeof(IChannelSource),
@@ -912,14 +912,14 @@ public class NullableInternalBindingsWireProtocolContractTests
     };
 
     // the binding types that declare the IReadBinding and the IWriteBinding overloads
-    private static Type[] Task4ReadBindingTypes() => new[]
+    private static Type[] ReadBindingTypes() => new[]
     {
         typeof(IReadBinding), typeof(ChannelReadBinding), typeof(ChannelReadWriteBinding), typeof(SingleServerReadBinding),
         typeof(SingleServerReadWriteBinding), typeof(ReadPreferenceBinding), typeof(WritableServerBinding),
         typeof(EndTransactionReadWriteBinding), typeof(ReadBindingHandle), typeof(ReadWriteBindingHandle)
     };
 
-    private static Type[] Task4WriteBindingTypes() => new[]
+    private static Type[] WriteBindingTypes() => new[]
     {
         typeof(IWriteBinding), typeof(ChannelReadWriteBinding), typeof(SingleServerReadWriteBinding), typeof(WritableServerBinding),
         typeof(EndTransactionReadWriteBinding), typeof(ReadWriteBindingHandle)
@@ -927,18 +927,18 @@ public class NullableInternalBindingsWireProtocolContractTests
 
     // the GetWriteChannelSource(Async) overloads are keyed by arity: two of them take two parameters (deprioritizedServers
     // or mayUseSecondary) and two take deprioritizedServers
-    private static string[] Task4ArityKeyed() =>
-        Task4WriteBindingTypes().SelectMany(t => new[] { $"{t.Name}.GetWriteChannelSource", $"{t.Name}.GetWriteChannelSourceAsync" }).ToArray();
+    private static string[] BindingArityKeyed() =>
+        WriteBindingTypes().SelectMany(t => new[] { $"{t.Name}.GetWriteChannelSource", $"{t.Name}.GetWriteChannelSourceAsync" }).ToArray();
 
-    // the nullable reference positions: D11, the deprioritized servers of the two IReadBinding and four IWriteBinding
+    // the nullable reference positions: the deprioritized servers of the two IReadBinding and four IWriteBinding
     // overloads and of every implementer (ReadPreferenceBinding and WritableServerBinding pass null from their short
     // overloads, IClusterExtensions and the selector wrapping test it, the channel and single-server bindings ignore it);
-    // D13, EndTransactionReadWriteBinding's inner binding (null until first use and after RebuildInnerBinding); Pass 2e E5,
-    // the may-use-secondary criteria's read preferences (AggregateToCollectionOperation.MayUseSecondary carries the
+    // EndTransactionReadWriteBinding's inner binding (null until first use and after RebuildInnerBinding);
+    // and the may-use-secondary criteria's read preferences (AggregateToCollectionOperation.MayUseSecondary carries the
     // operation's optional read preference, null when none applies)
-    private static string[] Task4Nullable() =>
-        Task4ReadBindingTypes().SelectMany(t => new[] { $"{t.Name}.GetReadChannelSource(deprioritizedServers)", $"{t.Name}.GetReadChannelSourceAsync(deprioritizedServers)" })
-            .Concat(Task4WriteBindingTypes().SelectMany(t => new[]
+    private static string[] BindingNullable() =>
+        ReadBindingTypes().SelectMany(t => new[] { $"{t.Name}.GetReadChannelSource(deprioritizedServers)", $"{t.Name}.GetReadChannelSourceAsync(deprioritizedServers)" })
+            .Concat(WriteBindingTypes().SelectMany(t => new[]
             {
                 $"{t.Name}.GetWriteChannelSource/2(deprioritizedServers)", $"{t.Name}.GetWriteChannelSource/3(deprioritizedServers)",
                 $"{t.Name}.GetWriteChannelSourceAsync/2(deprioritizedServers)", $"{t.Name}.GetWriteChannelSourceAsync/3(deprioritizedServers)"
@@ -949,13 +949,13 @@ public class NullableInternalBindingsWireProtocolContractTests
             .ToArray();
 
     [Fact]
-    public void Task4_reflection_sweep()
+    public void Binding_reflection_sweep()
     {
-        var nullable = Task4Nullable();
-        nullable.Should().HaveCount(47).And.OnlyHaveUniqueItems(); // 6 interface positions + 38 implementer positions + _innerBinding + 2 criteria read preferences (2e E5)
+        var nullable = BindingNullable();
+        nullable.Should().HaveCount(47).And.OnlyHaveUniqueItems(); // 6 interface positions + 38 implementer positions + _innerBinding + 2 criteria read preferences
 
         var failures = new List<string>();
-        var visited = SweepAll(Task4Types(), nullable, failures, arityKeyed: Task4ArityKeyed());
+        var visited = SweepAll(BindingTypes(), nullable, failures, arityKeyed: BindingArityKeyed());
 
         failures.Should().BeEmpty();
         nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -970,11 +970,11 @@ public class NullableInternalBindingsWireProtocolContractTests
     }
 
     [Fact]
-    public void Task4_pins()
+    public void Binding_pins()
     {
-        // D11: the deprioritized servers are optional on every overload that takes them; the operation context and the
+        // the deprioritized servers are optional on every overload that takes them; the operation context and the
         // may-use-secondary criteria (RetryableWriteContext calls those overloads only with non-null criteria) are not
-        foreach (var type in Task4ReadBindingTypes().Concat(Task4WriteBindingTypes()).Distinct())
+        foreach (var type in ReadBindingTypes().Concat(WriteBindingTypes()).Distinct())
         {
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => m.Name.StartsWith("Get") && m.Name.Contains("ChannelSource")))
             {
@@ -984,14 +984,14 @@ public class NullableInternalBindingsWireProtocolContractTests
             }
         }
 
-        // Pass 2e E5: IMayUseSecondaryCriteria's read preferences are nullable (its only implementer,
+        // IMayUseSecondaryCriteria's read preferences are nullable (its only implementer,
         // AggregateToCollectionOperation.MayUseSecondary, carries the operation's optional read preference), so
         // WritableServerSelector reads ReadPreference with one '!' after CanUseSecondaries tested it for null
         Property(typeof(IMayUseSecondaryCriteria), "ReadPreference").ReadState.Should().Be(NullabilityState.Nullable);
         Property(typeof(IMayUseSecondaryCriteria), "EffectiveReadPreference").ReadState.Should().Be(NullabilityState.Nullable);
         Property(typeof(IMayUseSecondaryCriteria), "EffectiveReadPreference").WriteState.Should().Be(NullabilityState.Nullable);
 
-        // the channel sources and every Fork() are non-null; D12: ChannelReadWriteBinding guards its server and channel
+        // the channel sources and every Fork() are non-null; ChannelReadWriteBinding guards its server and channel
         Property(typeof(IChannelSource), "Server").ReadState.Should().Be(NullabilityState.NotNull);
         Property(typeof(IChannelSource), "ServerDescription").ReadState.Should().Be(NullabilityState.NotNull);
         Return(Methods(typeof(IChannelSource), "GetChannel").Single()).ReadState.Should().Be(NullabilityState.NotNull);
@@ -1005,7 +1005,7 @@ public class NullableInternalBindingsWireProtocolContractTests
         AssertParameters(typeof(ChannelReadBinding).GetConstructors().Single());
         AssertParameters(typeof(ChannelChannelSource).GetConstructors().Single());
 
-        // D13: the inner binding is nullable, and the private EnsureInnerBinding proves it non-null for the delegating reads
+        // the inner binding is nullable, and the private EnsureInnerBinding proves it non-null for the delegating reads
         Field(typeof(EndTransactionReadWriteBinding), "_innerBinding").ReadState.Should().Be(NullabilityState.Nullable);
         Methods(typeof(EndTransactionReadWriteBinding), "EnsureInnerBinding").Single().CustomAttributes
             .Where(a => a.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis")
@@ -1014,7 +1014,7 @@ public class NullableInternalBindingsWireProtocolContractTests
     }
 
     [Fact]
-    public void Task4_interface_parity()
+    public void Binding_interface_parity()
     {
         // the interfaces are annotated (oblivious positions on both sides would compare equal)
         Param(Methods(typeof(IWriteBinding), "GetWriteChannelSource").Single(m => m.GetParameters().Length == 3), "mayUseSecondary").ReadState.Should().Be(NullabilityState.NotNull);
@@ -1055,13 +1055,13 @@ public class NullableInternalBindingsWireProtocolContractTests
     [Fact]
     public void ChannelReadWriteBinding_guards_its_server_and_hands_out_sources_for_it_without_deprioritized_servers()
     {
-        // D12: the pinned server reaches a guarded constructor
+        // the pinned server reaches a guarded constructor
         var channel = new Mock<IChannelHandle>();
         channel.Setup(c => c.Fork()).Returns(channel.Object);
         var exception = Record.Exception(() => new ChannelReadWriteBinding(null, channel.Object));
         exception.Should().BeOfType<ArgumentNullException>().Which.ParamName.Should().Be("server");
 
-        // D11: a null deprioritizedServers is ignored; no network (the channel is a Moq handle whose Fork returns itself)
+        // a null deprioritizedServers is ignored; no network (the channel is a Moq handle whose Fork returns itself)
         var server = new Mock<IServer>().Object;
         using var operationContext = new OperationContext(NoCoreSession.NewHandle());
         using var binding = new ChannelReadWriteBinding(server, channel.Object);
@@ -1095,7 +1095,7 @@ public class NullableInternalBindingsWireProtocolContractTests
     [Fact]
     public void EndTransactionReadWriteBinding_can_be_rebuilt_before_first_use_and_disposed_twice()
     {
-        // D13: RebuildInnerBinding and Dispose tolerate the null inner binding
+        // RebuildInnerBinding and Dispose tolerate the null inner binding
         var binding = new EndTransactionReadWriteBinding(new Mock<IClusterInternal>().Object);
         binding.ReadPreference.Should().BeSameAs(ReadPreference.Primary);
 
@@ -1109,11 +1109,11 @@ public class NullableInternalBindingsWireProtocolContractTests
         exception.Should().BeNull();
     }
 
-    // ---- Task 5: server sessions, session pool and core-session plumbing ----
+    // ---- server sessions, session pool and core-session plumbing ----
 
-    // every type declared in the 10 Task 5 files (CoreServerSessionPool.cs also declares the nested
+    // every type declared in the 10 source files of this area (CoreServerSessionPool.cs also declares the nested
     // ReleaseOnDisposeCoreServerSession)
-    private static Type[] Task5Types() => new[]
+    private static Type[] SessionTypes() => new[]
     {
         typeof(ICoreServerSessionPool), typeof(CoreServerSession), typeof(NoCoreServerSession), typeof(WrappingCoreServerSession),
         typeof(CoreServerSessionPool), typeof(CoreServerSessionPool.ReleaseOnDisposeCoreServerSession), typeof(ICoreSessionInternal),
@@ -1121,12 +1121,12 @@ public class NullableInternalBindingsWireProtocolContractTests
         typeof(TransactionActivityScope)
     };
 
-    // the nullable reference positions: D14, the options of ICoreSessionInternal (copying its annotated implementers)
+    // the nullable reference positions: the options of ICoreSessionInternal (copying its annotated implementers)
     // and of ICoreSessionExtensions (each body tests options == null), and TransactionActivityScope (the callers pass the
     // nullable CurrentTransaction, a null or activity-less transaction gives no scope, Activity.Current may be null);
-    // D15, the server session Ids (copying ICoreServerSession.Id; NoCoreServerSession returns null) and the pool's
+    // the server session Ids (copying ICoreServerSession.Id; NoCoreServerSession returns null) and the pool's
     // logger (Cluster and LoadBalancedCluster pass a null logger when logging is not configured)
-    private static string[] Task5Nullable() => new[]
+    private static string[] SessionNullable() => new[]
     {
         "ICoreSessionInternal.AbortTransaction(options)", "ICoreSessionInternal.AbortTransactionAsync(options)",
         "ICoreSessionInternal.CommitTransaction(options)", "ICoreSessionInternal.CommitTransactionAsync(options)",
@@ -1140,13 +1140,13 @@ public class NullableInternalBindingsWireProtocolContractTests
     };
 
     [Fact]
-    public void Task5_reflection_sweep()
+    public void Session_reflection_sweep()
     {
-        var nullable = Task5Nullable();
-        nullable.Should().HaveCount(17).And.OnlyHaveUniqueItems(); // D14 12 + D15 5
+        var nullable = SessionNullable();
+        nullable.Should().HaveCount(17).And.OnlyHaveUniqueItems(); // 9 session options + 3 TransactionActivityScope + 3 server session Ids + 2 logger positions
 
         var failures = new List<string>();
-        var visited = SweepAll(Task5Types(), nullable, failures);
+        var visited = SweepAll(SessionTypes(), nullable, failures);
 
         failures.Should().BeEmpty();
         nullable.Should().OnlyContain(key => visited.Contains(key));
@@ -1157,7 +1157,7 @@ public class NullableInternalBindingsWireProtocolContractTests
     }
 
     [Fact]
-    public void Task5_interface_parity()
+    public void Session_interface_parity()
     {
         // the interfaces are annotated (oblivious positions on both sides would compare equal)
         Return(Methods(typeof(ICoreServerSessionPool), "AcquireSession").Single()).ReadState.Should().Be(NullabilityState.NotNull);
@@ -1172,7 +1172,7 @@ public class NullableInternalBindingsWireProtocolContractTests
 
         AssertInterfaceParity(typeof(CoreServerSessionPool), typeof(ICoreServerSessionPool));
 
-        // the explicit ICoreSessionInternal implementations of the 1g sessions
+        // the explicit ICoreSessionInternal implementations of the sessions
         foreach (var type in new[] { typeof(CoreSession), typeof(NoCoreSession), typeof(WrappingCoreSession) })
         {
             AssertInterfaceParity(type, typeof(ICoreSessionInternal));
@@ -1185,11 +1185,11 @@ public class NullableInternalBindingsWireProtocolContractTests
     [Fact]
     public void Server_session_Ids_and_a_transaction_activity_scope_without_a_transaction()
     {
-        // D15: only NoCoreServerSession has no Id
+        // only NoCoreServerSession has no Id
         new NoCoreServerSession().Id.Should().BeNull();
         new CoreServerSession().Id.Should().NotBeNull();
 
-        // D14: no scope without a transaction or without a transaction activity, and Activity.Current is restored
+        // no scope without a transaction or without a transaction activity, and Activity.Current is restored
         var original = System.Diagnostics.Activity.Current;
         try
         {
@@ -1216,7 +1216,7 @@ public class NullableInternalBindingsWireProtocolContractTests
     [Fact]
     public void CoreServerSessionPool_without_a_logger_reuses_a_released_session()
     {
-        // D15: a null logger (Cluster/LoadBalancedCluster without logging); a load-balanced cluster never expires sessions,
+        // a null logger (Cluster/LoadBalancedCluster without logging); a load-balanced cluster never expires sessions,
         // so the released session is pooled and handed out again; no server is involved (CloseAndDispose is never called)
         var cluster = new Mock<ICluster>();
         cluster.SetupGet(c => c.Description).Returns(new ClusterDescription(new ClusterId(), false, null, ClusterType.LoadBalanced, null));
@@ -1236,7 +1236,7 @@ public class NullableInternalBindingsWireProtocolContractTests
     [Fact]
     public void ICoreSessionExtensions_without_options_forward_and_with_options_on_NoCoreSession_throw_as_before()
     {
-        // D14: null options take the plain overload (the session's Options is not read)
+        // null options take the plain overload (the session's Options is not read)
         using var cancellationTokenSource = new CancellationTokenSource();
         var token = cancellationTokenSource.Token;
         var session = new Mock<ICoreSession>();
@@ -1244,7 +1244,7 @@ public class NullableInternalBindingsWireProtocolContractTests
         session.Verify(s => s.AbortTransaction(token), Times.Once);
         session.VerifyGet(s => s.Options, Times.Never);
 
-        // the hybrid '!': NoCoreSession (Options null) with non-null options throws NullReferenceException before its
+        // NoCoreSession (Options null) with non-null options throws NullReferenceException before its
         // NotSupportedException, as before
         var options = new AbortTransactionOptions(TimeSpan.FromSeconds(1));
         Record.Exception(() => ICoreSessionExtensions.AbortTransaction(NoCoreSession.Instance, options)).Should().BeOfType<NullReferenceException>();

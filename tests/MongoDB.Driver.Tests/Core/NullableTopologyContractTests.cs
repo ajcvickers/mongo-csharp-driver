@@ -1372,7 +1372,7 @@ public class NullableTopologyContractTests
         serverSession.DisposeCount.Should().Be(1);
     }
 
-    // ---- Task 4: operation, wire protocol and authentication public types ----
+    // ---- operation, wire protocol and authentication public types ----
 
     private static readonly Type s_bulkUnmixedBaseType = typeof(BulkUnmixedWriteOperationBase<InsertRequest>);
 
