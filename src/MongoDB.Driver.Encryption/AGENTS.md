@@ -108,5 +108,3 @@ General rules are in the root `AGENTS.md`. Lasting rules here:
 - `LibMongoCryptControllerBase.ProcessStates(Async)` can return null, for example when a rewrap matches no key.
 - `Marshal.PtrToStringAnsi` is `string?` on net6.0+ only. Handle it explicitly at the native boundary.
 - `MongoDB.Shared/NullableAttributes.cs` is linked into this project for net472.
-
-Rulings, the user's review (veto) lists and the release notes are in `docs/nullable/` (`decisions/pass-1o-encryption.md`). Read them only when changing an annotation or reviewing a ruling, and record new decisions there, not in this file.

@@ -22,7 +22,7 @@ The authentication subsystem under `src/MongoDB.Driver/Authentication/` plus the
 
 - `IAuthenticator` — `Authenticate` / `AuthenticateAsync` / `CustomizeInitialHelloCommand`. Implementations: `DefaultAuthenticator` (negotiates SCRAM-SHA-1/256), `SaslAuthenticator` (wraps any `ISaslMechanism`), `MongoDBX509Authenticator`.
 - `ISaslMechanism` — algorithm-specific. Properties `Name` and `DatabaseName`; methods `Initialize`, `CreateSpeculativeAuthenticationStep`, `CustomizeSaslStartCommand`, `OnReAuthenticationRequired`, `TryHandleAuthenticationException`.
-- `ISaslStep` — one round-trip. `Execute` / `ExecuteAsync` return a `(byte[]? BytesToSendToServer, ISaslStep? NextStep)` value tuple — there is no named `SaslStepResult` type. The folder is fully annotated for nullable reference types (Pass 2f; decisions in `docs/nullable/decisions/pass-2f.md`).
+- `ISaslStep` — one round-trip. `Execute` / `ExecuteAsync` return a `(byte[]? BytesToSendToServer, ISaslStep? NextStep)` value tuple — there is no named `SaslStepResult` type. The folder is fully annotated for nullable reference types.
 - `SaslAuthenticator` — drives the loop; calls `saslStart` (new conversation) or `saslContinue` (existing `conversationId`) per step.
 - `MongoClientSettings.Extensions` is a `public static readonly IExtensionManager` accessor (not an instance property), so the registry is reached via the static call `MongoClientSettings.Extensions.SaslMechanisms` and returns an `ISaslMechanismRegistry` — pluggable mechanism factories. Built-in mechanisms register at startup; consumers register `MONGODB-AWS` by explicitly calling `MongoClientSettings.Extensions.AddAWSAuthentication()` from the AWS assembly — registration is not automatic.
 
@@ -84,8 +84,6 @@ Mechanism: `MONGODB-AWS`. Lives in its own NuGet package to avoid forcing the AW
 Credential resolution: explicit credentials supplied via `MongoCredential.CreateCredential("$external", username, password)` with `mechanism=MONGODB-AWS` (or via the connection-string equivalent) are handled by `AWSInstanceCredentialsSource`. There is no `CreateAwsIam` factory on `MongoCredential`. Anything else is delegated to the AWS SDK's `DefaultAWSCredentialsIdentityResolver` (via `AWSFallbackCredentialsSource`), which owns the chain — see the AWS SDK for the authoritative ordering of sources (env vars, AppConfig/profile, `AssumeRoleWithWebIdentity`, ECS task role, EC2 instance profile via IMDS, etc.). Don't go hunting for chain logic in this tree; the SDK owns it.
 
 Wire format: SigV4-signed `sts` service request (hard-coded in `AWSSignatureVersion4.cs` per the MONGODB-AWS spec) embedded in the SASL payload. Region is **derived from the STS host header** — `AWSSignatureVersion4.GetRegion(host)` hard-codes `us-east-1` for the exact host `sts.amazonaws.com`, splits any other host on `.` and takes the segment after the first dot (i.e. `split[1]`, e.g. `sts.us-west-2.amazonaws.com` → `us-west-2`), and falls back to `us-east-1` when no such segment is present. It is **not** parsed from the connection string or fetched from EC2 metadata. **No** speculative auth — `AWSSaslMechanism.CreateSpeculativeAuthenticationStep()` returns `null`; only SCRAM, X.509, and OIDC (with a non-expired cached token) speculate.
-
-Nullable annotations: decisions A1-A5, the release note and the review list are in `docs/nullable/decisions/pass-1p-aws.md` and `docs/nullable/release-notes-4.0.md`.
 
 ### External (`External/`)
 

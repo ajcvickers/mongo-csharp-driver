@@ -197,7 +197,7 @@ internal static class RetryableWriteOperationExecutor
         if (errorDuringChannelAcquisition)
         {
             // Exceptions from channel acquisition could be wrapped in a MongoAuthenticationException, in which case we need to look at the inner exception to decide if it's retryable or not
-            var exceptionToAnalyze = exception is MongoAuthenticationException mongoAuthenticationException ? mongoAuthenticationException.InnerException! : exception; // invariant: none (known pre-existing bug, unchanged): SCRAM/AWS/GSSAPI steps throw MongoAuthenticationException without an inner exception; the null then throws NullReferenceException in the retryable-exception check as before
+            var exceptionToAnalyze = exception is MongoAuthenticationException mongoAuthenticationException ? mongoAuthenticationException.InnerException! : exception; // InnerException can be null; behavior unchanged
 
             var isRetryableReadException = RetryabilityHelper.IsRetryableReadException(exceptionToAnalyze);
             isRetryableRead = isOperationRetryable && !operationContext.Session.IsInTransaction && isRetryableReadException;

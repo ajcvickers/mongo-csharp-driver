@@ -396,7 +396,7 @@ public static class PipelineStageDefinitionBuilder
     /// <returns>The stage.</returns>
     public static PipelineStageDefinition<TInput, TInput> Densify<TInput>(
         FieldDefinition<TInput> field,
-        DensifyRange range, // can be null
+        DensifyRange range,
         IEnumerable<FieldDefinition<TInput>>? partitionByFields = null)
     {
         Ensure.IsNotNull(field, nameof(field));
@@ -436,7 +436,7 @@ public static class PipelineStageDefinitionBuilder
     /// <returns>The stage.</returns>
     public static PipelineStageDefinition<TInput, TInput> Densify<TInput>(
         FieldDefinition<TInput> field,
-        DensifyRange range, // can be null
+        DensifyRange range,
         params FieldDefinition<TInput>[]? partitionByFields)
     {
         Ensure.IsNotNull(field, nameof(field));
@@ -454,7 +454,7 @@ public static class PipelineStageDefinitionBuilder
     /// <returns>The stage.</returns>
     public static PipelineStageDefinition<TInput, TInput> Densify<TInput>(
         Expression<Func<TInput, object?>> field,
-        DensifyRange range, // can be null
+        DensifyRange range,
         IEnumerable<Expression<Func<TInput, object?>>>? partitionByFields = null)
     {
         Ensure.IsNotNull(field, nameof(field));
@@ -475,7 +475,7 @@ public static class PipelineStageDefinitionBuilder
     /// <returns>The stage.</returns>
     public static PipelineStageDefinition<TInput, TInput> Densify<TInput>(
         Expression<Func<TInput, object?>> field,
-        DensifyRange range, // can be null
+        DensifyRange range,
         params Expression<Func<TInput, object?>>[]? partitionByFields)
     {
         Ensure.IsNotNull(field, nameof(field));

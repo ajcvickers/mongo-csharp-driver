@@ -167,5 +167,3 @@ General rules are in the root `AGENTS.md`, serializer rules in `src/MongoDB.Bson
 - **Conditional `BsonDocument` elements** (`{ "name", () => _x!.Value, _x != null }`) need a `!` with an invariant comment, because the compiler can't link the lambda to the condition.
 - **Serializers that map BSON null to null** declare `<X?>`, as in BSON.
 - **Contract tests** (`tests/MongoDB.Driver.Tests/**/Nullable*ContractTests.cs`) pin shapes, parity and behavior. Update them with any signature change.
-
-Rulings, the user's review (veto) lists and the release notes are in `docs/nullable/` (`decisions/pass-<pass>.md`). Read them only when changing an annotation or reviewing a ruling, and record new decisions there, not in this file.

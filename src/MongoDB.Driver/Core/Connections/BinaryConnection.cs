@@ -813,7 +813,7 @@ internal sealed class BinaryConnection : IConnection
         public void OpenedConnection()
         {
             _stopwatch!.Stop(); // invariant: OpenHelper(Async) call OpeningConnection first
-            _connection._connectionId = _connection._description!.ConnectionId; // invariant: OpenHelper(Async) assign the handshake description just before calling this
+            _connection._connectionId = _connection._description!.ConnectionId; // invariant: OpenHelper(Async) assign _description from the authenticated context just before calling this
 
             if (!_connection._state.TryChange(State.Initializing, State.Open))
             {

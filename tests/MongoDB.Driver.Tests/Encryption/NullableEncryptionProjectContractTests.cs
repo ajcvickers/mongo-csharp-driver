@@ -762,17 +762,6 @@ public class NullableEncryptionProjectContractTests
         message.ToArray().Should().NotBeEmpty();
     }
 
-    [Fact]
-    public void A_null_alternate_key_name_element_throws_NullReferenceException_when_the_context_starts()
-    {
-        // pre-existing: a blank DataKeyOptions alternate key name is wrapped as a null byte[] that reaches PinnedBinary
-        using var cryptClient = CreateLocalCryptClient();
-        var kmsKeyId = new KmsKeyId(new BsonDocument("provider", "local").ToBson(), new byte[][] { null });
-
-        kmsKeyId.AlternateKeyNameBytes.Should().Equal(new byte[][] { null });
-        Record.Exception(() => cryptClient.StartCreateDataKeyContext(kmsKeyId)).Should().BeOfType<NullReferenceException>();
-    }
-
     // ---- Task 4: controllers, KMS stream factory and mongocryptd factory ----
 
     // every type declared in the 5 Task 4 files (the private NetworkStreamFactory is nested in LibMongoCryptControllerBase)

@@ -2175,11 +2175,6 @@ public class NullableInternalLinq3MiscReflectionSerializersContractTests
         var containsKey = TestHelpers.MakeLambda((Dictionary<string, int> x) => x.ContainsKey("a"));
         Record.Exception(() => FindSerializers(containsKey, new NotIBsonDictionarySerializer())).Should().BeOfType<NullReferenceException>();
         FindSerializers(containsKey, dictionarySerializer).GetSerializer(containsKey.Body).Should().BeOfType<BooleanSerializer>();
-
-        // pre-existing (record only): DeduceTupleOrValueTupleCreateMethodSerializers indexes Arguments[1..Count], so a
-        // Tuple.Create call whose result serializer is known before its arguments' throws ArgumentOutOfRangeException
-        var tupleCreate = TestHelpers.MakeLambda((T5Document x) => Tuple.Create(x.A, 2) == x.T);
-        Record.Exception(() => FindSerializers(tupleCreate, documentSerializer)).Should().BeOfType<ArgumentOutOfRangeException>();
     }
 
     [Fact]

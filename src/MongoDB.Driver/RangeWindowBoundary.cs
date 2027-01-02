@@ -198,7 +198,7 @@ internal class ValueRangeWindowBoundaryConvertingValueSerializer<TValue, TSortBy
 
     private static TSortBy Coerce(TValue value)
     {
-        return (TSortBy)Convert.ChangeType(value, typeof(TSortBy))!; // invariant: the only product creator, ValueRangeWindowBoundaryConvertingValueSerializerFactory.Create, closes TValue and TSortBy over non-nullable numeric value types from __allowedConversions, so value is boxed non-null and Convert.ChangeType returns non-null
+        return (TSortBy)Convert.ChangeType(value, typeof(TSortBy))!; // invariant: the only product creator, ValueRangeWindowBoundaryConvertingValueSerializerFactory.Create, closes TValue and TSortBy over non-nullable numeric value types from s_allowedConversions, so value is boxed non-null and Convert.ChangeType returns non-null
     }
 
     public override bool Equals(object? obj)

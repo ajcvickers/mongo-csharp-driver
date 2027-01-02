@@ -100,7 +100,7 @@ Pattern (new tests): extend `LinqIntegrationTest<TFixture>` with a `MongoCollect
 
 ## Nullable annotations
 
-Decisions are in `docs/nullable/decisions/pass-2g.md` and `pass-2h-2i-3.md`. Lasting rules:
+Lasting rules:
 
 - A translator that accepts a null constant reads it with `GetConstantValue<X?>`; plain `GetConstantValue<X>` hands a null out unflagged.
 - `expression.Object!` and `expression.Expression!` are fine after a check that the method or property is an instance member. Say so in the comment.

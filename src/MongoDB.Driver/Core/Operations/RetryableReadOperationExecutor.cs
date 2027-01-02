@@ -145,7 +145,7 @@ internal static class RetryableReadOperationExecutor
         }
 
         // Authentication exceptions are wrapped inside MongoAuthenticationException, we need to unwrap them to be able to detect their retryability
-        exception = exception is MongoAuthenticationException mongoAuthenticationException ? mongoAuthenticationException.InnerException! : exception; // invariant: none (known pre-existing bug, unchanged): SCRAM/AWS/GSSAPI steps throw MongoAuthenticationException without an inner exception; the null then throws NullReferenceException in the retryable-exception check as before
+        exception = exception is MongoAuthenticationException mongoAuthenticationException ? mongoAuthenticationException.InnerException! : exception; // InnerException can be null; behavior unchanged
 
         var isRetryableReadException = RetryabilityHelper.IsRetryableReadException(exception);
         var isRetryableException = RetryabilityHelper.IsRetryableException(exception);

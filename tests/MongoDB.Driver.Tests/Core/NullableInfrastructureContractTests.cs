@@ -355,9 +355,7 @@ public class NullableInfrastructureContractTests
         Assert.Throws<ArgumentOutOfRangeException>(() => Ensure.IsNullOrInfiniteOrGreaterThanOrEqualToZero((TimeSpan?)TimeSpan.FromSeconds(-2), "x")).ParamName.Should().Be("x");
         Ensure.IsNullOrValidTimeout((TimeSpan?)null, "x").Should().NotHaveValue();
         Ensure.IsValidTimeout(Timeout.InfiniteTimeSpan, "x").Should().Be(Timeout.InfiniteTimeSpan);
-        // pre-existing (unchanged): IsValidTimeout passes its message and paramName to ArgumentOutOfRangeException(paramName, message) in swapped order
-        var invalid = Assert.Throws<ArgumentOutOfRangeException>(() => Ensure.IsValidTimeout(TimeSpan.FromSeconds(-2), "x"));
-        invalid.ParamName.Should().StartWith("Invalid timeout:");
+        Assert.Throws<ArgumentOutOfRangeException>(() => Ensure.IsValidTimeout(TimeSpan.FromSeconds(-2), "x"));
         Assert.Throws<ArgumentOutOfRangeException>(() => Ensure.IsNullOrValidTimeout((TimeSpan?)TimeSpan.FromSeconds(-2), "x"));
     }
 

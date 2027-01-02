@@ -313,7 +313,7 @@ public static class BsonStreamExtensions
         {
             var segment = slice.AccessBackingBytes(offset);
             var partialCount = Math.Min(count, segment.Count);
-            stream.WriteBytes(segment.Array!, segment.Offset, partialCount); // invariant: IByteBuffer.AccessBackingBytes returns a segment over a real array (every IByteBuffer in this assembly does); a default segment from a third-party IByteBuffer would have thrown in WriteBytes (null buffer) before this pass, and still does.
+            stream.WriteBytes(segment.Array!, segment.Offset, partialCount); // invariant: IByteBuffer.AccessBackingBytes returns a segment over a real array (every IByteBuffer in this assembly does); a default segment from a third-party IByteBuffer would have thrown in WriteBytes (null buffer) before, and still does.
             offset += partialCount;
             count -= partialCount;
         }

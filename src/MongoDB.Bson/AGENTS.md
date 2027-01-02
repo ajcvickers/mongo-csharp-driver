@@ -27,8 +27,6 @@ General rules are in the root `AGENTS.md`. Lasting rules for BSON:
 - **Lookups differ:** `LookupSerializer` and `GetSerializer<T>` on a registry never return null (they throw); `IBsonSerializationProvider.GetSerializer`, `GetMemberMap`, `LookupIdGenerator` and `GetDiscriminator` can.
 - **Contract tests** (`tests/MongoDB.Bson.Tests/**/Nullable*ContractTests.cs`) pin this. Update them with any signature change.
 
-Rulings, the user's review (veto) lists and the release notes are in `docs/nullable/` (`decisions/pass-1a-1d-bson.md`). Read them only when changing an annotation or reviewing a ruling, and record new decisions there, not in this file.
-
 ## Object model
 
 - **Immutability is split.** `BsonValue` itself is abstract; leaf primitives (`BsonInt32`, `BsonString`, `BsonDouble`, `BsonBoolean`, `BsonObjectId`, `BsonDecimal128`, …) are immutable. Containers (`BsonDocument`, `BsonArray`) are **mutable**. `RawBsonDocument` / `RawBsonArray` are fully immutable wrappers over a raw byte buffer — prefer them for read-heavy paths where allocation matters.

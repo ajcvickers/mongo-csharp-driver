@@ -326,7 +326,7 @@ public class ByteBufferStream : BsonStream, IStreamEfficientCopyTo
         return bytes;
     }
 
-    private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: IByteBuffer.AccessBackingBytes returns a segment over a real array (every IByteBuffer in this assembly does) and EncodingHelper segments are always array-backed; a default segment from a third-party IByteBuffer would have thrown from the array access before this pass, and still does.
+    private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: IByteBuffer.AccessBackingBytes returns a segment over a real array (every IByteBuffer in this assembly does) and EncodingHelper segments are always array-backed; a default segment from a third-party IByteBuffer would have thrown from the array access before, and still does.
 
     private void SetPositionAfterWrite(int position)
     {

@@ -2708,7 +2708,7 @@ internal abstract class StringInOrNinFilterDefinition<TDocument, TField> : Filte
                 }
                 else
                 {
-                    stringSerializer.Serialize(context, (value?.String)!); // invariant: none (deliberate, unchanged): a null element or a null string still throws ArgumentNullException("value") from the BsonString conversion as before (the LINQ StringIn/StringNin translator renders BSON null; decision U4)
+                    stringSerializer.Serialize(context, (value?.String)!); // invariant: none (deliberate, unchanged): a null element or a null string still throws ArgumentNullException("value") from the BsonString conversion as before (the LINQ StringIn/StringNin translator renders BSON null)
                 }
             }
             bsonWriter.WriteEndArray();

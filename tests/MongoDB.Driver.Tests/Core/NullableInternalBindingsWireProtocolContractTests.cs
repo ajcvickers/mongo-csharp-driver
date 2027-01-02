@@ -1245,7 +1245,7 @@ public class NullableInternalBindingsWireProtocolContractTests
         session.VerifyGet(s => s.Options, Times.Never);
 
         // the hybrid '!': NoCoreSession (Options null) with non-null options throws NullReferenceException before its
-        // NotSupportedException, as before (the pre-existing 1g issue)
+        // NotSupportedException, as before
         var options = new AbortTransactionOptions(TimeSpan.FromSeconds(1));
         Record.Exception(() => ICoreSessionExtensions.AbortTransaction(NoCoreSession.Instance, options)).Should().BeOfType<NullReferenceException>();
         Record.Exception(() => { _ = ICoreSessionExtensions.CommitTransactionAsync(NoCoreSession.Instance, new CommitTransactionOptions(TimeSpan.FromSeconds(1))); }).Should().BeOfType<NullReferenceException>();

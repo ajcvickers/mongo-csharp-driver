@@ -440,7 +440,7 @@ public sealed class MultiChunkBuffer : IByteBuffer
 
     private List<int> NonNullPositions => _positions!; // invariant: same as NonNullChunks; _positions is nulled together with _chunks in Dispose().
 
-    private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: IBsonChunk.Bytes is a segment over a real array (ByteArrayChunk and BsonChunkPool chunks always are); a default segment would already have failed in ArraySegment/Buffer calls before this pass.
+    private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: IBsonChunk.Bytes is a segment over a real array (ByteArrayChunk and BsonChunkPool chunks always are); a default segment would already have failed in ArraySegment/Buffer calls before.
 
     private void ThrowIfDisposed()
     {

@@ -56,7 +56,7 @@ Nullable is enabled for every project under `src` (`<Nullable>enable</Nullable>`
 - **Signature changes** (not just annotations) are allowed for 4.0 but must be listed in the PR description for the release notes.
 - **Worked example:** `src/MongoDB.Bson/ObjectModel/BsonNull.cs` and `ObjectId.cs`.
 - Test projects stay nullable-disabled for now.
-- Each area's `AGENTS.md` has its lasting rules. Decisions, release notes and open items are in `docs/nullable/`; don't add history to an `AGENTS.md`, because those files are loaded into every agent session.
+- Each area's `AGENTS.md` has its lasting rules. Don't add history to an `AGENTS.md`, because those files are loaded into every agent session.
 
 ## Commands
 - Build: `dotnet build CSharpDriver.sln`

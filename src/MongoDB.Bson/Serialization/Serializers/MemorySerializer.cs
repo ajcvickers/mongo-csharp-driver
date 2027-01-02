@@ -166,7 +166,7 @@ public abstract class MemorySerializerBase<TItem, TMemory> : StructSerializerBas
                     throw CreateCannotDeserializeFromBsonTypeException(bsonType);
                 }
                 var bytes = reader.ReadBytes();
-                return CreateMemory((bytes as TItem[])!); // invariant: __isByte is true here, so TItem is byte and the byte[] is a TItem[]
+                return CreateMemory((bytes as TItem[])!); // invariant: s_isByte is true here, so TItem is byte and the byte[] is a TItem[]
             default:
                 throw CreateCannotDeserializeFromBsonTypeException(bsonType);
         }

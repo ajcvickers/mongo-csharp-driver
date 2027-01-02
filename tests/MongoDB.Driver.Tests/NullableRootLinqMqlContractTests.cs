@@ -950,7 +950,7 @@ public class NullableRootLinqMqlContractTests
         Render(x => x.A.Percentile((IEnumerable<double>)null)).Should().Be(BsonDocument.Parse("{ $percentile : { input : '$A', p : null, method : 'approximate' } }"));
         Render(x => x.A.Where(i => i > 1, 2)).Should().Be(BsonDocument.Parse("{ $filter : { input : '$A', as : 'i', cond : { $gt : ['$$i', 1] }, limit : 2 } }"));
 
-        // AllMatchingElements renders "$[identifier]"; a null identifier happens to render "$[]" (the AllElements operator; pre-existing, not a contract)
+        // AllMatchingElements renders "$[identifier]"; a null identifier happens to render "$[]" (the AllElements operator; not a contract)
         var updateArgs = new RenderArgs<W>(serializer, serializationDomain.SerializerRegistry);
         Builders<W>.Update.Set(x => x.Items.AllMatchingElements("i").Y, 1).Render(updateArgs).Should().Be(BsonDocument.Parse("{ $set : { 'Items.$[i].Y' : 1 } }"));
         Builders<W>.Update.Set(x => x.Items.AllElements().Y, 1).Render(updateArgs).Should().Be(BsonDocument.Parse("{ $set : { 'Items.$[].Y' : 1 } }"));

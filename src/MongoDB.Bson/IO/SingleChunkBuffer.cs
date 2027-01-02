@@ -269,7 +269,7 @@ public sealed class SingleChunkBuffer : IByteBuffer
 
     private IBsonChunk NonNullChunk => _chunk!; // invariant: _chunk is null only after Dispose() sets _disposed; every member calls ThrowIfDisposed() before reading it and Dispose() only reads it while !_disposed, so no path sees null.
 
-    private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: IBsonChunk.Bytes is a segment over a real array (ByteArrayChunk and BsonChunkPool chunks always are); a default segment would already have failed in ArraySegment/Buffer calls before this pass.
+    private static byte[] NonNullArray(ArraySegment<byte> segment) => segment.Array!; // invariant: IBsonChunk.Bytes is a segment over a real array (ByteArrayChunk and BsonChunkPool chunks always are); a default segment would already have failed in ArraySegment/Buffer calls before.
 
     private void ThrowIfDisposed()
     {

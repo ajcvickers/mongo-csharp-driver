@@ -24,5 +24,3 @@ General rules are in the root `AGENTS.md`. Lasting rules here:
 - The mechanism and its steps copy the driver's `ISaslMechanism`/`ISaslStep` shapes exactly, including `[NotNullWhen(true)] out ISaslStep? nextStep`.
 - The session token is `string?` (absent for long-term credentials); access keys are guarded and non-null.
 - `MongoDB.Shared/NullableAttributes.cs` is linked into this project for net472.
-
-Rulings, the user's review (veto) lists and the release notes are in `docs/nullable/` (`decisions/pass-1p-aws.md`). Read them only when changing an annotation or reviewing a ruling, and record new decisions there, not in this file.
