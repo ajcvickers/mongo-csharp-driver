@@ -15,7 +15,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text;
 using MongoDB.Bson.Serialization;
@@ -28,11 +27,11 @@ namespace MongoDB.Driver;
 /// </summary>
 public class MongoDatabaseSettings
 {
-    private Setting<ReadConcern?> _readConcern;
+    private Setting<ReadConcern> _readConcern;
     private Setting<UTF8Encoding?> _readEncoding;
-    private Setting<ReadPreference?> _readPreference;
+    private Setting<ReadPreference> _readPreference;
     private TimeSpan? _timeout;
-    private Setting<WriteConcern?> _writeConcern;
+    private Setting<WriteConcern> _writeConcern;
     private Setting<UTF8Encoding?> _writeEncoding;
     private Setting<IBsonSerializationDomain?> _serializationDomain;
 
@@ -59,10 +58,9 @@ public class MongoDatabaseSettings
     /// <summary>
     /// Gets or sets the read concern.
     /// </summary>
-    [DisallowNull]
-    public ReadConcern? ReadConcern
+    public ReadConcern ReadConcern
     {
-        get { return _readConcern.Value; }
+        get { return _readConcern.Value!; } // invariant: MongoClient.GetDatabase applies the defaults before the settings are used; exception: a new settings object returns null until the value is set
         set
         {
             if (_isFrozen) { throw new InvalidOperationException("MongoDatabaseSettings is frozen."); }
@@ -86,10 +84,9 @@ public class MongoDatabaseSettings
     /// <summary>
     /// Gets or sets the read preference.
     /// </summary>
-    [DisallowNull]
-    public ReadPreference? ReadPreference
+    public ReadPreference ReadPreference
     {
-        get { return _readPreference.Value; }
+        get { return _readPreference.Value!; } // invariant: MongoClient.GetDatabase applies the defaults before the settings are used; exception: a new settings object returns null until the value is set
         set
         {
             if (_isFrozen) { throw new InvalidOperationException("MongoDatabaseSettings is frozen."); }
@@ -140,10 +137,9 @@ public class MongoDatabaseSettings
     /// <summary>
     /// Gets or sets the WriteConcern to use.
     /// </summary>
-    [DisallowNull]
-    public WriteConcern? WriteConcern
+    public WriteConcern WriteConcern
     {
-        get { return _writeConcern.Value; }
+        get { return _writeConcern.Value!; } // invariant: MongoClient.GetDatabase applies the defaults before the settings are used; exception: a new settings object returns null until the value is set
         set
         {
             if (_isFrozen) { throw new InvalidOperationException("MongoDatabaseSettings is frozen."); }

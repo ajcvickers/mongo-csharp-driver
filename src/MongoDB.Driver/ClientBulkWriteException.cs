@@ -44,7 +44,7 @@ public class ClientBulkWriteException : MongoServerException
     {
         WriteErrors = writeErrors;
         PartialResult = partialResult;
-        WriteConcernErrors = writeConcernErrors;
+        WriteConcernErrors = writeConcernErrors!; // invariant: the driver always passes a list; exception: an exception created without one returns null
 
         if (innerException is MongoException innerMongoException)
         {
@@ -73,7 +73,7 @@ public class ClientBulkWriteException : MongoServerException
     /// <summary>
     /// Write concern errors that occurred while executing the bulk write.
     /// </summary>
-    public IReadOnlyList<MongoWriteConcernException>? WriteConcernErrors { get; }
+    public IReadOnlyList<MongoWriteConcernException> WriteConcernErrors { get; }
 
     /// <summary>
     /// Errors that occurred during the execution of individual write operations.

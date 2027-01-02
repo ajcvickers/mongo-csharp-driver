@@ -544,7 +544,7 @@ internal sealed class MongoDatabase : IMongoDatabase
             MaxAdaptiveRetries = _client.Settings.MaxAdaptiveRetries,
             MaxAwaitTime = options.MaxAwaitTime,
             MaxTime = options.MaxTime,
-            ReadConcern = _settings.ReadConcern!, // invariant: MongoClient.GetDatabase and With* store new or cloned (Clone is not virtual) settings with the defaults applied through guarded setters
+            ReadConcern = _settings.ReadConcern,
             RetryRequested = _client.Settings.RetryReads
         };
     }
@@ -565,7 +565,7 @@ internal sealed class MongoDatabase : IMongoDatabase
             EnableOverloadRetargeting = _client.Settings.EnableOverloadRetargeting,
             MaxAdaptiveRetries = _client.Settings.MaxAdaptiveRetries,
             MaxTime = options.MaxTime,
-            ReadConcern = _settings.ReadConcern!, // invariant: MongoClient.GetDatabase and With* store new or cloned (Clone is not virtual) settings with the defaults applied through guarded setters
+            ReadConcern = _settings.ReadConcern,
             RetryRequested = _client.Settings.RetryReads
         };
 
@@ -761,7 +761,7 @@ internal sealed class MongoDatabase : IMongoDatabase
             this,
             pipeline,
             options,
-            _settings.ReadConcern!, // invariant: MongoClient.GetDatabase and With* store new or cloned (Clone is not virtual) settings with the defaults applied through guarded setters
+            _settings.ReadConcern,
             GetMessageEncoderSettings(),
             _client.Settings.RetryReads,
             _client.Settings.MaxAdaptiveRetries,

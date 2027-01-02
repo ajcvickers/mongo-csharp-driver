@@ -624,7 +624,7 @@ public class GridFSBucket<TFileId> : IGridFSBucket<TFileId>
             EnableOverloadRetargeting = _database.Client.Settings.EnableOverloadRetargeting,
             MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
             RetryRequested = _database.Client.Settings.RetryWrites,
-            WriteConcern = _options.WriteConcern ?? _database.Settings.WriteConcern! // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
+            WriteConcern = _options.WriteConcern ?? _database.Settings.WriteConcern
         };
     }
 
@@ -638,7 +638,7 @@ public class GridFSBucket<TFileId> : IGridFSBucket<TFileId>
             EnableOverloadRetargeting = _database.Client.Settings.EnableOverloadRetargeting,
             MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
             RetryRequested = _database.Client.Settings.RetryWrites,
-            WriteConcern = _options.WriteConcern ?? _database.Settings.WriteConcern! // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
+            WriteConcern = _options.WriteConcern ?? _database.Settings.WriteConcern
         };
     }
 
@@ -735,7 +735,7 @@ public class GridFSBucket<TFileId> : IGridFSBucket<TFileId>
             MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
             MaxTime = options.MaxTime,
             NoCursorTimeout = options.NoCursorTimeout,
-            ReadConcern = GetReadConcern()!, // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
+            ReadConcern = GetReadConcern(),
             RetryRequested = _database.Client.Settings.RetryReads,
             Skip = options.Skip,
             Sort = renderedSort
@@ -760,7 +760,7 @@ public class GridFSBucket<TFileId> : IGridFSBucket<TFileId>
             Filter = filter,
             Limit = limit,
             MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
-            ReadConcern = GetReadConcern()!, // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
+            ReadConcern = GetReadConcern(),
             RetryRequested = _database.Client.Settings.RetryReads,
             Skip = skip,
             Sort = sort
@@ -782,7 +782,7 @@ public class GridFSBucket<TFileId> : IGridFSBucket<TFileId>
             Filter = filter,
             Limit = 1,
             MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
-            ReadConcern = GetReadConcern()!, // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
+            ReadConcern = GetReadConcern(),
             RetryRequested = _database.Client.Settings.RetryReads,
             SingleBatch = true
         };
@@ -798,7 +798,7 @@ public class GridFSBucket<TFileId> : IGridFSBucket<TFileId>
             Limit = 1,
             MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
             Projection = new BsonDocument("_id", 1),
-            ReadConcern = GetReadConcern()!, // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
+            ReadConcern = GetReadConcern(),
             RetryRequested = _database.Client.Settings.RetryReads,
             SingleBatch = true
         };
@@ -1051,14 +1051,14 @@ public class GridFSBucket<TFileId> : IGridFSBucket<TFileId>
         }
     }
 
-    private ReadConcern? GetReadConcern()
+    private ReadConcern GetReadConcern()
     {
         return _options.ReadConcern ?? _database.Settings.ReadConcern;
     }
 
     private IReadBindingHandle GetSingleServerReadBinding(OperationContext operationContext)
     {
-        var readPreference = _options.ReadPreference ?? _database.Settings.ReadPreference!; // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
+        var readPreference = _options.ReadPreference ?? _database.Settings.ReadPreference;
         var selector = new ReadPreferenceServerSelector(readPreference);
         var server = _cluster.SelectServer(operationContext, selector);
         var binding = new SingleServerReadBinding(_cluster, server.EndPoint, readPreference);
@@ -1067,7 +1067,7 @@ public class GridFSBucket<TFileId> : IGridFSBucket<TFileId>
 
     private async Task<IReadBindingHandle> GetSingleServerReadBindingAsync(OperationContext operationContext)
     {
-        var readPreference = _options.ReadPreference ?? _database.Settings.ReadPreference!; // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
+        var readPreference = _options.ReadPreference ?? _database.Settings.ReadPreference;
         var selector = new ReadPreferenceServerSelector(readPreference);
         var server = await _cluster.SelectServerAsync(operationContext, selector).ConfigureAwait(false);
         var binding = new SingleServerReadBinding(_cluster, server.EndPoint, readPreference);

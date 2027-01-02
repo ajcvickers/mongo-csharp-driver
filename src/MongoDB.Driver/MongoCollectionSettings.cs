@@ -15,7 +15,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text;
 using MongoDB.Bson.Serialization;
@@ -29,11 +28,11 @@ namespace MongoDB.Driver;
 public class MongoCollectionSettings
 {
     private Setting<bool> _assignIdOnInsert;
-    private Setting<ReadConcern?> _readConcern;
+    private Setting<ReadConcern> _readConcern;
     private Setting<UTF8Encoding?> _readEncoding;
-    private Setting<ReadPreference?> _readPreference;
+    private Setting<ReadPreference> _readPreference;
     private TimeSpan? _timeout;
-    private Setting<WriteConcern?> _writeConcern;
+    private Setting<WriteConcern> _writeConcern;
     private Setting<UTF8Encoding?> _writeEncoding;
     private Setting<IBsonSerializationDomain?> _serializationDomain;
 
@@ -73,10 +72,9 @@ public class MongoCollectionSettings
     /// <summary>
     /// Gets or sets the read concern.
     /// </summary>
-    [DisallowNull]
-    public ReadConcern? ReadConcern
+    public ReadConcern ReadConcern
     {
-        get { return _readConcern.Value; }
+        get { return _readConcern.Value!; } // invariant: MongoDatabase.GetCollection applies the defaults before the settings are used; exception: a new settings object returns null until the value is set
         set
         {
             if (_isFrozen) { throw new InvalidOperationException("MongoCollectionSettings is frozen."); }
@@ -100,10 +98,9 @@ public class MongoCollectionSettings
     /// <summary>
     /// Gets or sets the read preference to use.
     /// </summary>
-    [DisallowNull]
-    public ReadPreference? ReadPreference
+    public ReadPreference ReadPreference
     {
-        get { return _readPreference.Value; }
+        get { return _readPreference.Value!; } // invariant: MongoDatabase.GetCollection applies the defaults before the settings are used; exception: a new settings object returns null until the value is set
         set
         {
             if (_isFrozen) { throw new InvalidOperationException("MongoCollectionSettings is frozen."); }
@@ -154,10 +151,9 @@ public class MongoCollectionSettings
     /// <summary>
     /// Gets or sets the WriteConcern to use.
     /// </summary>
-    [DisallowNull]
-    public WriteConcern? WriteConcern
+    public WriteConcern WriteConcern
     {
-        get { return _writeConcern.Value; }
+        get { return _writeConcern.Value!; } // invariant: MongoDatabase.GetCollection applies the defaults before the settings are used; exception: a new settings object returns null until the value is set
         set
         {
             if (_isFrozen) { throw new InvalidOperationException("MongoCollectionSettings is frozen."); }
@@ -327,7 +323,7 @@ public class MongoCollectionSettings
         }
         if (!_readConcern.HasBeenSet)
         {
-            ReadConcern = databaseSettings.ReadConcern!; // invariant: the only product caller, MongoDatabase.GetCollection, passes its own frozen settings, which MongoClient.GetDatabase defaulted from MongoClientSettings (ReadConcern guarded non-null) and With* replace only through the guarded setter; exception: a direct internal call with database settings whose defaults were never applied throws ArgumentNullException from the setter, as before
+            ReadConcern = databaseSettings.ReadConcern;
         }
         if (!_readEncoding.HasBeenSet)
         {
@@ -335,7 +331,7 @@ public class MongoCollectionSettings
         }
         if (!_readPreference.HasBeenSet)
         {
-            ReadPreference = databaseSettings.ReadPreference!; // invariant: as for ReadConcern above (MongoClientSettings.ReadPreference is guarded non-null); exception: un-defaulted database settings throw ArgumentNullException from the setter, as before
+            ReadPreference = databaseSettings.ReadPreference;
         }
         if (!_serializationDomain.HasBeenSet)
         {
@@ -347,7 +343,7 @@ public class MongoCollectionSettings
         }
         if (!_writeConcern.HasBeenSet)
         {
-            WriteConcern = databaseSettings.WriteConcern!; // invariant: as for ReadConcern above (MongoClientSettings.WriteConcern is guarded non-null); exception: un-defaulted database settings throw ArgumentNullException from the setter, as before
+            WriteConcern = databaseSettings.WriteConcern;
         }
         if (!_writeEncoding.HasBeenSet)
         {

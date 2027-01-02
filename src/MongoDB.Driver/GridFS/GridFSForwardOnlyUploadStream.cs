@@ -292,7 +292,7 @@ internal class GridFSForwardOnlyUploadStream<TFileId> : GridFSUploadStream<TFile
         var messageEncoderSettings = _bucket.GetMessageEncoderSettings();
         return new BulkMixedWriteOperation(chunksCollectionNamespace, requests, messageEncoderSettings)
         {
-            WriteConcern = _bucket.Options.WriteConcern ?? _bucket.Database.Settings.WriteConcern!, // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
+            WriteConcern = _bucket.Options.WriteConcern ?? _bucket.Database.Settings.WriteConcern,
             RetryRequested = _bucket.Database.Client.Settings.RetryWrites
         };
     }
@@ -386,7 +386,7 @@ internal class GridFSForwardOnlyUploadStream<TFileId> : GridFSUploadStream<TFile
     {
         var database = _bucket.Database;
         var collectionName = _bucket.Options.BucketName + "." + suffix;
-        var writeConcern = _bucket.Options.WriteConcern ?? database.Settings.WriteConcern!; // invariant: product MongoDatabase settings have their concerns set by MongoClient.GetDatabase (ApplyDefaultValues); exception: a third-party IMongoDatabase whose Settings concerns were never set passes null on, as before
+        var writeConcern = _bucket.Options.WriteConcern ?? database.Settings.WriteConcern;
         var settings = new MongoCollectionSettings { WriteConcern = writeConcern };
         return database.GetCollection<BsonDocument>(collectionName, settings);
     }

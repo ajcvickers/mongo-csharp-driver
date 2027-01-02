@@ -342,9 +342,9 @@ public static class DateTimeExtensions
     /// Returns the week number of a specified DateTime value.
     /// </summary>
     /// <param name="this">The DateTime value.</param>
-    /// <param name="timezone">The timezone to use (optional, can be null).</param>
+    /// <param name="timezone">The timezone.</param>
     /// <returns>The week number of a specified DateTime value.</returns>
-    public static int Week(this DateTime @this, string? timezone)
+    public static int Week(this DateTime @this, string timezone)
     {
         throw CustomLinqExtensionMethodHelper.CreateNotSupportedException();
     }

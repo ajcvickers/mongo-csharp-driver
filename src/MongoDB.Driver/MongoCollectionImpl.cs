@@ -728,7 +728,7 @@ internal sealed class MongoCollectionImpl<TDocument> : MongoCollectionBase<TDocu
             MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
             MaxAwaitTime = options.MaxAwaitTime,
             MaxTime = options.MaxTime,
-            ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
+            ReadConcern = _settings.ReadConcern,
             RetryRequested = _database.Client.Settings.RetryReads
         };
     }
@@ -744,7 +744,7 @@ internal sealed class MongoCollectionImpl<TDocument> : MongoCollectionBase<TDocu
             EnableOverloadRetargeting = _database.Client.Settings.EnableOverloadRetargeting,
             MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
             MaxTime = options.MaxTime,
-            ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
+            ReadConcern = _settings.ReadConcern,
             RetryRequested = _database.Client.Settings.RetryReads
         };
 
@@ -788,7 +788,7 @@ internal sealed class MongoCollectionImpl<TDocument> : MongoCollectionBase<TDocu
     {
         options ??= new BulkWriteOptions();
         var renderArgs = GetRenderArgs();
-        var effectiveWriteConcern = session.IsInTransaction ? WriteConcern.Acknowledged : _settings.WriteConcern; // settings are defaulted; a settings subclass whose Clone drops values could still give null (same exposure as ReadConcern in CreateChangeStreamOperation)
+        var effectiveWriteConcern = session.IsInTransaction ? WriteConcern.Acknowledged : _settings.WriteConcern;
 
         var firstType = requests[0].ModelType;
         var allSameType = true;
@@ -835,7 +835,7 @@ internal sealed class MongoCollectionImpl<TDocument> : MongoCollectionBase<TDocu
             Let = options.Let,
             MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
             RetryRequested = _database.Client.Settings.RetryWrites,
-            WriteConcern = effectiveWriteConcern! // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
+            WriteConcern = effectiveWriteConcern
         };
     }
 
@@ -850,7 +850,7 @@ internal sealed class MongoCollectionImpl<TDocument> : MongoCollectionBase<TDocu
             pipeline,
             _documentSerializer,
             options,
-            _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
+            _settings.ReadConcern,
             messageEncoderSettings: _messageEncoderSettings,
             _database.Client.Settings.RetryReads,
             _database.Client.Settings.MaxAdaptiveRetries,
@@ -876,7 +876,7 @@ internal sealed class MongoCollectionImpl<TDocument> : MongoCollectionBase<TDocu
             Limit = options.Limit,
             MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
             MaxTime = options.MaxTime,
-            ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
+            ReadConcern = _settings.ReadConcern,
             RetryRequested = _database.Client.Settings.RetryReads,
             Skip = options.Skip
         };
@@ -904,7 +904,7 @@ internal sealed class MongoCollectionImpl<TDocument> : MongoCollectionBase<TDocu
             Filter = filter.Render(renderArgs),
             MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
             MaxTime = options.MaxTime,
-            ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
+            ReadConcern = _settings.ReadConcern,
             RetryRequested = _database.Client.Settings.RetryReads
         };
     }
@@ -931,7 +931,7 @@ internal sealed class MongoCollectionImpl<TDocument> : MongoCollectionBase<TDocu
             Filter = filter.Render(renderArgs),
             MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
             MaxTime = options.MaxTime,
-            ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
+            ReadConcern = _settings.ReadConcern,
             RetryRequested = _database.Client.Settings.RetryReads
         };
     }
@@ -1080,7 +1080,7 @@ internal sealed class MongoCollectionImpl<TDocument> : MongoCollectionBase<TDocu
             Min = options.Min,
             NoCursorTimeout = options.NoCursorTimeout,
             Projection = renderedProjection.Document,
-            ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
+            ReadConcern = _settings.ReadConcern,
             RetryRequested = _database.Client.Settings.RetryReads,
             ReturnKey = options.ReturnKey,
             ShowRecordId = options.ShowRecordId,
@@ -1110,7 +1110,7 @@ internal sealed class MongoCollectionImpl<TDocument> : MongoCollectionBase<TDocu
             FinalizeFunction = options.Finalize,
             Limit = options.Limit,
             MaxTime = options.MaxTime,
-            ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
+            ReadConcern = _settings.ReadConcern,
             Scope = options.Scope,
             Sort = options.Sort?.Render(renderArgs),
         };
@@ -1167,7 +1167,7 @@ internal sealed class MongoCollectionImpl<TDocument> : MongoCollectionBase<TDocu
             EnableOverloadRetargeting = _database.Client.Settings.EnableOverloadRetargeting,
             MaxAdaptiveRetries = _database.Client.Settings.MaxAdaptiveRetries,
             MaxTime = options.MaxTime,
-            ReadConcern = _settings.ReadConcern!, // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
+            ReadConcern = _settings.ReadConcern,
             RetryRequested = _database.Client.Settings.RetryReads
         };
 
@@ -1570,7 +1570,7 @@ internal sealed class MongoCollectionImpl<TDocument> : MongoCollectionBase<TDocu
                 MaxAdaptiveRetries = _collection.Database.Client.Settings.MaxAdaptiveRetries,
                 MaxTime = options?.MaxTime,
                 RetryRequested = _collection.Database.Client.Settings.RetryWrites,
-                WriteConcern = _collection.Settings.WriteConcern! // invariant: settings are defaulted and cloned; a settings subclass whose Clone drops values could still pass null
+                WriteConcern = _collection.Settings.WriteConcern
             };
         }
 

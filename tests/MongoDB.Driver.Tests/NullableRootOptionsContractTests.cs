@@ -919,7 +919,7 @@ public class NullableRootOptionsContractTests
     // ---- ClientBulkWriteException ----
 
     [Fact]
-    public void ClientBulkWriteException_should_have_a_nullable_partial_result_and_write_concern_errors()
+    public void ClientBulkWriteException_should_have_a_nullable_partial_result_and_non_null_errors()
     {
         var type = typeof(ClientBulkWriteException);
         var ctor = Constructor(type, typeof(ConnectionId), typeof(string), typeof(IReadOnlyDictionary<int, WriteError>), typeof(ClientBulkWriteResult), typeof(IReadOnlyList<MongoWriteConcernException>), typeof(Exception));
@@ -927,7 +927,7 @@ public class NullableRootOptionsContractTests
         Param(ctor, 2).GenericTypeArguments[1].WriteState.Should().Be(NullabilityState.NotNull);
         Param(ctor, 4).GenericTypeArguments[0].WriteState.Should().Be(NullabilityState.NotNull);
         AssertReadWrite(type, "PartialResult", NullabilityState.Nullable);
-        Property(type, "WriteConcernErrors").ReadState.Should().Be(NullabilityState.Nullable);
+        Property(type, "WriteConcernErrors").ReadState.Should().Be(NullabilityState.NotNull);
         Property(type, "WriteConcernErrors").GenericTypeArguments[0].ReadState.Should().Be(NullabilityState.NotNull);
         Property(type, "WriteErrors").ReadState.Should().Be(NullabilityState.NotNull);
         Property(type, "WriteErrors").GenericTypeArguments[1].ReadState.Should().Be(NullabilityState.NotNull);

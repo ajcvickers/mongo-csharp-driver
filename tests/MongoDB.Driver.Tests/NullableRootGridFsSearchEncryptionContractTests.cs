@@ -2385,11 +2385,11 @@ public class NullableRootGridFsSearchEncryptionContractTests
         fileInfoSerializer.ReadState.Should().Be(NullabilityState.NotNull);
         fileInfoSerializer.GenericTypeArguments.Single().ReadState.Should().Be(NullabilityState.NotNull);
 
-        // every non-public method: non-null parameters and results, except the nullable read concern fallback (its consumers
-        // assign it to FindOperation.ReadConcern with '!') and the nullable MongoClientSettings.TranslationOptions passed through
+        // every non-public method: non-null parameters and results, except the
+        // nullable MongoClientSettings.TranslationOptions passed through
         var nullable = new[]
         {
-            "GridFSBucket`1.GetReadConcern()", "GridFSBucket`1.CreateFindOperation(translationOptions)",
+            "GridFSBucket`1.CreateFindOperation(translationOptions)",
             "GridFSBucket.WrapFilter(translationOptions)", "GridFSBucket.WrapFindOptions(options)", "GridFSBucket.WrapFindOptions(translationOptions)", "GridFSBucket.WrapFindOptions()"
         };
         var visited = new List<string>();
@@ -2488,7 +2488,7 @@ public class NullableRootGridFsSearchEncryptionContractTests
 
         getReadConcern.Invoke(bucket, null).Should().Be(ReadConcern.Majority);
         getReadConcern.Invoke(overridden, null).Should().Be(ReadConcern.Local);
-        getReadConcern.Invoke(hole, null).Should().BeNull("GetReadConcern returns ReadConcern? (its consumers are the oblivious FindOperation.ReadConcern setters)");
+        getReadConcern.Invoke(hole, null).Should().BeNull("settings whose defaults were never applied pass their null on");
 
         // write concerns go to the Core operations: the database's when the bucket leaves it null, the bucket's otherwise
         bucket.CreateCreateChunksCollectionIndexesOperation().WriteConcern.Should().Be(WriteConcern.WMajority);

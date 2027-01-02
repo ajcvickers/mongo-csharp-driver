@@ -1345,9 +1345,9 @@ public class NullableRootSettingsContractTests
     {
         foreach (var name in new[] { nameof(MongoDatabaseSettings.ReadConcern), nameof(MongoDatabaseSettings.ReadPreference), nameof(MongoDatabaseSettings.WriteConcern) })
         {
-            // null until set or until the defaults are applied, but the setter guards ([DisallowNull])
+            // non-null, although a new settings object returns null until the value is set or the defaults are applied
             var property = Property(type, name);
-            property.ReadState.Should().Be(NullabilityState.Nullable, $"{type.Name}.{name} getter");
+            property.ReadState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{name} getter");
             property.WriteState.Should().Be(NullabilityState.NotNull, $"{type.Name}.{name} setter");
         }
         foreach (var name in new[] { nameof(MongoDatabaseSettings.ReadEncoding), nameof(MongoDatabaseSettings.WriteEncoding) })

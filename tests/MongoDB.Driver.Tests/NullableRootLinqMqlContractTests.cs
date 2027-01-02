@@ -586,7 +586,7 @@ public class NullableRootLinqMqlContractTests
         "StringExtensions.StringIn#2(s)", "StringExtensions.StringNin#2(s)", "StringExtensions.AnyStringIn#2(s)", "StringExtensions.AnyStringNin#2(s)",
         "Mql.EncStrContains#2(input)", "Mql.EncStrEndsWith#2(input)", "Mql.EncStrNormalizedEq#2(input)", "Mql.EncStrStartsWith#2(input)",
         // the translator omits a null constant, or the XML doc says "can be null"
-        "DateTimeExtensions.ToString#3(format)", "DateTimeExtensions.ToString#3(timezone)", "DateTimeExtensions.Week#2(timezone)",
+        "DateTimeExtensions.ToString#3(format)", "DateTimeExtensions.ToString#3(timezone)",
         "NullableDateTimeExtensions.ToString#4(format)", "NullableDateTimeExtensions.ToString#4(timezone)", "NullableDateTimeExtensions.ToString#4(onNull)",
         // the translator's constant branch tolerates a null options / the serializer finder falls back to the registered serializer
         "Mql.Convert#2(options)", "Mql.Field#3(fieldSerializer)",
@@ -624,7 +624,7 @@ public class NullableRootLinqMqlContractTests
         failures.Should().BeEmpty();
         visited.Should().Contain(s_scalarStubNullable, "every allow-listed position exists");
         // the 4 receiver keys cover 2 overloads each
-        visited.Count(s_scalarStubNullable.Contains).Should().Be(23);
+        visited.Count(s_scalarStubNullable.Contains).Should().Be(22);
         visited.Should().Contain(new[]
         {
             "Mql.Constant#2(serializer)", "Mql.DateFromString#1(dateString)", "Mql.DateFromString#2(dateString)", "Mql.DateFromString#3(dateString)",
@@ -636,7 +636,7 @@ public class NullableRootLinqMqlContractTests
             "StringExtensions.StrLenBytes#1(s)", "StringExtensions.SubstrBytes#3(s)", "StringExtensions.SubstrBytes#3()",
             "LinqExtensions.Inject#1(filter)"
         });
-        visited.Count(k => k.StartsWith("DateTimeExtensions.") && k.EndsWith("(timezone)")).Should().Be(18, "16 non-null + ToString + Week");
+        visited.Count(k => k.StartsWith("DateTimeExtensions.") && k.EndsWith("(timezone)")).Should().Be(18, "17 non-null + ToString");
         // Mql 31, DateTimeExtensions 29, NullableDateTimeExtensions 4, StringExtensions 25, LinqExtensions 1
         visited.Should().HaveCount(31 + 29 + 4 + 25 + 1);
     }
@@ -740,7 +740,7 @@ public class NullableRootLinqMqlContractTests
         Expression<Func<D, string>> instance = x => x.Date.ToString(null, null);
         ((MethodCallExpression)instance.Body).Method.DeclaringType.Should().Be(typeof(DateTime));
 
-        // Week renders a null timezone constant as a null timezone (the "?" rests on the XML doc "can be null")
+        // Week renders a null timezone constant as a null timezone, so the parameter is non-null
         Render(x => x.Date.Week(null)).Should().Be(BsonDocument.Parse("{ $week : { date : '$Date', timezone : null } }"));
 
         // Convert: a null options constant is the same as no options (ConvertMethodToAggregationExpressionTranslator constant branch)
