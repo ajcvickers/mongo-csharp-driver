@@ -1133,6 +1133,12 @@ public class NullableRootSettingsContractTests
         Param(convertFrom, 1).WriteState.Should().Be(NullabilityState.Nullable);
         Param(convertFrom, 2).WriteState.Should().Be(NullabilityState.NotNull);
         Return(convertFrom).ReadState.Should().Be(NullabilityState.Nullable, "TypeConverter.ConvertFrom returns object?");
+        var convertTo = Method(type, nameof(MongoUrlTypeConverter.ConvertTo), typeof(System.ComponentModel.ITypeDescriptorContext), typeof(System.Globalization.CultureInfo), typeof(object), typeof(Type));
+        Return(convertTo).ReadState.Should().Be(NullabilityState.Nullable);
+        Param(convertTo, 0).WriteState.Should().Be(NullabilityState.Nullable);
+        Param(convertTo, 1).WriteState.Should().Be(NullabilityState.Nullable);
+        Param(convertTo, 2).WriteState.Should().Be(NullabilityState.Nullable);
+        Param(convertTo, 3).WriteState.Should().Be(NullabilityState.NotNull);
 
         var converter = System.ComponentModel.TypeDescriptor.GetConverter(typeof(MongoUrl));
         converter.Should().BeOfType<MongoUrlTypeConverter>();
